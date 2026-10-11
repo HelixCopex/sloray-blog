@@ -26,6 +26,59 @@ const markdown = await import(await compile('render-markdown', {
   "'rehype-sanitize'": JSON.stringify(pathToFileURL(require.resolve('rehype-sanitize')).href),
 }));
 const upload = await import(await compile('media-upload', {"'./api'": JSON.stringify(apiUrl)}));
+const diffUrl = await compile('revision-diff');
+const { lineDiff } = await import(diffUrl);
+const { revisionView } = await import(await compile('revision-view', {"'./revision-diff'": JSON.stringify(diffUrl)}));
+
+test('revision diff hides unchanged lines, preserves line numbers and compares Chinese changes', () => {
+  const diff = lineDiff('相同\n旧正文\n中间\n删除\n结尾\n', '相同\n新正文\n中间\n结尾\n');
+  assert.equal(diff.added, 1); assert.equal(diff.removed, 2);
+  assert.deepEqual(diff.rows.filter(row => row.kind !== 'skip').map(row => [row.kind,row.text,row.oldLine,row.newLine]), [
+    ['remove','旧正文',2,undefined], ['add','新正文',undefined,2], ['remove','删除',4,undefined],
+  ]);
+  assert.equal(diff.rows.filter(row => row.kind === 'skip').length, 3);
+  assert.deepEqual(lineDiff('相同', '相同').rows, []);
+});
+test('revision diff handles empty content, repeated lines and exact line endings', () => {
+  assert.equal(lineDiff('', '\n').rows[0].text, '');
+  assert.equal(lineDiff('中文', '').removed, 1);
+  assert.equal(lineDiff('', '中文').rows[0].ending, '无行尾换行');
+  assert.deepEqual(lineDiff('中文', '中文\n').rows.map(row => row.ending), ['无行尾换行',undefined]);
+  assert.deepEqual(lineDiff('中文\r\n', '中文\n').rows.map(row => row.ending), ['CRLF',undefined]);
+  const diff = lineDiff('重复\n重复\n结尾', '重复\n新增\n重复\n结尾');
+  assert.equal(diff.added, 1); assert.equal(diff.removed, 0);
+  assert.equal(diff.rows.find(row => row.kind === 'add').newLine, 2);
+});
+test('revision diffs retain literal malicious HTML and enforce computation and output limits', () => {
+  const text = '</script><img src=x onerror=alert(1)>';
+  assert.equal(lineDiff('',text).rows[0].text,text);
+  assert.equal(lineDiff('a\nb\n','c\nd\n',4).tooLarge,true);
+  assert.equal(lineDiff('', 'x\n'.repeat(2001)).tooLarge,true);
+  assert.equal(lineDiff('共同\n'.repeat(10000)+'a', '共同\n'.repeat(10000)+'b').tooLarge,false);
+});
+test('revision view compares adjacent titles and distinguishes no baseline from unchanged snapshots', () => {
+  const older = {title:'旧标题',body_md:'原文',created_at:'2026-10-11T00:00:00Z'};
+  assert.equal(revisionView(older).message,'无更早版本可比较');
+  assert.equal(revisionView({...older},older).message,'标题与正文无变化');
+  const view = revisionView({...older,title:'新标题'},older);
+  assert.equal(view.titleChanged,true); assert.deepEqual(view.body.rows,[]);
+  assert.match(view.time,/8:00:00/);
+});
+test('revision diff edits reconstruct random texts with repeated and blank lines', () => {
+  let seed = 19;
+  const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed; };
+  const text = () => Array.from({length:random()%15}, () => ['甲\n','乙\n','\n','<script>\n'][random()%4]).join('') + (random()%2 ? '末尾' : '');
+  const split = value => value.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+  for (let run=0;run<100;run++) {
+    const before=text(), after=text(), diff=lineDiff(before,after);
+    const removals = new Set(diff.rows.filter(row => row.kind==='remove').map(row => row.oldLine));
+    const additions = new Map(diff.rows.filter(row => row.kind==='add').map(row => [row.newLine,row.text+(row.ending==='无行尾换行'?'':row.ending==='CRLF'?'\r\n':'\n')]));
+    const kept = split(before).filter((_line,i) => !removals.has(i+1));
+    let cursor=0;
+    const reconstructed = Array.from({length:split(after).length}, (_unused,i) => additions.get(i+1) ?? kept[cursor++]).join('');
+    assert.equal(reconstructed,after);
+  }
+});
 
 test('Markdown renders GFM, code and images while stripping executable HTML and URLs', async () => {
   const html = await markdown.renderMarkdown('# 标题\n\n**粗体**\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n```js\nconst x = 1\n```\n\n![示例](https://example.com/image.webp)\n\n<script>alert(1)</script>\n\n[坏链接](javascript:alert(1))\n\n<img src=x onerror=alert(1)>');

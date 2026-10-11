@@ -3,8 +3,40 @@ use crate::{
     dto::{Revision, RevisionPage},
     posts, query,
 };
-use sea_orm::DatabaseConnection;
+use sea_orm::{ConnectionTrait, DatabaseConnection};
 use uuid::Uuid;
+
+pub const RETAINED_VERSIONS: i64 = 5;
+
+/// Called after the post's conditional update, while its row lock is still held.
+/// Insertion and pruning must commit (or roll back) together with the article.
+pub(crate) async fn record<C: ConnectionTrait>(
+    db: &C,
+    post_id: Uuid,
+    title: String,
+    body_md: String,
+    editor_id: Uuid,
+) -> Result<()> {
+    query::exec(
+        db,
+        "INSERT INTO post_revisions(id,post_id,title,body_md,editor_id) VALUES($1,$2,$3,$4,$5)",
+        vec![
+            Uuid::now_v7().into(),
+            post_id.into(),
+            title.into(),
+            body_md.into(),
+            editor_id.into(),
+        ],
+    )
+    .await?;
+    query::exec(
+        db,
+        "DELETE FROM post_revisions WHERE id IN (SELECT id FROM post_revisions WHERE post_id=$1 ORDER BY created_at DESC,id DESC OFFSET $2)",
+        vec![post_id.into(), RETAINED_VERSIONS.into()],
+    )
+    .await?;
+    Ok(())
+}
 
 pub async fn list(
     db: &DatabaseConnection,

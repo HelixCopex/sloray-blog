@@ -216,18 +216,7 @@ pub async fn save(
         query::exec(&txn, "INSERT INTO posts(id,slug,title,summary,body_md,status,published_at,author_id,cover_media_id,lang) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)", vec![id.into(), input.slug.clone().into(), input.title.clone().into(), input.summary.clone().into(), input.body_md.clone().into(), input.status.clone().into(), input.published_at.or_else(|| (input.status == "published").then(Utc::now)).into(), actor.id.into(), input.cover_media_id.into(), input.lang.into()]).await?;
         id
     };
-    query::exec(
-        &txn,
-        "INSERT INTO post_revisions(id,post_id,title,body_md,editor_id) VALUES($1,$2,$3,$4,$5)",
-        vec![
-            Uuid::now_v7().into(),
-            id.into(),
-            input.title.into(),
-            input.body_md.into(),
-            actor.id.into(),
-        ],
-    )
-    .await?;
+    crate::revisions::record(&txn, id, input.title, input.body_md, actor.id).await?;
     query::exec(
         &txn,
         "DELETE FROM post_tags WHERE post_id=$1",

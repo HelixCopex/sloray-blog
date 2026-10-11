@@ -59,11 +59,12 @@ Rust 网络依赖统一走 rustls；不用 OpenSSL/native-tls，也没有 git �
 原始 12 张业务表不改历史迁移；新增 expand 迁移增加
 `privacy_secrets`、`request_limits`、`search_settings`、`media_uploads`，
 另以 expand 迁移增加独立 `pages` 表，再以第六条 expand 迁移增加主题库与启用快照，另以第七条 expand 迁移增加站点标识，第八条 expand 迁移为 pages 增加受控 dock_icon 列，合计 20 张业务表，加 `seaql_migrations` 为 21 张表。
+第九条为数据保留迁移，仅裁剪各文章第五版之后的修订，不改变表结构。
 
 | 数据 | 实现 |
 |---|---|
 | users / sessions | 邮箱小写、admin/author 角色；Argon2id；会话 token 仅存哈希并可撤销 |
-| posts / post_revisions | UUIDv7；版本条件更新；每次编辑与修订在同一事务；删除为软删除 |
+| posts / post_revisions | UUIDv7；版本条件更新；保存与修订裁剪在同一事务；每篇保留最近五版（含当前保存版本）；文章删除为软删除 |
 | themes / theme_settings | 管理员主题库与独立发布快照、乐观版本、恢复默认和 outbox purge（ADR-0020） |
 | site_identity | 站点名称/Favicon、独立内容设置、乐观版本与 outbox purge（ADR-0021） |
 | pages | 管理员维护独立页面；草稿/发布、导航显示与排序、版本条件更新和软删除 |
@@ -90,6 +91,8 @@ Rust 网络依赖统一走 rustls；不用 OpenSSL/native-tls，也没有 git �
 游标绑定筛选范围。搜索排序为 rank / published_at / id；游标还绑定查询、
 检索引擎和配置。更新排序键时不能承诺跨多次查询的快照一致性。
 用户列表最多 1000 条、媒体管理最多最近 100 张，界面明确说明上限。
+修订面板固定显示最近五版相对上一版的差异；最早保留版本没有更早比较基线。
+正文重置只作用于当前编辑区并提供一次撤销，保存成功后刷新历史；参见 ADR-0027。
 
 后台提供登录、文章草稿/发布/定时发布、Markdown 分栏预览、修订查看、作者创建、
 独立页面管理、评论审核、媒体库上传/复用、封面选择与 Markdown 链接复制、媒体删除、运行时设置。

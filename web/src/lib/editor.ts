@@ -72,6 +72,7 @@ export function bindEditor() {
       if (published && 'published_at' in result) published.value = result.published_at ? new Date(new Date(result.published_at).getTime() + 8 * 3600 * 1000).toISOString().slice(0, 16) : '';
       controls.forEach(control => { control.disabled = false; });
       baseline = JSON.stringify([...new FormData(form)]);
+      form.dispatchEvent(new Event('editor:saved'));
       notify(`已保存（版本 ${result.version}）。`, 'success', { persist: id === 'new' });
       if (prepared.unresolved) notify(`已保存正文；${prepared.unresolved} 张图片暂时无法读取尺寸。恢复图片连接后重新保存即可补全，或手动填写宽高。`, 'warning', { persist: id === 'new' });
       const link = document.querySelector<HTMLAnchorElement>('[data-public-link]');

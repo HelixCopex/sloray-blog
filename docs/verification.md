@@ -1188,3 +1188,58 @@ PASS HTML 登录、后台连续保存、跨域直传与封面展示、点赞、�
 读取到旧状态，等待后全部通过，键盘切换、手机内保留手动状态和桌面可见性均正常。
 构建保留既有上游 MDX/HAST 提示。本节记录本地修复验证，远程修复 CI 结果以新提交的
 GitHub Actions run 为准。
+
+## 五版本修订历史与正文恢复（2026-10-11）
+
+本地环境：Cargo 1.98.1、Node 26.11.1、pnpm 12.11.2、PostgreSQL 18.6。
+实际执行并退出 0：`cargo fmt --all -- --check`、
+`cargo clippy --locked --workspace --all-targets -- -D warnings`、
+`cargo test --locked --workspace`（63 项）、`cargo build --locked --bin sloray`、
+`./scripts/check-architecture.sh`、web 的 `pnpm run api:check`、`test`、`check`、`build`，
+两个浏览器脚本的 `node --check` 和 `git diff --check`。
+另比较 CLI OpenAPI 与已提交契约，执行 `scripts/check-api.py --validate`、
+`--base-ref HEAD` 和 `scripts/test-api-contract.py`（6 项），全部通过且契约未变化。
+实际输出摘录：
+
+```text
+ℹ tests 22
+ℹ pass 22
+ℹ fail 0
+Result (88 files):
+- 0 errors
+- 0 warnings
+- 0 hints
+advisories ok, bans ok, licenses ok, sources ok
+结果：全部通过
+```
+
+真实隔离数据库执行 `scripts/smoke-migrations.py`、`smoke-revisions.py`、
+`smoke-content.py`、`smoke-dev-start.py`，全部退出 0。
+`deploy/scripts/test-activate-release.sh` 退出 0，失败切换仍可回到前版。
+实际输出摘录：
+
+```text
+PASS 九条迁移 Applied；旧修订裁剪/同时间排序/重放、down all → up、down 2 → up、fresh，21 张表重建成功
+PASS 五版本裁剪、文章隔离、鉴权、并发 409、事务失败回滚、同时间排序与游标
+PASS SSR 首次修订加载失败不阻断编辑器或改变文章正文
+PASS 自动升级四迁移旧库到九迁移/21 表、保留原有文章、页面与主题 API/SSR/群岛可用
+```
+
+完整 `python3 scripts/smoke-browser.py` 回归及最终
+`SLORAY_TEST_REVISIONS=only python3 scripts/smoke-browser.py` 专项验证均退出 0。
+覆盖五卡片/相邻差异、SSR 与刷新后的纯文本 XSS 防护、仅正文重置及一次撤销、
+预览/字数同步、未保存离开拦截、保存和删除期间禁用、成功刷新/裁剪、读取失败重试、
+409 时保留正文与撤销，以及浅深色、390px/1280px、减少动态效果及 axe。
+人工检查截图 `/tmp/sloray-revisions-desktop.png` 和
+`/tmp/sloray-revisions-dark-mobile.png`。实际输出：
+
+```text
+PASS 修订五版本/相邻差异/XSS、仅正文重置/撤销/预览/字数/离开检查、保存禁用/自动刷新/失败重试/409、深色移动端 axe
+PASS HTML 登录、后台连续保存、跨域直传与封面展示、点赞、审核、删除媒体及管理页 axe 检查
+```
+
+首次沙箱内启动数据库因进程隔离未识别宿主机已有进程，启动尝试使开发库停止；
+已在宿主机恢复，后续数据库验证均使用自动清理的隔离库。依赖审计在宿主机执行，
+以允许更新 RustSec 缓存。构建保留既有 MDX/HAST MODULE_LEVEL_DIRECTIVE 提示。
+新数据迁移未对日常开发库或生产库执行，已裁剪修订不会由 down 或二进制回滚恢复。
+未执行推送、远程 CI 或发布。

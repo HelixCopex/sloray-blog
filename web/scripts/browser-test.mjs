@@ -5,6 +5,7 @@ import { testExperience, testIdentity } from './experience-browser.mjs';
 import { testMotion } from './motion-browser.mjs';
 import { testNavigationMotion } from './navigation-motion.mjs';
 import { testAdminChrome } from './admin-experience.mjs';
+import { testRevisions } from './revisions-browser.mjs';
 import { testMediaBatch } from './media-browser.mjs';
 import { testLoginDesign, testSettingsDesign } from './forms-browser.mjs';
 import { createRequire } from 'node:module';
@@ -31,6 +32,14 @@ async function audit() {
   check(await page.locator('h1').count() === 1, 'single h1 required');
 }
 try {
+  if (process.env.SLORAY_TEST_REVISIONS === 'only') {
+    await page.goto(origin + '/login');
+    await page.locator('input[name=email]').fill('admin@example.com');
+    await page.locator('input[name=password]').fill('a-test-only-password');
+    await page.getByRole('button',{name:'登录',exact:true}).click();
+    await page.waitForURL('**/admin/posts');
+    await testRevisions(page,context,origin,audit);
+  } else {
   await page.goto(origin);
   await page.getByRole('link', { name: '浏览器测试文章', exact: true }).waitFor();
   check(await page.getByRole('link', { name: '写作', exact: true }).count() === 0, 'guest sees writing entry');
@@ -72,6 +81,7 @@ try {
   await page.getByRole('button', {name:'登录',exact:true}).click();
   await page.waitForURL('**/admin/posts');
   await testAdminChrome(page, origin, audit);
+  await testRevisions(page, context, origin, audit);
   check(await page.getByRole('link', {name:'管理后台',exact:true}).count() === 1, 'logged-in admin entry missing');
   await testSettingsDesign(page, origin, audit);
   await testIdentity(page, context, origin, audit);
@@ -242,8 +252,9 @@ try {
   await page.goto(origin);
   check(await page.getByRole('link', {name:'管理后台',exact:true}).count() === 0, 'admin entry remains after logout');
   console.log('PASS 后台创建页面、草稿/发布/改址/导航排序/撤回/删除、页面 axe 与退出后隐藏管理入口');
-  check(errors.length === 0, 'browser errors: ' + errors.join('; '));
   console.log('PASS HTML 登录、后台连续保存、跨域直传与封面展示、点赞、审核、删除媒体及管理页 axe 检查');
+  }
+  check(errors.length === 0, 'browser errors: ' + errors.join('; '));
 } finally {
   await browser.close();
 }

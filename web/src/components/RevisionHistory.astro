@@ -1,0 +1,50 @@
+---
+import Icon from './ui/Icon.astro';
+import type { RevisionPage } from '../lib/api';
+import { revisionView } from '../lib/revision-view';
+import '../styles/revisions.css';
+interface Props { page?: RevisionPage; failed?: boolean }
+const { page, failed = false } = Astro.props;
+const items = page?.items.slice(0, 5) ?? [];
+// Full snapshots are data for restoration, never executable HTML or visible full text.
+const seed = JSON.stringify(items).replace(/</g, '\\u003c');
+---
+<revision-history data-failed={String(failed)}>
+  <section class="revision-history" aria-labelledby="revision-history-title">
+    <div class="revision-heading">
+      <h2 id="revision-history-title"><Icon name="reading" />修订历史</h2>
+      <span class="revision-badge">最近五个版本</span>
+    </div>
+    <p class="hint">显示每次保存相对上一版的差异。重置仅替换正文，保存后生效。</p>
+    <div class="revision-feedback" aria-live="polite">
+      <p data-revision-error hidden={!failed}>修订历史读取失败，请重试。</p>
+      <button type="button" class="text" data-revision-retry hidden={!failed}><Icon name="refresh" />重试加载</button>
+      <button type="button" class="outlined" data-revision-undo hidden><Icon name="refresh" />撤销重置</button>
+    </div>
+    <div data-revision-list>
+      {items.map((revision, index) => {
+        const view = revisionView(revision, items[index + 1]);
+        return <article class="revision-card card card-outlined" data-revision-id={revision.id}>
+          <div class="revision-heading">
+            <div><time datetime={revision.created_at}>{view.time}</time>{index === 0 && <span class="revision-badge">最新版本</span>}</div>
+            <button type="button" class="tonal" data-revision-restore={revision.id} aria-label={`将正文重置到 ${view.time} 的版本`}><Icon name="refresh" />将正文重置到此版本</button>
+          </div>
+          <details open={index === 0}>
+            <summary>查看差异<Icon name="expand" /></summary>
+            {view.message && <p class="hint">{view.message}</p>}
+            {view.titleChanged && <section class="revision-title-diff" aria-label="标题差异"><h3>标题</h3><p class="diff-remove">− 删除：{view.olderTitle}</p><p class="diff-add">+ 新增：{revision.title}</p></section>}
+            {view.body?.tooLarge && <p class="hint">正文较长或变化较大，暂不展示差异；仍可重置到此版本。</p>}
+            {!!view.body?.rows.length && <section aria-label="正文差异"><h3>正文 <span class="hint">新增 {view.body.added} 行 · 删除 {view.body.removed} 行</span></h3>
+              <div class="revision-diff" role="list" aria-label="正文变更行">{view.body.rows.map(row => <div role="listitem" class={`diff-row diff-${row.kind}`}>
+                {row.kind === 'skip' ? <span>{row.text}</span> : <><span class="diff-line" aria-label={row.kind === 'remove' ? '原行号' : '新行号'}>{row.oldLine ?? row.newLine}</span><span class="diff-sign" aria-label={row.kind === 'remove' ? '删除' : '新增'}>{row.kind === 'remove' ? '−' : '+'}</span><span class="diff-text">{row.text}{row.ending && <small class="diff-ending"> [{row.ending}]</small>}</span></>}
+              </div>)}</div>
+            </section>}
+          </details>
+        </article>;
+      })}
+      {!failed && !items.length && <p class="hint">尚无修订历史，保存文章后将在此显示。</p>}
+    </div>
+  </section>
+  <script type="application/json" data-revision-seed set:html={seed} />
+</revision-history>
+<script>import '../lib/revision-history';</script>

@@ -1,0 +1,133 @@
+import { clientGet, type Revision, type RevisionPage } from './api';
+import { revisionView } from './revision-view';
+import { notify } from './toast';
+
+function node<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, className?: string) {
+  const element = document.createElement(tag);
+  if (text !== undefined) element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+function icon(name: string) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'icon'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS(svg.namespaceURI, 'use'); use.setAttribute('href', `#mi-${name}`); svg.append(use);
+  return svg;
+}
+
+class RevisionHistory extends HTMLElement {
+  private controller?: AbortController;
+  private request?: AbortController;
+  private generation = 0;
+  private revisions: Revision[] = [];
+  private undoText?: string;
+  private form?: HTMLFormElement;
+  private refreshing = false;
+
+  connectedCallback() {
+    this.form = document.querySelector<HTMLFormElement>('#editor') ?? undefined;
+    if (!this.form || this.form.dataset.kind !== 'posts') return;
+    this.controller = new AbortController(); const { signal } = this.controller;
+    this.revisions = JSON.parse(this.querySelector('[data-revision-seed]')?.textContent ?? '[]');
+    this.addEventListener('click', event => {
+      const button = (event.target as Element).closest<HTMLButtonElement>('button');
+      if (!button || button.disabled || this.form?.dataset.busy) return;
+      if (button.hasAttribute('data-revision-retry')) { void this.refresh(); return; }
+      const body = this.form!.querySelector<HTMLTextAreaElement>('[name=body_md]')!;
+      if (button.hasAttribute('data-revision-undo')) {
+        if (this.undoText === undefined) return;
+        body.value = this.undoText; this.undoText = undefined;
+        body.dispatchEvent(new Event('input', {bubbles:true})); this.sync();
+        notify('已撤销正文重置。', 'info'); return;
+      }
+      const revision = this.revisions.find(item => item.id === button.dataset.revisionRestore);
+      if (!revision) return;
+      this.undoText = body.value; body.value = revision.body_md;
+      body.dispatchEvent(new Event('input', {bubbles:true})); this.sync();
+      notify('正文已重置到所选版本，保存后生效。', 'info');
+    }, {signal});
+    document.addEventListener('editor:sync', () => this.sync(), {signal});
+    this.form.addEventListener('editor:saved', () => {
+      this.undoText = undefined; this.sync(); void this.refresh();
+    }, {signal});
+    this.sync();
+    this.dataset.ready = 'true';
+  }
+
+  disconnectedCallback() { this.controller?.abort(); this.request?.abort(); this.generation++; }
+
+  private sync() {
+    const busy = !!this.form?.dataset.busy;
+    this.querySelectorAll<HTMLButtonElement>('[data-revision-restore],[data-revision-undo]').forEach(button => { button.disabled = busy || this.refreshing; });
+    const undo = this.querySelector<HTMLButtonElement>('[data-revision-undo]')!;
+    undo.hidden = this.undoText === undefined;
+    this.querySelector<HTMLButtonElement>('[data-revision-retry]')!.disabled = busy || this.refreshing;
+  }
+
+  private async refresh() {
+    const id = this.form?.dataset.id;
+    if (!id || id === 'new') return;
+    this.request?.abort(); const request = new AbortController(); this.request = request;
+    const generation = ++this.generation; this.refreshing = true;
+    this.setAttribute('aria-busy', 'true'); this.sync();
+    try {
+      const page = await clientGet<RevisionPage>(`/admin/posts/${encodeURIComponent(id)}/revisions?limit=5`, {signal:AbortSignal.any([request.signal, AbortSignal.timeout(10000)])});
+      if (!this.isConnected || generation !== this.generation) return;
+      this.revisions = page.items.slice(0, 5); this.render(); this.error(false);
+    } catch {
+      if (!request.signal.aborted && generation === this.generation && this.isConnected) this.error(true);
+    } finally {
+      if (generation === this.generation) { this.refreshing = false; this.removeAttribute('aria-busy'); this.sync(); }
+    }
+  }
+
+  private error(failed: boolean) {
+    this.querySelector<HTMLElement>('[data-revision-error]')!.hidden = !failed;
+    this.querySelector<HTMLElement>('[data-revision-retry]')!.hidden = !failed;
+  }
+
+  private render() {
+    const list = this.querySelector<HTMLElement>('[data-revision-list]')!;
+    const fragment = document.createDocumentFragment();
+    this.revisions.forEach((revision, index) => {
+      const view = revisionView(revision, this.revisions[index + 1]);
+      const card = node('article', undefined, 'revision-card card card-outlined'); card.dataset.revisionId = revision.id;
+      const heading = node('div', undefined, 'revision-heading'), meta = node('div');
+      const time = node('time', view.time); time.dateTime = revision.created_at; meta.append(time);
+      if (index === 0) meta.append(node('span', '最新版本', 'revision-badge'));
+      const restore = node('button', undefined, 'tonal'); restore.type = 'button'; restore.dataset.revisionRestore = revision.id;
+      restore.setAttribute('aria-label', `将正文重置到 ${view.time} 的版本`); restore.append(icon('refresh'), document.createTextNode('将正文重置到此版本'));
+      heading.append(meta, restore); card.append(heading);
+      const details = node('details'); details.open = index === 0;
+      const summary = node('summary', '查看差异'); summary.append(icon('expand')); details.append(summary);
+      if (view.message) details.append(node('p', view.message, 'hint'));
+      if (view.titleChanged) {
+        const section = node('section', undefined, 'revision-title-diff'); section.setAttribute('aria-label', '标题差异');
+        section.append(node('h3', '标题'), node('p', `− 删除：${view.olderTitle}`, 'diff-remove'), node('p', `+ 新增：${revision.title}`, 'diff-add')); details.append(section);
+      }
+      if (view.body?.tooLarge) details.append(node('p', '正文较长或变化较大，暂不展示差异；仍可重置到此版本。', 'hint'));
+      if (view.body?.rows.length) {
+        const section = node('section'); section.setAttribute('aria-label', '正文差异');
+        const title = node('h3', '正文 '); title.append(node('span', `新增 ${view.body.added} 行 · 删除 ${view.body.removed} 行`, 'hint')); section.append(title);
+        const diff = node('div', undefined, 'revision-diff'); diff.setAttribute('role', 'list'); diff.setAttribute('aria-label', '正文变更行');
+        for (const row of view.body.rows) {
+          const line = node('div', undefined, `diff-row diff-${row.kind}`); line.setAttribute('role', 'listitem');
+          if (row.kind === 'skip') line.append(node('span', row.text));
+          else {
+            const number = node('span', String(row.oldLine ?? row.newLine), 'diff-line'); number.setAttribute('aria-label', row.kind === 'remove' ? '原行号' : '新行号');
+            const sign = node('span', row.kind === 'remove' ? '−' : '+', 'diff-sign'); sign.setAttribute('aria-label', row.kind === 'remove' ? '删除' : '新增');
+            const text = node('span', row.text, 'diff-text');
+            if (row.ending) text.append(node('small', ` [${row.ending}]`, 'diff-ending'));
+            line.append(number, sign, text);
+          }
+          diff.append(line);
+        }
+        section.append(diff); details.append(section);
+      }
+      card.append(details); fragment.append(card);
+    });
+    if (!this.revisions.length) fragment.append(node('p', '尚无修订历史，保存文章后将在此显示。', 'hint'));
+    list.replaceChildren(fragment);
+  }
+}
+if (!customElements.get('revision-history')) customElements.define('revision-history', RevisionHistory);

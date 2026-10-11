@@ -5,12 +5,14 @@ import AdminLayout from '../../../layouts/AdminLayout.astro';
 import MediaPicker from '../../../components/MediaPicker.astro';
 import MarkdownEditor from '../../../components/MarkdownEditor.astro';
 import CoverPicker from '../../../components/CoverPicker.astro';
+import RevisionHistory from '../../../components/RevisionHistory.astro';
 import { serverGet, ApiRequestError, type Session, type Post, type RevisionPage } from '../../../lib/api';
 Astro.response.headers.set('Cache-Control', 'no-store');
 const id = Astro.params.id ?? 'new';
 const cookie = Astro.request.headers.get('cookie') ?? '';
 let post: Post | undefined;
 let revisions: RevisionPage | undefined;
+let revisionsFailed = false;
 let failed = false;
 let admin = false;
 try {
@@ -19,7 +21,9 @@ try {
   admin = session.user.role === 'admin';
   if (id !== 'new') {
     post = await serverGet<Post>(`/admin/posts/${encodeURIComponent(id)}`, { headers: { cookie } });
-    revisions = await serverGet<RevisionPage>(`/admin/posts/${encodeURIComponent(id)}/revisions${Astro.url.searchParams.get('revisions') ? `?cursor=${encodeURIComponent(Astro.url.searchParams.get('revisions')!)}` : ''}`, { headers: { cookie } });
+    try {
+      revisions = await serverGet<RevisionPage>(`/admin/posts/${encodeURIComponent(id)}/revisions?limit=5`, { headers: { cookie } });
+    } catch { revisionsFailed = true; }
   }
 } catch (error) {
   failed = true;
@@ -47,7 +51,7 @@ const localDate = post?.published_at ? new Date(new Date(post.published_at).getT
       {post && <button data-delete-content type="button" class="text danger editor-action-fallback"><Icon name="delete" />删除文章</button>}
     </form>
     {admin && <MediaPicker allowCover />}
-    <details><summary>修订历史</summary><ul>{revisions?.items.map(revision => <li><time datetime={revision.created_at}>{new Date(revision.created_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}</time> · {revision.title}<pre>{revision.body_md}</pre></li>)}</ul>{revisions?.next_cursor && <a href={`?revisions=${encodeURIComponent(revisions.next_cursor)}`}>更早的修订</a>}</details>
+    <RevisionHistory page={revisions} failed={revisionsFailed} />
   </>}
 </AdminLayout>
 <script>
