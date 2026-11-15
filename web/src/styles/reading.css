@@ -1,3 +1,4 @@
+@layer material, layout, components;
 @layer layout {
   main:has(.reading-page) { max-width: 1120px; }
   .reading-summary {
@@ -11,7 +12,7 @@
   .reading-summary:empty { display: none; }
   .reading-page { width: 100%; }
   .reading-header,.reading-content { min-width: 0; max-width: min(100%, var(--reading-width), 760px); }
-  .reading-layout { display: flex; flex-direction: column; gap: 1rem; }
+  .reading-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   .reading-toc { display: block; width: 100%; position: sticky; top: .75rem; align-self: start; order: -1; z-index: 15; }
   .reading-toc details { border-radius: 24px; background: var(--surface-container); }
   .reading-toc summary, .toc-caption {
@@ -60,12 +61,38 @@
     .reading-toc details:not([open]) .toc-current { flex: 1; }
     .reading-toc details[open] .toc-current { display: none; }
   }
+  .reading-section { display: contents; }
+  .reading-section:first-child > :first-child { margin-block-start: 0; }
+  .reading-section:last-child > :last-child { margin-block-end: 0; }
+  /* A single layout root per chapter keeps distant text searchable and readable
+     without measuring every block. Neighboring headings always have a 2rem gap. */
+  @media screen and (max-width: 999px) and (scripting: enabled) {
+    /* Stats can update while the reader is still at the title. Leave the
+       tags and discussion in the document without typesetting them twice. */
+    .reading-page[data-defer-prose] .reading-content > :is(.tag-list, .discussion):not(:focus-within, :has(:target)) {
+      content-visibility: auto;
+      contain-intrinsic-block-size: auto 10rem;
+    }
+    :root:not(:has(:target)) .reading-page[data-defer-prose]:not(:focus-within) .reading-section {
+      display: block;
+      content-visibility: auto;
+      contain-intrinsic-block-size: auto 22lh;
+      overflow-clip-margin: 4px;
+    }
+    .reading-page[data-defer-prose] .reading-section + .reading-section { margin-block-start: 2rem; }
+    :root:not(:has(:target)) .reading-page[data-defer-prose]:not(:focus-within) .reading-section > :first-child {
+      margin-block-start: 0;
+    }
+    :root:not(:has(:target)) .reading-page[data-defer-prose]:not(:focus-within) .reading-section > :last-child {
+      margin-block-end: 0;
+    }
+  }
   @media (min-width: 1000px) {
     .reading-header { width: calc(100% - 248px); }
-    .reading-layout { display: grid; grid-template-columns: minmax(0, 1fr) 216px; gap: 2rem; }
+    .reading-layout { grid-template-columns: minmax(0, 1fr) 216px; gap: 2rem; }
     .reading-layout:has(.reading-toc[hidden]) { grid-template-columns: minmax(0, 760px); }
     .reading-page:has(.reading-toc[hidden]) .reading-header { width: 100%; }
-    .reading-toc { top: 2rem; order: 0; }
+    .reading-toc { top: 2rem; order: 1; }
     .reading-toc summary { display: none; }
     .reading-toc nav { max-height: calc(100dvh - 4rem); }
     .toc-caption { display: flex; padding-inline: 1rem; }
@@ -78,8 +105,4 @@
   [data-reading-progress]::-webkit-progress-bar { background: transparent; }
   [data-reading-progress]::-webkit-progress-value { background: var(--primary); }
   [data-reading-progress]::-moz-progress-bar { background: var(--primary); }
-  .composer-row { background: var(--surface-container); }
-  .composer-widget { border-top: 1px solid var(--border); padding-block: .5rem; }
-  .composer-row .actions button { min-width: 0; padding-inline: .8rem; }
-  .writing-toolbar { border-block: 1px solid var(--border); padding-block: .5rem; margin-top: .75rem; }
 }

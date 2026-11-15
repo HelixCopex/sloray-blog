@@ -1,3 +1,15 @@
+function headingText(heading: HTMLElement) {
+  if (!heading.querySelector('math')) return heading.textContent;
+  // Native MathML contains both presentation tokens and a TeX annotation. The SSR
+  // heading label uses the TeX once, also after the reading menu rebuilds.
+  const copy = heading.cloneNode(true) as HTMLElement;
+  for (const math of copy.querySelectorAll('math')) {
+    const tex = math.querySelector('annotation[encoding="application/x-tex"]');
+    if (tex) math.replaceWith(tex.textContent ?? '');
+  }
+  return copy.textContent;
+}
+
 /** 增强 SSR 目录；滚动、字号/图片变化、群岛重载和局部导航均重新同步。 */
 class ReadingToc extends HTMLElement {
   private cleanup?: () => void;
@@ -11,14 +23,19 @@ class ReadingToc extends HTMLElement {
     const current = this.querySelector<HTMLElement>('[data-toc-current]')!;
     const mobile = matchMedia('(max-width: 999px)');
     const findHeadings = () => [...prose.querySelectorAll<HTMLElement>('h2,h3,h4,h5,h6')];
-    let headings = findHeadings(), links = [...list.querySelectorAll<HTMLAnchorElement>('a')], frame = 0, active = '';
+    let headings = findHeadings(), links = [...list.querySelectorAll<HTMLAnchorElement>('a')], frame = 0, active = '', index = 0;
     const syncMenu = () => { details.open = !mobile.matches; };
     const update = () => {
       if (!headings.length) return;
       // 锚点布局可能落在小数像素；容差防止跳转后仍高亮上一章。
       const threshold = Math.max(mobile.matches ? 112 : 64, parseFloat(getComputedStyle(headings[0]).scrollMarginTop) || 0) + 1;
-      let index = 0;
-      headings.forEach((heading, i) => { if (heading.getBoundingClientRect().top <= threshold) index = i; });
+      // Reading a heading's rectangle forces its entire containing section to
+      // lay out. Normal scrolling only needs the current and adjacent headings.
+      if (scrollY === 0) index = 0;
+      else {
+        while (index > 0 && headings[index].getBoundingClientRect().top > threshold) index--;
+        while (index + 1 < headings.length && headings[index + 1].getBoundingClientRect().top <= threshold) index++;
+      }
       const id = headings[index].id;
       if (active === id) return;
       active = id;
@@ -26,7 +43,7 @@ class ReadingToc extends HTMLElement {
         if (i === index) link.setAttribute('aria-current', 'location');
         else link.removeAttribute('aria-current');
       });
-      current.textContent = headings[index].textContent;
+      current.textContent = headingText(headings[index]);
       // 仅滚动目录自身，避免 scrollIntoView 意外拖动正文。
       const link = links[index], nav = list.parentElement!;
       if (!mobile.matches || details.open) {
@@ -49,10 +66,10 @@ class ReadingToc extends HTMLElement {
         const li = document.createElement('li'), link = document.createElement('a');
         li.style.setProperty('--toc-depth', String(Number(heading.tagName.slice(1)) - base));
         link.href = `#${encodeURIComponent(heading.id)}`; link.dataset.headingId = heading.id;
-        link.textContent = heading.textContent; li.append(link); return link;
+        link.textContent = headingText(heading); li.append(link); return link;
       });
       list.replaceChildren(...links.map(link => link.parentElement!));
-      this.hidden = headings.length === 0; active = ''; update();
+      this.hidden = headings.length === 0; active = ''; index = 0; update();
     };
     list.addEventListener('click', event => {
       const link = (event.target as Element).closest<HTMLAnchorElement>('a');
@@ -74,15 +91,14 @@ class ReadingToc extends HTMLElement {
       const next = findHeadings();
       // Loading a diagram also changes the article DOM. Keep the reader's focused link in place.
       if (next.length === headings.length && next.every((heading, i) =>
-        heading === headings[i] && heading.id === links[i].dataset.headingId && heading.textContent === links[i].textContent
+        heading === headings[i] && heading.id === links[i].dataset.headingId && headingText(heading) === links[i].textContent
       )) return;
       rebuild(next);
     });
     mutation.observe(prose, { subtree: true, childList: true, characterData: true });
     syncMenu();
-    // Reuse the SSR links on first paint. Islands or headings without an ID still need rebuilding.
-    if (headings.length === links.length && headings.every((h, i) => h.id && h.id === links[i].dataset.headingId)) update();
-    else rebuild(headings);
+    // The observer schedules measurements after the first layout. SSR already supplies every link.
+    if (headings.length !== links.length || headings.some((h, i) => !h.id || h.id !== links[i].dataset.headingId)) rebuild(headings);
     this.dataset.ready = 'true';
     this.cleanup = () => { controller.abort(); resize.disconnect(); mutation.disconnect(); cancelAnimationFrame(frame); };
   }

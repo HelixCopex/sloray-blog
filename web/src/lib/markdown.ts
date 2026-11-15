@@ -6,6 +6,25 @@ interface Node {
   properties?: Record<string, unknown>;
 }
 
+// Author comments have already been removed by the sanitizer. Only top-level
+// headings can introduce a boundary, never a heading inside a quote or list.
+export const readingBreak = 'sloray-reading-section';
+export function markReadingSections() {
+  return (tree: Node) => {
+    const children: Node[] = [];
+    let blocks = 0;
+    for (const node of tree.children ?? []) {
+      if (blocks >= 4 && /^h[2-6]$/.test(node.tagName ?? '')) {
+        children.push({ type: 'comment', value: readingBreak });
+        blocks = 0;
+      }
+      children.push(node);
+      if (node.type === 'element') blocks++;
+    }
+    tree.children = children;
+  };
+}
+
 function inlineText(node: Node): string {
   if (node.type === 'text') return node.value ?? '';
   if (node.tagName === 'img') return String(node.properties?.alt ?? '');

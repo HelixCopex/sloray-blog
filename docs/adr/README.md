@@ -35,6 +35,7 @@
 | [0026](0026-sequential-live-content-motion.md) | 正文串行退出/进入、跳过快照与过渡中间帧验证 | 已接受 |
 | [0027](0027-five-revision-retention-and-editor-restore.md) | 五版本修订保留、相邻差异与编辑区正文恢复 | 已接受 |
 | [0028](0028-browser-mermaid-diagrams.md) | Mermaid 源码回退、按需加载与浏览器沙盒内绘图 | 已接受 |
+| [0029](0029-server-rendered-mathml.md) | 正文公式的服务端 MathML 渲染与移动端排版 | 已接受 |
 
 配套文档：[deployment.md](../deployment.md)（部署手册）、
 [search.md](../search.md)（检索设计）、[media.md](../media.md)（媒体设计）。

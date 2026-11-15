@@ -1,3 +1,4 @@
+@layer material, layout, components;
 @layer layout {
   :root { --media-thumbnail-bg: #e3edff; }
   :root[data-appearance="dark"] { --media-thumbnail-bg: #25364e; }

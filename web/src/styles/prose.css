@@ -165,6 +165,23 @@
     .prose .markdown-alert { border: 1px solid CanvasText; }
   }
 
+  .prose math { letter-spacing: normal; }
+  .prose .math-display {
+    display: block;
+    margin-block: 1rem;
+    padding: 1rem;
+    padding-inline: clamp(.5rem, 2vw, 1rem);
+    overflow-x: auto;
+    border: 1px solid var(--outline-variant);
+    border-radius: 16px;
+    background: var(--surface-low);
+  }
+  .prose .math-display > .katex { display: block; inline-size: max-content; min-inline-size: 100%; }
+  .prose .math-display math { inline-size: max-content; margin-inline: auto; }
+  @media (max-width: 599px) {
+    .prose .math-display { font-size: .9375em; }
+  }
+
   .prose .markdown-table {
     overflow-x: auto;
     border: 1px solid var(--outline-variant);

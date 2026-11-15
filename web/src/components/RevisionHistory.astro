@@ -3,11 +3,13 @@ import Icon from './ui/Icon.astro';
 import type { RevisionPage } from '../lib/api';
 import { revisionView } from '../lib/revision-view';
 import '../styles/revisions.css';
-interface Props { page?: RevisionPage; failed?: boolean }
-const { page, failed = false } = Astro.props;
+interface Props { page?: RevisionPage; initialBody?: string; failed?: boolean }
+const { page, initialBody, failed = false } = Astro.props;
 const items = page?.items.slice(0, 5) ?? [];
-// Full snapshots are data for restoration, never executable HTML or visible full text.
-const seed = JSON.stringify(items).replace(/</g, '\\u003c');
+// A textarea normalizes CR and strips one leading newline. Reuse its defaultValue only for an exact round-trip.
+const reusable = initialBody?.includes('\r') || initialBody?.startsWith('\n') ? undefined : initialBody;
+const originals = Object.fromEntries(items.map(({ id, body_md }) => [id, body_md === reusable ? null : body_md]));
+const seed = JSON.stringify(originals).replace(/</g, '\\u003c');
 ---
 <revision-history data-failed={String(failed)}>
   <section class="revision-history" aria-labelledby="revision-history-title">
@@ -35,8 +37,8 @@ const seed = JSON.stringify(items).replace(/</g, '\\u003c');
             {view.titleChanged && <section class="revision-title-diff" aria-label="标题差异"><h3>标题</h3><p class="diff-remove">− 删除：{view.olderTitle}</p><p class="diff-add">+ 新增：{revision.title}</p></section>}
             {view.body?.tooLarge && <p class="hint">正文较长或变化较大，暂不展示差异；仍可重置到此版本。</p>}
             {!!view.body?.rows.length && <section aria-label="正文差异"><h3>正文 <span class="hint">新增 {view.body.added} 行 · 删除 {view.body.removed} 行</span></h3>
-              <div class="revision-diff" role="list" aria-label="正文变更行">{view.body.rows.map(row => <div role="listitem" class={`diff-row diff-${row.kind}`}>
-                {row.kind === 'skip' ? <span>{row.text}</span> : <><span class="diff-line" aria-label={row.kind === 'remove' ? '原行号' : '新行号'}>{row.oldLine ?? row.newLine}</span><span class="diff-sign" aria-label={row.kind === 'remove' ? '删除' : '新增'}>{row.kind === 'remove' ? '−' : '+'}</span><span class="diff-text">{row.text}{row.ending && <small class="diff-ending"> [{row.ending}]</small>}</span></>}
+              <div class="revision-diff" role="list" aria-label="正文变更行">{view.body.rows.map(row => <div role="listitem" class={`diff-row diff-${row.kind}`} aria-label={row.kind === 'skip' ? undefined : row.kind === 'remove' ? `删除，原行号 ${row.oldLine}` : `新增，新行号 ${row.newLine}`}>
+                {row.kind === 'skip' ? row.text : <><span class="diff-line" aria-hidden="true">{row.oldLine ?? row.newLine}</span>{row.kind === 'remove' ? '−' : '+'}<span class="diff-text">{row.text}{row.ending && <small class="diff-ending"> [{row.ending}]</small>}</span></>}
               </div>)}</div>
             </section>}
           </details>

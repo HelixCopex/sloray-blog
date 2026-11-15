@@ -1,4 +1,16 @@
 /* Material 3 semantic roles, type scale, 4dp spacing, 48dp touch targets. */
+/* Resolve simplified Chinese locally. The system UI face still shapes Latin and emoji. */
+@font-face {
+  font-family: "Sloray Han";
+  src: local("PingFangSC-Regular"), local("Microsoft YaHei UI"), local("Microsoft YaHei"),
+    local("Noto Sans CJK SC"), local("Source Han Sans SC");
+  font-weight: normal;
+  font-display: swap;
+  unicode-range: U+2E80-2EFF, U+2F00-2FDF, U+3000-303F, U+31C0-31EF,
+    U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FE30-FE4F, U+FF01-FF60,
+    U+FFE0-FFE6, U+20000-2FA1F, U+30000-3347F;
+}
+:root:is(:lang(zh-CN), :lang(zh-Hans), :lang(zh-SG)) { --ui-sans: "Sloray Han", system-ui; }
 :root {
   color-scheme: light dark;
   /* Match defaultTheme's blue palette on self-contained pages as well. */
@@ -11,7 +23,7 @@
   --error: #b3261e; --on-error: #fff; --success: #246a43; --fg: var(--on-surface); --fg-muted: var(--on-surface-variant);
   --bg: var(--surface); --accent: var(--primary); --border: var(--outline-variant); --ok: var(--success); --err: var(--error); --warn: #805200;
   --content-width: 1120px; --reading-width: 760px; --post-columns: 2;
-  --font: ui-sans-serif, system-ui, -apple-system, 'Noto Sans SC', sans-serif;
+  --font: var(--ui-sans, system-ui);
   --radius: 12px;
   --elevation-1: 0 1px 2px rgb(0 0 0 / .3), 0 1px 3px 1px rgb(0 0 0 / .15);
   --elevation-2: 0 1px 2px rgb(0 0 0 / .3), 0 2px 6px 2px rgb(0 0 0 / .15);

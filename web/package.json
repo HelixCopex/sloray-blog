@@ -21,8 +21,10 @@
     "@astrojs/node": "^11.1.6",
     "@mermaid-js/tiny": "12.3.0",
     "astro": "^7.3.5",
+    "katex": "catalog:",
     "rehype-raw": "^7.0.0",
-    "rehype-sanitize": "^6.0.0"
+    "rehype-sanitize": "^6.0.0",
+    "remark-math": "^6.0.0"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.10",

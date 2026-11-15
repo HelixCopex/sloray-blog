@@ -14,7 +14,8 @@ let content = '';
 let headings: { depth: number; slug: string; text: string }[] = [];
 try {
   post = await serverGet<Post>(`/posts/${encodeURIComponent(Astro.params.slug ?? '')}`);
-  ({ code: content, headings } = await renderArticle(post.body_md));
+  // Custom themes can use direct-child selectors on Markdown elements.
+  ({ code: content, headings } = await renderArticle(post.body_md, !Astro.locals.theme?.css?.trim()));
   Astro.response.headers.set('Cache-Control', 'public, no-cache');
 } catch (error) {
   post = undefined;
@@ -28,7 +29,7 @@ const articleUrl = new URL(Astro.url.pathname, Astro.locals.publicSiteUrl ?? Ast
 const jsonLd = post && JSON.stringify({ '@context': 'https://schema.org', '@type': 'BlogPosting', headline: post.title, description: post.summary, datePublished: post.published_at, dateModified: post.updated_at, author: { '@type': 'Person', name: post.author_name }, image: cover?.variants.at(-1)?.url, url: articleUrl }).replace(/</g, '\\u003c');
 ---
 <BaseLayout title={post ? `${post.title} · 静线数据库` : '文章不可用'} description={post?.summary} dockContext={post ? { kind: 'post', id: post.id, slug: post.slug, author_id: post.author_id } : undefined}>
-  {post ? <article class="reading-page">
+  {post ? <article class="reading-page" data-defer-prose>
     <header class="reading-header">
     <h1>{post.title}</h1>
     <p class="meta">{post.author_name} · {post.published_at && <time datetime={post.published_at}>{new Date(post.published_at).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' })}</time>}</p>
@@ -36,13 +37,13 @@ const jsonLd = post && JSON.stringify({ '@context': 'https://schema.org', '@type
     <p class="reading-summary">{post.summary}</p><ReadingProgress />
     </header>
     <div class="reading-layout">
+    <ReadingToc headings={headings} />
     <div class="reading-content">
     <MarkdownBody html={content} />
     <ul class="tag-list">{post.tags.map(tag => <li><a href={`/tags/${encodeURIComponent(tag.slug)}`}>{tag.name}</a></li>)}</ul>
     <script type="application/ld+json" set:html={jsonLd} />
     <Discussion id={post.id} slug={post.slug} />
     </div>
-    <ReadingToc headings={headings} />
     </div>
   </article> : <><h1>{Astro.response.status === 404 ? '文章不存在' : '文章暂时不可用'}</h1><p><a href="/">返回首页</a></p></>}
 </BaseLayout>

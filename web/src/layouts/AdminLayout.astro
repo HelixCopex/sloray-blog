@@ -1,12 +1,12 @@
 ---
 import Icon from '../components/ui/Icon.astro';
 import BaseLayout from './BaseLayout.astro';
-import { serverGet, type Session } from '../lib/api';
+import type { Session } from '../lib/api';
+import { serverSession } from '../lib/server-session';
 interface Props { title: string }
 const { title } = Astro.props;
-const cookie = Astro.request.headers.get('cookie') ?? '';
 let session: Session | undefined;
-try { session = await serverGet<Session>('/auth/session', { headers: { cookie } }); } catch { /* 页面显示具体错误。 */ }
+try { session = await serverSession(Astro); } catch { /* 页面显示具体错误。 */ }
 const admin = session?.user?.role === 'admin';
 const current = Astro.url.pathname;
 const links = [

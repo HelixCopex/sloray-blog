@@ -1,7 +1,8 @@
 ---
 import Icon from './ui/Icon.astro';
 import LoadingImage from './ui/LoadingImage.astro';
-import { serverGet, type Session, type PageSummary } from '../lib/api';
+import type { Session, PageSummary } from '../lib/api';
+import { serverSession } from '../lib/server-session';
 import { allPublicPages } from '../lib/pages';
 import Appearance from './islands/Appearance.astro';
 import type { DockContext } from '../lib/dock-context';
@@ -9,9 +10,10 @@ interface Props { context: DockContext }
 const { context } = Astro.props;
 let pages: PageSummary[] = [], user: Session['user'];
 if (!Astro.isPrerendered) {
-  try { pages = (await allPublicPages()).filter(page => page.show_in_nav); } catch {}
-  const cookie = Astro.request.headers.get('cookie');
-  if (cookie) { try { user = (await serverGet<Session>('/auth/session', { headers: { cookie } })).user; } catch {} }
+  [pages, user] = await Promise.all([
+    allPublicPages().then(items => items.filter(page => page.show_in_nav)).catch(() => []),
+    Astro.request.headers.get('cookie') ? serverSession(Astro).then(session => session.user).catch(() => undefined) : undefined,
+  ]);
 }
 const current = Astro.url.pathname;
 const editor = current.match(/^\/admin\/(posts|pages)\/([^/]+)$/);

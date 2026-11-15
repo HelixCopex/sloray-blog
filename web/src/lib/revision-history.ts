@@ -1,5 +1,4 @@
 import { clientGet, type Revision, type RevisionPage } from './api';
-import { revisionView } from './revision-view';
 import { notify } from './toast';
 
 function node<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, className?: string) {
@@ -19,7 +18,7 @@ class RevisionHistory extends HTMLElement {
   private controller?: AbortController;
   private request?: AbortController;
   private generation = 0;
-  private revisions: Revision[] = [];
+  private originals?: Record<string, string | null>;
   private undoText?: string;
   private form?: HTMLFormElement;
   private refreshing = false;
@@ -28,7 +27,6 @@ class RevisionHistory extends HTMLElement {
     this.form = document.querySelector<HTMLFormElement>('#editor') ?? undefined;
     if (!this.form || this.form.dataset.kind !== 'posts') return;
     this.controller = new AbortController(); const { signal } = this.controller;
-    this.revisions = JSON.parse(this.querySelector('[data-revision-seed]')?.textContent ?? '[]');
     this.addEventListener('click', event => {
       const button = (event.target as Element).closest<HTMLButtonElement>('button');
       if (!button || button.disabled || this.form?.dataset.busy) return;
@@ -40,9 +38,11 @@ class RevisionHistory extends HTMLElement {
         body.dispatchEvent(new Event('input', {bubbles:true})); this.sync();
         notify('已撤销正文重置。', 'info'); return;
       }
-      const revision = this.revisions.find(item => item.id === button.dataset.revisionRestore);
-      if (!revision) return;
-      this.undoText = body.value; body.value = revision.body_md;
+      const id = button.dataset.revisionRestore;
+      if (!id) return;
+      const originals = this.originals ??= JSON.parse(this.querySelector('[data-revision-seed]')?.textContent ?? '{}');
+      if (!Object.hasOwn(originals, id)) return;
+      this.undoText = body.value; body.value = originals[id] ?? body.defaultValue;
       body.dispatchEvent(new Event('input', {bubbles:true})); this.sync();
       notify('正文已重置到所选版本，保存后生效。', 'info');
     }, {signal});
@@ -71,9 +71,14 @@ class RevisionHistory extends HTMLElement {
     const generation = ++this.generation; this.refreshing = true;
     this.setAttribute('aria-busy', 'true'); this.sync();
     try {
-      const page = await clientGet<RevisionPage>(`/admin/posts/${encodeURIComponent(id)}/revisions?limit=5`, {signal:AbortSignal.any([request.signal, AbortSignal.timeout(10000)])});
+      const [page, { revisionView }] = await Promise.all([
+        clientGet<RevisionPage>(`/admin/posts/${encodeURIComponent(id)}/revisions?limit=5`, {signal:AbortSignal.any([request.signal, AbortSignal.timeout(10000)])}),
+        import('./revision-view'),
+      ]);
       if (!this.isConnected || generation !== this.generation) return;
-      this.revisions = page.items.slice(0, 5); this.render(); this.error(false);
+      const revisions = page.items.slice(0, 5);
+      this.originals = Object.fromEntries(revisions.map(({ id, body_md }) => [id, body_md]));
+      this.render(revisions, revisionView); this.error(false);
     } catch {
       if (!request.signal.aborted && generation === this.generation && this.isConnected) this.error(true);
     } finally {
@@ -86,11 +91,11 @@ class RevisionHistory extends HTMLElement {
     this.querySelector<HTMLElement>('[data-revision-retry]')!.hidden = !failed;
   }
 
-  private render() {
+  private render(revisions: Revision[], revisionView: typeof import('./revision-view').revisionView) {
     const list = this.querySelector<HTMLElement>('[data-revision-list]')!;
     const fragment = document.createDocumentFragment();
-    this.revisions.forEach((revision, index) => {
-      const view = revisionView(revision, this.revisions[index + 1]);
+    revisions.forEach((revision, index) => {
+      const view = revisionView(revision, revisions[index + 1]);
       const card = node('article', undefined, 'revision-card card card-outlined'); card.dataset.revisionId = revision.id;
       const heading = node('div', undefined, 'revision-heading'), meta = node('div');
       const time = node('time', view.time); time.dateTime = revision.created_at; meta.append(time);
@@ -112,13 +117,13 @@ class RevisionHistory extends HTMLElement {
         const diff = node('div', undefined, 'revision-diff'); diff.setAttribute('role', 'list'); diff.setAttribute('aria-label', '正文变更行');
         for (const row of view.body.rows) {
           const line = node('div', undefined, `diff-row diff-${row.kind}`); line.setAttribute('role', 'listitem');
-          if (row.kind === 'skip') line.append(node('span', row.text));
+          if (row.kind === 'skip') line.textContent = row.text;
           else {
-            const number = node('span', String(row.oldLine ?? row.newLine), 'diff-line'); number.setAttribute('aria-label', row.kind === 'remove' ? '原行号' : '新行号');
-            const sign = node('span', row.kind === 'remove' ? '−' : '+', 'diff-sign'); sign.setAttribute('aria-label', row.kind === 'remove' ? '删除' : '新增');
+            const number = node('span', String(row.oldLine ?? row.newLine), 'diff-line'); number.setAttribute('aria-hidden', 'true');
+            line.setAttribute('aria-label', row.kind === 'remove' ? `删除，原行号 ${row.oldLine}` : `新增，新行号 ${row.newLine}`);
             const text = node('span', row.text, 'diff-text');
             if (row.ending) text.append(node('small', ` [${row.ending}]`, 'diff-ending'));
-            line.append(number, sign, text);
+            line.append(number, row.kind === 'remove' ? '−' : '+', text);
           }
           diff.append(line);
         }
@@ -126,7 +131,7 @@ class RevisionHistory extends HTMLElement {
       }
       card.append(details); fragment.append(card);
     });
-    if (!this.revisions.length) fragment.append(node('p', '尚无修订历史，保存文章后将在此显示。', 'hint'));
+    if (!revisions.length) fragment.append(node('p', '尚无修订历史，保存文章后将在此显示。', 'hint'));
     list.replaceChildren(fragment);
   }
 }

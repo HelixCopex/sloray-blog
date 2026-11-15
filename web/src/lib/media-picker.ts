@@ -1,7 +1,7 @@
 import { mediaMarkdown } from './media-markdown.mjs';
 import { clientGet, clientWrite } from './api';
-import { describeUploadFailure, MediaUploadError, uploadOriginal, type UploadContext } from './media-upload';
-import { runMediaUploadBatch, type UploadEntry } from './media-upload-batch';
+import type { UploadContext } from './media-upload';
+import type { UploadEntry } from './media-upload-batch';
 import type { components } from './schema';
 import { notify } from './toast';
 type Media = components['schemas']['Media'];
@@ -206,6 +206,9 @@ export function bindMediaPicker() {
         : `正在上传第 ${transferred + 1} / ${entries.length} 张图片。`;
     }
     try {
+      const [{ describeUploadFailure, MediaUploadError, uploadOriginal }, { runMediaUploadBatch }] =
+        await Promise.all([import('./media-upload'), import('./media-upload-batch')]);
+      if (!root.isConnected) return;
       const entries = await runMediaUploadBatch<Media>(files, {
         active: () => root.isConnected,
         onChange: updateBatch,
@@ -252,6 +255,11 @@ export function bindMediaPicker() {
       notify(summary, failed.length ? 'error' : pending.length ? 'warning' : 'success', { id: 'media-upload' });
       retryFiles = failed.length ? failed.map(entry => entry.file) : undefined;
       if (!failed.length) input.value = '';
+    } catch {
+      if (root.isConnected) {
+        uploadStatus.textContent = '无法完成上传，请重试。';
+        notify(uploadStatus.textContent, 'error', { id: 'media-upload' });
+      }
     } finally {
       input.disabled = false; refresh.disabled = false; progress.hidden = true; updateSelection();
     }

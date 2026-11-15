@@ -1,5 +1,6 @@
 ---
 import Icon from '../ui/Icon.astro';
+import '../../styles/reading.css';
 interface Props { headings: { depth: number; slug: string; text: string }[] }
 const { headings } = Astro.props;
 const base = Math.min(...headings.map(heading => heading.depth));

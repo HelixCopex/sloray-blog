@@ -7,3 +7,11 @@
 # 这个脚本只做校验/兜底；显式允许它才是可复现的做法。
 allowBuilds:
   esbuild: true
+
+catalog:
+  katex: 0.19.1
+
+# Use the same patched KaTeX for our renderer and micromark's HTML backend.
+# Drop this override once micromark-extension-math accepts KaTeX >=0.18.2.
+overrides:
+  'micromark-extension-math@3.1.0>katex': 'catalog:'

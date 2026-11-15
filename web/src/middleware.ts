@@ -5,16 +5,18 @@ import type { components } from './lib/schema';
 import { createHash } from 'node:crypto';
 // HTML 与 JSON 是不同表示，各自计算 ETag；模板或资源变更也必须使 HTML 失效。
 export const onRequest = defineMiddleware(async (context, next) => {
+  context.locals.theme = defaultTheme;
   if (!context.isPrerendered) {
-    try {
-      const site = await serverGet<components['schemas']['Site']>('/site');
+    const [site, theme] = await Promise.all([
+      serverGet<components['schemas']['Site']>('/site').catch(() => undefined),
+      context.url.pathname.startsWith('/admin/') ? undefined
+        : serverGet<components['schemas']['ThemeState']>('/theme').catch(() => undefined),
+    ]);
+    if (site) {
       context.locals.publicSiteUrl = site.public_site_url ?? undefined;
       context.locals.siteIdentity = site.identity;
-    } catch { /* 未配置或暂不可达时使用构建地址。 */ }
-  }
-  context.locals.theme = defaultTheme;
-  if (!context.isPrerendered && !context.url.pathname.startsWith('/admin/')) {
-    try { context.locals.theme = (await serverGet<components['schemas']['ThemeState']>('/theme')).package; } catch { /* 默认主题可在初始化或故障期间使用。 */ }
+    }
+    if (theme) context.locals.theme = theme.package;
   }
   const response = await next();
   // 动态导航包含登录后的管理入口；共享缓存必须按 Cookie 区分 HTML。

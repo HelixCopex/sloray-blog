@@ -20,6 +20,10 @@ const api = await import(apiUrl);
 const headingsUrl = await compile('markdown');
 const imagesUrl = await compile('markdown-images');
 const markdown = await import(await compile('render-markdown', {
+  "'./markdown-math'": JSON.stringify(await compile('markdown-math', {
+    "'katex'": JSON.stringify(import.meta.resolve('katex')),
+  })),
+  "'remark-math'": JSON.stringify(import.meta.resolve('remark-math')),
   "'./markdown-alerts'": JSON.stringify(await compile('markdown-alerts')),
   "'./markdown'": JSON.stringify(headingsUrl),
   "'./markdown-images'": JSON.stringify(imagesUrl),
@@ -98,6 +102,38 @@ test('Mermaid fences retain their exact source for isolated diagrams and no-scri
   assert.match(html, /<details open><summary>Mermaid 图表源码<\/summary><pre[^>]*><code class="language-mermaid">/);
   assert.match(html, /flowchart LR\nA\["甲 (?:&#x3C;|&lt;) 乙"\] (?:-->|--&#x3E;|--&gt;) B\n<\/code>/);
   assert.doesNotMatch(html, /<iframe|<svg/);
+});
+test('GitHub math produces native MathML for inline, backtick, display and fenced TeX', async () => {
+  const article = await markdown.renderArticle([
+    '# 平均值 $x_1$', '设 $`x_i`$ 为距离。', '$$\\frac{a}{b}$$',
+    '$$\n\\sqrt{x_1}\n$$', '```math\n\\sum_{i=1}^n x_i\n```',
+  ].join('\n\n'));
+  assert.equal((article.code.match(/<math /g) ?? []).length, 5);
+  assert.equal((article.code.match(/display="block"/g) ?? []).length, 3);
+  assert.equal((article.code.match(/class="math-display" role="region"/g) ?? []).length, 3);
+  assert.match(article.code, /<mfrac>/);
+  assert.match(article.code, /<msqrt>/);
+  assert.match(article.code, /<annotation encoding="application\/x-tex">x_i<\/annotation>/);
+  assert.equal(article.headings[0].text, '平均值 x_1');
+  assert.doesNotMatch(article.code, /sloray-formula|<script|<link/);
+});
+test('math leaves code, escaped dollars and invalid TeX readable', async () => {
+  const html = await markdown.renderMarkdown([
+    '售价 \\$5，示例 `$x$`。', '```text\n$x_1$\n```', '$\\frac{1}$',
+    '<sloray-formula data-index="0"><code>普通文字</code></sloray-formula>', '$x^2$',
+  ].join('\n\n'));
+  assert.equal((html.match(/<math /g) ?? []).length, 1);
+  assert.match(html, /售价 \$5，示例 <code>\$x\$<\/code>/);
+  assert.match(html, /<code class="language-math">\\frac\{1\}<\/code>/);
+  assert.match(html, /<code>普通文字<\/code>/);
+});
+test('math keeps external links and images disabled and preserves author HTML sanitization', async () => {
+  const html = await markdown.renderMarkdown([
+    '$\\href{https://example.org}{x}$', '$\\includegraphics{https://example.org/plot.png}$',
+    '<math style="border:99px"><mi>authored</mi></math>',
+  ].join('\n\n'));
+  assert.doesNotMatch(html, /<a\s|<img\s|<mglyph\s|(?:src|href)="https?:|border:99px/);
+  assert.match(html, /authored/);
 });
 test('GFM preserves aligned tables, checked and nested tasks, autolinks and literal punctuation', async () => {
   const article = await markdown.renderMarkdown([
@@ -205,6 +241,21 @@ test('theme preview uses the chosen block order and escapes all HTML text', () =
   const html = previewHtml(p, 'body{}');
   assert.ok(html.indexOf('文章</h2>') < html.indexOf('class="hero"'));
   assert.match(html, /&lt;img/); assert.doesNotMatch(html, /<script|<img src=x/); assert.match(html, /Content-Security-Policy/);
+});
+test('default and custom theme fonts retain their cascade in the page and preview', async () => {
+  const base = await fs.readFile(new URL('../src/styles/material.css', import.meta.url), 'utf8');
+  assert.match(base, /--ui-sans: "Sloray Han", system-ui;/);
+  assert.match(base, /--font: var\(--ui-sans, system-ui\);/);
+  assert.match(themeCss(defaultTheme), /--font:var\(--ui-sans,system-ui\);/);
+  for (const font of ['serif', 'mono']) {
+    const family = font === 'serif' ? 'ui-serif' : 'ui-monospace';
+    const theme = { ...defaultTheme, font, css: ':root{--font:custom-family}' };
+    const html = previewHtml(theme, base);
+    for (const styles of [themeCss(theme), html]) {
+      const selected = styles.indexOf('--font:' + family);
+      assert.ok(selected >= 0 && selected < styles.indexOf('--font:custom-family'));
+    }
+  }
 });
 test('CSS cannot terminate style elements and theme dimensions stay bounded', () => {
   const p = structuredClone(defaultTheme); p.css = '</style><script>alert(1)</script>'; p.layout.width = Infinity; p.layout.columns = 100;

@@ -6,7 +6,8 @@ import MediaPicker from '../../../components/MediaPicker.astro';
 import MarkdownEditor from '../../../components/MarkdownEditor.astro';
 import CoverPicker from '../../../components/CoverPicker.astro';
 import RevisionHistory from '../../../components/RevisionHistory.astro';
-import { serverGet, ApiRequestError, type Session, type Post, type RevisionPage } from '../../../lib/api';
+import { serverGet, ApiRequestError, type Post, type RevisionPage } from '../../../lib/api';
+import { serverSession } from '../../../lib/server-session';
 Astro.response.headers.set('Cache-Control', 'no-store');
 const id = Astro.params.id ?? 'new';
 const cookie = Astro.request.headers.get('cookie') ?? '';
@@ -16,14 +17,16 @@ let revisionsFailed = false;
 let failed = false;
 let admin = false;
 try {
-  const session = await serverGet<Session>('/auth/session', { headers: { cookie } });
+  const session = await serverSession(Astro);
   if (!session.user) return Astro.redirect('/login');
   admin = session.user.role === 'admin';
   if (id !== 'new') {
-    post = await serverGet<Post>(`/admin/posts/${encodeURIComponent(id)}`, { headers: { cookie } });
-    try {
-      revisions = await serverGet<RevisionPage>(`/admin/posts/${encodeURIComponent(id)}/revisions?limit=5`, { headers: { cookie } });
-    } catch { revisionsFailed = true; }
+    const path = `/admin/posts/${encodeURIComponent(id)}`;
+    [post, revisions] = await Promise.all([
+      serverGet<Post>(path, { headers: { cookie } }),
+      serverGet<RevisionPage>(`${path}/revisions?limit=5`, { headers: { cookie } }).catch(() => undefined),
+    ]);
+    revisionsFailed = !revisions;
   }
 } catch (error) {
   failed = true;
@@ -51,7 +54,7 @@ const localDate = post?.published_at ? new Date(new Date(post.published_at).getT
       {post && <button data-delete-content type="button" class="text danger editor-action-fallback"><Icon name="delete" />删除文章</button>}
     </form>
     {admin && <MediaPicker allowCover />}
-    <RevisionHistory page={revisions} failed={revisionsFailed} />
+    <RevisionHistory page={revisions} initialBody={post?.body_md} failed={revisionsFailed} />
   </>}
 </AdminLayout>
 <script>

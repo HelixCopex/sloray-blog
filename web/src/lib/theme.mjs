@@ -21,7 +21,7 @@ const neutrals = {
 const roles = ['surface','surface-container','surface-high','on-surface','on-surface-variant','outline','outline-variant'];
 const declarations = colors => roles.map((role, i) => `--${role}:${colors[i]}`).join(';');
 const fonts = {
-  sans: 'ui-sans-serif,system-ui,-apple-system,"Noto Sans SC",sans-serif',
+  sans: 'var(--ui-sans,system-ui)',
   serif: 'ui-serif,"Noto Serif SC",serif', mono: 'ui-monospace,"Noto Sans Mono",monospace',
 };
 /** Escape the HTML parser delimiter while preserving CSS meaning. */

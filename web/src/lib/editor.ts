@@ -1,5 +1,4 @@
 import { clientWrite, ApiRequestError, type Post, type Page, type WritePost, type WritePage } from './api';
-import { prepareImageDimensions } from './editor-images';
 import { notify } from './toast';
 
 export function bindEditor() {
@@ -63,6 +62,7 @@ export function bindEditor() {
     controls.forEach(control => { control.disabled = true; });
     form.dataset.busy = 'true'; syncDock();
     try {
+      const { prepareImageDimensions } = await import('./editor-images');
       const prepared = await prepareImageDimensions(body.body_md);
       body.body_md = prepared.markdown;
       const textarea = form.querySelector<HTMLTextAreaElement>('[name=body_md]')!;
