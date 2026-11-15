@@ -5,6 +5,7 @@ import { testExperience, testIdentity } from './experience-browser.mjs';
 import { testMotion } from './motion-browser.mjs';
 import { testNavigationMotion } from './navigation-motion.mjs';
 import { testAdminChrome } from './admin-experience.mjs';
+import { testRichMarkdown } from './markdown-browser.mjs';
 import { testRevisions } from './revisions-browser.mjs';
 import { testMediaBatch } from './media-browser.mjs';
 import { testLoginDesign, testSettingsDesign } from './forms-browser.mjs';
@@ -81,6 +82,7 @@ try {
   await page.getByRole('button', {name:'登录',exact:true}).click();
   await page.waitForURL('**/admin/posts');
   await testAdminChrome(page, origin, audit);
+  await testRichMarkdown(page, origin, audit);
   await testRevisions(page, context, origin, audit);
   check(await page.getByRole('link', {name:'管理后台',exact:true}).count() === 1, 'logged-in admin entry missing');
   await testSettingsDesign(page, origin, audit);

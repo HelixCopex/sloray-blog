@@ -20,6 +20,7 @@ const api = await import(apiUrl);
 const headingsUrl = await compile('markdown');
 const imagesUrl = await compile('markdown-images');
 const markdown = await import(await compile('render-markdown', {
+  "'./markdown-alerts'": JSON.stringify(await compile('markdown-alerts')),
   "'./markdown'": JSON.stringify(headingsUrl),
   "'./markdown-images'": JSON.stringify(imagesUrl),
   "'@astrojs/markdown-remark'": JSON.stringify(pathToFileURL(require.resolve('@astrojs/markdown-remark')).href),
@@ -90,6 +91,14 @@ test('Markdown headings saturate at h6 and plain text remains escaped', async ()
   const html = await markdown.renderMarkdown('###### 最深层\n\n&lt;script&gt;文字&lt;/script&gt;');
   assert.match(html, /<h6/); assert.doesNotMatch(html, /<h7|<script/);
 });
+test('Mermaid fences retain their exact source for isolated diagrams and no-script reading', async () => {
+  const source = 'flowchart LR\nA["甲 < 乙"] --> B\n';
+  const html = await markdown.renderMarkdown('```mermaid\n' + source + '```\n\n```text\nmermaid\n```');
+  assert.equal((html.match(/<mermaid-diagram>/g) ?? []).length, 1);
+  assert.match(html, /<details open><summary>Mermaid 图表源码<\/summary><pre[^>]*><code class="language-mermaid">/);
+  assert.match(html, /flowchart LR\nA\["甲 (?:&#x3C;|&lt;) 乙"\] (?:-->|--&#x3E;|--&gt;) B\n<\/code>/);
+  assert.doesNotMatch(html, /<iframe|<svg/);
+});
 test('GFM preserves aligned tables, checked and nested tasks, autolinks and literal punctuation', async () => {
   const article = await markdown.renderMarkdown([
     '| Name | Count |', '| :--- | ---: |', '| A\\|B | 2 |', '',
@@ -104,6 +113,30 @@ test('GFM preserves aligned tables, checked and nested tasks, autolinks and lite
   assert.match(article, /<del>Removed<\/del> "verbatim" -- \.\.\./);
   assert.match(article, /href="http:\/\/www\.example\.com"/);
   assert.match(article, /href="mailto:dev@example\.com"/);
+});
+test('GitHub alerts preserve formatted bodies and use five labeled, static note types', async () => {
+  const kinds = ['NOTE','TIP','IMPORTANT','WARNING','CAUTION'];
+  const content = kinds.map((kind, index) => {
+    const gap = index === 0 ? '  \r\n' : '\r\n>\r\n';
+    return `> [!${kind}]${gap}> **记录**\r\n>\r\n> - 第一项\r\n> - 第二项`;
+  }).join('\r\n\r\n');
+  const { code, headings } = await markdown.renderArticle(content);
+  assert.equal(headings.length, 0);
+  for (const kind of kinds) assert.ok(code.includes(`class="markdown-alert markdown-alert-${kind.toLowerCase()}" role="note"`));
+  for (const label of ['说明','提示','重要','警告','当心']) assert.ok(code.includes(`</svg>${label}</p>`));
+  assert.equal((code.match(/<strong>记录<\/strong>/g) ?? []).length, 5);
+  assert.equal((code.match(/<li>第二项<\/li>/g) ?? []).length, 5);
+  assert.doesNotMatch(code, /\[!|<br>|role="alert"/);
+});
+test('only standalone Markdown markers in top-level quotes become alerts', async () => {
+  const html = await markdown.renderMarkdown([
+    '> [!TIP] shares a line', '', '> [!OTHER]\n> text', '', '> \\[!NOTE]\n> literal',
+    '', '> &#91;!NOTE]\n> literal', '', '> `[!WARNING]`\n> literal',
+    '', '- item\n  > [!CAUTION]\n  > nested', '', '> outer\n>\n> > [!TIP]\n> > nested',
+    '', '```md\n> [!IMPORTANT]\n> example\n```', '', '<blockquote><p>[!NOTE]\nraw</p></blockquote>',
+  ].join('\n'));
+  assert.doesNotMatch(html, /class="markdown-alert/);
+  assert.match(html, /<blockquote>/);
 });
 test('safe HTML and generated syntax colors survive sanitization while author styles are removed', async () => {
   const article = await markdown.renderMarkdown([

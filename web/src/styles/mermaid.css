@@ -1,0 +1,23 @@
+@layer material, layout, components;
+@layer layout {
+  mermaid-diagram { display: block; position: relative; margin-block: 1rem; }
+  .prose mermaid-diagram details { margin: 0; }
+  .mermaid-viewport {
+    max-block-size: 75dvh;
+    overflow: auto;
+    padding: clamp(.5rem, 2vw, 1rem);
+    background: var(--surface);
+    border: 1px solid var(--outline-variant);
+    border-radius: 16px;
+  }
+  mermaid-diagram:not([data-state=ready]) .mermaid-viewport { position: absolute; visibility: hidden; }
+  .mermaid-viewport iframe {
+    display: block;
+    border: 0;
+    margin-inline: auto;
+    inline-size: clamp(calc(var(--diagram-width) * .85), 100%, var(--diagram-width));
+    block-size: auto;
+  }
+  .prose mermaid-diagram[data-state=ready] details { border: 0; padding: 0; }
+  .prose mermaid-diagram[data-state=ready] summary { font-size: .875rem; }
+}

@@ -66,6 +66,14 @@ theme-workbench { display: block; }
 .editor-columns textarea { font-family: ui-monospace,monospace; }
 .preview-label { font-size: 1rem; margin: 1rem 0 .3rem; }
 [data-markdown-preview] { min-height: 10rem; max-height: 40rem; overflow: auto; padding: 1rem; border: 1px solid var(--border); border-radius: 12px; }
+@media screen and (scripting: enabled) {
+ /* 预览靠近视口时移除延迟标记，键盘与片段导航也能直接使用完整布局。 */
+ [data-defer-preview] [data-markdown-preview]:not(:focus-within, :has(:target)) > :not(h1,h2,h3,h4,h5,h6,hr) {
+   content-visibility: auto;
+   contain-intrinsic-block-size: auto 6rem;
+   overflow-clip-margin: 4px;
+ }
+}
 .checkbox-label { display: flex; gap: .75rem; align-items: center; }
 .cover-picker .cover { display: block; max-height: 180px; width: auto; margin-block: 1rem; }
 dialog { width: min(62rem,calc(100% - 2rem)); max-height: calc(100dvh - 2rem); padding: 1.5rem; border: 0; border-radius: 28px; background: var(--surface-high); color: var(--fg); box-shadow: var(--elevation-3, 0 8px 24px rgb(0 0 0 / .18)); }

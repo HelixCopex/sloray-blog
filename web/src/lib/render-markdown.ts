@@ -3,6 +3,7 @@ import { createMarkdownProcessor, rehypeShiki } from '@astrojs/markdown-remark';
 import rehypeRaw from 'rehype-raw';
 import rehypeSanitize from 'rehype-sanitize';
 import { articleComponents } from './markdown';
+import { githubAlerts } from './markdown-alerts';
 import { imageDimensions, imageFrames, type ContentImage } from './markdown-images';
 
 const processor = createMarkdownProcessor({
@@ -22,8 +23,9 @@ const processor = createMarkdownProcessor({
   rehypePlugins: [
     rehypeRaw,
     [rehypeSanitize, { strip: ['script', 'style', 'iframe', 'object', 'textarea', 'title', 'noembed', 'noframes', 'xmp', 'plaintext'] }],
-    [rehypeShiki, { theme: 'css-variables' }],
+    function () { return rehypeShiki.call(this, { theme: 'css-variables' }, ['mermaid']); },
     articleComponents,
+    githubAlerts,
     imageFrames,
   ],
 });

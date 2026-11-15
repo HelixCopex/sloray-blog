@@ -44,6 +44,19 @@ export function articleComponents() {
         } else if (node.tagName === 'pre') {
           delete props.tabindex; // Shiki emits the HTML spelling; HAST uses tabIndex.
           Object.assign(props, { role: 'region', tabIndex: 0, ariaLabel: '代码块，可水平滚动' });
+          const classes = node.children?.[0]?.properties?.className;
+          if (Array.isArray(classes) && classes.includes('language-mermaid')) {
+            parent.children![index] = {
+              type: 'element', tagName: 'mermaid-diagram',
+              children: [{
+                type: 'element', tagName: 'details', properties: { open: true },
+                children: [
+                  { type: 'element', tagName: 'summary', children: [{ type: 'text', value: 'Mermaid 图表源码' }] },
+                  node,
+                ],
+              }],
+            };
+          }
         } else if (node.tagName === 'table') {
           parent.children![index] = {
             type: 'element',

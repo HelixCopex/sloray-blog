@@ -36,8 +36,8 @@ class ReadingToc extends HTMLElement {
       }
     };
     const queue = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; update(); }); };
-    const rebuild = () => {
-      headings = findHeadings();
+    const rebuild = (next: HTMLElement[]) => {
+      headings = next;
       const used = new Set([...document.querySelectorAll<HTMLElement>('[id]')].map(el => el.id));
       const base = Math.min(...headings.map(heading => Number(heading.tagName.slice(1))));
       links = headings.map((heading, i) => {
@@ -70,12 +70,19 @@ class ReadingToc extends HTMLElement {
     window.addEventListener('scroll', queue, { passive: true, signal });
     window.addEventListener('resize', queue, { signal });
     const resize = new ResizeObserver(queue); resize.observe(prose);
-    const mutation = new MutationObserver(rebuild);
+    const mutation = new MutationObserver(() => {
+      const next = findHeadings();
+      // Loading a diagram also changes the article DOM. Keep the reader's focused link in place.
+      if (next.length === headings.length && next.every((heading, i) =>
+        heading === headings[i] && heading.id === links[i].dataset.headingId && heading.textContent === links[i].textContent
+      )) return;
+      rebuild(next);
+    });
     mutation.observe(prose, { subtree: true, childList: true, characterData: true });
     syncMenu();
     // Reuse the SSR links on first paint. Islands or headings without an ID still need rebuilding.
     if (headings.length === links.length && headings.every((h, i) => h.id && h.id === links[i].dataset.headingId)) update();
-    else rebuild();
+    else rebuild(headings);
     this.dataset.ready = 'true';
     this.cleanup = () => { controller.abort(); resize.disconnect(); mutation.disconnect(); cancelAnimationFrame(frame); };
   }
