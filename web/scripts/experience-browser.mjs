@@ -76,8 +76,16 @@ async function testReadingToc(page, origin, audit) {
   await page.locator('.prose').evaluate(el => { const h = document.createElement('h2'); h.textContent = '动态新增章节'; el.append(h); });
   await toc.locator('summary').click();
   await nav.getByRole('link',{name:'动态新增章节',exact:true}).waitFor();
+  await page.addInitScript(() => {
+    document.addEventListener('readystatechange', () => {
+      if (document.readyState === 'interactive') {
+        window.__initialTocOpen = document.querySelector('reading-toc details')?.open;
+      }
+    });
+  });
   await page.goto(origin + '/toc-page');
   await page.locator('reading-toc[data-ready="true"]').waitFor();
+  check(await page.evaluate(() => window.__initialTocOpen === false), 'mobile TOC starts expanded and shifts the article');
   check(await page.getByRole('navigation',{name:'正文目录'}).locator('a').count() === 0, 'closed mobile TOC unexpectedly visible');
   await page.locator('reading-toc summary').click();
   check(await page.getByRole('navigation',{name:'正文目录'}).getByRole('link').count() === 4, 'page TOC missing');

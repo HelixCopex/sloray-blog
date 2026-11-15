@@ -1,0 +1,6 @@
+---
+import '../styles/prose.css';
+interface Props { html: string; preview?: boolean }
+const { html, preview } = Astro.props;
+---
+<div class="prose" data-markdown-preview={preview ? '' : undefined} set:html={html} />

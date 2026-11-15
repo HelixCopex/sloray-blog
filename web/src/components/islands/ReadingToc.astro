@@ -8,7 +8,11 @@ const hidden = headings.length === 0 ? true : undefined;
 ---
 <reading-toc class="reading-toc" hidden={hidden}>
   <details open>
-    <summary><Icon name="menu" /><span>正文目录</span><span class="toc-current" data-toc-current></span><Icon name="expand" /></summary>
+    <summary><Icon name="menu" /><span>正文目录</span><span class="toc-current" data-toc-current>{headings[0]?.text}</span><Icon name="expand" /></summary>
+    <!-- Set the initial mobile layout before parsing the list. Without JS the native disclosure stays open. -->
+    <script is:inline>
+      if (matchMedia('(max-width: 999px)').matches) document.currentScript.closest('details')?.removeAttribute('open');
+    </script>
     <nav aria-label="正文目录">
       <p class="toc-caption">正文目录</p>
       <ol data-toc-list>{headings.map(heading => <li style={`--toc-depth:${heading.depth - base}`}><a href={`#${encodeURIComponent(heading.slug)}`} data-heading-id={heading.slug}>{heading.text}</a></li>)}</ol>

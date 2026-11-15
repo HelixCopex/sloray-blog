@@ -35,8 +35,6 @@
   [data-reading-progress]::-webkit-progress-bar { background: transparent; }
   [data-reading-progress]::-webkit-progress-value { background: var(--primary); }
   [data-reading-progress]::-moz-progress-bar { background: var(--primary); }
-  .prose :is(h2,h3,h4,h5,h6) { scroll-margin-top: 7rem; }
-  @media (min-width: 1000px) { .prose :is(h2,h3,h4,h5,h6) { scroll-margin-top: 3rem; } }
   .composer-row { background: var(--surface-container); }
   .composer-widget { border-top: 1px solid var(--border); padding-block: .5rem; }
   .composer-row .actions button { min-width: 0; padding-inline: .8rem; }

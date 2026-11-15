@@ -1,16 +1,72 @@
-/** 文章标题是页面唯一 h1；Markdown 标题在文章内部从 h2 起。 */
-interface Element { type: string; tagName?: string; children?: Element[]; properties?: Record<string, unknown> }
-export function articleHeadings() {
-  return (tree: Element) => {
-    function visit(node: Element) {
-      if (node.type === 'element' && /^h[1-6]$/.test(node.tagName ?? '')) {
-        node.tagName = `h${Math.min(Number(node.tagName!.slice(1)) + 1, 6)}`;
-      }
-      if (node.type === 'element' && node.tagName === 'pre') {
-        node.properties = { ...node.properties, tabIndex: 0, ariaLabel: '代码块，可水平滚动' };
-      }
-      node.children?.forEach(visit);
+interface Node {
+  type: string;
+  value?: string;
+  tagName?: string;
+  children?: Node[];
+  properties?: Record<string, unknown>;
+}
+
+function inlineText(node: Node): string {
+  if (node.type === 'text') return node.value ?? '';
+  if (node.tagName === 'img') return String(node.properties?.alt ?? '');
+  if (node.tagName === 'br') return ' ';
+  return node.children?.map(inlineText).join('') ?? '';
+}
+
+function labelTask(item: Node) {
+  const first = item.children?.find(child => child.type === 'element');
+  const line = first?.tagName === 'p' ? first : item;
+  const [input, ...siblings] = line.children ?? [];
+  if (input?.tagName !== 'input' || !input.properties) return;
+  const end = siblings.findIndex(child => ['ul', 'ol', 'blockquote', 'pre', 'p', 'table'].includes(child.tagName ?? ''));
+  const text = (end < 0 ? siblings : siblings.slice(0, end)).map(inlineText).join('').trim();
+  input.properties.ariaLabel = text.slice(0, 160) || '任务状态';
+}
+
+/** Decorate the sanitized HAST so reading and preview work without client JavaScript. */
+export function articleComponents() {
+  return (tree: Node) => {
+    const ids = new Set<string>();
+    const fragmentLinks: Node[] = [];
+
+    function visit(parent: Node) {
+      parent.children?.forEach((node, index) => {
+        if (node.type !== 'element') return;
+        const props = node.properties ??= {};
+        if (typeof props.id === 'string') ids.add(props.id);
+        if (node.tagName === 'a' && typeof props.href === 'string' && props.href.startsWith('#')) {
+          fragmentLinks.push(node);
+        }
+
+        if (/^h[1-6]$/.test(node.tagName ?? '')) {
+          // Keep the post title as the page's only h1.
+          node.tagName = `h${Math.min(Number(node.tagName!.slice(1)) + 1, 6)}`;
+        } else if (node.tagName === 'pre') {
+          delete props.tabindex; // Shiki emits the HTML spelling; HAST uses tabIndex.
+          Object.assign(props, { role: 'region', tabIndex: 0, ariaLabel: '代码块，可水平滚动' });
+        } else if (node.tagName === 'table') {
+          parent.children![index] = {
+            type: 'element',
+            tagName: 'div',
+            properties: { className: ['markdown-table'], role: 'region', tabIndex: 0, ariaLabel: '数据表，可水平滚动' },
+            children: [node],
+          };
+        } else if (node.tagName === 'li' && Array.isArray(props.className) && props.className.includes('task-list-item')) {
+          labelTask(node);
+        }
+        visit(node);
+      });
     }
     visit(tree);
+
+    // Sanitization namespaces IDs but leaves href alone. Reconnect local HTML
+    // anchors and both directions of footnotes, including percent-encoded IDs.
+    for (const link of fragmentLinks) {
+      const fragment = (link.properties!.href as string).slice(1);
+      let decoded = fragment;
+      try { decoded = decodeURIComponent(fragment); } catch { /* A literal % is valid in an ID. */ }
+      const target = [fragment, decoded].map(id => `user-content-${id}`).find(id => ids.has(id));
+      if (target) link.properties!.href = `#${encodeURIComponent(target)}`;
+    }
   };
 }

@@ -1,4 +1,5 @@
 ---
+import MarkdownBody from '../../components/MarkdownBody.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import LoadingImage from '../../components/ui/LoadingImage.astro';
 import { serverGet, ApiRequestError, type Post } from '../../lib/api';
@@ -36,7 +37,7 @@ const jsonLd = post && JSON.stringify({ '@context': 'https://schema.org', '@type
     </header>
     <div class="reading-layout">
     <div class="reading-content">
-    <div class="prose" set:html={content} />
+    <MarkdownBody html={content} />
     <ul class="tag-list">{post.tags.map(tag => <li><a href={`/tags/${encodeURIComponent(tag.slug)}`}>{tag.name}</a></li>)}</ul>
     <script type="application/ld+json" set:html={jsonLd} />
     <Discussion id={post.id} slug={post.slug} />

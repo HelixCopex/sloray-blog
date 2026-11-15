@@ -1,0 +1,154 @@
+/* This route stylesheet can load before BaseLayout on a direct visit. */
+@layer material, layout, components;
+@layer layout {
+  .prose {
+    min-inline-size: 0;
+    color: var(--on-surface);
+    font-size: 1rem;
+    line-height: 1.5rem;
+    letter-spacing: .03125rem;
+    overflow-wrap: anywhere;
+  }
+
+  .prose :is(h2, h3, h4, h5, h6) {
+    margin-block: 2rem .75rem;
+    color: var(--on-surface);
+    font-weight: 400;
+    letter-spacing: 0;
+    text-wrap: balance;
+    scroll-margin-top: 7rem;
+  }
+  .prose h2 { font-size: 1.75rem; line-height: 2.25rem; }
+  .prose h3 { font-size: 1.5rem; line-height: 2rem; }
+  .prose h4 { font-size: 1.375rem; line-height: 1.75rem; }
+  .prose h5 { font-size: 1rem; line-height: 1.5rem; font-weight: 500; letter-spacing: .009375rem; }
+  .prose h6 { font-size: .875rem; line-height: 1.25rem; font-weight: 500; letter-spacing: .00625rem; }
+  .prose :is(p, ol, ul, dl, pre, blockquote, details, .markdown-table) { margin-block: 1rem; }
+  .prose > :first-child, .prose :is(blockquote, li) > :first-child { margin-block-start: 0; }
+  .prose > :last-child, .prose :is(blockquote, li) > :last-child { margin-block-end: 0; }
+  .prose a { color: var(--primary); text-decoration: underline; text-underline-offset: .18em; }
+  .prose a:hover { text-decoration-thickness: .125em; }
+  .prose img { max-inline-size: 100%; block-size: auto; border-radius: 16px; }
+  .prose hr { border: 0; border-block-start: 1px solid var(--outline-variant); margin-block: 2rem; }
+
+  .prose :is(ol, ul) { padding-inline-start: 1.75rem; }
+  .prose li + li, .prose li :is(ul, ol) { margin-block-start: .375rem; }
+  .prose li::marker { color: var(--on-surface-variant); }
+  .prose .task-list-item { list-style-type: none; }
+  .prose .task-list-item input[type=checkbox] {
+    appearance: none;
+    display: inline-grid;
+    place-items: center;
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+    min-height: 0;
+    margin: 0 .25rem 0 -1.625rem;
+    padding: 0;
+    border: 2px solid var(--on-surface-variant);
+    border-radius: 3px;
+    background: transparent;
+    opacity: 1;
+    vertical-align: -.15em;
+  }
+  .prose .task-list-item input:checked {
+    border-color: var(--primary);
+    background: var(--primary);
+  }
+  .prose .task-list-item input:checked::after {
+    content: '';
+    inline-size: .55rem;
+    block-size: .3rem;
+    border: solid var(--on-primary);
+    border-width: 0 0 2px 2px;
+    transform: translateY(-1px) rotate(-45deg);
+  }
+
+  .prose blockquote {
+    margin-inline: 0;
+    padding: .875rem 1rem;
+    border-inline-start: 4px solid var(--primary);
+    border-start-end-radius: 12px;
+    border-end-end-radius: 12px;
+    background: var(--surface-container);
+  }
+  .prose blockquote blockquote { background: var(--surface-high); }
+  .prose :is(code, kbd, samp) {
+    font-family: ui-monospace, monospace;
+    font-size: .875em;
+    letter-spacing: 0;
+  }
+  .prose :is(:not(pre) > code, kbd, samp) {
+    padding: .125em .375em;
+    border-radius: 4px;
+    color: var(--on-surface);
+    background: var(--surface-high);
+    box-decoration-break: clone;
+  }
+  .prose kbd { border: 1px solid var(--outline-variant); border-block-end-width: 2px; }
+  .prose pre {
+    --astro-code-foreground: var(--on-surface);
+    --astro-code-background: var(--surface-container);
+    --astro-code-token-keyword: var(--primary);
+    --astro-code-token-constant: var(--primary);
+    --astro-code-token-function: var(--primary);
+    --astro-code-token-link: var(--primary);
+    --astro-code-token-comment: var(--on-surface-variant);
+    --astro-code-token-punctuation: var(--on-surface-variant);
+    --astro-code-token-parameter: var(--on-surface);
+    --astro-code-token-string: var(--success);
+    --astro-code-token-string-expression: var(--success);
+    max-inline-size: 100%;
+    padding: 1rem;
+    overflow-x: auto;
+    border: 1px solid var(--outline-variant);
+    border-radius: 12px;
+    background: var(--surface-container);
+    font: .875rem/1.5rem ui-monospace, monospace;
+    letter-spacing: 0;
+    tab-size: 4;
+  }
+  .prose pre code { font: inherit; }
+  .prose pre[data-language]:not([data-language='plaintext'])::before {
+    content: attr(data-language);
+    display: block;
+    margin-block-end: .5rem;
+    color: var(--on-surface-variant);
+    font: 500 .75rem/1rem var(--font);
+    letter-spacing: .03125rem;
+  }
+
+  .prose .markdown-table {
+    overflow-x: auto;
+    border: 1px solid var(--outline-variant);
+    border-radius: 12px;
+    background: var(--surface);
+  }
+  .prose table { width: 100%; border-collapse: collapse; font-size: .875rem; line-height: 1.25rem; }
+  .prose :is(th, td) {
+    min-inline-size: 5rem;
+    padding: .75rem 1rem;
+    border-block-end: 1px solid var(--outline-variant);
+    overflow-wrap: normal;
+  }
+  .prose th { background: var(--surface-container); font-weight: 600; }
+  .prose th:not([align]) { text-align: start; }
+  .prose tbody:last-child > tr:last-child > td { border-block-end: 0; }
+
+  .prose details { padding: 0 1rem; border: 1px solid var(--outline-variant); border-radius: 12px; }
+  .prose details[open] { padding-block-end: 1rem; }
+  .prose details > summary { min-height: 48px; padding-block: .75rem; color: var(--primary); font-weight: 500; cursor: pointer; }
+  .prose details > :last-child { margin-block-end: 0; }
+  .prose .footnotes { margin-block-start: 2rem; padding-block-start: 1rem; border-block-start: 1px solid var(--outline-variant); }
+  .prose .footnotes h2 { margin-block: 0 .5rem; font-size: 1rem; line-height: 1.5rem; font-weight: 500; }
+  .prose .footnotes ol { margin: 0; font-size: .875rem; line-height: 1.25rem; }
+  .prose [data-footnote-ref], .prose .data-footnote-backref { scroll-margin-block: 8rem; }
+  .prose .footnotes li[id] { scroll-margin-block: 8rem; }
+
+  @media (min-width: 1000px) {
+    .prose :is(h2, h3, h4, h5, h6) { scroll-margin-top: 3rem; }
+  }
+  @media (forced-colors: active) {
+    .prose .task-list-item input[type=checkbox] { appearance: auto; }
+    .prose .task-list-item input:checked::after { content: none; }
+  }
+}

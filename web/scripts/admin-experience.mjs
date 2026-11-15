@@ -1,4 +1,49 @@
 function check(value, message) { if (!value) throw new Error(message); }
+
+async function checkTabSlide(page, navigate, axis) {
+  await page.evaluate(() => {
+    const nav = document.querySelector('.admin-bar nav');
+    const current = () => nav.querySelector('[aria-current=page] .admin-tab-indicator');
+    const position = element => {
+      const rect = element.getBoundingClientRect(), bar = nav.getBoundingClientRect();
+      return {x:rect.x - bar.x,y:rect.y - bar.y};
+    };
+    const from = position(current());
+    delete window.__tabSlide;
+    document.addEventListener('astro:after-swap', () => {
+      const indicator = current(), animation = indicator.getAnimations().find(a => a.id === 'admin-tab-slide');
+      const to = position(indicator.parentElement);
+      if (!animation) { window.__tabSlide = {from,to,end:position(indicator)}; return; }
+      animation.pause(); animation.currentTime = 0;
+      const start = position(indicator);
+      animation.currentTime = animation.effect.getTiming().duration / 2;
+      const middle = position(indicator);
+      animation.finish();
+      window.__tabSlide = {from,to,start,middle,end:position(indicator)};
+    }, {once:true});
+  });
+  await navigate();
+  const sample = await (await page.waitForFunction(() => window.__tabSlide)).jsonValue();
+  for (const key of ['x','y']) check(Math.abs(sample.to[key] - sample.end[key]) < 1, 'indicator missed selected tab');
+  if (!axis) { check(!sample.middle, 'reduced motion animated the indicator'); return; }
+  check(sample.start && Math.abs(sample.start[axis] - sample.from[axis]) < 1, 'indicator jumped from its old tab');
+  const progress = (sample.middle[axis] - sample.from[axis]) / (sample.to[axis] - sample.from[axis]);
+  check(progress > 0 && progress < 1, 'indicator did not travel between the tabs');
+}
+
+export async function testAdminTabMotion(page) {
+  const nav = page.getByRole('navigation',{name:'后台导航'});
+  const viewport = page.viewportSize();
+  await checkTabSlide(page, () => nav.getByRole('link',{name:'媒体',exact:true}).click(), 'x');
+  await page.setViewportSize({width:320,height:844});
+  await checkTabSlide(page, () => nav.getByRole('link',{name:'账号',exact:true}).click(), 'y');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await checkTabSlide(page, () => page.goBack(), null);
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.setViewportSize(viewport);
+  console.log('PASS 后台高亮横移、窄屏跨行滑动中间帧与减少动态效果下历史返回');
+}
+
 export async function testAdminChrome(page, origin, audit) {
   await page.goto(origin + '/admin/posts');
   check(await page.getByRole('link',{name:'管理后台',exact:true}).locator('svg').getAttribute('data-icon') === 'server', 'admin Dock is not a server icon');
@@ -11,7 +56,7 @@ export async function testAdminChrome(page, origin, audit) {
       return transition;
     };
   });
-  await page.getByRole('navigation',{name:'后台导航'}).getByRole('link',{name:'媒体',exact:true}).click();
+  await testAdminTabMotion(page);
   await page.locator('[data-media-picker][data-bound=true]').waitFor({state:'attached'});
   await page.waitForFunction(() => window.__snapshotSkipped !== undefined);
   check(await page.evaluate(() => window.__adminTabs === document.querySelector('.admin-bar') && !document.querySelector('#content').contains(window.__adminTabs)), 'admin tabs were animated or replaced');

@@ -10,7 +10,8 @@ class ReadingToc extends HTMLElement {
     const list = this.querySelector<HTMLOListElement>('[data-toc-list]')!;
     const current = this.querySelector<HTMLElement>('[data-toc-current]')!;
     const mobile = matchMedia('(max-width: 999px)');
-    let headings: HTMLElement[] = [], links: HTMLAnchorElement[] = [], frame = 0, active = '';
+    const findHeadings = () => [...prose.querySelectorAll<HTMLElement>('h2,h3,h4,h5,h6')];
+    let headings = findHeadings(), links = [...list.querySelectorAll<HTMLAnchorElement>('a')], frame = 0, active = '';
     const syncMenu = () => { details.open = !mobile.matches; };
     const update = () => {
       if (!headings.length) return;
@@ -36,7 +37,7 @@ class ReadingToc extends HTMLElement {
     };
     const queue = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; update(); }); };
     const rebuild = () => {
-      headings = [...prose.querySelectorAll<HTMLElement>('h2,h3,h4,h5,h6')];
+      headings = findHeadings();
       const used = new Set([...document.querySelectorAll<HTMLElement>('[id]')].map(el => el.id));
       const base = Math.min(...headings.map(heading => Number(heading.tagName.slice(1))));
       links = headings.map((heading, i) => {
@@ -71,7 +72,11 @@ class ReadingToc extends HTMLElement {
     const resize = new ResizeObserver(queue); resize.observe(prose);
     const mutation = new MutationObserver(rebuild);
     mutation.observe(prose, { subtree: true, childList: true, characterData: true });
-    syncMenu(); rebuild(); this.dataset.ready = 'true';
+    syncMenu();
+    // Reuse the SSR links on first paint. Islands or headings without an ID still need rebuilding.
+    if (headings.length === links.length && headings.every((h, i) => h.id && h.id === links[i].dataset.headingId)) update();
+    else rebuild();
+    this.dataset.ready = 'true';
     this.cleanup = () => { controller.abort(); resize.disconnect(); mutation.disconnect(); cancelAnimationFrame(frame); };
   }
   disconnectedCallback() { this.cleanup?.(); }

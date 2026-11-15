@@ -1243,3 +1243,31 @@ PASS HTML 登录、后台连续保存、跨域直传与封面展示、点赞、�
 以允许更新 RustSec 缓存。构建保留既有 MDX/HAST MODULE_LEVEL_DIRECTIVE 提示。
 新数据迁移未对日常开发库或生产库执行，已裁剪修订不会由 down 或二进制回滚恢复。
 未执行推送、远程 CI 或发布。
+
+## 后台导航、Markdown 与移动端 Lighthouse（2026-11-15）
+
+在本机以 Astro 生产构建和更新依赖后重新编译的同源 API 运行 Lighthouse 13.6.0。Chromium 151 使用默认移动端
+模拟（412 × 823、4 倍 CPU 限速）。首页、原有文章和关于页使用开发库的当前公开主题及背景；
+[测试 Markdown](markdown-sample.md) 的发布和登录后台审计使用隔离 PostgreSQL 库。
+
+| 页面 | 性能 | 无障碍 | 最佳实践 | SEO |
+|---|---:|---:|---:|---:|
+| 首页 | 100 | 100 | 100 | 100 |
+| 原有文章 `/posts/hello` | 100 | 100 | 100 | 100 |
+| 关于页 | 99 | 100 | 100 | 100 |
+| GFM 测试文章 | 94 | 100 | 100 | 100 |
+| 后台评论页 | 96 | 100 | 100 | 100 |
+| 含样稿的文章编辑页 | 100 | 100 | 100 | 100 |
+
+原有文章优化前性能 86、CLS 0.266。最终构建连续三次性能均为 100、CLS 0.006。
+移动目录在首次绘制前收起，启用交互后复用服务端已经生成的目录链接。
+
+Chromium 在 320px 暗色与 1280px 浅色下验证了样稿的表格、任务列表、长代码、脚注往返和
+键盘展开详情，正文 axe 的 WCAG 2.0/2.1 A/AA 违规数均为 0。预览、公开文章和独立页面生成相同正文。
+`SLORAY_TEST_ZEN=1 python3 scripts/smoke-browser.py` 退出 0，覆盖后台高亮的横移、窄屏换行、
+减少动态效果，以及 Chromium 和 Zen 中的页面交接。
+
+更新 Cargo.lock 后，架构门禁输出 `advisories ok, bans ok, licenses ok, sources ok`。
+Rust 工作区 63 项测试通过，Clippy 与 Rust 1.94.1 全目标检查通过。新二进制在临时 PostgreSQL
+库通过 setup、content、search 和 media 回归，覆盖多实例会话、中文索引重建、预签名上传和
+WebP 派生。前端测试输出 `25 pass, 0 fail`，Astro 输出 `0 errors, 0 warnings, 0 hints`。

@@ -1,10 +1,32 @@
 /** 公开文章、独立页面和写作预览使用同一服务端渲染与清洗流程。 */
-import { createMarkdownProcessor } from '@astrojs/markdown-remark';
+import { createMarkdownProcessor, rehypeShiki } from '@astrojs/markdown-remark';
+import rehypeRaw from 'rehype-raw';
 import rehypeSanitize from 'rehype-sanitize';
-import { articleHeadings } from './markdown';
+import { articleComponents } from './markdown';
 import { imageDimensions, imageFrames, type ContentImage } from './markdown-images';
 
-const processor = createMarkdownProcessor({ remarkPlugins: [imageDimensions], rehypePlugins: [rehypeSanitize, articleHeadings, imageFrames] });
+const processor = createMarkdownProcessor({
+  gfm: true,
+  smartypants: false,
+  syntaxHighlight: false,
+  remarkPlugins: [imageDimensions],
+  remarkRehype: {
+    // The sanitizer adds its own prefix to all author-provided IDs.
+    clobberPrefix: '',
+    footnoteLabel: '脚注',
+    footnoteLabelTagName: 'h1',
+    footnoteLabelProperties: {},
+    footnoteBackLabel: (index: number, occurrence: number) =>
+      `返回脚注 ${index + 1} 的第 ${occurrence} 处引用`,
+  },
+  rehypePlugins: [
+    rehypeRaw,
+    [rehypeSanitize, { strip: ['script', 'style', 'iframe', 'object', 'textarea', 'title', 'noembed', 'noframes', 'xmp', 'plaintext'] }],
+    [rehypeShiki, { theme: 'css-variables' }],
+    articleComponents,
+    imageFrames,
+  ],
+});
 export async function renderMarkdown(markdown: string): Promise<string> {
   return (await renderArticle(markdown)).code;
 }

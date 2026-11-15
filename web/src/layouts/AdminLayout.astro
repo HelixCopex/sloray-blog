@@ -15,11 +15,19 @@ const links = [
   { href: '/admin/comments', label: '评论', icon: 'comment' },
   ...(admin ? [{ href: '/admin/themes', label: '主题', icon: 'palette' }, { href: '/admin/users', label: '账号', icon: 'person' }, { href: '/admin/settings', label: '设置', icon: 'settings' }] : []),
 ];
+const active = links.find(link => current.startsWith(link.href));
 ---
 <BaseLayout title={title}>
-  <div slot="chrome" class="admin-chrome">
+  <div slot="chrome" class="admin-chrome" data-current-tab={active?.href}>
     <div class="admin-bar" transition:persist="admin-tabs" transition:animate="none">
-      <nav aria-label="后台导航">{links.map(link => <a href={link.href} aria-current={current.startsWith(link.href) ? 'page' : undefined} data-astro-prefetch="false" data-astro-reload={link.href === '/admin/settings' || undefined}><Icon name={link.icon} />{link.label}</a>)}</nav>
+      <nav aria-label="后台导航">
+        {links.map(link => (
+          <a href={link.href} aria-current={link === active ? 'page' : undefined} data-astro-prefetch="false" data-astro-reload={link.href === '/admin/settings' || undefined}>
+            <span class="admin-tab-indicator" aria-hidden="true"></span>
+            <Icon name={link.icon} />{link.label}
+          </a>
+        ))}
+      </nav>
       {session?.user && <div class="admin-account"><span>{session.user.display_name}</span><button type="button" class="text" data-logout><Icon name="logout" />退出登录</button></div>}
     </div>
   </div>
@@ -30,14 +38,29 @@ const links = [
 <script>
   import { clientGet, type Session } from '../lib/api';
   import { notify } from '../lib/toast';
-  document.addEventListener('astro:before-swap', event => {
-    const incoming = event.newDocument.querySelector('.admin-bar');
-    const current = document.querySelector('.admin-bar');
-    if (!incoming || !current) return;
-    current.querySelectorAll('a').forEach(link => {
-      const next = incoming.querySelector(`a[href="${link.getAttribute('href')}"]`);
-      if (next?.hasAttribute('aria-current')) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
-    });
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let slide: Animation | undefined;
+  reducedMotion.addEventListener('change', () => { if (reducedMotion.matches) slide?.cancel(); });
+  document.addEventListener('astro:after-swap', () => {
+    // The wrapper carries the new server selection; its navigation subtree is persisted.
+    const chrome = document.querySelector<HTMLElement>('.admin-chrome');
+    if (!chrome) { slide?.cancel(); slide = undefined; return; }
+    const previous = chrome.querySelector('nav a[aria-current="page"]');
+    const next = [...chrome.querySelectorAll('nav a')].find(link => link.getAttribute('href') === chrome.dataset.currentTab);
+    if (previous === next) return;
+
+    const from = previous?.querySelector('.admin-tab-indicator')?.getBoundingClientRect();
+    slide?.cancel();
+    previous?.removeAttribute('aria-current');
+    next?.setAttribute('aria-current', 'page');
+    const indicator = next?.querySelector('.admin-tab-indicator');
+    if (!from || !indicator || reducedMotion.matches) return;
+    const to = indicator.getBoundingClientRect();
+    if (!to.width || !to.height) return;
+    slide = indicator.animate([
+      { transform: `translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${from.width / to.width}, ${from.height / to.height})` },
+      { transform: 'none' },
+    ], { id: 'admin-tab-slide', duration: 250, easing: getComputedStyle(indicator).getPropertyValue('--md-easing-standard').trim() });
   });
   document.addEventListener('astro:page-load', () => {
     const button = document.querySelector<HTMLButtonElement>('[data-logout]');

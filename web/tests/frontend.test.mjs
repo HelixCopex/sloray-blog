@@ -23,6 +23,7 @@ const markdown = await import(await compile('render-markdown', {
   "'./markdown'": JSON.stringify(headingsUrl),
   "'./markdown-images'": JSON.stringify(imagesUrl),
   "'@astrojs/markdown-remark'": JSON.stringify(pathToFileURL(require.resolve('@astrojs/markdown-remark')).href),
+  "'rehype-raw'": JSON.stringify(pathToFileURL(require.resolve('rehype-raw')).href),
   "'rehype-sanitize'": JSON.stringify(pathToFileURL(require.resolve('rehype-sanitize')).href),
 }));
 const upload = await import(await compile('media-upload', {"'./api'": JSON.stringify(apiUrl)}));
@@ -88,6 +89,44 @@ test('Markdown renders GFM, code and images while stripping executable HTML and 
 test('Markdown headings saturate at h6 and plain text remains escaped', async () => {
   const html = await markdown.renderMarkdown('###### 最深层\n\n&lt;script&gt;文字&lt;/script&gt;');
   assert.match(html, /<h6/); assert.doesNotMatch(html, /<h7|<script/);
+});
+test('GFM preserves aligned tables, checked and nested tasks, autolinks and literal punctuation', async () => {
+  const article = await markdown.renderMarkdown([
+    '| Name | Count |', '| :--- | ---: |', '| A\\|B | 2 |', '',
+    '- [x] Ship **today**', '  - [ ] Verify layout', '',
+    '~~Removed~~ "verbatim" -- ... www.example.com dev@example.com',
+  ].join('\n'));
+  assert.match(article, /class="markdown-table"[^>]*tabindex="0"/);
+  assert.match(article, /<th align="right">Count<\/th>/);
+  assert.match(article, /<td align="left">A\|B<\/td>/);
+  assert.match(article, /<input [^>]*checked disabled aria-label="Ship today"/);
+  assert.match(article, /<input type="checkbox" disabled aria-label="Verify layout"/);
+  assert.match(article, /<del>Removed<\/del> "verbatim" -- \.\.\./);
+  assert.match(article, /href="http:\/\/www\.example\.com"/);
+  assert.match(article, /href="mailto:dev@example\.com"/);
+});
+test('safe HTML and generated syntax colors survive sanitization while author styles are removed', async () => {
+  const article = await markdown.renderMarkdown([
+    '<details><summary style="display:none">展开</summary>', '',
+    '按 <kbd>Esc</kbd>。', '', '</details>', '',
+    '```js', 'const answer = 42;', '```',
+  ].join('\n'));
+  assert.match(article, /<details><summary>展开<\/summary>/);
+  assert.match(article, /<kbd>Esc<\/kbd>/);
+  assert.doesNotMatch(article, /display:none/);
+  assert.match(article, /data-language="js"/);
+  assert.match(article, /color:var\(--astro-code-token-keyword\)/);
+});
+test('footnotes resolve to sanitized IDs in both directions, including repeated non-ASCII labels', async () => {
+  const { code, headings } = await markdown.renderArticle('先读[^注]，再读[^注]。\n\n[^注]: 出处。');
+  const ids = new Set([...code.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id));
+  const links = [...code.matchAll(/ href="#([^"]+)"/g)].map(([, fragment]) => decodeURIComponent(fragment));
+  assert.equal(links.length, 4);
+  assert.equal(new Set(links).size, 3);
+  for (const target of links) assert.ok(ids.has(target), target);
+  assert.match(code, /aria-label="返回脚注 1 的第 2 处引用"/);
+  assert.ok(ids.has(/aria-describedby="([^"]+)"/.exec(code)[1]));
+  assert.equal(headings.at(-1).text, '脚注');
 });
 test('SSR table of contents matches normalized heading depths, unique IDs and escaped text', async () => {
   const article = await markdown.renderArticle('# 章节\n\n## 细节 `代码`\n\n# 章节\n\n## <坏标签>');
