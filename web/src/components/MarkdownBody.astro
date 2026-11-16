@@ -1,9 +1,11 @@
 ---
 import '../styles/prose.css';
+import '../styles/mermaid.css';
 interface Props { html: string; preview?: boolean }
 const { html, preview } = Astro.props;
 ---
 <div class="prose" data-markdown-preview={preview ? '' : undefined} set:html={html} />
 <script>
   import '../lib/mermaid-diagram';
+  import '../lib/markdown-disclosure';
 </script>

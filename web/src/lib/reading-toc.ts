@@ -1,3 +1,5 @@
+import { enhanceDisclosure } from './disclosure';
+
 function headingText(heading: HTMLElement) {
   if (!heading.querySelector('math')) return heading.textContent;
   // Native MathML contains both presentation tokens and a TeX annotation. The SSR
@@ -22,42 +24,9 @@ class ReadingToc extends HTMLElement {
     const list = this.querySelector<HTMLOListElement>('[data-toc-list]')!;
     const current = this.querySelector<HTMLElement>('[data-toc-current]')!;
     const mobile = matchMedia('(max-width: 999px)');
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const nav = list.parentElement!;
-    const summary = details.querySelector('summary')!;
-    let expansion: Animation | undefined;
-    let fade: Animation | undefined;
-    let expanded = details.open;
-    const finishExpansion = () => {
-      expansion?.cancel(); fade?.cancel();
-      expansion = undefined; fade = undefined;
-      details.open = expanded;
-      details.classList.remove('disclosure-moving');
-      nav.inert = !expanded;
-    };
-    const setOpen = (open: boolean, animate = true) => {
-      const from = details.getBoundingClientRect().height;
-      finishExpansion();
-      expanded = open;
-      summary.setAttribute('aria-expanded', String(open));
-      details.dataset.expanded = String(open);
-      nav.inert = !open;
-      if (!animate || !mobile.matches || reduced.matches) { details.open = open; return; }
-      details.open = true;
-      const to = open ? details.getBoundingClientRect().height : summary.getBoundingClientRect().height;
-      details.classList.add('disclosure-moving');
-      const easing = getComputedStyle(details).getPropertyValue(open ? '--md-easing-emphasized-decelerate' : '--md-easing-emphasized-accelerate').trim();
-      expansion = details.animate([{ height: `${from}px` }, { height: `${to}px` }], {
-        duration: open ? 350 : 200, easing, id: 'toc-expand',
-      });
-      fade = nav.animate(open ? [{opacity:0, transform:'translateY(-8px)'}, {opacity:1, transform:'none'}] : [{opacity:1}, {opacity:0}], { duration: open ? 250 : 150, easing, fill: 'both' });
-      expansion.onfinish = finishExpansion;
-    };
-    summary.addEventListener('click', event => {
-      if (!mobile.matches) return;
-      event.preventDefault(); setOpen(!expanded);
-    }, { signal });
-    reduced.addEventListener('change', finishExpansion, { signal });
+    const disclosure = enhanceDisclosure(details, nav, 'toc-expand', () => mobile.matches);
+    const { setOpen } = disclosure;
     const findHeadings = () => [...prose.querySelectorAll<HTMLElement>('h2,h3,h4,h5,h6')];
     let headings = findHeadings(), links = [...list.querySelectorAll<HTMLAnchorElement>('a')], frame = 0, active = '', index = 0;
     const syncMenu = () => setOpen(!mobile.matches, false);
@@ -115,13 +84,10 @@ class ReadingToc extends HTMLElement {
       // 原生锚点保留 URL 和历史；标题接收焦点，键盘阅读可直接继续。
       heading.tabIndex = -1; heading.focus({ preventScroll: true });
     }, { signal });
-    details.addEventListener('keydown', event => {
-      if (mobile.matches && event.key === 'Escape') { setOpen(false); summary.focus(); }
-    }, { signal });
     details.addEventListener('toggle', queue, { signal });
     mobile.addEventListener('change', syncMenu, { signal });
     window.addEventListener('scroll', queue, { passive: true, signal });
-    window.addEventListener('resize', () => { finishExpansion(); queue(); }, { signal });
+    window.addEventListener('resize', queue, { signal });
     const resize = new ResizeObserver(queue); resize.observe(prose);
     const mutation = new MutationObserver(() => {
       const next = findHeadings();
@@ -136,7 +102,7 @@ class ReadingToc extends HTMLElement {
     // The observer schedules measurements after the first layout. SSR already supplies every link.
     if (headings.length !== links.length || headings.some((h, i) => !h.id || h.id !== links[i].dataset.headingId)) rebuild(headings);
     this.dataset.ready = 'true';
-    this.cleanup = () => { finishExpansion(); controller.abort(); resize.disconnect(); mutation.disconnect(); cancelAnimationFrame(frame); };
+    this.cleanup = () => { disclosure.destroy(); controller.abort(); resize.disconnect(); mutation.disconnect(); cancelAnimationFrame(frame); };
   }
   disconnectedCallback() { this.cleanup?.(); }
 }

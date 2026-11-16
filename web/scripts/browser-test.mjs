@@ -35,7 +35,14 @@ async function audit() {
   check(await page.locator('h1').count() === 1, 'single h1 required');
 }
 try {
-  if (process.env.SLORAY_TEST_MOTION === 'only') {
+  if (process.env.SLORAY_TEST_MARKDOWN === 'only') {
+    await page.goto(origin + '/login');
+    await page.locator('input[name=email]').fill('admin@example.com');
+    await page.locator('input[name=password]').fill('a-test-only-password');
+    await page.getByRole('button',{name:'登录',exact:true}).click();
+    await page.waitForURL('**/admin/posts');
+    await testRichMarkdown(page, origin, audit);
+  } else if (process.env.SLORAY_TEST_MOTION === 'only') {
     await testMotion(page, origin, audit);
     await testNavigationMotion(page, origin);
     await testSurface(browser, origin);

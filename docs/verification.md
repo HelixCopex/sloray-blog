@@ -1798,3 +1798,57 @@ git diff --check
 
 构建成功，保留既有上游 MDX 的 `MODULE_LEVEL_DIRECTIVE` 警告。未新增依赖、数据库迁移或版本更改。
 本轮为本地验证，未推送、执行远程 CI 或发布。
+
+## 正文导航样式、标题字重与展开栏（2026-11-16）
+
+Mermaid 样式由 `MarkdownBody.astro` 随页面提供，避免局部导航移除仅由客户端模块注入的样式后，
+已缓存的模块不再重新注入。图表宽度按正文可用空间等比缩小；原先至少保留原宽 85% 的规则，
+在 412px 手机窗口中会让约 440px 的图表超出 348px 可用宽度。
+现在首页进入、历史返回/前进及直接刷新均保留模糊聚焦、稳定占位和适合正文的图宽。
+
+Markdown 一级、二级标题对应正文 `h2`、`h3`，字重从 400 调整为 500（Medium）。
+普通展开栏、Mermaid 源码栏与目录共用展开高度和内容淡入动画；保留原生 `details`、
+键盘操作、无脚本阅读及减少动态效果。收起动画期间内容不能接收焦点，结束后交由原生隐藏机制处理，
+避免永久设置 `inert` 影响浏览器查找。
+
+实际执行的门禁及隔离数据库浏览器回归：
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+./scripts/check-architecture.sh
+pnpm --dir web run api:check
+pnpm --dir web run test
+pnpm --dir web run check
+pnpm --dir web run build
+SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" SLORAY_TEST_MARKDOWN=only python3 scripts/smoke-browser.py
+SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-dev.py
+SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-browser.py
+git diff --check
+```
+
+Rust 65 项、前端 35 项测试通过。新增的浏览器回归从全新首页会话开始，延迟图表引擎下载，
+检查模糊占位到清晰成图的真实 CSS 过渡、320/768/1280px 图宽、标题计算字重、局部导航及历史往返。
+展开栏和目录均采样展开/收起的中间帧，检查键盘反向操作、减少动态效果、动态编辑预览及无 JS 阅读。
+同一导航回归分别运行在生产 SSR 和 Astro dev，完整 Chromium/axe 回归覆盖站点其余交互。
+
+实际输出摘录：
+
+```text
+ℹ tests 35
+ℹ pass 35
+ℹ fail 0
+Result (111 files):
+- 0 errors
+- 0 warnings
+- 0 hints
+advisories ok, bans ok, licenses ok, sources ok
+结果：全部通过
+PASS 首页局部导航/历史往返/刷新后的 Mermaid 模糊聚焦、稳定占位、320/768/1280px 自适应图宽与前两级标题字重
+PASS 样稿 GitHub 提示、嵌套引用、两种 Mermaid 图、LaTeX 行内及独立公式、移动深色布局、实时编辑预览、图表稳定占位、目录/正文/Dock 展开收起中间帧、键盘反向切换、减少动态效果及无 JS 阅读
+PASS Astro dev 实际页面、同源 API/登录/探针代理、设置公共布局/原生提交、Markdown 清洗与内容即时更新
+```
+
+构建保留既有上游 MDX 的 `MODULE_LEVEL_DIRECTIVE` 警告。本轮未新增依赖、迁移或版本更改，
+未推送、执行远程 CI 或发布。

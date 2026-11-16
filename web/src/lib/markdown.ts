@@ -42,6 +42,19 @@ function labelTask(item: Node) {
   input.properties.ariaLabel = text.slice(0, 160) || '任务状态';
 }
 
+function wrapDisclosures(parent: Node) {
+  for (const node of parent.children ?? []) {
+    wrapDisclosures(node);
+    if (node.tagName !== 'details') continue;
+    const summary = node.children?.find(child => child.tagName === 'summary');
+    if (!summary) continue;
+    node.children = [summary, {
+      type: 'element', tagName: 'markdown-disclosure',
+      children: node.children!.filter(child => child !== summary),
+    }];
+  }
+}
+
 /** Decorate the sanitized HAST so reading and preview work without client JavaScript. */
 export function articleComponents() {
   return (tree: Node) => {
@@ -94,6 +107,8 @@ export function articleComponents() {
       });
     }
     visit(tree);
+    // Include the source disclosures generated for Mermaid, after sanitization.
+    wrapDisclosures(tree);
 
     // Sanitization namespaces IDs but leaves href alone. Reconnect local HTML
     // anchors and both directions of footnotes, including percent-encoded IDs.

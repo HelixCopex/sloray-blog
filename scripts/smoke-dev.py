@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import subprocess
 from smoke_support import App, ROOT, port
 
 with App() as app:
@@ -11,6 +12,10 @@ with App() as app:
         "body_md": "## 开发模式 Markdown\n\n**真实内容**\n\n<script>alert(1)</script>",
     })
     assert status == 201
+    assert app.json('/api/v1/admin/posts', 'POST', {
+        'slug': 'markdown-sample', 'title': '河岸观测手记', 'status': 'published',
+        'body_md': (ROOT / 'docs/markdown-sample.md').read_text(),
+    })[0] == 201
     app.web_port = port()
     env = app.env | {"ASTRO_TELEMETRY_DISABLED": "1",
                      "SLORAY_API_INTERNAL_URLS": f"http://127.0.0.1:{app.api_port}"}
@@ -51,4 +56,6 @@ with App() as app:
     assert status == 200
     assert "<strong>修改即时可见</strong>" in app.request("/posts/dev-smoke", web=True)[2].decode()
     assert process.poll() is None
+    subprocess.run([os.environ.get('NODE_BIN', 'node'), str(ROOT / 'web/scripts/markdown-navigation.mjs')],
+                   env=env | {'SLORAY_BROWSER_URL': f'http://127.0.0.1:{app.web_port}'}, check=True)
     print("PASS Astro dev 实际页面、同源 API/登录/探针代理、设置公共布局/原生提交、Markdown 清洗与内容即时更新")

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { testMarkdownNavigation } from './markdown-navigation.mjs';
 
 async function checkDiagram(host) {
   await host.scrollIntoViewIfNeeded();
@@ -14,24 +15,32 @@ async function checkDiagram(host) {
 
 async function checkExpansion(page, surface, trigger, id) {
   const element = page.locator(surface);
-  const before = await element.boundingBox();
-  await page.locator(trigger).click();
-  const middle = await element.evaluate((node, id) => {
-    const animation = node.getAnimations().find(animation => animation.id === id);
-    if (!animation) throw new Error(id + ' did not animate');
-    animation.pause();
-    animation.currentTime = animation.effect.getTiming().duration / 2;
-    return node.getBoundingClientRect().height;
-  }, id);
-  await element.evaluate((node, id) => node.getAnimations().find(animation => animation.id === id).finish(), id);
-  await page.waitForFunction(({ surface, id }) => !document.querySelector(surface).getAnimations().some(animation => animation.id === id), {surface, id});
-  const after = await element.boundingBox();
-  assert.ok(middle > before.height && middle < after.height, id + ' lacked an intermediate size');
-  await page.locator(trigger).click();
-  await page.waitForFunction(({ surface, id }) => !document.querySelector(surface).getAnimations().some(animation => animation.id === id), {surface, id});
+  for (const open of [true, false]) {
+    const before = await element.boundingBox();
+    await page.locator(trigger).click();
+    const middle = await element.evaluate((node, id) => {
+      const animation = node.getAnimations().find(animation => animation.id === id);
+      if (!animation) throw new Error(id + ' did not animate');
+      animation.pause();
+      animation.currentTime = animation.effect.getTiming().duration / 2;
+      return {
+        height:node.getBoundingClientRect().height,
+        inert:node.querySelector(':scope > nav, :scope > markdown-disclosure').inert,
+      };
+    }, id);
+    await element.evaluate((node, id) => node.getAnimations().find(animation => animation.id === id).finish(), id);
+    await page.waitForFunction(surface => !document.querySelector(surface).classList.contains('disclosure-moving'), surface);
+    const after = await element.boundingBox();
+    assert.ok(middle.height > Math.min(before.height, after.height) && middle.height < Math.max(before.height, after.height), `${id} (${open ? 'opening' : 'closing'}) lacked an intermediate size: ${before.height} -> ${middle.height} -> ${after.height}`);
+    assert.equal(middle.inert, !open, 'closing content stayed interactive');
+    assert.equal(await element.evaluate(node => node.open), open);
+    assert.equal(await page.locator(trigger).getAttribute('aria-expanded'), String(open));
+    assert.equal(await element.locator(':scope > nav, :scope > markdown-disclosure').evaluate(node => node.inert), false, 'native details content became permanently unsearchable');
+  }
 }
 
 export async function testRichMarkdown(page, origin, audit) {
+  await testMarkdownNavigation(page.context().browser(), origin);
   // This is the article from docs/markdown-sample.md, served from a temporary database.
   const sampleUrl = origin + '/posts/markdown-sample';
   await page.goto(sampleUrl);
@@ -51,6 +60,15 @@ export async function testRichMarkdown(page, origin, audit) {
   await page.setViewportSize({width: 412, height: 823});
   await page.emulateMedia({reducedMotion:'no-preference'});
   await checkExpansion(page, 'reading-toc details', 'reading-toc summary', 'toc-expand');
+  const notes = '.prose details:not(mermaid-diagram details)';
+  await checkExpansion(page, notes, notes + ' > summary', 'prose-expand');
+  // Reversing an in-flight expansion must leave native state and focus consistent.
+  await page.locator(notes + ' > summary').focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(selector => !document.querySelector(selector).classList.contains('disclosure-moving'), notes);
+  assert.equal(await page.locator(notes).evaluate(node => node.open), false);
+  assert.equal(await page.locator(notes + ' > summary').evaluate(node => node === document.activeElement), true);
   await page.locator('[data-dock-toggle]').click();
   await page.waitForFunction(() => document.querySelector('site-dock')?.dataset.disclosure === 'open' && !document.querySelector('site-dock[data-moving]'));
   assert.ok((await page.locator('.dock-rail-surface').boundingBox()).height > 66);
@@ -58,6 +76,10 @@ export async function testRichMarkdown(page, origin, audit) {
   await page.waitForFunction(() => document.querySelector('site-dock')?.dataset.disclosure === 'closed' && !document.querySelector('site-dock[data-moving]'));
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.locator('reading-toc summary').click();
+  await page.locator(notes + ' > summary').click();
+  assert.equal(await page.locator(notes).evaluate(node => node.getAnimations().length), 0);
+  assert.equal(await page.locator(notes).evaluate(node => node.open), true);
+  await page.locator(notes + ' > summary').click();
   assert.equal(await page.locator('reading-toc details').evaluate(node => node.getAnimations().length), 0);
   await page.locator('reading-toc summary').click();
   await page.emulateMedia({reducedMotion:'no-preference'});
@@ -93,11 +115,12 @@ export async function testRichMarkdown(page, origin, audit) {
   try {
     await editor.goto(origin + '/admin/posts/new');
     await editor.locator('#editor[data-bound=true]').waitFor();
-    await editor.locator('#body').fill('观测距离 $d_1$。\n\n$$\n\\frac{1}{3}\n$$\n\n> [!WARNING]\n> 雨天暂停观测。\n\n```mermaid\nflowchart LR\n  A --> B\n```');
+    await editor.locator('#body').fill('观测距离 $d_1$。\n\n$$\n\\frac{1}{3}\n$$\n\n> [!WARNING]\n> 雨天暂停观测。\n\n<details><summary>补充记录</summary>\n\n现场笔记。\n\n</details>\n\n```mermaid\nflowchart LR\n  A --> B\n```');
     const preview = editor.locator('[data-markdown-preview]');
     await preview.locator('.markdown-alert-warning').waitFor();
     assert.equal(await preview.locator('p math msub').count(), 1);
     assert.equal(await preview.locator('math[display="block"] mfrac').count(), 1);
+    await checkExpansion(editor, '[data-markdown-preview] details:not(mermaid-diagram details)', '[data-markdown-preview] details:not(mermaid-diagram details) > summary', 'prose-expand');
     await checkDiagram(preview.locator('mermaid-diagram'));
     await editor.locator('#body').fill('```mermaid\nunknownDiagram\n```');
     const source = preview.locator('mermaid-diagram[data-state="error"] details[open] code');
@@ -114,8 +137,10 @@ export async function testRichMarkdown(page, origin, audit) {
     assert.equal(await reader.locator('.prose mermaid-diagram details[open] pre code').count(), 2);
     assert.equal(await reader.locator('.prose .markdown-alert').count(), 5);
     assert.equal(await reader.locator('.prose math[display="block"]').count(), 2);
+    await reader.getByText('展开现场速记', {exact:true}).click();
+    assert.equal(await reader.locator('.prose details').last().evaluate(node => node.open), true);
   } finally {
     await fallback.close();
   }
-  console.log('PASS 样稿 GitHub 提示、嵌套引用、两种 Mermaid 图、LaTeX 行内及独立公式、移动深色布局、实时编辑预览、图表稳定占位、目录/Dock 展开中间帧、减少动态效果及无 JS 阅读');
+  console.log('PASS 样稿 GitHub 提示、嵌套引用、两种 Mermaid 图、LaTeX 行内及独立公式、移动深色布局、实时编辑预览、图表稳定占位、目录/正文/Dock 展开收起中间帧、键盘反向切换、减少动态效果及无 JS 阅读');
 }

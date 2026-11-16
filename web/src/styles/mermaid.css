@@ -19,7 +19,7 @@
     display: block;
     border: 0;
     margin-inline: auto;
-    inline-size: clamp(calc(var(--diagram-width) * .85), 100%, var(--diagram-width));
+    inline-size: min(100%, var(--diagram-width));
     block-size: auto;
   }
   .mermaid-placeholder {
@@ -34,7 +34,7 @@
   mermaid-diagram:not([data-state=ready]) iframe { opacity: 0; filter: blur(24px); }
   @media screen and (scripting: enabled) {
     .mermaid-viewport { display: block; }
-    mermaid-diagram:not([data-state=ready], [data-state=error], [data-source-open]) details > pre { display: none; }
+    mermaid-diagram:not([data-state=ready], [data-state=error], [data-source-open]) details > markdown-disclosure { display: none; }
     mermaid-diagram[data-state=error] .mermaid-placeholder::after {
       content: '图表暂时无法显示，请查看下方源码';
       color: var(--on-surface-variant);

@@ -119,7 +119,7 @@ test('Mermaid fences retain their exact source for isolated diagrams and no-scri
   const source = 'flowchart LR\nA["甲 < 乙"] --> B\n';
   const html = await markdown.renderMarkdown('```mermaid\n' + source + '```\n\n```text\nmermaid\n```');
   assert.equal((html.match(/<mermaid-diagram>/g) ?? []).length, 1);
-  assert.match(html, /<details open><summary>Mermaid 图表源码<\/summary><pre[^>]*><code class="language-mermaid">/);
+  assert.match(html, /<details open><summary>Mermaid 图表源码<\/summary><markdown-disclosure><pre[^>]*><code class="language-mermaid">/);
   assert.match(html, /flowchart LR\nA\["甲 (?:&#x3C;|&lt;) 乙"\] (?:-->|--&#x3E;|--&gt;) B\n<\/code>/);
   assert.doesNotMatch(html, /<iframe|<svg/);
 });
@@ -205,6 +205,13 @@ test('safe HTML and generated syntax colors survive sanitization while author st
   assert.doesNotMatch(article, /display:none/);
   assert.match(article, /data-language="js"/);
   assert.match(article, /color:var\(--astro-code-token-keyword\)/);
+});
+test('Markdown disclosures preserve native open state, nested summaries and sanitized contents', async () => {
+  const html = await markdown.renderMarkdown('<details open><summary>外层</summary><p>现场记录</p><details><summary>内层</summary><p>更多记录</p></details><script>alert(1)</script></details>');
+  assert.match(html, /<details open><summary>外层<\/summary><markdown-disclosure><p>现场记录<\/p>/);
+  assert.match(html, /<details><summary>内层<\/summary><markdown-disclosure><p>更多记录<\/p><\/markdown-disclosure><\/details>/);
+  assert.equal((html.match(/<markdown-disclosure>/g) ?? []).length, 2);
+  assert.doesNotMatch(html, /<script|alert\(1\)/);
 });
 test('footnotes resolve to sanitized IDs in both directions, including repeated non-ASCII labels', async () => {
   const { code, headings } = await markdown.renderArticle('先读[^注]，再读[^注]。\n\n[^注]: 出处。');

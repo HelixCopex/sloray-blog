@@ -1,7 +1,6 @@
 import libraryUrl from '@mermaid-js/tiny/dist/mermaid.tiny.js?url&no-inline';
 import licenseUrl from '@mermaid-js/tiny/LICENSE?url&no-inline';
 import frameScript from './mermaid-frame.js?raw';
-import '../styles/mermaid.css';
 
 let library: Promise<Blob> | undefined;
 
