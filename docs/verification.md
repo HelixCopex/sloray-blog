@@ -1367,3 +1367,38 @@ Google Fonts 的 CSS 与字体文件均实测返回 HTTP 200，代码和编辑�
 Astro 检查 `0 errors, 0 warnings, 0 hints`，OpenAPI 检查与生产构建通过。
 Rust 工作区输出 63 项测试通过，格式、Clippy 与架构门禁通过，
 `cargo deny` 输出 `advisories ok, bans ok, licenses ok, sources ok`。
+
+## 连续 Dock、手机侧边竖列与切页形变（2026-11-16）
+
+生产构建在隔离 PostgreSQL 18 库与真实 Chromium 中验证。桌面导航、页面操作和工具等距单列排列；
+手机收起时居中横排，展开后移至右侧 66px 宽的单列胶囊。320 × 320px 视口注入 16 个额外导航项后，
+列表在栏内滚动，收起按钮仍留在视口中。Escape、外部点击、焦点恢复、断点切换和无脚本导航通过。
+
+冻结真实动画时间线，确认文章切入时栏体高度位于起止值之间，新按钮透明度介于 0 与 1；
+切出时原操作立即退出交互与无障碍树，保留带 SVG 图标、无重复 ID 的 inert 绘制副本渐隐。
+原有节点不重复入场；同样的操作集切换文章不产生布局动画；快速反向从当前绘制几何继续。
+滚动区外的选项不生成退出副本。减少动态效果时无形变动画或残留副本，禁用 moveBefore 的旧浏览器路径保留节点及既有时间线。
+
+执行 `SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-browser.py` 退出 0，
+覆盖公开页、正文动效、目录、评论、后台编辑与修订、媒体、主题及 WCAG 2.0/2.1 A/AA 审计。专项实际输出：
+
+```text
+PASS Dock 连续单列、手机右侧展开、按钮进出/栏体中间帧、快速反向/切页、320px 长栏滚动/焦点、减少动态效果与旧浏览器持久化
+```
+
+格式与 Clippy 检查退出 0，Rust 工作区合计 63 项测试通过。OpenAPI 契约检查、前端 32 项测试、
+Astro 检查、生产构建、架构门禁与 `git diff --check` 通过。实际输出摘录：
+
+```text
+ℹ pass 32
+ℹ fail 0
+Result (98 files):
+- 0 errors
+- 0 warnings
+- 0 hints
+advisories ok, bans ok, licenses ok, sources ok
+结果：全部通过
+```
+
+生产打包仍有上游 MDX 模块的 `MODULE_LEVEL_DIRECTIVE` 警告，构建成功；本次未添加依赖。
+以上为本地验证，没有执行远程 push CI 或发布。

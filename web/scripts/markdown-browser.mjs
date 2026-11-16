@@ -6,6 +6,7 @@ async function checkDiagram(host) {
   const frame = host.locator('iframe');
   assert.equal(await frame.getAttribute('sandbox'), 'allow-scripts');
   const svg = frame.contentFrame().locator('svg').first();
+  await host.page().waitForFunction(node => node.dataset.state === 'ready', await host.elementHandle());
   await svg.waitFor();
   assert.equal(await host.getAttribute('data-state'), 'ready');
   return svg;
@@ -50,7 +51,7 @@ export async function testRichMarkdown(page, origin, audit) {
   await page.setViewportSize({width: 412, height: 823});
   await page.emulateMedia({reducedMotion:'no-preference'});
   await checkExpansion(page, 'reading-toc details', 'reading-toc summary', 'toc-expand');
-  await checkExpansion(page, '.dock-panel', '[data-dock-toggle]', 'dock-expand');
+  await checkExpansion(page, '.dock-surface', '[data-dock-toggle]', 'dock-shape');
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.locator('reading-toc summary').click();
   assert.equal(await page.locator('reading-toc details').evaluate(node => node.getAnimations().length), 0);

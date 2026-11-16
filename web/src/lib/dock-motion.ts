@@ -1,0 +1,111 @@
+const controls = 'nav a, .dock-context > *, .dock-tools > *, [data-dock-toggle]';
+
+interface ItemFrame {
+  rect: DOMRect;
+  opacity: number;
+  copy: HTMLElement;
+}
+interface DockFrame {
+  rect: DOMRect;
+  items: Map<HTMLElement, ItemFrame>;
+}
+
+/** Keep the surface and the actual controls moving together, without scaling icons. */
+export class DockMotion {
+  private animations: Animation[] = [];
+  private layer?: HTMLElement;
+
+  constructor(private dock: HTMLElement) {}
+
+  capture(): DockFrame {
+    const panel = this.dock.querySelector<HTMLElement>('.dock-panel')!;
+    const scroller = panel.querySelector<HTMLElement>('.dock-items')!;
+    const scrollRect = scroller.getBoundingClientRect();
+    const clipped = getComputedStyle(scroller).overflowY !== 'visible';
+    const items = new Map<HTMLElement, ItemFrame>();
+    for (const node of panel.querySelectorAll<HTMLElement>(controls)) {
+      if (!node.checkVisibility()) continue;
+      const rect = node.getBoundingClientRect(), inScroller = clipped && scroller.contains(node);
+      const left = Math.max(0, inScroller ? scrollRect.left : 0), top = Math.max(0, inScroller ? scrollRect.top : 0);
+      const right = Math.min(innerWidth, inScroller ? scrollRect.right : innerWidth), bottom = Math.min(innerHeight, inScroller ? scrollRect.bottom : innerHeight);
+      if (rect.right <= left || rect.bottom <= top || rect.left >= right || rect.top >= bottom) continue;
+      const style = getComputedStyle(node);
+      // A plain wrapper avoids connecting another appearance-control in the exit layer.
+      const copy = node.matches('appearance-control') ? document.createElement('div') : node.cloneNode(true) as HTMLElement;
+      if (node.matches('appearance-control')) { copy.className = node.className; copy.innerHTML = node.innerHTML; }
+      copy.style.color = style.color; copy.style.background = style.backgroundColor; copy.style.borderRadius = style.borderRadius;
+      // Clipped/offscreen items must not escape the scrollport as exit copies.
+      copy.style.clipPath = `inset(${Math.max(0, top - rect.top)}px ${Math.max(0, rect.right - right)}px ${Math.max(0, rect.bottom - bottom)}px ${Math.max(0, left - rect.left)}px)`;
+      items.set(node, { rect, opacity: Number(style.opacity), copy });
+    }
+    return { rect: this.dock.querySelector('.dock-surface')!.getBoundingClientRect(), items };
+  }
+
+  clear() {
+    this.animations.forEach(animation => animation.cancel());
+    this.animations = [];
+    this.layer?.remove(); this.layer = undefined;
+    this.dock.querySelector('.dock-items')?.classList.remove('dock-items-moving');
+    delete this.dock.dataset.moving;
+  }
+
+  play(before: DockFrame, duration = 350, enabled = true) {
+    this.clear();
+    if (!enabled || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const surface = this.dock.querySelector<HTMLElement>('.dock-surface')!;
+    const after = this.capture(), from = before.rect, to = after.rect;
+    const items = this.dock.querySelector<HTMLElement>('.dock-items')!;
+    const scrollable = items.scrollHeight > items.clientHeight || items.scrollWidth > items.clientWidth;
+    const style = getComputedStyle(this.dock);
+    const easing = style.getPropertyValue('--md-easing-emphasized-decelerate').trim();
+    const exitEasing = style.getPropertyValue('--md-easing-emphasized-accelerate').trim();
+    const dx = from.x - to.x, dy = from.y - to.y;
+    const shapeChanged = Math.abs(dx) + Math.abs(dy) + Math.abs(from.width - to.width) + Math.abs(from.height - to.height) > .5;
+    if (shapeChanged) {
+      this.animations.push(surface.animate([
+        { width: `${from.width}px`, height: `${from.height}px`, transform: `translate(${dx}px, ${dy}px)` },
+        { width: `${to.width}px`, height: `${to.height}px`, transform: 'none' },
+      ], { duration, easing, fill: 'both', id: 'dock-shape' }));
+    }
+    for (const [node, next] of after.items) {
+      const old = before.items.get(node);
+      const x = old ? old.rect.x - next.rect.x : 0;
+      const y = old ? old.rect.y - next.rect.y : 12;
+      if (old && Math.abs(x) + Math.abs(y) < .5 && old.opacity === 1) continue;
+      this.animations.push(node.animate([
+        { opacity: old?.opacity ?? 0, transform: `translate(${x}px, ${y}px)` },
+        { opacity: 1, transform: 'none' },
+      ], { duration, easing, fill: 'both', id: old ? 'dock-item-move' : 'dock-item-enter' }));
+    }
+    for (const [node, old] of before.items) {
+      if (after.items.has(node)) continue;
+      if (!this.layer) {
+        this.layer = document.createElement('div'); this.layer.className = 'dock-motion-layer';
+        this.layer.inert = true; this.layer.setAttribute('aria-hidden', 'true'); this.dock.append(this.layer);
+      }
+      const copy = old.copy;
+      // Exit copies paint only: no stale actions, duplicate IDs, links or focus targets.
+      for (const element of [copy, ...copy.querySelectorAll<HTMLElement>('*')]) {
+        element.removeAttribute('id'); element.removeAttribute('name'); element.removeAttribute('autofocus');
+        for (const attr of [...element.attributes]) if (attr.name.startsWith('data-') && !['data-icon', 'data-state'].includes(attr.name)) element.removeAttribute(attr.name);
+        if (element.matches('a, area')) element.removeAttribute('href');
+        element.removeAttribute('tabindex');
+      }
+      copy.querySelectorAll('.touch-ripple').forEach(ripple => ripple.remove());
+      copy.hidden = false; copy.inert = true; copy.classList.add('dock-ghost');
+      const origin = this.dock.getBoundingClientRect();
+      Object.assign(copy.style, { left: `${old.rect.x - origin.x}px`, top: `${old.rect.y - origin.y}px`, width: `${old.rect.width}px`, height: `${old.rect.height}px` });
+      this.layer.append(copy);
+      this.animations.push(copy.animate([
+        { opacity: old.opacity, transform: 'none' }, { opacity: 0, transform: 'translateY(-8px)' },
+      ], { duration: Math.min(duration, 200), easing: exitEasing, fill: 'both', id: 'dock-item-exit' }));
+    }
+    if (!this.animations.length) return;
+    if (!scrollable) items.classList.add('dock-items-moving');
+    this.dock.dataset.moving = 'true';
+    const animations = this.animations;
+    Promise.all(animations.map(animation => animation.finished)).then(() => {
+      if (this.animations === animations) this.clear();
+    }, () => { /* A newer layout owns cleanup after an interrupted transition. */ });
+  }
+}

@@ -73,7 +73,8 @@ with objects_module.Objects() as objects, App() as app:
     image=app.root/'cover.png'; image.write_bytes(png())
     try:
         env=app.env|{'SLORAY_BROWSER_URL':f'http://127.0.0.1:{server.server_port}','SLORAY_BROWSER_IMAGE':str(image),
-                     'SLORAY_TEST_REVISIONS':os.environ.get('SLORAY_TEST_REVISIONS','')}
+                     'SLORAY_TEST_REVISIONS':os.environ.get('SLORAY_TEST_REVISIONS',''),
+                     'SLORAY_TEST_DOCK':os.environ.get('SLORAY_TEST_DOCK','')}
         if os.environ.get('SLORAY_TEST_ZEN') != 'only':
             subprocess.run([os.environ.get('NODE_BIN','node'),str(ROOT/'web/scripts/browser-test.mjs')],env=env,check=True)
         if os.environ.get('SLORAY_TEST_ZEN') in ('1', 'only'):

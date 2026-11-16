@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { testThemes } from './theme-browser.mjs';
 import { testExperience, testIdentity } from './experience-browser.mjs';
 import { testMotion } from './motion-browser.mjs';
+import { testDock } from './dock-browser.mjs';
 import { testNavigationMotion } from './navigation-motion.mjs';
 import { testAdminChrome } from './admin-experience.mjs';
 import { testRichMarkdown } from './markdown-browser.mjs';
@@ -25,7 +26,7 @@ page.on('console', message => {
 });
 function check(value, message) { if (!value) throw new Error(message); }
 async function audit() {
-  await page.waitForFunction(() => !document.querySelector('#content[data-page-motion]'));
+  await page.waitForFunction(() => !document.querySelector('#content[data-page-motion], reading-toc .disclosure-moving, site-dock[data-moving]'));
   await page.evaluate(() => Promise.all([...document.querySelectorAll('.toast')].flatMap(node => node.getAnimations().map(animation => animation.finished.catch(() => {})))));
   await page.evaluate(axeSource);
   const result = await page.evaluate(async () => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a','wcag2aa','wcag21aa'] } }));
@@ -33,7 +34,9 @@ async function audit() {
   check(await page.locator('h1').count() === 1, 'single h1 required');
 }
 try {
-  if (process.env.SLORAY_TEST_REVISIONS === 'only') {
+  if (process.env.SLORAY_TEST_DOCK === 'only') {
+    await testDock(browser, origin);
+  } else if (process.env.SLORAY_TEST_REVISIONS === 'only') {
     await page.goto(origin + '/login');
     await page.locator('input[name=email]').fill('admin@example.com');
     await page.locator('input[name=password]').fill('a-test-only-password');
@@ -49,6 +52,7 @@ try {
   await page.emulateMedia({colorScheme:'dark'}); await audit();
   await page.emulateMedia({colorScheme:'light'});
   await testExperience(page, origin, audit);
+  await testDock(browser, origin);
   await testMotion(page, origin, audit);
   await testNavigationMotion(page, origin);
   await page.evaluate(() => { window.__navigationProof = 'persistent'; });

@@ -24,9 +24,9 @@ export async function testMotion(page, origin, audit) {
       return transition;
     };
     document.addEventListener('astro:after-swap', () => {
-      window.__pendingDockActions = [...document.querySelectorAll('[data-dock-enter=pending]')].map(el => el.dataset.dockKey);
+      window.__enteringDockActions = [...document.querySelectorAll('site-dock [data-dock-key]')].filter(el => el.getAnimations().some(a => a.id === 'dock-item-enter')).map(el => el.dataset.dockKey);
       requestAnimationFrame(() => {
-        window.__dockEnter = document.querySelector('[data-like]')?.getAnimations().map(a => ({name:a.animationName,timing:a.effect.getTiming(),frames:a.effect.getKeyframes()}));
+        window.__dockEnter = document.querySelector('[data-like]')?.getAnimations().map(a => ({id:a.id,timing:a.effect.getTiming(),frames:a.effect.getKeyframes()}));
       });
     });
   });
@@ -56,10 +56,10 @@ export async function testMotion(page, origin, audit) {
   await page.evaluate(() => window.__motionAnimations.at(-1).animation.finish());
   await page.waitForFunction(() => !document.getElementById('content').dataset.pageMotion);
   check(await page.locator('#content').evaluate(el => getComputedStyle(el).opacity === '1' && !el.style.opacity && !el.getAnimations().length), 'motion left content hidden or animated');
-  check(await page.evaluate(() => window.__pendingDockActions.includes('like') && !window.__pendingDockActions.includes('home')), 'retained Dock actions were reanimated');
-  await page.waitForFunction(() => window.__dockEnter?.some(a => a.name === 'dock-action-enter'));
-  check(await page.evaluate(() => window.__dockEnter.find(a => a.name === 'dock-action-enter').frames[0].easing === 'cubic-bezier(0.05, 0.7, 0.1, 1)'), 'new Dock actions do not use MD3 easing');
-  await page.waitForFunction(() => !document.querySelector('[data-dock-enter=active]'));
+  check(await page.evaluate(() => window.__enteringDockActions.includes('like') && !window.__enteringDockActions.includes('home')), 'retained Dock actions were reanimated');
+  await page.waitForFunction(() => window.__dockEnter?.some(a => a.id === 'dock-item-enter'));
+  check(await page.evaluate(() => window.__dockEnter.find(a => a.id === 'dock-item-enter').timing.easing === 'cubic-bezier(0.05, 0.7, 0.1, 1)'), 'new Dock actions do not use MD3 easing');
+  await page.waitForFunction(() => !document.querySelector('site-dock[data-moving]'));
   await page.evaluate(() => history.back());
   await page.waitForFunction(() => window.__motionAnimations.at(-1).id === 'page-back-away');
   check(await page.evaluate(() => window.__motionAnimations.at(-1).animation.effect.getKeyframes().at(-1).transform === 'translateX(48px)'), 'history departure direction missing');

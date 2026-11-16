@@ -1,6 +1,7 @@
 # ADR-0024：Material 动效与正文图片尺寸
 
 - 状态：已接受
+- 第 2 项的 Dock 操作集动效范围 Superseded by [ADR-0031](0031-continuous-dock-and-mobile-side-rail.md)。
 - 日期：2026-10-10
 - Superseded by ADR-0025：第 3 项的图片尺寸读取失败处理；其余决策继续适用。
 - Superseded by ADR-0026：第 1 项的正文快照动画与重叠交接。
