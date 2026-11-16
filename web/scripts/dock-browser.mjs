@@ -9,14 +9,27 @@ async function navigate(page, origin, path) {
   await page.waitForFunction(() => !document.querySelector('#content[data-page-motion]'));
 }
 async function finish(page) {
-  await page.evaluate(() => document.querySelector('site-dock').getAnimations({subtree:true}).filter(a => a.id.startsWith('dock-')).forEach(a => a.finish()));
+  for (let stage = 0; stage < 3; stage++) {
+    await finishStage(page);
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+  }
   await page.waitForFunction(() => !document.querySelector('site-dock[data-moving], .dock-motion-layer'));
 }
-async function shape(page) {
-  return page.locator('.dock-surface').evaluate(el => {
+async function finishStage(page) {
+  await page.evaluate(() => document.querySelector('site-dock').getAnimations({subtree:true}).filter(a => a.id.startsWith('dock-')).forEach(a => a.finish()));
+}
+async function shape(page, selector = '.dock-base-surface') {
+  return page.locator(selector).evaluate(el => {
     const a = el.getAnimations().find(a => a.id === 'dock-shape');
     return a && {frames:a.effect.getKeyframes(),timing:a.effect.getTiming(),rect:el.getBoundingClientRect().toJSON()};
   });
+}
+async function primary(page) {
+  return page.locator('[data-dock-section=primary] a, [data-dock-section=primary-actions] > *').evaluateAll(nodes => nodes.map(node => ({key:node.dataset.dockKey,rect:node.getBoundingClientRect().toJSON()})));
+}
+async function unchangedPrimary(page, before) {
+  const after = await primary(page);
+  check(before.length === after.length && before.every((item, i) => item.key === after[i].key && ['x','y','width','height'].every(key => Math.abs(item.rect[key] - after[i].rect[key]) < .1)), 'expansion moved an existing bottom icon');
 }
 async function singleColumn(page) {
   const boxes = await page.locator(selector).evaluateAll(nodes => nodes.filter(node => node.checkVisibility()).map(node => node.getBoundingClientRect().toJSON()));
@@ -46,7 +59,7 @@ export async function testDock(browser, origin) {
     await page.goto(origin);
     await page.locator('site-dock[data-ready]').waitFor();
     await singleColumn(page);
-    const homeHeight = (await page.locator('.dock-surface').boundingBox()).height;
+    const homeHeight = (await page.locator('.dock-base-surface').boundingBox()).height;
     await page.evaluate(() => { window.__dockHome = document.querySelector('[data-dock-key=home]'); });
     await navigate(page, origin, '/posts/browser-seed');
     let motion = await shape(page);
@@ -59,6 +72,7 @@ export async function testDock(browser, origin) {
     check(await page.locator('[data-like]').evaluate(el => Number(getComputedStyle(el).opacity) > 0 && Number(getComputedStyle(el).opacity) < 1), 'new action did not fade in');
     await page.screenshot({path:'/tmp/sloray-dock-growing.png'});
     await finish(page); await singleColumn(page);
+    check(await page.locator('[data-like]').evaluate(el => el.getBoundingClientRect().y > document.querySelector('[data-dock-section=navigation] a').getBoundingClientRect().y), 'desktop navigation order changed');
     await navigate(page, origin, '/posts/toc-guide');
     check(await page.evaluate(() => !document.querySelector('site-dock').getAnimations({subtree:true}).some(a => a.id.startsWith('dock-'))), 'unchanged action set reentered or reshaped');
     await page.evaluate(() => { window.__leavingLike = document.querySelector('[data-like]').getBoundingClientRect().toJSON(); });
@@ -71,40 +85,76 @@ export async function testDock(browser, origin) {
     }), 'exit copy lost its icon or jumped from the original action');
     await page.evaluate(() => document.querySelectorAll('.dock-ghost').forEach(el => el.getAnimations().forEach(a => { a.currentTime = 100; })));
     check(await page.locator('.dock-ghost').first().evaluate(el => Number(getComputedStyle(el).opacity) > 0 && Number(getComputedStyle(el).opacity) < 1), 'removed action did not fade out');
+    check(await page.locator('.dock-ghost').first().evaluate(el => {
+      const a = el.getAnimations().find(a => a.id === 'dock-item-exit');
+      return a.effect.getTiming().duration === 160 && Number.parseFloat(getComputedStyle(el).filter.slice(5)) > 0 && a.effect.getKeyframes().at(-1).filter === 'blur(24px)' && getComputedStyle(el).transform === 'none';
+    }), 'removed action did not quickly dissolve through blur without sliding');
+    await page.screenshot({path:'/tmp/sloray-dock-dissolving.png'});
     await finish(page);
 
     await page.setViewportSize({width:390,height:844});
     await page.waitForFunction(() => !document.querySelector('[data-dock-toggle]').hidden);
-    const collapsed = await page.locator('.dock-surface').boundingBox();
+    const before = await primary(page), collapsed = await page.locator('.dock-base-surface').boundingBox();
+    const oldToggle = await page.locator('[data-dock-toggle]').boundingBox();
     await page.locator('[data-dock-toggle]').evaluate(el => el.click());
-    const opening = await shape(page);
-    check(opening.rect.width === collapsed.width && Math.abs(opening.rect.x - collapsed.x) < 1 && Math.abs(opening.rect.y - collapsed.y) < 1, 'opening jumps before its first frame');
+    check(await page.locator('site-dock').getAttribute('data-disclosure') === 'moving' && !await page.locator('.dock-overflow-items').isVisible(), 'extra options appeared before the toggle travelled');
+    const startToggle = await page.locator('[data-dock-toggle]').boundingBox();
+    check(Math.abs(oldToggle.x - startToggle.x) < 1 && Math.abs(oldToggle.y - startToggle.y) < 1, 'toggle jumped at detachment');
+    await unchangedPrimary(page, before);
     await page.evaluate(() => document.querySelector('site-dock').getAnimations({subtree:true}).filter(a => a.id.startsWith('dock-')).forEach(a => { a.currentTime = 100; }));
-    await page.screenshot({path:'/tmp/sloray-dock-mobile-morphing.png'});
-    await finish(page); await singleColumn(page);
-    const expanded = await page.locator('.dock-surface').boundingBox();
-    check(expanded.width === 66 && Math.abs(expanded.x + expanded.width - 378) < 1, 'mobile expansion is not a right-side rail');
+    const travelling = await page.locator('[data-dock-toggle]').boundingBox();
+    check(travelling.x > oldToggle.x && travelling.x < 369, 'toggle has no travelling middle frame');
+    await unchangedPrimary(page, before);
+    await page.screenshot({path:'/tmp/sloray-dock-toggle-travelling.png'});
+    await finishStage(page);
+    await page.waitForFunction(() => document.querySelector('site-dock').dataset.disclosure === 'open');
+    const opening = await shape(page, '.dock-rail-surface');
+    check(opening && Number.parseFloat(opening.frames[0].height) === 66 && Number.parseFloat(opening.frames.at(-1).height) > 66, 'rail did not unfold after the toggle arrived');
+    check(await page.locator('.dock-overflow-items [data-dock-key=home], .dock-overflow-items [data-dock-key=search], .dock-overflow-items [data-like], .dock-overflow-items [data-comment-open]').count() === 0, 'primary icons were duplicated into the rail');
+    await page.evaluate(() => document.querySelector('site-dock').getAnimations({subtree:true}).filter(a => a.id.startsWith('dock-')).forEach(a => { a.currentTime = 100; }));
+    const middle = await page.locator('.dock-rail-surface').boundingBox();
+    check(middle.height > 66 && middle.height < Number.parseFloat(opening.frames.at(-1).height), 'rail expansion has no intermediate shape');
+    await unchangedPrimary(page, before);
+    await page.screenshot({path:'/tmp/sloray-dock-extra-rail-unfolding.png'});
+    await finish(page);
+    const expanded = await page.locator('.dock-rail-surface').boundingBox();
+    check(expanded.width === 66 && Math.abs(expanded.x + expanded.width - 378) < 1, 'extra options are not in the right-side rail');
+    const base = await page.locator('.dock-base-surface').boundingBox();
+    check(base.x === collapsed.x && base.width === collapsed.width - 56, 'base capsule did not release only its toggle slot');
+    await unchangedPrimary(page, before);
     await page.screenshot({path:'/tmp/sloray-dock-mobile-rail.png'});
     await page.locator('[data-dock-toggle]').press('Escape');
-    await page.evaluate(() => document.querySelector('site-dock').getAnimations({subtree:true}).filter(a => a.id.startsWith('dock-')).forEach(a => { a.currentTime = 80; }));
-    const interrupted = await page.locator('.dock-surface').boundingBox();
+    check(await page.locator('site-dock').getAttribute('data-disclosure') === 'moving' && await page.locator('.dock-overflow-items').evaluate(el => el.hidden && el.inert), 'closing did not immediately disable extra options');
+    await finish(page);
+    await unchangedPrimary(page, before);
+    // Reverse travel in flight, without revealing any extras or jumping to an endpoint.
     await page.locator('[data-dock-toggle]').evaluate(el => el.click());
-    const restarted = await page.locator('.dock-surface').boundingBox();
+    await page.evaluate(() => document.querySelector('site-dock').getAnimations({subtree:true}).filter(a => a.id.startsWith('dock-')).forEach(a => { a.currentTime = 80; }));
+    const interrupted = await page.locator('[data-dock-toggle]').boundingBox();
+    await page.locator('[data-dock-toggle]').evaluate(el => el.click());
+    const restarted = await page.locator('[data-dock-toggle]').boundingBox();
     check(['x','y','width','height'].every(key => Math.abs(interrupted[key] - restarted[key]) < 1), 'rapid reversal jumps to an old endpoint');
     await finish(page);
-    // Navigation interrupts an expanded rail and ends as the correct collapsed article Dock.
+    check(await page.locator('.dock-overflow-items').evaluate(el => el.hidden), 'cancelled travel later revealed extras');
+    await page.locator('[data-dock-toggle]').evaluate(el => el.click());
+    // Navigation cancels a pending reveal and ends with the article's base icons.
     await navigate(page, origin, '/posts/browser-seed');
     check(await page.locator('[data-dock-toggle]').getAttribute('aria-expanded') === 'false', 'navigation left the rail expanded');
     await finish(page);
-    check((await page.locator('.dock-surface').boundingBox()).width === 290, 'article collapsed Dock has the wrong number of options');
+    check((await page.locator('.dock-base-surface').boundingBox()).width === 290, 'article collapsed Dock has the wrong number of options');
+    const articlePrimary = await primary(page);
+    await page.locator('[data-dock-toggle]').evaluate(el => el.click()); await finish(page);
+    await unchangedPrimary(page, articlePrimary);
+    check(await page.locator('[data-like], [data-comment-open]').evaluateAll(nodes => nodes.every(node => node.checkVisibility() && !node.closest('.dock-overflow-items'))), 'opening removed article actions from the bottom bar');
+    await page.locator('[data-dock-toggle]').press('Escape'); await finish(page);
     await page.setViewportSize({width:320,height:320});
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Dock overflows a 320px viewport');
     await page.evaluate(() => {
-      const nav = document.querySelector('site-dock nav');
+      const nav = document.querySelector('[data-dock-section=navigation]');
       for (let i = 0; i < 16; i++) { const a = nav.lastElementChild.cloneNode(true); a.dataset.dockKey = `long-${i}`; a.setAttribute('aria-label', `测试导航 ${i}`); a.hidden = true; nav.append(a); }
     });
     await page.locator('[data-dock-toggle]').evaluate(el => el.click()); await finish(page);
-    check(await page.locator('.dock-items').evaluate(el => el.scrollHeight > el.clientHeight && getComputedStyle(el).overflowY === 'auto'), 'long rail does not scroll');
+    check(await page.locator('.dock-overflow-items').evaluate(el => el.scrollHeight > el.clientHeight && getComputedStyle(el).overflowY === 'auto'), 'long rail does not scroll');
     const toggle = await page.locator('[data-dock-toggle]').boundingBox();
     check(toggle.y >= 0 && toggle.y + toggle.height <= 320, 'long rail hides its collapse button');
     await page.locator('site-dock nav a').last().focus();
@@ -123,7 +173,7 @@ export async function testDock(browser, origin) {
     await page.waitForFunction(() => document.querySelector('[data-dock-toggle]').hidden);
     await singleColumn(page);
     check(errors.length === 0, 'Dock browser errors: ' + errors.join('; '));
-    console.log('PASS Dock 连续单列、手机右侧展开、按钮进出/栏体中间帧、快速反向/切页、320px 长栏滚动/焦点、减少动态效果与旧浏览器持久化');
+    console.log('PASS Dock 快速模糊溶解、手机底栏图标原位、按钮先移动后展开额外侧栏、分阶段中间帧/反向/切页取消、长栏滚动/焦点及减少动态效果');
   } finally { await context.close(); }
   const fallback = await browser.newContext({javaScriptEnabled:false,viewport:{width:320,height:568}});
   try {

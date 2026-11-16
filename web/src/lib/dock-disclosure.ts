@@ -1,0 +1,35 @@
+import type { DockMotion } from './dock-motion';
+
+/** Travel to the side before revealing extras; reverse the sequence when closing. */
+export class DockDisclosure {
+  private revision = 0;
+
+  constructor(private dock: HTMLElement, private motion: DockMotion, private sync: () => void) {}
+
+  cancel() { this.revision++; this.motion.clear(); }
+
+  settle(open: boolean) {
+    this.cancel();
+    this.dock.dataset.expanded = String(open);
+    this.dock.dataset.disclosure = open ? 'open' : 'closed';
+    this.sync();
+  }
+
+  async set(open: boolean, animate = true) {
+    const mobile = matchMedia('(max-width: 999px)').matches;
+    if (!animate || !mobile || matchMedia('(prefers-reduced-motion: reduce)').matches) { this.settle(open && mobile); return; }
+    if (open === (this.dock.dataset.expanded === 'true')) return;
+    const revision = ++this.revision, before = this.motion.capture();
+    const hadExtras = this.dock.dataset.disclosure === 'open';
+    this.dock.dataset.expanded = String(open);
+    this.dock.dataset.disclosure = !open && !hadExtras ? 'closed' : 'moving';
+    this.sync();
+    const finished = await this.motion.play(before, !open && hadExtras ? 160 : 220);
+    if (!finished || revision !== this.revision || !this.dock.isConnected || !open && !hadExtras) return;
+    const next = this.motion.capture();
+    this.dock.dataset.disclosure = open ? 'open' : 'closed';
+    this.sync();
+    this.dock.querySelector<HTMLElement>('.dock-overflow-items')!.scrollTop = 0;
+    await this.motion.play(next, open ? 350 : 220);
+  }
+}

@@ -38,6 +38,7 @@
 | [0029](0029-server-rendered-mathml.md) | 正文公式的服务端 MathML 渲染与移动端排版 | 已接受 |
 | [0030](0030-diagram-frames-and-online-code-font.md) | 图表稳定占位、展开动效与在线代码字体 | 已接受 |
 | [0031](0031-continuous-dock-and-mobile-side-rail.md) | 连续 Dock、手机侧边竖列与操作集形变 | 已接受 |
+| [0032](0032-anchored-mobile-dock-and-blur-dissolve.md) | 固定手机底栏入口、独立侧栏与快速模糊溶解 | 已接受 |
 
 配套文档：[deployment.md](../deployment.md)（部署手册）、
 [search.md](../search.md)（检索设计）、[media.md](../media.md)（媒体设计）。

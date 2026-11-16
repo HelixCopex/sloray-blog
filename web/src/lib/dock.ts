@@ -3,6 +3,7 @@ import type { components } from './schema';
 import type { DockContext } from './dock-context';
 import { notify } from './toast';
 import { DockMotion } from './dock-motion';
+import { DockDisclosure } from './dock-disclosure';
 
 // Reconcile by action identity: hovering buttons and their ripples retain the same DOM nodes.
 function reconcile(current: Element, incoming: Element) {
@@ -28,15 +29,8 @@ class SiteDock extends HTMLElement {
   private epoch = 0;
   private liked = false;
   private motion = new DockMotion(this);
+  private disclosure = new DockDisclosure(this, this.motion, () => { this.sync(); this.syncEditor(false); });
   private swapping = false;
-  private setExpanded(open: boolean, animate = true) {
-    if (open === (this.dataset.expanded === 'true')) return;
-    const before = this.motion.capture();
-    this.dataset.expanded = String(open); this.sync(); this.syncEditor(false);
-    const items = this.querySelector<HTMLElement>('.dock-items')!;
-    items.scrollTop = 0; items.scrollLeft = 0;
-    this.motion.play(before, open ? 350 : 200, animate);
-  }
   private context(): DockContext { return JSON.parse(this.dataset.context ?? '{"kind":"other"}'); }
   connectedMoveCallback() {} // Native moveBefore preserves focus, custom-element state and animations.
   connectedCallback() {
@@ -45,29 +39,29 @@ class SiteDock extends HTMLElement {
     const { signal } = this.controller;
     const mobile = matchMedia('(max-width: 999px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-    reduced.addEventListener('change', () => this.motion.clear(), { signal });
-    window.addEventListener('resize', () => this.motion.clear(), { signal });
+    const settle = () => this.disclosure.settle(mobile.matches && this.dataset.expanded === 'true');
+    reduced.addEventListener('change', settle, { signal });
+    window.addEventListener('resize', settle, { signal });
     this.dataset.ready = 'true'; this.sync();
     this.addEventListener('error', event => { if ((event.target as HTMLElement)?.matches('.dock-favicon')) (event.target as HTMLElement).closest<HTMLElement>('focus-image')!.hidden = true; }, { capture: true, signal });
     this.addEventListener('click', event => {
       const button = (event.target as Element).closest<HTMLElement>('[data-dock-toggle],[data-back-top],[data-like],[data-editor-action]');
-      if (button?.hasAttribute('data-dock-toggle')) this.setExpanded(this.dataset.expanded !== 'true');
+      if (button?.hasAttribute('data-dock-toggle')) void this.disclosure.set(this.dataset.expanded !== 'true');
       if (button?.hasAttribute('data-back-top')) { window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); document.querySelector<HTMLElement>('#content')?.focus({ preventScroll: true }); }
       if (button?.hasAttribute('data-like')) void this.like(button as HTMLButtonElement);
       if (button?.dataset.editorAction) this.editorAction(button.dataset.editorAction);
     }, { signal });
-    mobile.addEventListener('change', () => { this.motion.clear(); this.setExpanded(false, false); this.sync(); this.syncEditor(false); }, { signal });
-    document.addEventListener('keydown', event => { if (event.key === 'Escape' && this.dataset.expanded === 'true') { this.setExpanded(false); this.querySelector<HTMLElement>('[data-dock-toggle]')?.focus(); } }, { signal });
-    document.addEventListener('pointerdown', event => { if (!this.contains(event.target as Node)) this.setExpanded(false); }, { signal });
+    mobile.addEventListener('change', () => this.disclosure.settle(false), { signal });
+    document.addEventListener('keydown', event => { if (event.key === 'Escape' && this.dataset.expanded === 'true') { void this.disclosure.set(false); this.querySelector<HTMLElement>('[data-dock-toggle]')?.focus(); } }, { signal });
+    document.addEventListener('pointerdown', event => { if (!this.contains(event.target as Node) && this.dataset.expanded === 'true') void this.disclosure.set(false); }, { signal });
     document.addEventListener('editor:sync', () => this.syncEditor(), { signal });
     document.addEventListener('astro:before-swap', event => {
       if (event.signal.aborted) return;
       const incoming = event.newDocument.querySelector('site-dock'); if (!incoming) return;
-      const before = this.motion.capture(); this.motion.clear();
-      reconcile(this.querySelector('nav')!, incoming.querySelector('nav')!);
-      reconcile(this.querySelector('.dock-context')!, incoming.querySelector('.dock-context')!);
+      const before = this.motion.capture(); this.disclosure.cancel();
+      for (const section of this.querySelectorAll<HTMLElement>('[data-dock-section]')) reconcile(section, incoming.querySelector(`[data-dock-section="${section.dataset.dockSection}"]`)!);
       this.dataset.context = (incoming as HTMLElement).dataset.context;
-      this.epoch++; this.liked = false; this.dataset.expanded = 'false'; this.sync();
+      this.epoch++; this.liked = false; this.disclosure.settle(false);
       // Fallback browsers relocate persisted elements using remove/append. Restore timelines after the swap.
       const timelines = this.getAnimations({ subtree: true }).map(animation => ({ animation, time: animation.currentTime, state: animation.playState, target: (animation.effect as KeyframeEffect | null)?.target, name: animation instanceof CSSAnimation ? animation.animationName : animation instanceof CSSTransition ? animation.transitionProperty : undefined }));
       const swap = event.swap;
@@ -93,9 +87,17 @@ class SiteDock extends HTMLElement {
     const open = this.dataset.expanded === 'true', mobile = matchMedia('(max-width: 999px)').matches;
     const toggle = this.querySelector<HTMLElement>('[data-dock-toggle]')!;
     toggle.setAttribute('aria-expanded', String(open)); toggle.setAttribute('aria-label', open ? '收起导航' : '展开导航'); toggle.title = open ? '收起导航' : '展开导航';
-    this.querySelectorAll<HTMLElement>('nav a').forEach(link => { link.hidden = mobile && !open && !['home','search'].includes(link.dataset.dockKey ?? ''); });
-    this.querySelectorAll<HTMLElement>('.dock-context > *').forEach(button => { if (!button.hasAttribute('data-editor-preview')) button.hidden = mobile && !open && !button.matches('[data-like],[data-comment-open]'); });
-    this.querySelectorAll<HTMLElement>('.dock-tools > *').forEach(tool => { tool.hidden = mobile && !open; });
+    // Preserve desktop navigation order and the same article-action nodes on mobile.
+    const primary = this.querySelector<HTMLElement>('[data-dock-section=primary-actions]')!;
+    const anchor = this.querySelector<HTMLElement>(mobile ? '.dock-toggle-slot' : '[data-dock-section=page-actions]')!;
+    if (primary.nextElementSibling !== anchor) {
+      const focused = primary.contains(document.activeElement) ? document.activeElement as HTMLElement : undefined;
+      anchor.parentElement!.insertBefore(primary, anchor);
+      focused?.focus({ preventScroll: true });
+    }
+    const extras = this.querySelector<HTMLElement>('.dock-overflow-items')!;
+    extras.hidden = mobile && this.dataset.disclosure !== 'open'; extras.inert = extras.hidden;
+    this.querySelectorAll<HTMLElement>('nav a, .dock-tools > *, .dock-context > :not([data-editor-preview])').forEach(node => { node.hidden = false; });
     toggle.hidden = !mobile;
     this.restoreFocus();
   }
@@ -143,7 +145,7 @@ class SiteDock extends HTMLElement {
     const original = form.querySelector<HTMLAnchorElement>('[data-public-link]'), preview = this.querySelector<HTMLAnchorElement>('[data-editor-preview]');
     if (preview && original) {
       preview.href = original.href;
-      const hidden = original.hidden || matchMedia('(max-width: 999px)').matches && this.dataset.expanded !== 'true';
+      const hidden = original.hidden || matchMedia('(max-width: 999px)').matches && this.dataset.disclosure !== 'open';
       if (preview.hidden !== hidden) {
         const before = animate ? this.motion.capture() : undefined;
         preview.hidden = hidden;
@@ -152,6 +154,6 @@ class SiteDock extends HTMLElement {
       }
     }
   }
-  disconnectedCallback() { if (!this.swapping) { this.motion.clear(); this.controller?.abort(); this.epoch++; } }
+  disconnectedCallback() { if (!this.swapping) { this.disclosure.cancel(); this.controller?.abort(); this.epoch++; } }
 }
 if (!customElements.get('site-dock')) customElements.define('site-dock', SiteDock);

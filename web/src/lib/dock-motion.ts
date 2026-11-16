@@ -6,7 +6,7 @@ interface ItemFrame {
   copy: HTMLElement;
 }
 interface DockFrame {
-  rect: DOMRect;
+  surfaces: Map<HTMLElement, { rect: DOMRect; opacity: number }>;
   items: Map<HTMLElement, ItemFrame>;
 }
 
@@ -19,13 +19,17 @@ export class DockMotion {
 
   capture(): DockFrame {
     const panel = this.dock.querySelector<HTMLElement>('.dock-panel')!;
-    const scroller = panel.querySelector<HTMLElement>('.dock-items')!;
-    const scrollRect = scroller.getBoundingClientRect();
-    const clipped = getComputedStyle(scroller).overflowY !== 'visible';
+    const surfaces = new Map<HTMLElement, { rect: DOMRect; opacity: number }>();
+    for (const surface of panel.querySelectorAll<HTMLElement>('.dock-surface')) {
+      if (surface.checkVisibility()) surfaces.set(surface, { rect: surface.getBoundingClientRect(), opacity: Number(getComputedStyle(surface).opacity) });
+    }
     const items = new Map<HTMLElement, ItemFrame>();
     for (const node of panel.querySelectorAll<HTMLElement>(controls)) {
       if (!node.checkVisibility()) continue;
-      const rect = node.getBoundingClientRect(), inScroller = clipped && scroller.contains(node);
+      let scroller = node.closest<HTMLElement>('.dock-items, .dock-overflow-items')!;
+      if (getComputedStyle(scroller).display === 'contents') scroller = panel.querySelector<HTMLElement>('.dock-items')!;
+      const scrollRect = scroller.getBoundingClientRect();
+      const rect = node.getBoundingClientRect(), inScroller = getComputedStyle(scroller).overflowY !== 'visible';
       const left = Math.max(0, inScroller ? scrollRect.left : 0), top = Math.max(0, inScroller ? scrollRect.top : 0);
       const right = Math.min(innerWidth, inScroller ? scrollRect.right : innerWidth), bottom = Math.min(innerHeight, inScroller ? scrollRect.bottom : innerHeight);
       if (rect.right <= left || rect.bottom <= top || rect.left >= right || rect.top >= bottom) continue;
@@ -35,10 +39,11 @@ export class DockMotion {
       if (node.matches('appearance-control')) { copy.className = node.className; copy.innerHTML = node.innerHTML; }
       copy.style.color = style.color; copy.style.background = style.backgroundColor; copy.style.borderRadius = style.borderRadius;
       // Clipped/offscreen items must not escape the scrollport as exit copies.
-      copy.style.clipPath = `inset(${Math.max(0, top - rect.top)}px ${Math.max(0, rect.right - right)}px ${Math.max(0, rect.bottom - bottom)}px ${Math.max(0, left - rect.left)}px)`;
+      const clip = [Math.max(0, top - rect.top), Math.max(0, rect.right - right), Math.max(0, rect.bottom - bottom), Math.max(0, left - rect.left)];
+      if (clip.some(value => value > 0)) copy.style.clipPath = `inset(${clip.map(value => `${value}px`).join(' ')})`;
       items.set(node, { rect, opacity: Number(style.opacity), copy });
     }
-    return { rect: this.dock.querySelector('.dock-surface')!.getBoundingClientRect(), items };
+    return { surfaces, items };
   }
 
   clear() {
@@ -49,22 +54,22 @@ export class DockMotion {
     delete this.dock.dataset.moving;
   }
 
-  play(before: DockFrame, duration = 350, enabled = true) {
+  play(before: DockFrame, duration = 350, enabled = true): Promise<boolean> {
     this.clear();
-    if (!enabled || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const surface = this.dock.querySelector<HTMLElement>('.dock-surface')!;
-    const after = this.capture(), from = before.rect, to = after.rect;
+    if (!enabled || matchMedia('(prefers-reduced-motion: reduce)').matches) return Promise.resolve(true);
+    const after = this.capture();
     const items = this.dock.querySelector<HTMLElement>('.dock-items')!;
     const scrollable = items.scrollHeight > items.clientHeight || items.scrollWidth > items.clientWidth;
     const style = getComputedStyle(this.dock);
     const easing = style.getPropertyValue('--md-easing-emphasized-decelerate').trim();
-    const exitEasing = style.getPropertyValue('--md-easing-emphasized-accelerate').trim();
-    const dx = from.x - to.x, dy = from.y - to.y;
-    const shapeChanged = Math.abs(dx) + Math.abs(dy) + Math.abs(from.width - to.width) + Math.abs(from.height - to.height) > .5;
-    if (shapeChanged) {
+    for (const [surface, next] of after.surfaces) {
+      const old = before.surfaces.get(surface); if (!old) continue;
+      const from = old.rect, to = next.rect, dx = from.x - to.x, dy = from.y - to.y;
+      const changed = Math.abs(dx) + Math.abs(dy) + Math.abs(from.width - to.width) + Math.abs(from.height - to.height) > .5 || old.opacity !== next.opacity;
+      if (!changed) continue;
       this.animations.push(surface.animate([
-        { width: `${from.width}px`, height: `${from.height}px`, transform: `translate(${dx}px, ${dy}px)` },
-        { width: `${to.width}px`, height: `${to.height}px`, transform: 'none' },
+        { width: `${from.width}px`, height: `${from.height}px`, transform: `translate(${dx}px, ${dy}px)`, opacity: old.opacity },
+        { width: `${to.width}px`, height: `${to.height}px`, transform: 'none', opacity: next.opacity },
       ], { duration, easing, fill: 'both', id: 'dock-shape' }));
     }
     for (const [node, next] of after.items) {
@@ -97,15 +102,16 @@ export class DockMotion {
       Object.assign(copy.style, { left: `${old.rect.x - origin.x}px`, top: `${old.rect.y - origin.y}px`, width: `${old.rect.width}px`, height: `${old.rect.height}px` });
       this.layer.append(copy);
       this.animations.push(copy.animate([
-        { opacity: old.opacity, transform: 'none' }, { opacity: 0, transform: 'translateY(-8px)' },
-      ], { duration: Math.min(duration, 200), easing: exitEasing, fill: 'both', id: 'dock-item-exit' }));
+        { opacity: old.opacity, filter: 'blur(0px)' }, { opacity: 0, filter: 'blur(24px)' },
+      ], { duration: Math.min(duration, 160), easing: style.getPropertyValue('--md-easing-standard').trim(), fill: 'both', id: 'dock-item-exit' }));
     }
-    if (!this.animations.length) return;
+    if (!this.animations.length) return Promise.resolve(true);
     if (!scrollable) items.classList.add('dock-items-moving');
     this.dock.dataset.moving = 'true';
     const animations = this.animations;
-    Promise.all(animations.map(animation => animation.finished)).then(() => {
+    return Promise.all(animations.map(animation => animation.finished)).then(() => {
       if (this.animations === animations) this.clear();
-    }, () => { /* A newer layout owns cleanup after an interrupted transition. */ });
+      return true;
+    }, () => false);
   }
 }

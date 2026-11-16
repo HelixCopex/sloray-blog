@@ -232,7 +232,7 @@ try {
   await page.goto(origin + '/browser-page');
   await page.getByText('通过后台创建', {exact:true}).waitFor();
   await audit();
-  check(await page.locator('nav[aria-label="站点导航"] a').nth(2).getAttribute('href') === '/browser-page', 'page nav order ignored');
+  check(await page.locator('site-dock nav a').nth(2).getAttribute('href') === '/browser-page', 'page nav order ignored');
   check(await page.getByRole('link',{name:'浏览器自定义页面',exact:true}).locator('svg').getAttribute('data-icon') === 'palette', 'custom page Dock icon lost');
   check((await context.request.get(origin + '/sitemap.xml')).ok(), 'page sitemap failed');
   await page.goto(editorUrl);

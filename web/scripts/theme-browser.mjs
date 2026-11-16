@@ -57,7 +57,7 @@ export async function testThemes(page, context, origin, audit) {
   check(await page.locator('.hero').evaluate(el => getComputedStyle(el).borderTopWidth) === '3px', 'custom CSS did not apply');
   check(await page.locator('body').getAttribute('data-background') === 'image', 'saved background not activated');
   check(await page.locator('.site-background').evaluate(el => getComputedStyle(el,'::before').backgroundImage.includes('/favicon.svg') && getComputedStyle(el,'::before').filter === 'blur(12px)'), 'public wallpaper or blur missing');
-  check(await page.locator('.dock-surface').evaluate(el => getComputedStyle(el).backdropFilter.includes('blur(20px)')), 'panel blur setting missing');
+  check(await page.locator('.dock-base-surface').evaluate(el => getComputedStyle(el).backdropFilter.includes('blur(20px)')), 'panel blur setting missing');
   check(await page.locator('header.site').evaluate(el => getComputedStyle(el).position) !== 'fixed', 'side nav did not adapt on mobile');
   await audit(); await page.screenshot({path:'/tmp/sloray-public-mobile.png',fullPage:true});
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'public site overflows mobile');

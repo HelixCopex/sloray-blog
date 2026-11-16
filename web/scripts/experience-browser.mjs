@@ -166,7 +166,7 @@ async function testDockActions(page, origin, audit) {
   await page.locator('#search-dialog-q').press('Escape');
   await page.locator('[data-search-dialog]').waitFor({state:'hidden'});
   await page.setViewportSize({width:320,height:844});
-  await page.waitForFunction(() => [...document.querySelectorAll('site-dock nav a')].filter(link => !link.hidden).length === 2);
+  await page.waitForFunction(() => [...document.querySelectorAll('site-dock nav a')].filter(link => link.checkVisibility()).length === 2);
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('.dock-panel').scrollWidth <= document.querySelector('.dock-panel').clientWidth), 'post Dock overflows 320px');
   await page.getByRole('button',{name:'评论',exact:true}).waitFor();
   check(await page.getByRole('button',{name:'评论',exact:true}).isVisible(), 'mobile collapsed Dock hides comment');

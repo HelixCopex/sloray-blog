@@ -51,7 +51,11 @@ export async function testRichMarkdown(page, origin, audit) {
   await page.setViewportSize({width: 412, height: 823});
   await page.emulateMedia({reducedMotion:'no-preference'});
   await checkExpansion(page, 'reading-toc details', 'reading-toc summary', 'toc-expand');
-  await checkExpansion(page, '.dock-surface', '[data-dock-toggle]', 'dock-shape');
+  await page.locator('[data-dock-toggle]').click();
+  await page.waitForFunction(() => document.querySelector('site-dock')?.dataset.disclosure === 'open' && !document.querySelector('site-dock[data-moving]'));
+  assert.ok((await page.locator('.dock-rail-surface').boundingBox()).height > 66);
+  await page.locator('[data-dock-toggle]').click();
+  await page.waitForFunction(() => document.querySelector('site-dock')?.dataset.disclosure === 'closed' && !document.querySelector('site-dock[data-moving]'));
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.locator('reading-toc summary').click();
   assert.equal(await page.locator('reading-toc details').evaluate(node => node.getAnimations().length), 0);

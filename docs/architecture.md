@@ -206,8 +206,9 @@ CI 使用 PostgreSQL 18 与匹配版本客户端，另有隔离 PITR job；
 SSR 负责提供资源身份与可见操作，持久 Dock 以稳定动作键同步新页面，保留原有按钮节点与动画。
 搜索/评论使用原生 dialog；文章主要操作与后台编辑主要操作集中于 Dock。
 异步统计/点赞通过页面代次隔离，旧文章结果不能覆盖新文章状态；业务权限、审核、CSRF 与版本锁继续由 Rust 执行。
-Dock 连续排列、手机右侧竖列与操作集增减形变见 [ADR-0031](adr/0031-continuous-dock-and-mobile-side-rail.md)。
-背景表面与按钮分别过渡，退出副本仅参与绘制，长列表滚动时仍可直接收起。
+Dock 连续排列与操作集增减形变见 [ADR-0031](adr/0031-continuous-dock-and-mobile-side-rail.md)，
+手机固定底栏、分阶段额外侧栏及快速模糊退出见 [ADR-0032](adr/0032-anchored-mobile-dock-and-blur-dissolve.md)。
+背景表面与按钮分别过渡，退出副本仅参与绘制；手机常用图标原位保留，额外选项在右侧滚动时仍可直接收起。
 
 MD3 切页和图片内容属性见 [ADR-0024](adr/0024-material-motion-and-content-image-dimensions.md)。
 图片宽高在 body_md 中保存并随修订保留；共用 Markdown AST 解析属性，清洗后控件按原始比例预留空间。
