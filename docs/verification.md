@@ -1605,3 +1605,111 @@ PASS Zen 1.24.2b 公众/后台切页真实中间帧无重叠/压缩、长短正�
 
 生产构建保留既有上游 MDX 的 `MODULE_LEVEL_DIRECTIVE` 警告，打包成功。
 本次未新增依赖、数据库迁移、版本或标签，未推送、运行远程 CI 或发布。
+
+## 原位聚焦与持久衬底形变（2026-11-16）
+
+依据 [ADR-0035](adr/0035-smooth-page-focus-motion.md)，切页取消正文滑移与缩放，
+改为原位 8px 失焦/聚焦和淡出/淡入，保留 100ms 退出加 200ms 进入。
+入场使用起始斜率为零的 Material standard 曲线：前 10ms 不透明度为 0.0285，
+首个 60Hz 帧为 0.0995，避免原 standard-decelerate 首帧约 41% 的阶跃观感。
+
+`main` 保留自然布局、跳转焦点及阅读地标；`#page-content` 独立处理聚焦。
+主题的正文背景由持久的空 `#page-surface` 承接，在交接时保持可见，用 200ms standard 曲线
+从旧矩形变成新矩形，不缩放文字或参与内容排版。形变中的群岛尺寸变化及下一次导航从当前绘制尺寸衔接；
+结束后恢复随正文自然铺满。两个背景层统一置于 body 的隔离层内，保持页脚、Dock 和后台 Tab 在前景。
+主题工作台的无脚本预览使用相同结构和样式。减少动态效果、pagehide、取消导航和失败恢复均清理临时状态。
+
+Chromium 覆盖原生与兼容路由，逐段采样透明度/模糊半径/正文坐标；新页首帧前再次导航不会启动过期动画。
+衬底专项验证 640×754 → 900×8124 与 640×12732 → 900×727 的单调尺寸变化，
+保持同一节点与不变的透明度/滤镜；群岛增高和连续切页无尺寸跳变，结束后无多余滚动条。
+最终无暂停播放取得 14 帧，最大帧间隔 16.8ms，正文不移动、聚焦单调、衬底持续可见。
+这是本机浏览器采样结果；逐帧暂停测试另行验证完整曲线的端点与单调性。
+Zen 1.24.2b 在首页/文章、长文/首页、主题/账号、账号/主题、主题/媒体的真实中间帧中验证
+原位聚焦、持久衬底形变、动态岛屿原尺寸、Dock/Tab 节点保留及结束清理。
+人工检查浅色衬底收缩截图及 Zen 深色进入截图，确认页脚没有被衬底覆盖，文字无叠画或压缩。
+
+实际执行：
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+./scripts/check-architecture.sh
+pnpm --dir web run api:check
+pnpm --dir web run test
+pnpm --dir web run check
+pnpm --dir web run build
+SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" SLORAY_TEST_ZEN=1 python3 scripts/smoke-browser.py
+SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" SLORAY_TEST_MOTION=only SLORAY_TEST_ZEN=1 python3 scripts/smoke-browser.py
+```
+
+全站交互回归通过；最终背景层级调整后再次执行聚焦/衬底与 Zen 专项。
+设置页的键盘回归先等待断点事件稳定两帧，消除初跑时媒体查询恢复 Dock 偏好与按键的竞态。
+Rust 共 65 项、前端共 34 项测试通过；实际输出摘录：
+
+```text
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.64s
+ℹ tests 34
+ℹ pass 34
+ℹ fail 0
+Result (108 files):
+- 0 errors
+- 0 warnings
+- 0 hints
+advisories ok, bans ok, licenses ok, sources ok
+结果：全部通过
+PASS persistent surface short-long: 640×754 → 900×8124, opaque, no text movement; island resize continuous
+PASS persistent surface long-short: 640×12732 → 900×727, opaque, no text movement; island resize continuous
+PASS persistent surface interruption continuity / reduced motion cleanup
+PASS real focus playback: 14 frames, max interval 16.8ms, stationary text / visible surface / monotonic focus
+PASS Zen stationary focus themes-media: blur 2.98px → 0.98px, persistent opaque surface morph, no movement or stale pixels
+```
+
+沿用上一节的 Lighthouse 13.6.0、隔离数据库、真实认证及当前主题包，最终生产构建重新取得完整的手机/桌面矩阵。
+不预热、不禁用审计，404 与 303 保留真实响应，登录/安装页保留 noindex 并披露原始 SEO 分数。
+实际输出：
+
+```text
+PASS 42 份报告，评分门槛 90，0 份未达标；登录/安装页保留 noindex，SEO 单列
+PASS 42 份原始报告与汇总一致；38 份四项 >=90，4 份 noindex 页面前三项 >=90；6 项 HTTP 检查通过
+```
+
+| 页面 | 手机：性能 / 无障碍 / 最佳实践 / SEO | 桌面：性能 / 无障碍 / 最佳实践 / SEO |
+|---|---|---|
+| 首页 | 96 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 公开文章 | 98 / 100 / 100 / 100 | 95 / 100 / 100 / 100 |
+| 关于页 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 独立页面 | 99 / 100 / 100 / 100 | 99 / 100 / 100 / 100 |
+| 标签页 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 搜索入口 | 98 / 100 / 100 / 100 | 99 / 100 / 100 / 100 |
+| 搜索有结果 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 搜索无结果 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 登录（noindex） | 100 / 100 / 100 / 60 | 100 / 100 / 100 / 60 |
+| 安装（noindex） | 100 / 100 / 100 / 60 | 100 / 100 / 100 / 60 |
+| 文章列表 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 新建文章 | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 编辑文章 | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 页面列表 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 新建页面 | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 编辑页面 | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 评论审核 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 媒体库 | 100 / 98 / 100 / 100 | 93 / 98 / 100 / 100 |
+| 主题工作台 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 账号管理 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 设置 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+
+手机最低性能 96、桌面最低性能 93；无障碍最低 98、最佳实践均为 100、可收录页 SEO 均为 100。
+登录和安装页 SEO 仍为 60，其余三项均达到门槛，未为评分改变收录策略。
+手机最大 CLS 0.1212（首页）、桌面最大 CLS 0.1566（媒体库），分别对应性能 96 和 93。
+原始 HTML/JSON 报告、逐页汇总与响应检查保存在 `.dev-cache/page-focus/lighthouse/`；
+构建及浏览器日志保存在 `.dev-cache/page-focus/`。复现最终矩阵：
+
+```bash
+SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/lighthouse.py \
+  --theme .dev-cache/lighthouse-20261116/current-theme.json \
+  --output .dev-cache/page-focus/lighthouse
+git diff --check
+```
+
+构建成功，保留既有上游 MDX 的 `MODULE_LEVEL_DIRECTIVE` 警告。未新增依赖、数据库迁移或版本更改；
+本轮为本地验证，未推送、执行远程 CI 或发布。

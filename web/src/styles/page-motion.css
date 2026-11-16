@@ -10,8 +10,9 @@
   --md-duration-medium-1: 250ms;
   --md-duration-long-2: 500ms;
 }
-/* ClientRouter swaps documents; page-motion animates main only, without screenshot overlays. */
-main[data-page-motion] { will-change: transform, opacity; }
+/* Surface geometry and content focus have separate paint layers; neither scales the text. */
+@layer layout { #page-surface[data-morphing] { position: fixed; inset: auto; } }
+#page-content[data-page-motion] { will-change: opacity, filter; }
 @layer layout {
   .action-dialog { width: min(36rem, calc(100% - 2rem)); }
   @media (prefers-reduced-motion: no-preference) { .action-dialog[open] { animation: dialog-open var(--md-duration-medium-1) var(--md-easing-emphasized-decelerate); } }

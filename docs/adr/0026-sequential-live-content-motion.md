@@ -2,6 +2,7 @@
 
 - 状态：已接受
 - 第 1 项切页曲线与时长：Superseded by ADR-0034。
+- 第 1 项正文位移与 main 绘制范围：Superseded by ADR-0035。
 - 日期：2026-10-10
 - Supersedes ADR-0024 第 1 项的快照动效及 100ms 重叠交接，以及 ADR-0025 第 1 项的正文快照布局处理。
 

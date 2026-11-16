@@ -5,6 +5,7 @@ import { testExperience, testIdentity } from './experience-browser.mjs';
 import { testMotion } from './motion-browser.mjs';
 import { testDock } from './dock-browser.mjs';
 import { testNavigationMotion } from './navigation-motion.mjs';
+import { testSurface } from './surface-browser.mjs';
 import { testAdminChrome } from './admin-experience.mjs';
 import { testRichMarkdown } from './markdown-browser.mjs';
 import { testRevisions } from './revisions-browser.mjs';
@@ -26,7 +27,7 @@ page.on('console', message => {
 });
 function check(value, message) { if (!value) throw new Error(message); }
 async function audit() {
-  await page.waitForFunction(() => !document.querySelector('#content[data-page-motion], reading-toc .disclosure-moving, site-dock[data-moving]'));
+  await page.waitForFunction(() => !document.querySelector('#page-content[data-page-motion], reading-toc .disclosure-moving, site-dock[data-moving]'));
   await page.evaluate(() => Promise.all([...document.querySelectorAll('.toast')].flatMap(node => node.getAnimations().map(animation => animation.finished.catch(() => {})))));
   await page.evaluate(axeSource);
   const result = await page.evaluate(async () => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a','wcag2aa','wcag21aa'] } }));
@@ -34,7 +35,11 @@ async function audit() {
   check(await page.locator('h1').count() === 1, 'single h1 required');
 }
 try {
-  if (process.env.SLORAY_TEST_DOCK === 'only') {
+  if (process.env.SLORAY_TEST_MOTION === 'only') {
+    await testMotion(page, origin, audit);
+    await testNavigationMotion(page, origin);
+    await testSurface(browser, origin);
+  } else if (process.env.SLORAY_TEST_DOCK === 'only') {
     await testDock(browser, origin);
   } else if (process.env.SLORAY_TEST_SETTINGS === 'only') {
     await page.goto(origin + '/login');
@@ -63,6 +68,7 @@ try {
   await testDock(browser, origin);
   await testMotion(page, origin, audit);
   await testNavigationMotion(page, origin);
+  await testSurface(browser, origin);
   await page.evaluate(() => { window.__navigationProof = 'persistent'; });
   await page.getByRole('link', { name:'浏览器测试文章', exact:true }).click();
   await page.locator('.discussion[data-bound=true]').waitFor();

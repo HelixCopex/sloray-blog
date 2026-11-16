@@ -6,6 +6,8 @@ async function responsive(page, audit, name) {
     for (const width of [1280, 390, 320]) {
       await page.setViewportSize({width, height:width === 1280 ? 900 : 844});
       if (name === 'settings') {
+        // Let the breakpoint listener restore the saved Dock state before keyboard input.
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         await page.waitForFunction(() => !!document.querySelector('site-dock[data-ready]'));
         assert.equal(await page.locator('.settings-dock').count(), 0, 'settings retained an independent navigation');
         assert.equal(await page.locator('.admin-bar a[href="/admin/settings"]').getAttribute('aria-current'), 'page');

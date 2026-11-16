@@ -218,16 +218,20 @@ Dock 连续排列与操作集增减形变见 [ADR-0031](adr/0031-continuous-dock
 
 MD3 切页和图片内容属性见 [ADR-0024](adr/0024-material-motion-and-content-image-dimensions.md)。
 图片宽高在 body_md 中保存并随修订保留；共用 Markdown AST 解析属性，清洗后控件按原始比例预留空间。
-浏览器在保存前读取外部图片缺失尺寸，SSR 不访问任意图片 URL。图片解码只改变绘制状态，切页仅使用位移和透明度。
+浏览器在保存前读取外部图片缺失尺寸，SSR 不访问任意图片 URL。图片解码只改变绘制状态，切页内容使用原位模糊与透明度。
 
 后台持久导航与统一操作通知见 [ADR-0025](adr/0025-persistent-admin-chrome-and-operation-toasts.md)。
 Tab 位于正文动效外；文章进度轨道透明，独立页面不渲染进度。
 Astro 和 Rust 页面共享原生 Toast，完整导航后的反馈只使用一次性浏览器消息。
 图片保存优先读取媒体元数据，单张远端图片尺寸失败不阻断保存，并以警告 Toast 提醒补全。
 
-切页绘制按 [ADR-0026](adr/0026-sequential-live-content-motion.md) 使用真实 main 元素：
-加载成功后先完整滑出淡出，再由 ClientRouter 替换正文并滑入淡入，MD3 曲线且无缩放。
-曲线与节奏按 [ADR-0034](adr/0034-fast-standard-navigation-motion.md) 使用 standard 加速/减速、
-100ms 退出加 200ms 进入和 24px 位移；时长读取 CSS token，并兼容秒与毫秒单位。
+切页绘制按 [ADR-0026](adr/0026-sequential-live-content-motion.md) 使用真实正文：
+加载成功后先淡出，再由 ClientRouter 替换正文并淡入，MD3 曲线且无缩放。
+节奏按 [ADR-0034](adr/0034-fast-standard-navigation-motion.md) 保留 100ms 退出加 200ms 进入；
+按 [ADR-0035](adr/0035-smooth-page-focus-motion.md) 使用原位失焦/聚焦，前进与返回均无位移，
+以入场缓起步与 8px 模糊聚焦连续交接，进入动画从绘制帧开始。
+`main` 维持自然布局；`#page-content` 单独聚焦，持久 `#page-surface` 全程可见并形变为新页尺寸。
+形变只改变空衬底的绘制矩形，不挤压、缩放文字；动态群岛与连续导航从当前显示尺寸衔接。
+时长读取 CSS token，并兼容秒与毫秒单位；取消导航时同时清理等待帧及动画，恢复正文原有滤镜。
 before-swap 跳过浏览器快照，动态群岛按实际布局绘制；动画以 both 保持交接端点。
 中止导航和减少动态效果会恢复可见样式，旧导航回调不能取消新导航的动画。

@@ -1,30 +1,40 @@
 /** Animate the actual content: deferred islands must never be fitted into an earlier snapshot. */
+import { captureSurface, clearSurface, morphSurface } from './page-surface';
+
 let active: { element: HTMLElement; animation: Animation; restore: () => void } | undefined;
-let incoming: { element: HTMLElement; restore: () => void; direction: string } | undefined;
+let incoming: { element: HTMLElement; restore: () => void; direction: string; surface?: DOMRect; frame?: number } | undefined;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
 function clear() {
   if (active) { active.animation.cancel(); active.restore(); active = undefined; }
-  if (incoming) { incoming.restore(); incoming = undefined; }
+  if (incoming) {
+    if (incoming.frame !== undefined) cancelAnimationFrame(incoming.frame);
+    incoming.restore(); incoming = undefined;
+  }
 }
 function conceal(element: HTMLElement) {
   const opacity = element.style.getPropertyValue('opacity');
   const priority = element.style.getPropertyPriority('opacity');
   element.style.setProperty('opacity', '0');
+  element.dataset.pageMotion = 'preparing';
   return () => {
     if (opacity) element.style.setProperty('opacity', opacity, priority); else element.style.removeProperty('opacity');
     delete element.dataset.pageMotion;
   };
 }
 function animate(element: HTMLElement, direction: string, entering: boolean) {
-  const sign = direction === 'back' ? -1 : 1;
-  const frames = entering ? [{opacity:0,transform:`translateX(${sign * 24}px)`},{opacity:1,transform:'none'}] : [{opacity:1,transform:'none'},{opacity:0,transform:`translateX(${sign * -24}px)`}];
+  const filter = getComputedStyle(element).filter;
+  const blurred = `${filter === 'none' ? '' : `${filter} `}blur(8px)`;
+  const visible = {opacity:1,filter};
+  const hidden = {opacity:0,filter:blurred};
+  const frames = entering ? [hidden,visible] : [visible,hidden];
   const style = getComputedStyle(document.documentElement);
-  const easing = style.getPropertyValue(entering ? '--md-easing-standard-decelerate' : '--md-easing-standard-accelerate').trim();
+  // A zero initial slope makes content emerge gradually instead of jumping into view.
+  const easing = style.getPropertyValue(entering ? '--md-easing-standard' : '--md-easing-standard-accelerate').trim();
   // CSS minification may express 100ms as .1s; Web Animations always expects milliseconds.
   const token = style.getPropertyValue(entering ? '--md-duration-short-4' : '--md-duration-short-2').trim();
   const duration = parseFloat(token) * (token.endsWith('ms') ? 1 : 1000);
-  const animation = element.animate(frames, {duration,easing,fill:'both',id:`page-${sign < 0 ? 'back-' : ''}${entering ? 'arrive' : 'away'}`});
+  const animation = element.animate(frames, {duration,easing,fill:'both',id:`page-${direction === 'back' ? 'back-' : ''}${entering ? 'arrive' : 'away'}`});
   element.dataset.pageMotion = entering ? 'arriving' : 'departing';
   return animation;
 }
@@ -35,7 +45,7 @@ document.addEventListener('astro:before-preparation', event => {
   event.loader = async () => {
     await loader();
     if (event.defaultPrevented || event.signal.aborted || reduced.matches) return;
-    const element = document.getElementById('content');
+    const element = document.getElementById('page-content');
     if (!element) return;
     const restore = conceal(element);
     const animation = animate(element, event.direction, false);
@@ -52,18 +62,27 @@ document.addEventListener('astro:before-swap', event => {
   event.viewTransition.skipTransition();
   // A previously scheduled native callback must not cancel a newer navigation's motion.
   if (event.signal.aborted) return;
+  const surface = captureSurface();
   clear();
-  const element = event.newDocument.getElementById('content');
-  if (element && !reduced.matches) incoming = {element,restore:conceal(element),direction:event.direction};
+  const element = event.newDocument.getElementById('page-content');
+  if (element && !reduced.matches) incoming = {element,restore:conceal(element),direction:event.direction,surface};
 });
 document.addEventListener('astro:after-swap', () => {
-  const state = incoming; incoming = undefined;
+  const state = incoming;
   if (!state) return;
   const {element,restore,direction} = state;
-  if (!element.isConnected || reduced.matches) { restore(); return; }
-  const animation = animate(element, direction, true);
-  const current = active = {element,animation,restore};
-  animation.finished.then(() => { if (active === current) clear(); }, () => { if (active === current) clear(); });
+  if (!element.isConnected || reduced.matches) { clear(); return; }
+  // Keep the old surface geometry through the first paint of the swapped document.
+  morphSurface(state.surface);
+  // Start on a rendering frame after the synchronous swap work; keep its initial state hidden.
+  state.frame = requestAnimationFrame(() => {
+    if (incoming !== state) return;
+    incoming = undefined;
+    if (!element.isConnected || reduced.matches) { restore(); return; }
+    const animation = animate(element, direction, true);
+    const current = active = {element,animation,restore};
+    animation.finished.then(() => { if (active === current) clear(); }, () => { if (active === current) clear(); });
+  });
 });
-reduced.addEventListener('change', () => { if (reduced.matches) clear(); });
-window.addEventListener('pagehide', clear);
+reduced.addEventListener('change', () => { if (reduced.matches) { clear(); clearSurface(); } });
+window.addEventListener('pagehide', () => { clear(); clearSurface(); });

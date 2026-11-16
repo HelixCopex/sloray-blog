@@ -75,6 +75,7 @@ with objects_module.Objects() as objects, App() as app:
         env=app.env|{'SLORAY_BROWSER_URL':f'http://127.0.0.1:{server.server_port}','SLORAY_BROWSER_IMAGE':str(image),
                      'SLORAY_TEST_REVISIONS':os.environ.get('SLORAY_TEST_REVISIONS',''),
                      'SLORAY_TEST_DOCK':os.environ.get('SLORAY_TEST_DOCK',''),
+                     'SLORAY_TEST_MOTION':os.environ.get('SLORAY_TEST_MOTION',''),
                      'SLORAY_TEST_SETTINGS':os.environ.get('SLORAY_TEST_SETTINGS','')}
         if os.environ.get('SLORAY_TEST_ZEN') != 'only':
             subprocess.run([os.environ.get('NODE_BIN','node'),str(ROOT/'web/scripts/browser-test.mjs')],env=env,check=True)
