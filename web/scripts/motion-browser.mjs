@@ -41,7 +41,7 @@ export async function testMotion(page, origin, audit) {
     Element.prototype.animate = function(frames, options) {
       const animation = animate.call(this, frames, options);
       if (/^page-(back-)?(away|arrive)$/.test(options?.id ?? '')) {
-        animation.pause(); animation.currentTime = Number(animation.effect.getTiming().duration) / 2;
+        queueMicrotask(() => { animation.pause(); animation.currentTime = Number(animation.effect.getTiming().duration) / 2; });
         window.__motionAnimations.push({animation,element:this,id:options.id});
       }
       return animation;

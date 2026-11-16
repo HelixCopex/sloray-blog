@@ -1713,3 +1713,88 @@ git diff --check
 
 构建成功，保留既有上游 MDX 的 `MODULE_LEVEL_DIRECTIVE` 警告。未新增依赖、数据库迁移或版本更改；
 本轮为本地验证，未推送、执行远程 CI 或发布。
+
+## 背景与聚焦同步、过大形变淡化（2026-11-16）
+
+依据 [ADR-0036](adr/0036-synchronized-surface-and-focus.md)，after-swap 只准备背景旧状态，
+下一绘制帧同时启动背景与内容聚焦，两者使用相同的 `startTime`、standard 曲线及 200ms 时长。
+动态群岛在第 100ms、180ms 改变布局时，只花费剩余的 100ms、20ms，不重新开始完整时长。
+背景与聚焦结束时清理临时层，恢复正文的自然背景。
+
+宽度或高度的双向倍率大于 2 时改用交叉淡化，恰好 2 倍保留形变。
+淡化中的旧、新背景各自保持原尺寸，仅改变空绘制层的透明度；正文仍原位聚焦，不缩放或挤压文字。
+连续切页保留当前各层的绘制矩形和透明度，避免中断交叉淡化时跳到端点。
+减少动态效果、进入等待帧取消及 pagehide 均清理临时状态。首次 SSR 的布局和主题预览结构没有变化。
+
+实际执行以下门禁和全站浏览器回归；测试使用隔离库，不更改开发库内容：
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+./scripts/check-architecture.sh
+pnpm --dir web run api:check
+pnpm --dir web run test
+pnpm --dir web run check
+pnpm --dir web run build
+SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" SLORAY_TEST_MOTION=only SLORAY_TEST_ZEN=1 python3 scripts/smoke-browser.py
+SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" SLORAY_TEST_ZEN=1 python3 scripts/smoke-browser.py
+```
+
+Rust 65 项、前端 34 项测试通过。Chromium 检查原生及兼容路由，逐段采样真实动画，
+验证共同起点/终点、2 倍边界、宽度/高度大变化、正反长短页、剩余时间衔接和中断淡化。
+无暂停播放中，普通形变与大比例淡化均取得 14 帧，最大帧间隔分别为 16.7ms、16.8ms；
+每一帧的背景/聚焦阶段一致，正文坐标恒定。这是本机采样结果，曲线和时间戳另作精确断言。
+Zen 1.24.2b 检查 5 组公开/后台切页的真实中间帧，并核对共同开始时间与 200ms 结束时间。
+人工检查了大比例淡化中间帧截图，正文未拉伸，Dock 保持清晰。
+
+实际输出摘录：
+
+```text
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.83s
+ℹ tests 34
+ℹ pass 34
+ℹ fail 0
+Result (108 files):
+- 0 errors
+- 0 warnings
+- 0 hints
+advisories ok, bans ok, licenses ok, sources ok
+结果：全部通过
+PASS synchronized surface twofold: morph, common 200ms start/end; no text movement or background stretch
+PASS synchronized surface over-twofold: fade, common 200ms start/end; no text movement or background stretch
+PASS surface retarget at 100/180ms preserves deadline / interrupted crossfade continuity / reduced-motion cleanup
+PASS real synchronized morph: 14 frames, max interval 16.7ms, shared start/end and monotonic focus
+PASS real synchronized fade: 14 frames, max interval 16.8ms, shared start/end and monotonic focus
+PASS Zen stationary focus themes-media: blur 2.98px → 0.98px, synchronized surface morph/fade, no movement or stale pixels
+```
+
+上一轮完整的 21 页手机/桌面矩阵见前节。本轮改动只在切页期间创建绘制层，重点复查首页、文章、媒体库与主题工作台，
+使用相同当前主题、冷缓存和默认限速，取得 8 份 Lighthouse 13.6.0 报告，四项均达到 90 分门槛：
+
+| 页面 | 手机：性能 / 无障碍 / 最佳实践 / SEO | 桌面：性能 / 无障碍 / 最佳实践 / SEO |
+|---|---|---|
+| 首页 | 96 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 公开文章 | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 媒体库 | 100 / 98 / 100 / 100 | 92 / 98 / 100 / 100 |
+| 主题工作台 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+
+实际校验输出：
+
+```text
+PASS 8 份报告，四项评分全部 >=90；原始报告与汇总一致
+```
+
+本轮最低性能为桌面媒体库 92，最低无障碍 98，最佳实践及 SEO 均为 100。
+原始 HTML/JSON 报告和汇总保存在 `.dev-cache/page-sync/lighthouse/`；其余检查输出保存在 `.dev-cache/page-sync/`。
+复现重点审计：
+
+```bash
+SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/lighthouse.py \
+  --theme .dev-cache/lighthouse-20261116/current-theme.json \
+  --pages home article media themes --output .dev-cache/page-sync/lighthouse
+git diff --check
+```
+
+构建成功，保留既有上游 MDX 的 `MODULE_LEVEL_DIRECTIVE` 警告。未新增依赖、数据库迁移或版本更改。
+本轮为本地验证，未推送、执行远程 CI 或发布。

@@ -98,7 +98,7 @@ export async function testNavigationMotion(page, origin) {
     Element.prototype.animate = function(frames, options) {
       const animation = animate.call(this, frames, options);
       if (options?.id?.startsWith('page-')) {
-        animation.pause(); animation.currentTime = Number(animation.effect.getTiming().duration) / 2;
+        queueMicrotask(() => { animation.pause(); animation.currentTime = Number(animation.effect.getTiming().duration) / 2; });
         window.__pageMotionSamples.push({animation,element:this});
       }
       return animation;

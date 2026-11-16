@@ -11,7 +11,7 @@
   --md-duration-long-2: 500ms;
 }
 /* Surface geometry and content focus have separate paint layers; neither scales the text. */
-@layer layout { #page-surface[data-morphing] { position: fixed; inset: auto; } }
+@layer layout { .page-surface-layer { position: fixed; inset: auto; pointer-events: none; } }
 #page-content[data-page-motion] { will-change: opacity, filter; }
 @layer layout {
   .action-dialog { width: min(36rem, calc(100% - 2rem)); }

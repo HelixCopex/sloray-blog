@@ -1,8 +1,8 @@
 /** Animate the actual content: deferred islands must never be fitted into an earlier snapshot. */
-import { captureSurface, clearSurface, morphSurface } from './page-surface';
+import { captureSurface, clearSurface, prepareSurface, startSurface, type SurfacePaint } from './page-surface';
 
 let active: { element: HTMLElement; animation: Animation; restore: () => void } | undefined;
-let incoming: { element: HTMLElement; restore: () => void; direction: string; surface?: DOMRect; frame?: number } | undefined;
+let incoming: { element: HTMLElement; restore: () => void; direction: string; surface: SurfacePaint[]; frame?: number } | undefined;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
 function clear() {
@@ -10,6 +10,7 @@ function clear() {
   if (incoming) {
     if (incoming.frame !== undefined) cancelAnimationFrame(incoming.frame);
     incoming.restore(); incoming = undefined;
+    clearSurface();
   }
 }
 function conceal(element: HTMLElement) {
@@ -72,14 +73,14 @@ document.addEventListener('astro:after-swap', () => {
   if (!state) return;
   const {element,restore,direction} = state;
   if (!element.isConnected || reduced.matches) { clear(); return; }
-  // Keep the old surface geometry through the first paint of the swapped document.
-  morphSurface(state.surface);
+  prepareSurface(state.surface);
   // Start on a rendering frame after the synchronous swap work; keep its initial state hidden.
   state.frame = requestAnimationFrame(() => {
     if (incoming !== state) return;
     incoming = undefined;
     if (!element.isConnected || reduced.matches) { restore(); return; }
     const animation = animate(element, direction, true);
+    startSurface(animation);
     const current = active = {element,animation,restore};
     animation.finished.then(() => { if (active === current) clear(); }, () => { if (active === current) clear(); });
   });

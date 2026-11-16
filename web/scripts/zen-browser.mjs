@@ -50,7 +50,7 @@ function installMotionProbe(target, long) {
   window.__zenDock = document.querySelector('site-dock');
   document.body.dataset.background = 'image';
   window.__zenSurface = document.getElementById('page-surface');
-  window.__zenMotion = []; window.__zenNative = [];
+  window.__zenMotion = []; window.__zenNative = []; window.__zenSurfaceTimings = [];
   window.__zenErrors = []; window.__zenEvents = [];
   window.addEventListener('error', event => window.__zenErrors.push(event.message));
   window.addEventListener('unhandledrejection', event => window.__zenErrors.push(String(event.reason)));
@@ -60,10 +60,10 @@ function installMotionProbe(target, long) {
     const origin = this.id === 'page-content' ? this.getBoundingClientRect() : undefined;
     const animation = animate.call(this, frames, options);
     if (this.id === 'page-content' && /page-(back-)?(away|arrive)/.test(options?.id ?? '')) {
-      animation.pause(); animation.currentTime = Number(animation.effect.getTiming().duration) / 2;
+      queueMicrotask(() => { animation.__start=animation.startTime; animation.pause(); animation.currentTime = Number(animation.effect.getTiming().duration) / 2; });
       window.__zenMotion.push({animation, main:this, id:options.id, x:origin.x, y:origin.y});
     }
-    if (options?.id === 'surface-morph') { animation.pause(); animation.currentTime=Number(options.duration)/2; }
+    if (options?.id?.startsWith('surface-')) queueMicrotask(() => { animation.__start=animation.startTime; window.__zenSurfaceTimings.push({start:animation.startTime,duration:Number(options.duration)}); animation.pause(); animation.currentTime=Number(options.duration)/2; });
     return animation;
   };
   const start = document.startViewTransition.bind(document);
@@ -133,7 +133,8 @@ try {
     const arriving=JSON.parse(await evaluate(`JSON.stringify((()=>{const m=window.__zenMotion[1],r=m.main.getBoundingClientRect(),s=getComputedStyle(m.main);return {filter:s.filter,stationary:s.transform==='none'&&Math.abs(r.x-m.x)<.1&&Math.abs(r.y-m.y)<.1,marker:m.main.querySelector('[data-zen-marker]').getBoundingClientRect().toJSON()}})())`));
     const arrivingBlur=Number(arriving.filter.match(/blur\(([\d.]+)px\)/)?.[1]);
     check(arriving.stationary && arrivingBlur>0 && arrivingBlur<8 && Math.abs(arriving.marker.width-240)<.1 && Math.abs(arriving.marker.height-64)<.1,'Zen 入场没有原位聚焦或正文被缩放：'+JSON.stringify(arriving));
-    check(await evaluate(`window.__zenSurface===document.getElementById('page-surface') && getComputedStyle(window.__zenSurface).opacity==='1' && getComputedStyle(window.__zenSurface).filter==='none' && window.__zenSurface.getAnimations().some(a=>a.id==='surface-morph' && a.playState==='paused' && a.effect.getKeyframes().every(f=>!('opacity' in f)&&!('filter' in f)&&!('transform' in f)))`),'Zen 衬底没有持久形变或被淡出/模糊/缩放');
+    check(await evaluate(`window.__zenSurface===document.getElementById('page-surface') && getComputedStyle(window.__zenSurface).opacity==='1' && getComputedStyle(window.__zenSurface).filter==='none' && window.__zenSurface.getAnimations({subtree:true}).every(a=>a.id.startsWith('surface-') && a.playState==='paused' && a.effect.getKeyframes().every(f=>!('filter' in f)&&!('transform' in f))) && window.__zenSurface.getAnimations({subtree:true}).length>0`),'Zen 衬底没有持久形变或被淡出/模糊/缩放');
+    check(await evaluate(`Math.min(...window.__zenSurfaceTimings.map(t=>t.start))===window.__zenMotion[1].animation.__start && window.__zenSurface.getAnimations({subtree:true}).every(a=>Math.abs(a.__start+Number(a.effect.getTiming().duration)-window.__zenMotion[1].animation.__start-200)<.01)`),'Zen 背景与内容的起止时间不同步');
     check(await evaluate(`window.__zenDock===document.querySelector('site-dock') && (!window.__zenTabs || (window.__zenTabs===document.querySelector('.admin-bar') && !document.querySelector('#page-content').contains(window.__zenTabs)))`),'Zen 持久 Dock/Tab 被替换或进入动画');
     check(await evaluate(`window.__zenNative.length>0 && window.__zenNative.every(s=>s==='skipped')`),'Zen 原生快照未被跳过');
     if(to==='/admin/themes') check(await evaluate(`document.querySelector('theme-workbench').getBoundingClientRect().height>1000 && document.querySelector('.theme-preview').getBoundingClientRect().height>600`),'Zen 主题岛屿在入场中被压缩');
@@ -141,11 +142,11 @@ try {
     await fs.writeFile(`/tmp/sloray-zen-${name}-arriving.png`,pixels);
     const newPixels=landmarkBounds(pixels,'new'), lingering=landmarkBounds(pixels,'old');
     check(Math.abs(newPixels.width-240)<=arrivingBlur*4+2 && Math.abs(newPixels.height-64)<=arrivingBlur*4+2 && newPixels.rgb?.[1]<202 && lingering.count===0,'Zen 入场画面没有聚焦或仍绘制旧内容：'+JSON.stringify({newPixels,lingering}));
-    await evaluate(`window.__zenMotion[1].animation.finish(); window.__zenSurface.getAnimations().forEach(a=>a.finish()); true`);
+    await evaluate(`window.__zenMotion[1].animation.finish(); window.__zenSurface.getAnimations({subtree:true}).forEach(a=>a.finish()); true`);
     await wait(`document.querySelector('#page-content').dataset.pageMotion===undefined`);
     check(await evaluate(`getComputedStyle(document.querySelector('#page-content')).filter==='none' && getComputedStyle(document.querySelector('#page-content')).transform==='none' && getComputedStyle(document.querySelector('#page-content')).willChange==='auto'`),'Zen 切页结束留下模糊或合成层提示');
-    check(await evaluate(`!window.__zenSurface.hasAttribute('data-morphing') && Math.abs(window.__zenSurface.getBoundingClientRect().height-document.getElementById('content').getBoundingClientRect().height)<.2`),'Zen 衬底结束后尺寸不匹配或动画未清理');
-    console.log(`PASS Zen stationary focus ${name}: blur ${departingBlur.toFixed(2)}px → ${arrivingBlur.toFixed(2)}px, persistent opaque surface morph, no movement or stale pixels`);
+    check(await evaluate(`!window.__zenSurface.hasAttribute('data-surface-motion') && !window.__zenSurface.children.length && Math.abs(window.__zenSurface.getBoundingClientRect().height-document.getElementById('content').getBoundingClientRect().height)<.2`),'Zen 衬底结束后尺寸不匹配或动画未清理');
+    console.log(`PASS Zen stationary focus ${name}: blur ${departingBlur.toFixed(2)}px → ${arrivingBlur.toFixed(2)}px, synchronized surface morph/fade, no movement or stale pixels`);
   }
   await transitionCase('/','/posts/browser-seed','home-post');
   await transitionCase('/posts/toc-guide','/','long-post-home',{long:true});
