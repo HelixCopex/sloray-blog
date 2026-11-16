@@ -227,5 +227,7 @@ Astro 和 Rust 页面共享原生 Toast，完整导航后的反馈只使用一�
 
 切页绘制按 [ADR-0026](adr/0026-sequential-live-content-motion.md) 使用真实 main 元素：
 加载成功后先完整滑出淡出，再由 ClientRouter 替换正文并滑入淡入，MD3 曲线且无缩放。
+曲线与节奏按 [ADR-0034](adr/0034-fast-standard-navigation-motion.md) 使用 standard 加速/减速、
+100ms 退出加 200ms 进入和 24px 位移；时长读取 CSS token，并兼容秒与毫秒单位。
 before-swap 跳过浏览器快照，动态群岛按实际布局绘制；动画以 both 保持交接端点。
 中止导航和减少动态效果会恢复可见样式，旧导航回调不能取消新导航的动画。

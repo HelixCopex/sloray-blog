@@ -10,7 +10,7 @@
   .widget-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 1rem; }
   .home-widget { position: relative; display: block; min-width: 0; padding: 1.5rem 1.25rem .75rem; border: 0; border-radius: var(--radius); background: var(--surface-high); box-shadow: none; }
   .widget-heading { display: flex; flex-direction: column; gap: .8rem; padding-right: 2rem; }
-  .widget-heading h3 { margin: 0; }
+  .widget-heading :is(h2,h3) { margin: 0; font-size: 1.15rem; }
   .widget-icon { display: grid; place-items: center; width: 40px; height: 40px; background: var(--secondary-container); color: var(--on-secondary-container); border-radius: 12px; }
   .widget-note { white-space: pre-wrap; overflow-wrap: anywhere; }
   .widget-refresh { position: absolute; top: .65rem; right: .65rem; padding: .35rem; }

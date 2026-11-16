@@ -18,10 +18,13 @@ function conceal(element: HTMLElement) {
 }
 function animate(element: HTMLElement, direction: string, entering: boolean) {
   const sign = direction === 'back' ? -1 : 1;
-  const frames = entering ? [{opacity:0,transform:`translateX(${sign * 48}px)`},{opacity:1,transform:'none'}] : [{opacity:1,transform:'none'},{opacity:0,transform:`translateX(${sign * -48}px)`}];
+  const frames = entering ? [{opacity:0,transform:`translateX(${sign * 24}px)`},{opacity:1,transform:'none'}] : [{opacity:1,transform:'none'},{opacity:0,transform:`translateX(${sign * -24}px)`}];
   const style = getComputedStyle(document.documentElement);
-  const easing = style.getPropertyValue(entering ? '--md-easing-emphasized-decelerate' : '--md-easing-emphasized-accelerate').trim();
-  const animation = element.animate(frames, {duration:entering ? 350 : 200,easing,fill:'both',id:`page-${sign < 0 ? 'back-' : ''}${entering ? 'arrive' : 'away'}`});
+  const easing = style.getPropertyValue(entering ? '--md-easing-standard-decelerate' : '--md-easing-standard-accelerate').trim();
+  // CSS minification may express 100ms as .1s; Web Animations always expects milliseconds.
+  const token = style.getPropertyValue(entering ? '--md-duration-short-4' : '--md-duration-short-2').trim();
+  const duration = parseFloat(token) * (token.endsWith('ms') ? 1 : 1000);
+  const animation = element.animate(frames, {duration,easing,fill:'both',id:`page-${sign < 0 ? 'back-' : ''}${entering ? 'arrive' : 'away'}`});
   element.dataset.pageMotion = entering ? 'arriving' : 'departing';
   return animation;
 }

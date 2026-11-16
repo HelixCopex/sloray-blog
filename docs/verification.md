@@ -1500,3 +1500,108 @@ PASS Nginx 配置、API/安装/登录与 Astro 设置 GET/POST 分流、Host 保
 主题预览/启用、独立页面和 WCAG 2.0/2.1 A/AA 审计。人工检查手机浅色与桌面深色设置截图，
 字段和帮助文字布局正常，保存的私密输入为空。构建仍有既有上游 MDX 的 `MODULE_LEVEL_DIRECTIVE` 警告，
 生产打包成功；未新增依赖。此次为本地验证，未执行远程 push CI 或发布。
+
+## 快速切页与整站 Lighthouse（2026-11-16）
+
+依据 [ADR-0034](adr/0034-fast-standard-navigation-motion.md)，正文切页改用 Material 3
+standard-accelerate / standard-decelerate，退出 100ms、进入 200ms，位移从 48px 缩短为 24px。
+总时长由 550ms 降至 300ms，缩短约 45%。时间与曲线从 CSS token 读取，同时兼容生产压缩后的
+`.1s` 与未压缩的 `100ms`。Chromium 与 Zen 在时长的一半冻结真实动画，验证部分透明、单一正文、
+退出结束与进入开始均透明、前进/返回方向、取消/失败恢复、持久 Dock/Tab、减少动态效果与无脚本阅读。
+人工检查了退出和进入的中间帧截图，正文没有重叠或缩放。
+
+基线中主题工作台移动端性能为 86、CLS 为 0.2413，最大移动来自异步工作台推走首屏页脚。
+现在加载区域预留一屏高度，保持延迟群岛，在重点复测中性能为 100、CLS 为 0.0248。
+首页小组件按父区块是否有标题选择 h2/h3，独立刷新保持同样层级和字号；修复前无障碍为 98。
+Rust 自包含登录/安装页增加描述与内嵌 favicon，避免浏览器请求不存在的 `/favicon.ico`。
+
+Lighthouse 13.6.0 使用 Chromium 151，手机保留默认 412 × 823、4 倍 CPU 与移动网络模拟，
+桌面使用原生 desktop preset。每份报告启动新的 Astro 生产进程、Chromium 和临时配置，不预热目标 URL，
+不关闭审计、不复用缓存。公开页在隔离库启用从当前开发站点读取的主题包，包括外部背景、19px 背景模糊与
+14px 面板模糊；正文使用完整 Markdown 样稿。隔离库通过正常 API 创建封面、五份修订、独立页面、待审评论、
+作者、主题和三张真实上传并派生的图片，已登录审计通过同源代理携带临时会话，核对最终 URL 与实际表单内容。
+不改动开发库文章、账号或主题。
+
+登录和安装页原有 `noindex, nofollow` 保留，原始 SEO 分数单独披露，前三项仍按 90 分门槛。
+Lighthouse 拒绝给真实 404 文档评分，因此单独检查其状态与正文；旧 `/admin/settings/site` GET
+继续核验 303 到 `/admin/settings`，不将目的页当成新的审计成绩。RSS、sitemap、JSON API 和 HTML 片段
+属于非完整页面，沿用功能回归，不列 Lighthouse 评分。
+
+同一生产构建共取得 42 份有效报告，手机分批执行，桌面执行完整批次。
+汇总逐份重新校验报告文件、四项原始分数、目标 URL、HTTP 200、设备类型、冷缓存及 noindex 例外，实际输出：
+
+```text
+PASS 42 份报告，38 份四项 >=90，4 份 noindex 页面前三项 >=90；6 项 HTTP 响应检查通过
+```
+
+| 页面 | 手机：性能 / 无障碍 / 最佳实践 / SEO | 桌面：性能 / 无障碍 / 最佳实践 / SEO |
+|---|---|---|
+| 首页 | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 公开文章 | 97 / 100 / 100 / 100 | 99 / 100 / 100 / 100 |
+| 关于页 | 100 / 100 / 100 / 100 | 99 / 100 / 100 / 100 |
+| 独立页面 | 99 / 100 / 100 / 100 | 99 / 100 / 100 / 100 |
+| 标签页 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 搜索入口 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 搜索有结果 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 搜索无结果 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 登录（noindex） | 100 / 100 / 100 / 60 | 100 / 100 / 100 / 60 |
+| 安装（noindex） | 99 / 100 / 100 / 60 | 100 / 100 / 100 / 60 |
+| 文章列表 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 新建文章 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 编辑文章 | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 页面列表 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 新建页面 | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 编辑页面 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 评论审核 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 媒体库 | 100 / 98 / 100 / 100 | 91 / 98 / 100 / 100 |
+| 主题工作台 | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 账号管理 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 设置 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+
+手机最大 CLS 为 0.0579；桌面媒体库首次填入缩略图列表的 CLS 为 0.1566、性能为 91，
+为本轮最低性能分，仍超过门槛。登录/安装页 SEO 为 60，唯一剩余 SEO 扣分项是有意的禁止收录。
+汇总及逐页原始 HTML/JSON 报告保存在 `.dev-cache/lighthouse-20261116/final/summary.json` 和同目录。
+
+复现完整矩阵可执行以下命令；不传 `--theme` 时使用内置默认主题。
+此次主题包和原始报告保存在忽略目录 `.dev-cache/lighthouse-20261116/`。
+
+```bash
+SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/lighthouse.py \
+  --theme .dev-cache/lighthouse-20261116/current-theme.json \
+  --output .dev-cache/lighthouse-20261116/final
+```
+
+实际执行的其它门禁：
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+./scripts/check-architecture.sh
+pnpm --dir web run api:check
+pnpm --dir web run test
+pnpm --dir web run check
+pnpm --dir web run build
+SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" SLORAY_TEST_ZEN=1 python3 scripts/smoke-browser.py
+git diff --check
+```
+
+Rust 合计 65 项测试通过。实际输出摘录：
+
+```text
+ℹ tests 34
+ℹ pass 34
+ℹ fail 0
+Result (106 files):
+- 0 errors
+- 0 warnings
+- 0 hints
+advisories ok, bans ok, licenses ok, sources ok
+结果：全部通过
+PASS 正文真实中间帧、串行退出/进入/交接无叠画、跳过快照、MD3 前进/返回无缩放、Dock 入场、图片聚焦/零漂移/减少动态效果/无 JS
+PASS 无原生 View Transitions 的 AJAX 单一正文、连续导航取消退出/进入、Dock 节点/时间线、减少动态效果与失败完整导航前恢复正文
+PASS Zen 1.24.2b 公众/后台切页真实中间帧无重叠/压缩、长短正文原尺寸、后台 Tab/Dock 保持节点、Toast 顶层显示/弹窗内可点击
+```
+
+生产构建保留既有上游 MDX 的 `MODULE_LEVEL_DIRECTIVE` 警告，打包成功。
+本次未新增依赖、数据库迁移、版本或标签，未推送、运行远程 CI 或发布。

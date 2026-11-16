@@ -50,6 +50,8 @@ pub fn page(title: &str, body: &str) -> String {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
+<meta name="description" content="{title} · sloray-blog 站点管理。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='20' fill='%23adc6ff'/%3E%3Cpath d='M18 17h28v30H18z' fill='%23001a41'/%3E%3Cpath d='M24 25h16m-16 7h16m-16 7h10' stroke='%23adc6ff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <title>{title}</title>
 <script>try {{ const appearance = localStorage.getItem('sloray-appearance'); if (appearance === 'light' || appearance === 'dark') document.documentElement.dataset.appearance = appearance; }} catch {{}}</script>
 <style>{css}

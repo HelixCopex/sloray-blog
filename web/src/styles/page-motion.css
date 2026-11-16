@@ -1,8 +1,12 @@
 :root {
-  /* Material 3 motion tokens: departing content accelerates; arriving content settles. */
+  /* Material 3: utility navigation uses standard curves; expressive components keep emphasis. */
   --md-easing-emphasized-accelerate: cubic-bezier(.3, 0, .8, .15);
   --md-easing-emphasized-decelerate: cubic-bezier(.05, .7, .1, 1);
   --md-easing-standard: cubic-bezier(.2, 0, 0, 1);
+  --md-easing-standard-accelerate: cubic-bezier(.3, 0, 1, 1);
+  --md-easing-standard-decelerate: cubic-bezier(0, 0, 0, 1);
+  --md-duration-short-2: 100ms;
+  --md-duration-short-4: 200ms;
   --md-duration-medium-1: 250ms;
   --md-duration-long-2: 500ms;
 }

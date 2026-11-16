@@ -4,8 +4,8 @@ import { allPublicPages } from '../../lib/pages';
 import { widgetLabels } from '../../lib/theme.mjs';
 import type { components } from '../../lib/schema';
 import Icon from '../ui/Icon.astro';
-interface Props { widget: components['schemas']['HomeWidget'] }
-const { widget } = Astro.props;
+interface Props { widget: components['schemas']['HomeWidget']; heading?: 'h2' | 'h3' }
+const { widget, heading: Heading = 'h2' } = Astro.props;
 let tags: Tag[] = [];
 let pages: Awaited<ReturnType<typeof allPublicPages>> = [];
 let failed = false;
@@ -16,7 +16,7 @@ try {
 const icon = { note: 'edit', tags: 'tag', pages: 'article', subscribe: 'rss' }[widget.kind] ?? 'article';
 ---
 <div data-widget-loaded>
-  <div class="widget-heading"><span class="widget-icon"><Icon name={icon} /></span><h3>{widget.title || widgetLabels[widget.kind]}</h3></div>
+  <div class="widget-heading"><span class="widget-icon"><Icon name={icon} /></span><Heading>{widget.title || widgetLabels[widget.kind]}</Heading></div>
   {failed ? <p role="alert">暂时无法读取，点击刷新重试。</p> : <>
     {widget.kind === 'note' && <p class="widget-note">{widget.text || '写下一点想法，留给下次相遇。'}</p>}
     {widget.kind === 'tags' && <>{tags.length ? <ul class="tag-list">{tags.map(tag => <li><a href={`/tags/${encodeURIComponent(tag.slug)}`}>{tag.name}</a></li>)}</ul> : <p class="muted">文章的标签会出现在这里。</p>}</>}

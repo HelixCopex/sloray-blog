@@ -57,7 +57,7 @@ function installMotionProbe(target, long) {
   Element.prototype.animate = function(frames, options) {
     const animation = animate.call(this, frames, options);
     if (this.id === 'content' && /page-(back-)?(away|arrive)/.test(options?.id ?? '')) {
-      animation.pause(); animation.currentTime = 120;
+      animation.pause(); animation.currentTime = Number(animation.effect.getTiming().duration) / 2;
       window.__zenMotion.push({animation, main:this, id:options.id});
     }
     return animation;
@@ -111,8 +111,8 @@ try {
     await evaluate(`(${installMotionProbe.toString()})(${JSON.stringify(to)}, ${long})`);
     await wait(`window.__zenMotion.some(m=>m.id==='page-away')`);
     await evaluate(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))).then(()=>true)`);
-    const departing=JSON.parse(await evaluate(`JSON.stringify({path:location.pathname,motion:window.__zenMotion.map(m=>({id:m.id,state:m.animation.playState,time:m.animation.currentTime})),mainCount:document.querySelectorAll('main#content').length,height:document.querySelector('#content').getBoundingClientRect().height,oldHeight:window.__zenOldHeight})`));
-    check(departing.path===from && departing.motion.length===1 && departing.motion[0].state==='paused' && departing.motion[0].time===120 && departing.mainCount===1,'Zen 退出中已换页或未暂停：'+JSON.stringify(departing));
+    const departing=JSON.parse(await evaluate(`JSON.stringify({path:location.pathname,motion:window.__zenMotion.map(m=>({id:m.id,state:m.animation.playState,time:m.animation.currentTime,duration:m.animation.effect.getTiming().duration})),mainCount:document.querySelectorAll('main#content').length,height:document.querySelector('#content').getBoundingClientRect().height,oldHeight:window.__zenOldHeight})`));
+    check(departing.path===from && departing.motion.length===1 && departing.motion[0].state==='paused' && departing.motion[0].time===departing.motion[0].duration/2 && departing.mainCount===1,'Zen 退出中已换页或未暂停：'+JSON.stringify(departing));
     let shot=await command('browsingContext.captureScreenshot',{context,origin:'viewport'}), pixels=Buffer.from(shot.data,'base64');
     await fs.writeFile(`/tmp/sloray-zen-${name}-departing.png`,pixels);
     const oldPixels=landmarkBounds(pixels,'old'), premature=landmarkBounds(pixels,'new');
@@ -121,7 +121,7 @@ try {
     await wait(`location.pathname===${JSON.stringify(to)} && window.__zenMotion.some(m=>m.id==='page-arrive')`);
     if(to==='/admin/themes') await wait(`!!document.querySelector('theme-workbench[data-bound=true]')`);
     await evaluate(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))).then(()=>true)`);
-    check(await evaluate(`window.__zenMotion.length===2 && !window.__zenMotion[0].main.isConnected && window.__zenMotion[1].main===document.querySelector('#content') && window.__zenMotion[1].animation.playState==='paused' && window.__zenMotion[1].animation.currentTime===120 && document.querySelectorAll('main#content').length===1`),'Zen 入场截图未停在真实新正文动画中或旧正文仍在 DOM');
+    check(await evaluate(`window.__zenMotion.length===2 && !window.__zenMotion[0].main.isConnected && window.__zenMotion[1].main===document.querySelector('#content') && window.__zenMotion[1].animation.playState==='paused' && window.__zenMotion[1].animation.currentTime===window.__zenMotion[1].animation.effect.getTiming().duration/2 && document.querySelectorAll('main#content').length===1`),'Zen 入场截图未停在真实新正文动画中或旧正文仍在 DOM');
     check(await evaluate(`window.__zenDock===document.querySelector('site-dock') && (!window.__zenTabs || (window.__zenTabs===document.querySelector('.admin-bar') && !document.querySelector('#content').contains(window.__zenTabs)))`),'Zen 持久 Dock/Tab 被替换或进入动画');
     check(await evaluate(`window.__zenNative.length>0 && window.__zenNative.every(s=>s==='skipped')`),'Zen 原生快照未被跳过');
     if(to==='/admin/themes') check(await evaluate(`document.querySelector('theme-workbench').getBoundingClientRect().height>1000 && document.querySelector('.theme-preview').getBoundingClientRect().height>600`),'Zen 主题岛屿在入场中被压缩');

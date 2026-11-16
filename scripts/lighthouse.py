@@ -1,0 +1,283 @@
+#!/usr/bin/env python3
+"""生产构建整站 Lighthouse：隔离数据库、真实登录、冷浏览器与默认限速。"""
+import argparse
+import contextlib
+import http.client
+import http.server
+import hashlib
+import importlib.util
+import json
+import os
+import pathlib
+import shlex
+import socket
+import struct
+import subprocess
+import threading
+import time
+import urllib.parse
+import urllib.request
+import zlib
+
+from smoke_support import App, ROOT, port
+
+objects_spec = importlib.util.spec_from_file_location("fake_objects", ROOT / "scripts/fake-objects.py")
+objects_module = importlib.util.module_from_spec(objects_spec)
+objects_spec.loader.exec_module(objects_module)
+
+
+@contextlib.contextmanager
+def proxy(app, web_port, *, admin=False, setup_port=None):
+    class Proxy(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+        def forward(self):
+            path = self.path.split("?", 1)[0]
+            native = path in ("/login", "/logout", "/setup", "/healthz", "/readyz") or path.startswith("/api/")
+            target = (setup_port or app.api_port) if native else web_port
+            conn = http.client.HTTPConnection("127.0.0.1", target, timeout=30)
+            headers = {k: v for k, v in self.headers.items() if k.lower() not in ("connection", "accept-encoding")}
+            # Only the isolated admin origin authenticates requests, including server islands.
+            # Keep credentials out of CLI arguments and Lighthouse configuration/reports.
+            if admin:
+                headers["Cookie"] = app.cookie
+            body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            try:
+                conn.request(self.command, self.path, body, headers)
+                result = conn.getresponse()
+                data = result.read()
+                self.send_response(result.status)
+                for key, value in result.getheaders():
+                    if key.lower() not in ("transfer-encoding", "connection", "content-length"):
+                        self.send_header(key, value)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                if self.command != "HEAD":
+                    self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
+            finally:
+                conn.close()
+
+        do_GET = do_HEAD = do_POST = do_PUT = do_DELETE = forward
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Proxy)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield server.server_port
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
+
+
+@contextlib.contextmanager
+def cold_web(app, dist, log):
+    number = port()
+    env = app.env | {"HOST": "127.0.0.1", "PORT": str(number),
+                     "SLORAY_API_INTERNAL_URLS": f"http://127.0.0.1:{app.api_port}"}
+    with log.open("w") as stream:
+        proc = subprocess.Popen([os.environ.get("NODE_BIN", "node"), str(dist / "server/entry.mjs")],
+                                env=env, stdout=stream, stderr=stream)
+        try:
+            for _ in range(160):
+                if proc.poll() is not None:
+                    raise RuntimeError(f"SSR 提前退出，见 {log}")
+                try:
+                    with socket.create_connection(("127.0.0.1", number), timeout=.1):
+                        break
+                except OSError:
+                    time.sleep(.05)
+            else:
+                raise RuntimeError("SSR 监听超时")
+            yield number
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=8)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+
+
+def seed_media(app, objects):
+    config_file = app.root / "config.json"
+    config = json.loads(config_file.read_text())
+    config.update({"s3": {"endpoint": objects.url, "bucket": "test", "region": "auto",
+                          "access_key_id": "test-key", "secret_access_key": "test-secret"},
+                   "media_public_bucket": "test-public", "media_public_base_url": objects.url + "/test-public"})
+    config_file.write_text(json.dumps(config))
+    time.sleep(2.2)  # The real API watches its deployment configuration.
+
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+    for color in (b"\x33\x66\x99", b"\x99\x66\x33", b"\x33\x99\x66"):
+        body = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 400, 200, 8, 2, 0, 0, 0))
+                + chunk(b"IDAT", zlib.compress((b"\0" + color * 400) * 200)) + chunk(b"IEND", b""))
+        status, _, signed = app.json("/api/v1/admin/media/presign", "POST", {
+            "content_type": "image/png", "size_bytes": len(body), "sha256": hashlib.sha256(body).hexdigest()})
+        assert status == 200
+        with urllib.request.urlopen(urllib.request.Request(
+                signed["upload_url"], data=body, headers=signed["headers"], method="PUT")) as response:
+            assert response.status == 200
+        status, _, media = app.json("/api/v1/admin/media", "POST", {"upload_id": signed["upload_id"]})
+        assert status == 201
+    subprocess.run([str(ROOT / "target/debug/sloray"), "worker", "--once"], env=app.env,
+                   check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    assert app.json(f"/api/v1/media/{media['id']}", cookie=False)[2]["ready"]
+    return media["id"]
+
+
+def seed(app, objects, theme_file=None):
+    cover_id = seed_media(app, objects)
+    sample = (ROOT / "docs/markdown-sample.md").read_text()
+    payload = {"slug": "lighthouse-sample", "title": "河岸观测手记", "summary": "夜鹭、河岸与一份可复核的观测记录。",
+               "body_md": sample, "status": "published", "tags": ["观测"], "cover_media_id": cover_id}
+    status, _, post = app.json("/api/v1/admin/posts", "POST", payload | {"body_md": "# 初稿\n\n观测开始。"})
+    assert status == 201
+    for revision in range(4):
+        status, _, post = app.json(f"/api/v1/admin/posts/{post['id']}", "PUT",
+                                  payload | {"version": post["version"], "body_md": sample + "\n" * revision})
+        assert status == 200
+    status, _, page = app.json("/api/v1/admin/pages", "POST", {
+        "slug": "reading", "title": "阅读指南", "summary": "完整 Markdown 阅读指南。", "body_md": sample,
+        "status": "published", "show_in_nav": True, "nav_order": 1})
+    assert status == 201
+    assert app.json("/api/v1/admin/users", "POST", {"email": "author@example.com", "display_name": "协作作者",
+                    "password": "a-test-only-password", "role": "author"})[0] == 201
+    package = json.loads(theme_file.read_text()) if theme_file else app.json("/api/v1/theme", cookie=False)[2]["package"]
+    status, _, theme = app.json("/api/v1/admin/themes", "POST", {"package": package})
+    assert status == 201
+    if theme_file:
+        assert app.json("/api/v1/admin/themes/active", "PUT", {
+            "theme_id": theme["id"], "theme_version": theme["version"], "version": 1})[0] == 200
+    assert app.json("/api/v1/posts/lighthouse-sample/comments", "POST", {
+        "guest_name": "读者", "body_md": "感谢这份观测记录。"})[0] == 202
+    # Rebuild derived search data through the normal worker, never write a second authority.
+    subprocess.run([str(ROOT / "target/debug/sloray"), "worker", "--once"], env=app.env,
+                   check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return [
+        ("home", "/", "河岸观测手记", False, 200),
+        ("article", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
+        ("about", "/about", "关于", False, 200),
+        ("page", "/reading", "阅读指南", False, 200),
+        ("tag", "/tags/观测", "标签：观测", False, 200),
+        ("search", "/search", "搜索文章", False, 200),
+        ("search-results", "/search?q=观测", "河岸观测手记", False, 200),
+        ("search-empty", "/search?q=zznomatchzz", "没有找到", False, 200),
+        ("not-found", "/missing-page", "页面不存在", False, 404),
+        ("not-found-template", "/missing/path", "404", False, 404),
+        ("login", "/login", "current-password", False, 200),
+        ("setup", "/setup", "初始化 sloray-blog", False, 200),
+        ("posts", "/admin/posts", "河岸观测手记", True, 200),
+        ("post-new", "/admin/posts/new", 'id="editor"', True, 200),
+        ("post-edit", f"/admin/posts/{post['id']}", 'data-markdown-preview', True, 200),
+        ("pages", "/admin/pages", "阅读指南", True, 200),
+        ("page-new", "/admin/pages/new", 'id="editor"', True, 200),
+        ("page-edit", f"/admin/pages/{page['id']}", 'data-markdown-preview', True, 200),
+        ("comments", "/admin/comments", "data-moderation", True, 200),
+        ("media", "/admin/media", "媒体管理", True, 200),
+        ("themes", "/admin/themes", "主题", True, 200),
+        ("users", "/admin/users", "协作作者", True, 200),
+        ("settings", "/admin/settings", "站点", True, 200),
+        ("site-settings", "/admin/settings/site", "", True, 303),
+    ]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=pathlib.Path, default=ROOT / ".dev-cache/lighthouse")
+    parser.add_argument("--dist", type=pathlib.Path, default=ROOT / "web/dist")
+    parser.add_argument("--lighthouse", default="pnpm --dir web dlx lighthouse@13.6.0")
+    parser.add_argument("--theme", type=pathlib.Path, help="导出的主题包 JSON；仅在隔离库启用")
+    parser.add_argument("--profiles", nargs="+", choices=("mobile", "desktop"), default=["mobile", "desktop"])
+    parser.add_argument("--pages", nargs="+")
+    parser.add_argument("--runs", type=int, default=1)
+    parser.add_argument("--minimum", type=int, default=90)
+    args = parser.parse_args()
+    assert args.runs > 0 and 0 <= args.minimum <= 100
+    args.output = args.output.resolve()
+    args.output.mkdir(parents=True, exist_ok=True)
+    assert (args.dist / "server/entry.mjs").is_file(), "先运行 pnpm --dir web run build"
+    chrome = subprocess.check_output([os.environ.get("NODE_BIN", "node"), "--input-type=module", "-e",
+        "import { chromium } from 'playwright'; process.stdout.write(chromium.executablePath())"],
+        cwd=ROOT / "web", text=True).strip()
+    results, response_checks = [], []
+    with objects_module.Objects() as objects, App() as app:
+        pages = seed(app, objects, args.theme)
+        if args.pages:
+            assert set(args.pages) <= {item[0] for item in pages}, "未知页面名称"
+            pages = [item for item in pages if item[0] in args.pages]
+        setup_port = port()
+        app.spawn([str(ROOT / "target/debug/sloray"), "serve", "--bind", f"127.0.0.1:{setup_port}"],
+                  app.env | {"SLORAY_CONFIG_FILE": str(app.root / "unconfigured/config.json")})
+        for profile in args.profiles:
+            for name, path, marker, admin, status in pages:
+                for run in range(1, args.runs + 1):
+                    prefix = args.output / f"{profile}-{name}-{run}"
+                    with cold_web(app, args.dist.resolve(), prefix.with_suffix(".server.log")) as web_port:
+                        with proxy(app, web_port, admin=admin, setup_port=setup_port if name == "setup" else None) as public_port:
+                            encoded = urllib.parse.quote(path, safe="/%?=&+")
+                            url = f"http://127.0.0.1:{public_port}{encoded}"
+                            # Lighthouse rejects error documents without assigning scores. Keep the
+                            # real 404 and verify its response separately; never rewrite it to 200.
+                            if status != 200:
+                                conn = http.client.HTTPConnection("127.0.0.1", public_port)
+                                conn.request("GET", encoded)
+                                response = conn.getresponse()
+                                assert response.status == status and marker in response.read().decode()
+                                if status == 303:
+                                    assert response.getheader("Location") == "/admin/settings"
+                                conn.close()
+                                response_checks.append({"path": path, "profile": profile, "status": status})
+                                (args.output / "response-checks.json").write_text(json.dumps(response_checks, indent=2) + "\n")
+                                print(profile, name, f"PASS HTTP {status}（错误页/重定向单列）", flush=True)
+                                continue
+                            command = shlex.split(args.lighthouse) + [url,
+                                "--chrome-flags=--headless --disable-dev-shm-usage", "--quiet",
+                                "--only-categories=performance,accessibility,best-practices,seo",
+                                "--output=json", "--output=html", f"--output-path={prefix}"]
+                            if profile == "desktop":
+                                command.append("--preset=desktop")
+                            with prefix.with_suffix(".log").open("w") as stream:
+                                subprocess.run(command, cwd=ROOT, env=os.environ | {"CHROME_PATH": chrome},
+                                               stdout=stream, stderr=subprocess.STDOUT, check=True)
+                            report = json.loads(prefix.with_suffix(".report.json").read_text())
+                            assert not report.get("runtimeError"), report.get("runtimeError")
+                            assert report["finalDisplayedUrl"] == url, "审计重定向后页面不能代替目标页面"
+                            assert report["configSettings"]["formFactor"] == profile
+                            assert not report["configSettings"]["disableStorageReset"], "必须使用冷缓存"
+                            # Validate the actual response after auditing, keeping the first request cold.
+                            conn = http.client.HTTPConnection("127.0.0.1", public_port)
+                            conn.request("GET", encoded)
+                            response = conn.getresponse()
+                            html = response.read().decode()
+                            assert response.status == status, (name, response.status, status)
+                            assert marker in html, (name, "找不到页面标记", marker)
+                            conn.close()
+                            audits = report["audits"]
+                            scores = {key: round(value["score"] * 100) for key, value in report["categories"].items()}
+                            excluded = {}
+                            if name in ("login", "setup"):
+                                assert '<meta name="robots" content="noindex, nofollow">' in html
+                                excluded["seo"] = "登录/安装入口有意 noindex；保留原始 SEO 分数，不参与门槛"
+                            result = {"page": name, "path": path, "profile": profile, "run": run, "scores": scores,
+                                "excluded_categories": excluded,
+                                "lcp_ms": round(audits["largest-contentful-paint"]["numericValue"]),
+                                "tbt_ms": round(audits["total-blocking-time"]["numericValue"]),
+                                "cls": audits["cumulative-layout-shift"]["numericValue"],
+                                "report": str(prefix.with_suffix(".report.html"))}
+                            results.append(result)
+                            (args.output / "summary.json").write_text(json.dumps(results, ensure_ascii=False, indent=2) + "\n")
+                            print(profile, name, scores, f"LCP {result['lcp_ms']}ms TBT {result['tbt_ms']}ms CLS {result['cls']:.4f}", flush=True)
+    failures = [item for item in results if any(score < args.minimum for key, score in item["scores"].items()
+                                               if key not in item["excluded_categories"])]
+    print(f"{'FAIL' if failures else 'PASS'} {len(results)} 份报告，评分门槛 {args.minimum}，{len(failures)} 份未达标；登录/安装页保留 noindex，SEO 单列", flush=True)
+    return bool(failures)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

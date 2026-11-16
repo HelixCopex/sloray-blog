@@ -11,7 +11,7 @@ export async function testMotion(page, origin, audit) {
     Element.prototype.animate = function(frames, options) {
       const animation = animate.call(this, frames, options);
       if (/^page-(back-)?(away|arrive)$/.test(options?.id ?? '')) {
-        animation.pause(); animation.currentTime = 100;
+        animation.pause(); animation.currentTime = Number(animation.effect.getTiming().duration) / 2;
         window.__motionAnimations.push({animation,element:this,id:options.id});
       }
       return animation;
@@ -33,18 +33,20 @@ export async function testMotion(page, origin, audit) {
   await page.getByRole('link',{name:'浏览器测试文章',exact:true}).click();
   await page.waitForFunction(() => document.getElementById('content').dataset.pageMotion === 'departing');
   const away = await page.evaluate(() => { const a=window.__motionAnimations.at(-1).animation; return {timing:a.effect.getTiming(),frames:a.effect.getKeyframes(),state:a.playState,time:a.currentTime}; });
-  check(away.state === 'paused' && away.time === 100, 'departing middle frame was not frozen');
-  check(away.timing.duration === 200 && away.timing.easing === 'cubic-bezier(0.3, 0, 0.8, 0.15)' && away.timing.fill === 'both', 'outgoing MD3 curve or fill missing: ' + JSON.stringify(away));
+  check(away.state === 'paused' && away.time === away.timing.duration / 2, 'departing middle frame was not frozen');
+  check(away.timing.duration === 100 && away.timing.easing === 'cubic-bezier(0.3, 0, 1, 1)' && away.timing.fill === 'both', 'outgoing MD3 curve or fill missing: ' + JSON.stringify(away));
+  check(await page.locator('#content').evaluate(el => { const opacity = Number(getComputedStyle(el).opacity); return opacity > 0 && opacity < 1; }), 'departure is not visibly between endpoints');
   check(await page.evaluate(() => window.__oldMain.isConnected && document.querySelectorAll('main').length === 1 && !document.querySelector('.discussion')), 'new page appeared before old page departed');
   await page.screenshot({path:'/tmp/sloray-page-departing.png'});
-  await page.evaluate(() => window.__motionAnimations.at(-1).animation.currentTime = 200);
+  await page.evaluate(() => { const a = window.__motionAnimations.at(-1).animation; a.currentTime = Number(a.effect.getTiming().duration); });
   check(await page.locator('#content').evaluate(el => getComputedStyle(el).opacity === '0'), 'old page became visible at the handoff');
   await page.evaluate(() => window.__motionAnimations.at(-1).animation.finish());
   await page.locator('.discussion[data-bound=true]').waitFor();
   await page.waitForFunction(() => document.getElementById('content').dataset.pageMotion === 'arriving');
   const arrive = await page.evaluate(() => { const a=window.__motionAnimations.at(-1).animation; return {timing:a.effect.getTiming(),frames:a.effect.getKeyframes(),state:a.playState,time:a.currentTime}; });
-  check(arrive.state === 'paused' && arrive.time === 100, 'arriving middle frame was not frozen');
-  check(arrive.timing.duration === 350 && arrive.timing.easing === 'cubic-bezier(0.05, 0.7, 0.1, 1)' && arrive.timing.fill === 'both', 'incoming MD3 curve or fill missing: ' + JSON.stringify(arrive));
+  check(arrive.state === 'paused' && arrive.time === arrive.timing.duration / 2, 'arriving middle frame was not frozen');
+  check(arrive.timing.duration === 200 && arrive.timing.easing === 'cubic-bezier(0, 0, 0, 1)' && arrive.timing.fill === 'both', 'incoming MD3 curve or fill missing: ' + JSON.stringify(arrive));
+  check(await page.locator('#content').evaluate(el => { const opacity = Number(getComputedStyle(el).opacity); return opacity > 0 && opacity < 1; }), 'arrival is not visibly between endpoints');
   check(away.frames.at(-1).opacity === '0' && arrive.frames[0].opacity === '0', 'page fade missing');
   check([...away.frames,...arrive.frames].every(f => !f.transform.includes('scale')), 'page still scales');
   check(await page.evaluate(() => !window.__oldMain.isConnected && document.querySelectorAll('main').length === 1), 'old content remained during arrival');
@@ -62,10 +64,10 @@ export async function testMotion(page, origin, audit) {
   await page.waitForFunction(() => !document.querySelector('site-dock[data-moving]'));
   await page.evaluate(() => history.back());
   await page.waitForFunction(() => window.__motionAnimations.at(-1).id === 'page-back-away');
-  check(await page.evaluate(() => window.__motionAnimations.at(-1).animation.effect.getKeyframes().at(-1).transform === 'translateX(48px)'), 'history departure direction missing');
+  check(await page.evaluate(() => window.__motionAnimations.at(-1).animation.effect.getKeyframes().at(-1).transform === 'translateX(24px)'), 'history departure direction missing');
   await page.evaluate(() => window.__motionAnimations.at(-1).animation.finish());
   await page.waitForFunction(() => window.__motionAnimations.at(-1).id === 'page-back-arrive');
-  check(await page.evaluate(() => window.__motionAnimations.at(-1).animation.effect.getKeyframes()[0].transform === 'translateX(-48px)'), 'history entry direction missing');
+  check(await page.evaluate(() => window.__motionAnimations.at(-1).animation.effect.getKeyframes()[0].transform === 'translateX(-24px)'), 'history entry direction missing');
   await page.evaluate(() => window.__motionAnimations.at(-1).animation.finish());
   await page.getByRole('link',{name:'浏览器测试文章',exact:true}).waitFor();
 

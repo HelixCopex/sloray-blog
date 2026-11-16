@@ -40,6 +40,7 @@
 | [0031](0031-continuous-dock-and-mobile-side-rail.md) | 连续 Dock、手机侧边竖列与操作集形变 | 已接受 |
 | [0032](0032-anchored-mobile-dock-and-blur-dissolve.md) | 固定手机底栏入口、独立侧栏与快速模糊溶解 | 已接受 |
 | [0033](0033-shared-settings-frontend-and-dock-preference.md) | 设置页统一前端绑定与手机侧栏展开偏好 | 已接受 |
+| [0034](0034-fast-standard-navigation-motion.md) | 工具型切页标准曲线、300ms 串行交接与 24px 位移 | 已接受 |
 
 配套文档：[deployment.md](../deployment.md)（部署手册）、
 [search.md](../search.md)（检索设计）、[media.md](../media.md)（媒体设计）。
