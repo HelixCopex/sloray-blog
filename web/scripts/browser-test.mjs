@@ -36,6 +36,14 @@ async function audit() {
 try {
   if (process.env.SLORAY_TEST_DOCK === 'only') {
     await testDock(browser, origin);
+  } else if (process.env.SLORAY_TEST_SETTINGS === 'only') {
+    await page.goto(origin + '/login');
+    await page.locator('input[name=email]').fill('admin@example.com');
+    await page.locator('input[name=password]').fill('a-test-only-password');
+    await page.getByRole('button',{name:'登录',exact:true}).click();
+    await page.waitForURL('**/admin/posts');
+    await testSettingsDesign(page, origin, audit);
+    await testIdentity(page, context, origin, audit);
   } else if (process.env.SLORAY_TEST_REVISIONS === 'only') {
     await page.goto(origin + '/login');
     await page.locator('input[name=email]').fill('admin@example.com');

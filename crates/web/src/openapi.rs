@@ -1,4 +1,6 @@
-use crate::routes::{activity, content, media, search, session, site, site_pages, themes, users};
+use crate::routes::{
+    activity, content, media, search, session, settings, site, site_pages, themes, users,
+};
 use utoipa::OpenApi;
 
 #[derive(OpenApi)]
@@ -28,6 +30,9 @@ use utoipa::OpenApi;
         themes::activate,
         themes::delete,
         session::session,
+        settings::read,
+        settings::update,
+        settings::update_site,
         activity::list,
         activity::create,
         activity::queue,

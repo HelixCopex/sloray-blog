@@ -1,48 +1,17 @@
 //! `/admin/settings`：登录后修改数据库 / 对象存储 / 站点地址。
 
+use crate::routes::settings::{SettingsUpdate as SettingsForm, save_runtime};
 use axum::{
     Form,
     extract::State,
     http::{HeaderMap, StatusCode},
     response::Response,
 };
-use serde::Deserialize;
-
-use sloray_setup as setup;
 
 use super::{html_response, require_admin};
 use crate::{html, state::AppState};
 
 // ---------------------------------------------------------------- 设置
-
-#[derive(Debug, Deserialize)]
-pub struct SettingsForm {
-    #[serde(default)]
-    media_public_base_url: String,
-    #[serde(default)]
-    media_public_bucket: String,
-    #[serde(default)]
-    cloudflare_zone_id: String,
-    #[serde(default)]
-    cloudflare_api_token: String,
-    #[serde(default)]
-    clear_cdn: bool,
-    #[serde(default)]
-    site_url: String,
-    /// 留空表示"不改数据库连接串"。
-    #[serde(default)]
-    db_url: String,
-    #[serde(default)]
-    s3_endpoint: String,
-    #[serde(default)]
-    s3_region: String,
-    #[serde(default)]
-    s3_bucket: String,
-    #[serde(default)]
-    s3_access_key_id: String,
-    #[serde(default)]
-    s3_secret_access_key: String,
-}
 
 fn render_settings(
     user: &sloray_store::entity::users::Model,
@@ -193,127 +162,31 @@ pub async fn settings_submit(
         Err(resp) => return *resp,
     };
 
-    let mut config = state.config().await;
-    let identity_form = super::identity::form(&state).await;
-
-    let mut replacement_db = state.db_optional().await;
-
-    // ---- 可选的数据库变更 ----
-    let new_db = form.db_url.trim();
-    if !new_db.is_empty() {
-        if !new_db.starts_with("postgres://") && !new_db.starts_with("postgresql://") {
-            return html_response(
-                render_settings(
-                    &user,
-                    &config,
-                    Some(("err", "数据库连接串格式不正确。")),
-                    &identity_form,
-                ),
-                StatusCode::BAD_REQUEST,
-            );
-        }
-        let db = match setup::probe_database(new_db, &config).await {
-            Ok(db) => db,
-            Err(msg) => {
-                // 关键：此时还**没有**改动任何已生效的配置。
-                return html_response(
-                    render_settings(&user, &config, Some(("err", &msg)), &identity_form),
-                    StatusCode::BAD_REQUEST,
-                );
+    if let Err(error) = save_runtime(&state, form).await {
+        let (status, message) = match error {
+            crate::AppError::BadRequest(message) | crate::AppError::Validation(message) => {
+                (StatusCode::BAD_REQUEST, message)
+            }
+            error => {
+                tracing::error!(%error, "settings：写入配置失败");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "配置无法写入磁盘，请检查目录权限。".to_owned(),
+                )
             }
         };
-        if let Err(err) = setup::run_migrations(&db).await {
-            tracing::error!(error = %err, "settings：新数据库迁移失败");
-            return html_response(
-                render_settings(
-                    &user,
-                    &config,
-                    Some(("err", "连接成功但迁移失败，配置未改动。")),
-                    &identity_form,
-                ),
-                StatusCode::BAD_REQUEST,
-            );
-        }
-
-        config.database_url = Some(new_db.to_owned());
-        replacement_db = Some(db);
-    }
-
-    // ---- 站点地址 ----
-    let site = form.site_url.trim();
-    config.public_site_url = (!site.is_empty()).then(|| site.to_owned());
-
-    // ---- 对象存储 ----
-    let secret_provided = !form.s3_secret_access_key.trim().is_empty();
-    let mut s3 = sloray_config::S3Config {
-        endpoint: non_empty(&form.s3_endpoint),
-        region: non_empty(&form.s3_region),
-        bucket: non_empty(&form.s3_bucket),
-        access_key_id: non_empty(&form.s3_access_key_id),
-        // 密码框留空表示"保持不变"，而不是"清空" —— 否则每次保存都会把
-        // 无法回显的 secret 抹掉。
-        secret_access_key: if secret_provided {
-            non_empty(&form.s3_secret_access_key)
-        } else {
-            config.s3.secret_access_key.clone()
-        },
-    };
-    if s3.endpoint.is_none()
-        && s3.region.is_none()
-        && s3.bucket.is_none()
-        && s3.access_key_id.is_none()
-        && !secret_provided
-    {
-        // 全部留空 → 认为用户想清掉对象存储配置。
-        s3 = sloray_config::S3Config::default();
-    }
-    config.s3 = s3;
-    config.media_public_base_url = non_empty(&form.media_public_base_url);
-    config.media_public_bucket = non_empty(&form.media_public_bucket);
-    if form.clear_cdn {
-        config.cloudflare_zone_id = None;
-        config.cloudflare_api_token = None;
-    } else {
-        config.cloudflare_zone_id = non_empty(&form.cloudflare_zone_id);
-        if !form.cloudflare_api_token.trim().is_empty() {
-            config.cloudflare_api_token = non_empty(&form.cloudflare_api_token);
-        }
-    }
-
-    if let Err(err) = config.validate() {
+        let config = state.config().await;
+        let identity_form = super::identity::form(&state).await;
         return html_response(
-            render_settings(
-                &user,
-                &config,
-                Some(("err", &format!("配置校验失败：{err}"))),
-                &identity_form,
-            ),
-            StatusCode::BAD_REQUEST,
+            render_settings(&user, &config, Some(("err", &message)), &identity_form),
+            status,
         );
     }
-
-    if let Err(err) = state.reconfigure(config.clone(), replacement_db).await {
-        tracing::error!(error = %err, "settings：写入配置失败");
-        return html_response(
-            render_settings(
-                &user,
-                &config,
-                Some(("err", "配置无法写入磁盘，请检查目录权限。")),
-                &identity_form,
-            ),
-            StatusCode::INTERNAL_SERVER_ERROR,
-        );
-    }
-
     tracing::info!(actor = %user.email, "设置已更新");
+    let config = state.config().await;
     let identity_form = super::identity::form(&state).await;
     html_response(
         render_settings(&user, &config, Some(("ok", "已保存。")), &identity_form),
         StatusCode::OK,
     )
-}
-
-fn non_empty(s: &str) -> Option<String> {
-    let s = s.trim();
-    (!s.is_empty()).then(|| s.to_owned())
 }

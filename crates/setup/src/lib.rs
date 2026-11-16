@@ -23,6 +23,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod settings;
 pub mod systemd;
 use std::path::{Path, PathBuf};
 

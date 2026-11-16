@@ -19,5 +19,7 @@ declare namespace App {
     siteIdentity?: import('./lib/schema').components['schemas']['SiteIdentity'];
     theme?: import('./lib/schema').components['schemas']['ThemePackage'];
     sessionPromise?: Promise<import('./lib/api').Session>;
+    apiBase?: string;
+    csrfCookie?: string;
   }
 }

@@ -39,10 +39,11 @@ class SiteDock extends HTMLElement {
     const { signal } = this.controller;
     const mobile = matchMedia('(max-width: 999px)');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-    const settle = () => this.disclosure.settle(mobile.matches && this.dataset.expanded === 'true');
+    const settle = () => this.disclosure.restore();
     reduced.addEventListener('change', settle, { signal });
     window.addEventListener('resize', settle, { signal });
-    this.dataset.ready = 'true'; this.sync();
+    window.addEventListener('storage', event => this.disclosure.storageChanged(event.key), { signal });
+    this.dataset.ready = 'true'; this.disclosure.restore();
     this.addEventListener('error', event => { if ((event.target as HTMLElement)?.matches('.dock-favicon')) (event.target as HTMLElement).closest<HTMLElement>('focus-image')!.hidden = true; }, { capture: true, signal });
     this.addEventListener('click', event => {
       const button = (event.target as Element).closest<HTMLElement>('[data-dock-toggle],[data-back-top],[data-like],[data-editor-action]');
@@ -51,9 +52,11 @@ class SiteDock extends HTMLElement {
       if (button?.hasAttribute('data-like')) void this.like(button as HTMLButtonElement);
       if (button?.dataset.editorAction) this.editorAction(button.dataset.editorAction);
     }, { signal });
-    mobile.addEventListener('change', () => this.disclosure.settle(false), { signal });
+    mobile.addEventListener('change', settle, { signal });
     document.addEventListener('keydown', event => { if (event.key === 'Escape' && this.dataset.expanded === 'true') { void this.disclosure.set(false); this.querySelector<HTMLElement>('[data-dock-toggle]')?.focus(); } }, { signal });
-    document.addEventListener('pointerdown', event => { if (!this.contains(event.target as Node) && this.dataset.expanded === 'true') void this.disclosure.set(false); }, { signal });
+    document.addEventListener('pointerdown', event => {
+      if (!this.contains(event.target as Node) && this.dataset.expanded === 'true' && !(event.target as Element).closest('a[href]')) void this.disclosure.set(false);
+    }, { signal });
     document.addEventListener('editor:sync', () => this.syncEditor(), { signal });
     document.addEventListener('astro:before-swap', event => {
       if (event.signal.aborted) return;
@@ -61,7 +64,7 @@ class SiteDock extends HTMLElement {
       const before = this.motion.capture(); this.disclosure.cancel();
       for (const section of this.querySelectorAll<HTMLElement>('[data-dock-section]')) reconcile(section, incoming.querySelector(`[data-dock-section="${section.dataset.dockSection}"]`)!);
       this.dataset.context = (incoming as HTMLElement).dataset.context;
-      this.epoch++; this.liked = false; this.disclosure.settle(false);
+      this.epoch++; this.liked = false; this.disclosure.restore();
       // Fallback browsers relocate persisted elements using remove/append. Restore timelines after the swap.
       const timelines = this.getAnimations({ subtree: true }).map(animation => ({ animation, time: animation.currentTime, state: animation.playState, target: (animation.effect as KeyframeEffect | null)?.target, name: animation instanceof CSSAnimation ? animation.animationName : animation instanceof CSSTransition ? animation.transitionProperty : undefined }));
       const swap = event.swap;

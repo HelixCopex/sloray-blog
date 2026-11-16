@@ -1,24 +1,21 @@
 import assert from 'node:assert/strict';
 
-async function waitSettingsDock(page, open) {
-  // setViewportSize resolves before the page's matchMedia change handler may run.
-  await page.waitForFunction(expected => document.querySelector('.settings-dock')?.open === expected, open);
-}
-
 async function responsive(page, audit, name) {
   for (const colorScheme of ['light', 'dark']) {
     await page.emulateMedia({colorScheme});
     for (const width of [1280, 390, 320]) {
       await page.setViewportSize({width, height:width === 1280 ? 900 : 844});
       if (name === 'settings') {
-        await waitSettingsDock(page, width === 1280);
-        assert.equal(await page.locator('.settings-dock').evaluate(node => node.open), width === 1280, 'settings navigation must collapse on mobile');
+        await page.waitForFunction(() => !!document.querySelector('site-dock[data-ready]'));
+        assert.equal(await page.locator('.settings-dock').count(), 0, 'settings retained an independent navigation');
+        assert.equal(await page.locator('.admin-bar a[href="/admin/settings"]').getAttribute('aria-current'), 'page');
         if (width !== 1280) {
-          const toggle = page.locator('.settings-dock summary');
-          await toggle.focus(); await page.keyboard.press('Enter');
-          assert.ok(await page.locator('.settings-nav a[href="/admin/media"]').isVisible());
-          await page.keyboard.press('Enter');
-          assert.equal(await page.locator('.settings-dock').evaluate(node => node.open), false);
+          const toggle = page.locator('[data-dock-toggle]');
+          await toggle.focus(); await toggle.press('Enter');
+          await page.waitForFunction(() => document.querySelector('site-dock').dataset.disclosure === 'open' && !document.querySelector('site-dock[data-moving]'));
+          assert.ok(await page.locator('[data-appearance-toggle]').isVisible());
+          await toggle.press('Enter');
+          await page.waitForFunction(() => document.querySelector('site-dock').dataset.disclosure === 'closed' && !document.querySelector('site-dock[data-moving]'));
         }
       }
       await audit();
@@ -27,7 +24,6 @@ async function responsive(page, audit, name) {
     }
   }
   await page.setViewportSize({width:1280,height:720});
-  if (name === 'settings') await waitSettingsDock(page, true);
   await page.emulateMedia({colorScheme:'light'});
 }
 
@@ -102,33 +98,44 @@ export async function testLoginDesign(page, origin, audit) {
 }
 
 export async function testSettingsDesign(page, origin, audit) {
-  await page.goto(origin + '/admin/settings');
+  await page.goto(origin + '/admin/posts');
+  await page.locator('site-dock[data-ready]').waitFor();
+  await page.evaluate(() => { window.__settingsProof = 'persistent'; window.__settingsDock = document.querySelector('site-dock'); window.__settingsTabs = document.querySelector('.admin-bar'); });
+  await page.locator('.admin-bar a[href="/admin/settings"]').click();
+  await page.waitForURL(origin + '/admin/settings');
+  await page.locator('[data-settings-form=runtime][data-bound]').waitFor();
+  assert.ok(await page.evaluate(() => window.__settingsProof === 'persistent' && window.__settingsDock === document.querySelector('site-dock') && window.__settingsTabs === document.querySelector('.admin-bar')), 'settings did not use the shared ClientRouter, Dock and admin chrome');
   await responsive(page, audit, 'settings');
   await page.setViewportSize({width:390,height:844});
-  await waitSettingsDock(page, false);
-  await page.locator('.settings-dock summary').click();
+  await page.locator('[data-dock-toggle]').click();
+  await page.waitForFunction(() => document.querySelector('site-dock').dataset.disclosure === 'open' && !document.querySelector('site-dock[data-moving]'));
   await page.setViewportSize({width:320,height:844});
-  assert.ok(await page.locator('.settings-dock').evaluate(node => node.open), 'resizing within the mobile breakpoint lost the chosen navigation state');
+  assert.equal(await page.locator('[data-dock-toggle]').getAttribute('aria-expanded'), 'true');
+  await page.reload();
+  await page.locator('site-dock[data-ready][data-expanded=true]').waitFor();
+  await page.locator('[data-dock-toggle]').click();
   await page.setViewportSize({width:1280,height:720});
-  await waitSettingsDock(page, true);
-  await page.locator('.settings-nav a[href="/admin/media"]').waitFor({state:'visible'});
-  assert.ok(await page.locator('.settings-nav a[href="/admin/media"]').isVisible(), 'returning to desktop hid navigation');
   await page.evaluate(() => localStorage.setItem('sloray-appearance', 'dark'));
   await page.reload();
-  assert.equal(await page.locator('html').getAttribute('data-appearance'), 'dark', 'Rust settings lost the saved appearance');
+  assert.equal(await page.locator('html').getAttribute('data-appearance'), 'dark', 'settings lost the saved appearance');
   await page.evaluate(() => localStorage.removeItem('sloray-appearance'));
   await page.reload();
   for (const selector of ['#db_url', '#s3_secret_access_key', '#cdn_token']) assert.equal(await page.locator(selector).inputValue(), '', 'saved credentials must never be echoed');
-  const form = page.locator('form[action="/admin/settings"]');
+  await page.evaluate(() => { window.__settingsProof = 'saving'; window.__settingsDock = document.querySelector('site-dock'); window.__settingsTabs = document.querySelector('.admin-bar'); });
+  const form = page.locator('[data-settings-form=runtime]');
   const previous = await form.evaluate(node => Object.fromEntries(new FormData(node)));
   await form.getByRole('button',{name:'保存',exact:true}).click();
   await page.locator('.toast[data-kind=success]').getByText('已保存。',{exact:true}).waitFor();
-  assert.deepEqual(await page.locator('form[action="/admin/settings"]').evaluate(node => Object.fromEntries(new FormData(node))), previous, 'saving unchanged runtime settings changed the displayed configuration');
+  assert.deepEqual(await page.locator('[data-settings-form=runtime]').evaluate(node => Object.fromEntries(new FormData(node))), previous, 'unchanged save altered displayed configuration');
+  assert.ok(await page.evaluate(() => window.__settingsProof === 'saving' && window.__settingsDock === document.querySelector('site-dock') && window.__settingsTabs === document.querySelector('.admin-bar')), 'save replaced the page, persisted Dock or admin tabs');
   await audit();
   const fallbackContext = await page.context().browser().newContext({javaScriptEnabled:false,viewport:{width:390,height:844},storageState:await page.context().storageState()});
   try {
     const fallback = await fallbackContext.newPage(); await fallback.goto(origin + '/admin/settings');
-    assert.ok(await fallback.locator('.settings-nav a[href="/admin/media"]').isVisible(), 'no-JavaScript navigation is unavailable');
+    assert.ok(await fallback.locator('.admin-bar a[href="/admin/media"]').isVisible(), 'no-JavaScript navigation is unavailable');
+    await fallback.locator('[data-settings-form=runtime]').getByRole('button',{name:'保存',exact:true}).click();
+    await fallback.waitForURL('**/admin/settings?saved=runtime');
+    assert.ok(await fallback.locator('.notice.ok').isVisible(), 'native settings submission lost its result');
   } finally { await fallbackContext.close(); }
-  console.log('PASS 设置页浅深色/320/390/1280px axe、手机导航折叠/键盘展开/断点同步/无 JS 可用、运行时配置原生保存、密钥留空与保存反馈');
+  console.log('PASS Astro 设置统一布局/Dock/Tab/切页绑定、浅深色与手机 axe、侧栏刷新记忆、运行配置 JSON/无 JS 原生保存及密钥留空');
 }

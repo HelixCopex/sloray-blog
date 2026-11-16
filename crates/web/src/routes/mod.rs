@@ -6,6 +6,7 @@ pub mod pages;
 mod protection;
 pub mod search;
 pub mod session;
+pub mod settings;
 pub mod site;
 pub mod site_pages;
 pub mod themes;
@@ -36,8 +37,8 @@ use crate::{AppError, state::AppState};
 /// * `/healthz`、`/readyz` —— 基础设施探针，**对公网开放**（响应体已脱敏）。
 /// * `/setup` —— 首次配置向导。由 **Rust 自己渲染 HTML**，不依赖 Astro/Nginx/域名：
 ///   它必须在"什么都还没配好"的时刻可用。仅在未配置或数据库不可达时响应。
-/// * `/login`、`/logout`、`/admin/settings` —— 同样由 Rust 自渲染，
-///   用于登录与运行时改配置。
+/// * `/login`、`/logout` —— Rust 自包含登录/登出。
+/// * `/admin/settings` —— 仅保留直接访问 API 时的救急表单；公网由 Astro 绑定。
 /// * `/api/v1/*` —— 对外 JSON API。
 pub fn build(state: AppState) -> Router {
     Router::new()
@@ -46,6 +47,7 @@ pub fn build(state: AppState) -> Router {
         .merge(themes::router())
         .merge(activity::router())
         .merge(media::router())
+        .merge(settings::router())
         .route("/api/v1/site", get(site::site))
         .route("/api/v1/admin/users", get(users::list).post(users::create))
         .route("/api/v1/search", get(search::search))

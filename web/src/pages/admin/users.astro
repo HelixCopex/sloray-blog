@@ -1,8 +1,9 @@
 ---
+import { serverSession } from '../../lib/server-session';
 import PageHeader from '../../components/ui/PageHeader.astro';
 import Icon from '../../components/ui/Icon.astro';
 import AdminLayout from '../../layouts/AdminLayout.astro';
-import { serverGet, type Session } from '../../lib/api';
+import { serverGet } from '../../lib/api';
 import type { components } from '../../lib/schema';
 type User = components['schemas']['User'];
 Astro.response.headers.set('Cache-Control', 'no-store');
@@ -10,7 +11,7 @@ const cookie = Astro.request.headers.get('cookie') ?? '';
 let users: User[] = [];
 let failed = false;
 try {
-  const session = await serverGet<Session>('/auth/session', { headers: { cookie } });
+  const session = await serverSession(Astro);
   if (!session.user) return Astro.redirect('/login');
   if (session.user.role !== 'admin') return new Response('权限不足', { status: 403 });
   users = await serverGet<User[]>('/admin/users', { headers: { cookie } });

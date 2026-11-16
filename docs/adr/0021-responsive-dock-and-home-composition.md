@@ -1,6 +1,7 @@
 # ADR-0021：响应式 Dock、首页编排与站点标识
 
 - 状态：已接受
+- 公网设置页的 Rust 表单绑定 Superseded by [ADR-0033](0033-shared-settings-frontend-and-dock-preference.md)。
 - 手机展开布局部分 Superseded by [ADR-0031](0031-continuous-dock-and-mobile-side-rail.md)。
 - 独立品牌首页入口与阅读工具部分 Superseded by [ADR-0023](0023-contextual-dock-and-action-dialogs.md)。
 - Dock 可见文字与目录布局部分 Superseded by [ADR-0022](0022-icon-dock-following-toc-and-background.md)。

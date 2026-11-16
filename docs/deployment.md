@@ -137,7 +137,7 @@ S3 可先留空，之后在 `/admin/settings` 中补齐。原图与公开派生�
 配置与连接池在验证及成功落盘后一起切换，另一实例每两秒读取共享配置。
 启动时数据库不可达会重试连接；未配置的 `/healthz` 为 200，`/readyz` 为 503。
 正常初始化后向导关闭。保留的 token 只在未初始化或数据库不可达时接受；
-运行 `setup-token --rotate` 可以轮换它，即使 config.json 已损坏也能执行。损坏 JSON 本身会阻止 serve 启动，需先保留副本并修复文件；数据库暂不可达可使用向导恢复。站点 canonical/RSS/sitemap 的 SSR 值从运行时设置读取，预渲染的 404 使用构建地址；about 等普通页面由后台维护并在运行时渲染。
+运行 `setup-token --rotate` 可以轮换它，即使 config.json 已损坏也能执行。损坏 JSON 本身会阻止 serve 启动，需先保留副本并修复文件；数据库暂不可达可使用向导恢复。站点 canonical/RSS/sitemap 和 404 的 SSR 值从运行时设置读取，读取失败时使用构建地址；about 等普通页面由后台维护并在运行时渲染。
 
 环境变量优先于配置文件，因此运维覆盖与页面设置应保持一致；
 删除过时的 `api.env` 覆盖后重启服务。S3 的扁平变量映射到嵌套配置：
@@ -163,8 +163,11 @@ curl -f https://blog.example.com/readyz
 从 http 跳转 HTTPS 应保留路径和查询串；完成 TLS 后，运行时站点地址应为实际
 `https://<域名>`，并重新登录以使用 Secure Cookie。
 
-API、探针、安装/登录/登出、后台设置到 Rust；内容页面和后台写作到 Astro。
-Nginx 覆盖 `X-Real-IP` 与转发协议，应用不能无条件相信来自任意连接的同名头。
+API、探针、安装/登录/登出到 Rust；其余页面（包括 `/admin/settings` 及其原生 POST）到 Astro。
+Nginx 覆盖 `X-Real-IP` 与转发协议，转交实际 `Host`（含端口），并清除客户端的
+`X-Forwarded-Host`、`X-Forwarded-Port`。Astro 仅监听回环并接受受信协议，保留 Origin 检查，
+确保 HTTPS 原生设置表单可保存，且客户端不能伪造转发源。
+本次设置页分流升级须同步安装新版站点配置，执行 `nginx -t` 和重载；沿用旧配置会继续显示独立 Rust 设置页。
 媒体域名直接指向 R2/CDN，媒体字节不经 Nginx 或 API。
 
 开源 Nginx 使用被动故障检测。GET/HEAD 在连接失败和 502/503/504 时可以尝试
@@ -175,7 +178,7 @@ Nginx 覆盖 `X-Real-IP` 与转发协议，应用不能无条件相信来自任�
 动态页面默认不在 Nginx 层缓存；后台、探针和错误响应使用 `no-store`。
 `/_astro/` 的真实资源由 Astro 设置 immutable，缺失资源不能强加长期缓存头。
 若启用 CDN 动态缓存，需要配套验证发布、修改、撤回和删除的 purge。
-应用发布不会覆盖主机上的 Nginx 配置和 TLS 证书。
+应用发布不会覆盖主机上的 Nginx 配置和 TLS 证书；设置字段与绑定清单见 [settings.md](settings.md)。
 
 ## 6. 后续发布、回滚与离线安装
 

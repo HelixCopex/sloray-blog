@@ -1,0 +1,39 @@
+---
+import Icon from '../ui/Icon.astro';
+import type { RuntimeSettings } from '../../lib/settings-model';
+interface Props { value: RuntimeSettings; csrf: string; clearCdn: boolean }
+const { value, csrf, clearCdn } = Astro.props;
+---
+<form class="settings-form" data-settings-form="runtime" method="post" action="/admin/settings">
+  <input type="hidden" name="csrf_token" value={csrf} /><input type="hidden" name="_section" value="runtime" />
+  <section class="form-card" aria-labelledby="site-address-heading">
+    <h2 id="site-address-heading">站点地址</h2><p class="hint" id="site-address-help">用于文章、RSS 与站点地图的公开地址。</p>
+    <label for="site_url">对外地址</label><input id="site_url" name="site_url" type="url" placeholder="https://blog.example.com" value={value.site_url} aria-describedby="site-address-help" />
+  </section>
+  <section class="form-card" aria-labelledby="storage-heading">
+    <h2 id="storage-heading">对象存储</h2><p class="hint" id="storage-help">保存私有原图；原图 Bucket 需关闭公开访问。</p>
+    <div class="form-grid">
+      <div class="field-full"><label for="s3_endpoint">Endpoint</label><input id="s3_endpoint" name="s3_endpoint" type="url" value={value.s3_endpoint} aria-describedby="storage-help" /></div>
+      <div><label for="s3_region">Region</label><input id="s3_region" name="s3_region" value={value.s3_region} /></div>
+      <div><label for="s3_bucket">私有原图 Bucket</label><input id="s3_bucket" name="s3_bucket" value={value.s3_bucket} aria-describedby="storage-help" /></div>
+      <div><label for="s3_access_key_id">Access Key ID</label><input id="s3_access_key_id" name="s3_access_key_id" value={value.s3_access_key_id} /></div>
+      <div><label for="s3_secret_access_key">Secret Access Key</label><input id="s3_secret_access_key" name="s3_secret_access_key" data-secret type="password" autocomplete="off" placeholder="留空保持当前值" aria-describedby="storage-secret-help" /><p class="hint" id="storage-secret-help">{value.s3_secret_configured ? '已保存密钥，不回显，留空保持当前值。' : '尚未配置密钥。'}</p></div>
+    </div>
+  </section>
+  <section class="form-card" aria-labelledby="media-settings-heading">
+    <h2 id="media-settings-heading">图片与缓存</h2><p class="hint" id="media-settings-help">公开图片与私有原图使用不同的 Bucket。</p>
+    <div class="form-grid">
+      <div><label for="media_bucket">公开派生图 Bucket</label><input id="media_bucket" name="media_public_bucket" value={value.media_public_bucket} aria-describedby="media-settings-help" /></div>
+      <div><label for="media_url">媒体公开地址</label><input id="media_url" name="media_public_base_url" type="url" value={value.media_public_base_url} /></div>
+      <div><label for="cdn_zone">Cloudflare Zone ID</label><input id="cdn_zone" name="cloudflare_zone_id" value={value.cloudflare_zone_id} /></div>
+      <div><label for="cdn_token">CDN 清理 API Token</label><input id="cdn_token" name="cloudflare_api_token" data-secret type="password" autocomplete="off" aria-describedby="cdn-token-help" /><p class="hint" id="cdn-token-help">{value.cdn_token_configured ? '已保存 Token，留空保持当前值。' : '尚未配置 Token。'}</p></div>
+    </div>
+    <label class="checkbox-field"><input type="checkbox" name="clear_cdn" value="true" checked={clearCdn} />移除 CDN 清理配置</label>
+  </section>
+  <section class="form-card" aria-labelledby="database-heading">
+    <h2 id="database-heading">数据库</h2><p class="hint" id="database-current">当前：<code>{value.database_url_masked}</code></p>
+    <label for="db_url">新的连接串</label><input id="db_url" name="db_url" data-secret type="password" autocomplete="off" placeholder="留空保持当前连接" aria-describedby="database-current database-help" />
+    <p class="hint" id="database-help">留空保持当前连接。修改时先验证连接和迁移，成功才切换。</p>
+  </section>
+  <div class="form-actions"><button type="submit" class="filled"><Icon name="save" />保存</button><p class="hint">保存地址、存储与缓存配置。</p></div>
+</form>

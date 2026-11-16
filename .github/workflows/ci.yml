@@ -146,6 +146,8 @@ jobs:
       - name: 构建独立 SSR 产物
         working-directory: web
         run: pnpm run build
+      - name: 安装 HTTPS 设置验证工具
+        run: sudo apt-get update -qq && sudo apt-get install -y nginx
       - name: 内容与 SSR 端到端验证
         env:
           SLORAY_TEST_DATABASE_URL: postgres://sloray:sloray@localhost:5432/sloray
@@ -156,6 +158,7 @@ jobs:
           python3 scripts/smoke-pages.py
           python3 scripts/smoke-themes.py
           python3 scripts/smoke-experience.py
+          python3 scripts/smoke-settings.py
           python3 scripts/smoke-activity.py
           python3 scripts/smoke-search.py
           python3 scripts/smoke-media.py

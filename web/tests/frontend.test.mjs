@@ -17,6 +17,26 @@ async function compile(name, replacements = {}) {
 }
 const apiUrl = await compile('api', {'import.meta.env.SLORAY_API_INTERNAL_URL':'undefined'});
 const api = await import(apiUrl);
+const settingsModel = await import(await compile('settings-model'));
+test('settings form projection preserves public drafts without serializing submitted credentials', () => {
+  const data = new FormData();
+  for (const [key,value] of Object.entries({site_url:'https://new.example.com',db_url:'postgres://test:private@localhost/blog',s3_secret_access_key:'private-key',cloudflare_api_token:'private-cdn',clear_cdn:'true'})) data.set(key,value);
+  const input = settingsModel.settingsInput(data, 'runtime');
+  assert.equal(input.db_url, 'postgres://test:private@localhost/blog'); assert.equal(input.clear_cdn, true);
+  const draft = settingsModel.runtimeDraft({database_url_masked:'postgres://test:***@localhost/blog',s3_secret_configured:true},data);
+  assert.equal(draft.site_url,'https://new.example.com'); assert.equal(draft.s3_secret_configured,true);
+  assert.ok(!JSON.stringify(draft).includes('private'));
+  assert.equal(settingsModel.settingsPath('site'),'/admin/settings/site');
+});
+test('SSR writes use the selected upstream once and preserve the submitted CSRF proof', async () => {
+  const original = globalThis.fetch, calls = [];
+  globalThis.fetch = async (url, init) => { calls.push({url,init}); return new Response(JSON.stringify({error:{code:'unavailable',message:'not applied'}}), {status:503}); };
+  try {
+    await assert.rejects(api.serverWrite('http://selected.test','/admin/settings','PUT',{}, {cookie:'sloray_session=test','x-csrf-token':'submitted'}), error => error.status === 503);
+    assert.equal(calls.length,1); assert.equal(calls[0].url,'http://selected.test/api/v1/admin/settings');
+    assert.equal(calls[0].init.headers['x-csrf-token'],'submitted'); assert.equal(calls[0].init.redirect,'error');
+  } finally { globalThis.fetch = original; }
+});
 const headingsUrl = await compile('markdown');
 const imagesUrl = await compile('markdown-images');
 const markdown = await import(await compile('render-markdown', {

@@ -1,6 +1,7 @@
 # ADR-0013：部署反向代理使用 Nginx
 
 * 状态：已接受
+* `/admin/settings` 分流部分 Superseded by [ADR-0033](0033-shared-settings-frontend-and-dock-preference.md)。
 * 日期：2026-10-09
 * 补充：ADR-0002 的同源路径分流；取代其中的 Caddy 部署实现
 

@@ -1,0 +1,10 @@
+---
+import AdminLayout from '../../../layouts/AdminLayout.astro';
+import SettingsScreen from '../../../components/settings/SettingsScreen.astro';
+import { settingsPage } from '../../../lib/settings-page';
+const model = await settingsPage(Astro, true);
+if (model instanceof Response) return model;
+Astro.response.status = model.status;
+Astro.response.headers.set('Cache-Control', 'no-store');
+---
+<AdminLayout title="设置"><SettingsScreen model={model} /></AdminLayout>

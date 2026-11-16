@@ -2,6 +2,7 @@
 
 - 状态：已接受
 - 手机展开策略与退出表现 Superseded by [ADR-0032](0032-anchored-mobile-dock-and-blur-dissolve.md)。
+- 第 4 项切页收起策略 Superseded by [ADR-0033](0033-shared-settings-frontend-and-dock-preference.md)。
 - 日期：2026-11-16
 - 取代 ADR-0021、ADR-0022 的手机展开布局，以及 ADR-0024 第 2 项仅新增操作入场的动效范围。
 

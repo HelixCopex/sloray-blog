@@ -134,8 +134,7 @@ fn render_setup(mode: SetupMode, notice: Option<(&str, &str)>, form: Option<&Set
     <input id="site_url" name="site_url" type="text"
            placeholder="https://blog.example.com" value="{site_url}">
     <p class="hint">
-      用于 canonical 与媒体链接。注意：Astro 前端的 canonical 用的是**构建期**注入的值，
-      这里改它不会改变已构建的前端产物。
+      用于 canonical、RSS 与站点地图。前端读取运行时地址，修改后无需重新构建。
     </p>
   </fieldset>
 

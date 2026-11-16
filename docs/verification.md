@@ -1435,3 +1435,68 @@ Result (99 files):
 advisories ok, bans ok, licenses ok, sources ok
 结果：全部通过
 ```
+
+## 设置统一绑定与手机侧栏记忆（2026-11-16）
+
+设置字段清单见 [settings.md](settings.md)。公网设置页已接入 Astro 公共后台布局，
+浏览器实测从文章列表进入设置以及增强保存后，window 标记、Dock 与后台 Tab 均为原有实例。
+手机侧栏在局部切页、刷新、手机宽度调整和桌面/手机断点往返时保留展开选择。
+原有分阶段展开、底栏图标原位、快速模糊溶解、长栏滚动、焦点和减少动态效果回归通过。
+
+隔离 PostgreSQL 18 库验证管理员/作者/访客权限、CSRF、读取脱敏、空密钥保留、CDN 显式移除、
+非法配置和真实不可达的新数据库均不改动配置、站点标识并发提交一成功一冲突。
+无 `node_modules` 的独立 SSR 包通过无脚本运行配置保存和旧 `/admin/settings/site` 表单路径，
+并验证新发 CSRF Cookie 转交、原样校验提交值及已选健康上游的单次写入。
+
+本机编译的 Nginx 1.30.5 加载仓库生产配置，在临时证书和随机本地 TLS 端口上连接真实 Astro/API。
+公网 Host 带端口，客户端注入错误转发协议、Host 和 Port；Nginx 覆盖/清除后合法来源可保存，
+恶意 Origin 与错误 CSRF 均返回 403 且配置不变，CSRF Cookie 带 Secure。
+Origin 检查保持开启。升级需同步主机的 Nginx 配置；发布脚本不会代替此步骤。
+
+实际执行以下命令（数据库连接串由项目开发库提供，测试各自创建并删除隔离库）：
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+./scripts/check-architecture.sh
+cd web && pnpm run api:check && pnpm run test && pnpm run check && pnpm run build
+# 以下从仓库根目录执行；NGINX_BIN 指向本机临时构建的 Nginx。
+python3 scripts/check-api.py --validate
+python3 scripts/check-api.py --base-ref HEAD
+python3 scripts/test-api-contract.py
+SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" NGINX_BIN="$NGINX_BIN" python3 scripts/smoke-settings.py
+SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-dev.py
+SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-browser.py
+NGINX_BIN="$NGINX_BIN" python3 scripts/test-nginx.py
+deploy/scripts/test-activate-release.sh
+git diff --check
+```
+
+以上命令均退出 0；Rust 工作区合计 65 项测试通过，契约兼容性检查的 6 项样例通过。
+重新运行 `sloray openapi` 的内容与登记契约逐字节一致。使用 CI 固定版本和校验和取得的
+actionlint 1.7.12 检查工作流退出 0。实际输出摘录：
+
+```text
+ℹ tests 34
+ℹ pass 34
+ℹ fail 0
+Result (106 files):
+- 0 errors
+- 0 warnings
+- 0 hints
+advisories ok, bans ok, licenses ok, sources ok
+结果：全部通过
+PASS 设置 JSON 管理员/CSRF、读取脱敏、空密钥保留、显式清除 CDN、非法配置不落盘与站点标识版本冲突
+PASS Astro 设置公共布局、CSRF Cookie 交接、无 JS 原生保存/旧表单路径与已选健康上游单次写入
+PASS 真实 Nginx HTTPS 设置原生提交、Secure CSRF Cookie、非标准公网端口、恶意 Origin/转发头拦截
+PASS Astro dev 实际页面、同源 API/登录/探针代理、设置公共布局/原生提交、Markdown 清洗与内容即时更新
+PASS Dock 模糊溶解/分阶段侧栏/图标原位、切页/刷新/跨断点展开记忆、长栏滚动/焦点及减少动态效果
+PASS Astro 设置统一布局/Dock/Tab/切页绑定、浅深色与手机 axe、侧栏刷新记忆、运行配置 JSON/无 JS 原生保存及密钥留空
+PASS Nginx 配置、API/安装/登录与 Astro 设置 GET/POST 分流、Host 保留及 IP/协议/转发来源头覆盖
+```
+
+完整 Chromium 回归还覆盖正文/历史导航、评论、Markdown/公式/图表、编辑与五版本修订、媒体直传与复用、
+主题预览/启用、独立页面和 WCAG 2.0/2.1 A/AA 审计。人工检查手机浅色与桌面深色设置截图，
+字段和帮助文字布局正常，保存的私密输入为空。构建仍有既有上游 MDX 的 `MODULE_LEVEL_DIRECTIVE` 警告，
+生产打包成功；未新增依赖。此次为本地验证，未执行远程 push CI 或发布。

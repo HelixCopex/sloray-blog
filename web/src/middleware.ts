@@ -19,6 +19,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     if (theme) context.locals.theme = theme.package;
   }
   const response = await next();
+  if (context.locals.csrfCookie) response.headers.append('set-cookie', context.locals.csrfCookie);
   // 动态导航包含登录后的管理入口；共享缓存必须按 Cookie 区分 HTML。
   if (!context.isPrerendered) response.headers.append('vary', 'Cookie');
   if (context.url.pathname.startsWith('/posts/') && response.status === 200) {

@@ -1,8 +1,9 @@
 ---
+import { serverSession } from '../../lib/server-session';
 import PageHeader from '../../components/ui/PageHeader.astro';
 import Icon from '../../components/ui/Icon.astro';
 import AdminLayout from '../../layouts/AdminLayout.astro';
-import { serverGet, type Session } from '../../lib/api';
+import { serverGet } from '../../lib/api';
 import type { components } from '../../lib/schema';
 type CommentPage = components['schemas']['CommentPage'];
 Astro.response.headers.set('Cache-Control', 'no-store');
@@ -11,7 +12,7 @@ const status = Astro.url.searchParams.get('status') ?? 'pending';
 const cursor = Astro.url.searchParams.get('cursor');
 let comments: CommentPage | undefined;
 try {
-  const session = await serverGet<Session>('/auth/session', { headers: { cookie } });
+  const session = await serverSession(Astro);
   if (!session.user) return Astro.redirect('/login');
   comments = await serverGet<CommentPage>(`/admin/comments?status=${encodeURIComponent(status)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, { headers: { cookie } });
 } catch { Astro.response.status = 503; }

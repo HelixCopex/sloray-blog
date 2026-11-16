@@ -154,8 +154,9 @@ pnpm run dev
 
 前端和 API 必须同时保持运行。统一使用 `127.0.0.1:4321` 浏览和登录，
 不要在 localhost、127.0.0.1 或不同端口间混用登录 Cookie。
-Astro dev 的 `/api`、`/login`、`/logout`、`/setup`、`/admin/settings` 与探针请求
-代理到 API，其它页面由 Astro SSR 渲染。不要把 API 8080 当作完整前端地址。
+Astro dev 的 `/api`、`/login`、`/logout`、`/setup` 与探针请求代理到 API；
+包括 `/admin/settings` 在内的其它页面由 Astro SSR 渲染，设置原生 POST 也由同一页面处理。
+不要把 API 8080 当作完整前端地址，直接访问它只提供原生安装/登录和救急设置表单。
 
 **终端 C，仓库根目录（媒体、定时发布及 outbox 必需）**：
 
@@ -228,7 +229,7 @@ test-dev-db 使用临时隔离集群并在结束停止，不修改当前开发�
 test-dev-start 使用临时目录、模拟业务进程及真实 HTTP/进程组，验证首次/已有依赖同步、
 共用配置、等待数据库/迁移、迁移失败与中断、无配置安装入口、Ctrl+C / 进程失败清理、
 端口冲突和配置歧义；不连接开发数据库或对象存储。
-smoke-dev 创建/删除独立测试库，检查真实 Astro dev 页面、Markdown、API/登录/设置代理，
+smoke-dev 创建/删除独立测试库，检查真实 Astro dev 页面、Markdown、API/登录代理与设置公共布局/原生提交，
 而不是仅检查端口或生产 build。测试用户须能创建数据库；项目开发角色已具备权限。
 smoke-dev-start 使用同样的隔离数据库及本地模拟对象存储，将一次性测试库降到四条迁移后，
 实际执行统一启动脚本，确认自动升级、保留文章、页面/主题 API 与 SSR、主题群岛、

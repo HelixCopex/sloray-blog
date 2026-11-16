@@ -1,14 +1,15 @@
 ---
+import { serverSession } from '../../../lib/server-session';
 import PageHeader from '../../../components/ui/PageHeader.astro';
 import Button from '../../../components/ui/Button.astro';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
-import { serverGet, type Session, type PostPage } from '../../../lib/api';
+import { serverGet, type PostPage } from '../../../lib/api';
 Astro.response.headers.set('Cache-Control', 'no-store');
 const cookie = Astro.request.headers.get('cookie') ?? '';
 let page: PostPage | undefined;
 let failed = false;
 try {
-  const session = await serverGet<Session>('/auth/session', { headers: { cookie } });
+  const session = await serverSession(Astro);
   if (!session.user) return Astro.redirect('/login');
   const cursor = Astro.url.searchParams.get('cursor');
   page = await serverGet<PostPage>(`/admin/posts${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`,  { headers: { cookie } });

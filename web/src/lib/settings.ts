@@ -1,0 +1,27 @@
+import { navigate } from 'astro:transitions/client';
+import { ApiRequestError, clientWrite } from './api';
+import { settingsInput, settingsPath, type SettingsSection } from './settings-model';
+import { notify } from './toast';
+
+document.addEventListener('astro:page-load', () => {
+  document.querySelectorAll<HTMLFormElement>('[data-settings-form]').forEach(form => {
+    if (form.dataset.bound) return;
+    form.dataset.bound = 'true';
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (form.dataset.busy) return;
+      const section = form.dataset.settingsForm as SettingsSection;
+      const input = settingsInput(new FormData(form), section);
+      const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-settings-form] button')];
+      form.dataset.busy = 'true'; buttons.forEach(button => { button.disabled = true; });
+      try {
+        await clientWrite(settingsPath(section), 'PUT', input);
+        if (!form.isConnected) return;
+        form.querySelectorAll<HTMLInputElement>('[data-secret]').forEach(field => { field.value = ''; });
+        await navigate(`/admin/settings?saved=${section}`, { history: 'replace' });
+      } catch (error) {
+        if (form.isConnected) notify(error instanceof ApiRequestError && error.status === 409 ? '设置已被其他窗口修改；当前输入保留，请复制后重新打开设置页。' : error instanceof Error ? error.message : '保存失败，请稍后重试。', 'error');
+      } finally { delete form.dataset.busy; buttons.forEach(button => { button.disabled = false; }); }
+    });
+  });
+});

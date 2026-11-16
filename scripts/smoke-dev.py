@@ -2,6 +2,7 @@
 """真实 API + Astro dev：覆盖启动、CommonJS、同源代理与 Markdown SSR。"""
 import json
 import os
+import re
 from smoke_support import App, ROOT, port
 
 with App() as app:
@@ -29,6 +30,15 @@ with App() as app:
     status, headers, _ = app.request("/login", web=True)
     assert status == 200 and "set-cookie" in headers
     assert app.request("/admin/settings", web=True)[0] in (302, 303)
+    status, _, body = app.request('/admin/settings', cookie=app.cookie, web=True)
+    html = body.decode()
+    assert status == 200 and '<site-dock ' in html and 'admin-chrome' in html and 'settings-dock' not in html
+    token = re.search(r'name="csrf_token"[^>]*value="([a-f0-9]{64})"', html).group(1)
+    status, headers, _ = app.request('/admin/settings', cookie=app.cookie, web=True,
+        form={'_section': 'site', 'site_name': '开发设置绑定', 'version': 1, 'csrf_token': token},
+        headers={'Origin': f'http://127.0.0.1:{app.web_port}'})
+    assert status == 303 and headers['location'] == '/admin/settings?saved=site'
+    assert app.json('/api/v1/admin/settings')[2]['identity']['site_name'] == '开发设置绑定'
     status, _, body = app.request("/posts/dev-smoke", web=True)
     html = body.decode()
     assert status == 200 and "<strong>真实内容</strong>" in html
@@ -41,4 +51,4 @@ with App() as app:
     assert status == 200
     assert "<strong>修改即时可见</strong>" in app.request("/posts/dev-smoke", web=True)[2].decode()
     assert process.poll() is None
-    print("PASS Astro dev 实际页面、同源 API/登录/设置/探针代理、Markdown 清洗与内容即时更新")
+    print("PASS Astro dev 实际页面、同源 API/登录/探针代理、设置公共布局/原生提交、Markdown 清洗与内容即时更新")

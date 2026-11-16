@@ -1,12 +1,11 @@
 ---
+import { serverSession } from '../../lib/server-session';
 import PageHeader from '../../components/ui/PageHeader.astro';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import MediaPicker from '../../components/MediaPicker.astro';
-import { serverGet, type Session } from '../../lib/api';
-const cookie = Astro.request.headers.get('cookie') ?? '';
 let admin = false;
 try {
-  const session = await serverGet<Session>('/auth/session', { headers: { cookie } });
+  const session = await serverSession(Astro);
   if (!session.user) return Astro.redirect('/login');
   admin = session.user.role === 'admin';
   if (!admin) Astro.response.status = 403;

@@ -19,6 +19,9 @@ const devApi = process.env.SLORAY_API_INTERNAL_URLS?.split(',')[0]?.trim()
 export default defineConfig({
   output: 'server',
   adapter: node({ mode: 'standalone' }),
+  // 域名可由运行时设置修改。仅监听回环；Nginx 覆盖协议并清除转发 Host/Port。
+  // 保留 Origin 检查，HTTPS 原生表单必须按公网协议比较来源（ADR-0033）。
+  security: { allowedDomains: [{}] },
   integrations: [{
     name: 'sloray:standalone-build',
     hooks: {
@@ -31,7 +34,7 @@ export default defineConfig({
   vite: {
     server: { proxy: {
       '/api': devApi, '/login': devApi, '/logout': devApi, '/setup': devApi,
-      '/admin/settings': devApi, '/healthz': devApi, '/readyz': devApi,
+      '/healthz': devApi, '/readyz': devApi,
     } },
   },
 

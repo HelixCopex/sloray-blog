@@ -1,0 +1,21 @@
+@layer components {
+  .settings-page { max-width: 960px; margin-inline: auto; }
+  .settings-page .form-card { min-width: 0; margin: 1.25rem 0; padding: 1.5rem; border-radius: var(--radius); background: var(--surface-container); }
+  .settings-page .form-card h2 { margin: 0; font-size: 1.25rem; }
+  .settings-page .form-card > .hint:first-of-type { margin: .5rem 0 1.25rem; }
+  .settings-page .form-card label { margin-top: 1.25rem; }
+  .settings-page .form-card input { background: var(--surface); }
+  .settings-page .form-card .hint { margin: .5rem 0 0; overflow-wrap: anywhere; }
+  .settings-page code { overflow-wrap: anywhere; }
+  .settings-page .form-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 1.25rem; }
+  .settings-page .field-full { grid-column: 1 / -1; }
+  .settings-page .form-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-top: 1.5rem; }
+  .settings-page .form-actions .hint { margin: 0; }
+  .settings-help { display: flex; align-items: center; gap: .75rem; padding: 1rem 1.25rem; margin: 1.25rem 0; border-radius: var(--radius); background: var(--secondary-container); color: var(--on-secondary-container); }
+  .settings-help p { margin: 0; font-size: .875rem; }
+  .settings-help a { color: inherit; }
+  .settings-page .checkbox-field { display: flex; align-items: center; gap: .75rem; min-height: 48px; font-weight: 400; }
+  .settings-page .checkbox-field input { flex: 0 0 24px; margin: 0; }
+  @media (max-width: 600px) { .settings-page .form-card { padding: 1.25rem; } .settings-page .form-grid { grid-template-columns: minmax(0,1fr); } }
+  @media (forced-colors: active) { .settings-page .form-card,.settings-help { border: 1px solid CanvasText; } }
+}

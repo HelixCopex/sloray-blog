@@ -32,6 +32,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("X-Backend", self.server.name)
         self.send_header("X-Observed-IP", self.headers.get("X-Real-IP", "missing"))
+        self.send_header("X-Observed-Host", self.headers.get("Host", "missing"))
+        self.send_header("X-Observed-Proto", self.headers.get("X-Forwarded-Proto", "missing"))
+        self.send_header("X-Observed-Forwarded-Host", self.headers.get("X-Forwarded-Host", "missing"))
+        self.send_header("X-Observed-Forwarded-Port", self.headers.get("X-Forwarded-Port", "missing"))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         if self.command != "HEAD": self.wfile.write(self.server.name.encode())
@@ -80,7 +84,8 @@ def main():
             try:
                 def request(path, method="GET"):
                     conn = http.client.HTTPSConnection("127.0.0.1", port, context=ssl._create_unverified_context(), timeout=3)
-                    conn.request(method, path, headers={"X-Real-IP": "198.51.100.99"})
+                    conn.request(method, path, headers={"Host": "blog.example.com:8443", "X-Real-IP": "198.51.100.99",
+                                 "X-Forwarded-Proto": "http", "X-Forwarded-Host": "evil.example", "X-Forwarded-Port": "1234"})
                     response = conn.getresponse()
                     body = response.read()
                     headers = dict(response.getheaders())
@@ -103,14 +108,24 @@ def main():
                 conn.request('GET','/posts/test?q=1'); result=conn.getresponse()
                 assert result.status==308 and result.getheader('Location').endswith('/posts/test?q=1')
                 result.read(); conn.close()
-                for path in ("/api/v1/ping", "/healthz", "/readyz", "/setup", "/login", "/logout", "/admin/settings"):
+                for path in ("/api/v1/ping", "/api/v1/admin/settings", "/healthz", "/readyz", "/setup", "/login", "/logout"):
                     status, headers, _ = request(path)
                     assert status == 200 and headers["X-Backend"].startswith("api"), (path, status, headers)
                     assert headers["X-Observed-IP"] == "127.0.0.1", headers
+                    assert headers["X-Observed-Host"] == "blog.example.com:8443", headers
+                    assert headers["X-Observed-Proto"] == "https", headers
+                    assert headers["X-Observed-Forwarded-Host"] == "missing", headers
+                    assert headers["X-Observed-Forwarded-Port"] == "missing", headers
                     assert headers["Cache-Control"] == "no-store", headers
-                for path in ("/", "/about", "/admin/posts", "/admin/themes", "/_server-islands/ThemeWorkbench?e=test&p=&s=", "/_astro/test.js"):
-                    assert request(path)[1]["X-Backend"] == "web", path
-                print("PASS Nginx 配置、API/安装/登录/设置/SSR 分流、真实 IP 头覆盖")
+                for path in ("/", "/about", "/admin/posts", "/admin/themes", "/admin/settings", "/admin/settings/site", "/_server-islands/ThemeWorkbench?e=test&p=&s=", "/_astro/test.js"):
+                    headers = request(path)[1]
+                    assert headers["X-Backend"] == "web", path
+                    assert headers["X-Observed-Proto"] == "https" and headers["X-Observed-Forwarded-Host"] == "missing", headers
+                    assert headers["X-Observed-Forwarded-Port"] == "missing", headers
+                api_posts = sum(server.posts for server in servers[:2])
+                assert request('/admin/settings', 'POST')[1]['X-Backend'] == 'web'
+                assert sum(server.posts for server in servers[:2]) == api_posts
+                print("PASS Nginx 配置、API/安装/登录与 Astro 设置 GET/POST 分流、Host 保留及 IP/协议/转发来源头覆盖")
                 servers[0].fail = True
                 for _ in range(4):
                     assert request("/api/v1/ping")[0] == 200

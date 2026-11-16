@@ -46,10 +46,10 @@ with objects_module.Objects() as objects, App() as app:
     class Proxy(http.server.BaseHTTPRequestHandler):
         def log_message(self, *_args): pass
         def forward(self):
-            rust=self.path.startswith(('/api/', '/login', '/logout', '/setup', '/admin/settings', '/healthz', '/readyz'))
+            rust=self.path.startswith(('/api/', '/login', '/logout', '/setup', '/healthz', '/readyz'))
             conn=http.client.HTTPConnection('127.0.0.1',app.api_port if rust else app.web_port,timeout=30)
             body=self.rfile.read(int(self.headers.get('Content-Length','0')))
-            headers={k:v for k,v in self.headers.items() if k.lower() not in ('host','connection','accept-encoding')}
+            headers={k:v for k,v in self.headers.items() if k.lower() not in ('connection','accept-encoding')}
             conn.request(self.command,self.path,body,headers)
             result=conn.getresponse()
             data=result.read()
@@ -74,7 +74,8 @@ with objects_module.Objects() as objects, App() as app:
     try:
         env=app.env|{'SLORAY_BROWSER_URL':f'http://127.0.0.1:{server.server_port}','SLORAY_BROWSER_IMAGE':str(image),
                      'SLORAY_TEST_REVISIONS':os.environ.get('SLORAY_TEST_REVISIONS',''),
-                     'SLORAY_TEST_DOCK':os.environ.get('SLORAY_TEST_DOCK','')}
+                     'SLORAY_TEST_DOCK':os.environ.get('SLORAY_TEST_DOCK',''),
+                     'SLORAY_TEST_SETTINGS':os.environ.get('SLORAY_TEST_SETTINGS','')}
         if os.environ.get('SLORAY_TEST_ZEN') != 'only':
             subprocess.run([os.environ.get('NODE_BIN','node'),str(ROOT/'web/scripts/browser-test.mjs')],env=env,check=True)
         if os.environ.get('SLORAY_TEST_ZEN') in ('1', 'only'):

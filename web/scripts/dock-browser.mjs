@@ -137,14 +137,19 @@ export async function testDock(browser, origin) {
     await finish(page);
     check(await page.locator('.dock-overflow-items').evaluate(el => el.hidden), 'cancelled travel later revealed extras');
     await page.locator('[data-dock-toggle]').evaluate(el => el.click());
-    // Navigation cancels a pending reveal and ends with the article's base icons.
+    // Navigation cancels the old stage and restores the remembered expansion on the new page.
     await navigate(page, origin, '/posts/browser-seed');
-    check(await page.locator('[data-dock-toggle]').getAttribute('aria-expanded') === 'false', 'navigation left the rail expanded');
+    check(await page.locator('[data-dock-toggle]').getAttribute('aria-expanded') === 'true', 'navigation forgot the chosen expansion');
     await finish(page);
-    check((await page.locator('.dock-base-surface').boundingBox()).width === 290, 'article collapsed Dock has the wrong number of options');
+    check((await page.locator('.dock-base-surface').boundingBox()).width === 234, 'remembered article expansion changed the base options');
     const articlePrimary = await primary(page);
-    await page.locator('[data-dock-toggle]').evaluate(el => el.click()); await finish(page);
+    await page.reload();
+    await page.locator('site-dock[data-ready][data-expanded=true]').waitFor();
     await unchangedPrimary(page, articlePrimary);
+    await page.setViewportSize({width:1280,height:900});
+    await page.waitForFunction(() => document.querySelector('[data-dock-toggle]').hidden);
+    await page.setViewportSize({width:390,height:844});
+    await page.waitForFunction(() => document.querySelector('site-dock').dataset.expanded === 'true');
     check(await page.locator('[data-like], [data-comment-open]').evaluateAll(nodes => nodes.every(node => node.checkVisibility() && !node.closest('.dock-overflow-items'))), 'opening removed article actions from the bottom bar');
     await page.locator('[data-dock-toggle]').press('Escape'); await finish(page);
     await page.setViewportSize({width:320,height:320});
@@ -173,7 +178,7 @@ export async function testDock(browser, origin) {
     await page.waitForFunction(() => document.querySelector('[data-dock-toggle]').hidden);
     await singleColumn(page);
     check(errors.length === 0, 'Dock browser errors: ' + errors.join('; '));
-    console.log('PASS Dock 快速模糊溶解、手机底栏图标原位、按钮先移动后展开额外侧栏、分阶段中间帧/反向/切页取消、长栏滚动/焦点及减少动态效果');
+    console.log('PASS Dock 模糊溶解/分阶段侧栏/图标原位、切页/刷新/跨断点展开记忆、长栏滚动/焦点及减少动态效果');
   } finally { await context.close(); }
   const fallback = await browser.newContext({javaScriptEnabled:false,viewport:{width:320,height:568}});
   try {

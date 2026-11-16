@@ -41,7 +41,7 @@ async function parse<T>(response: Response): Promise<T> {
   return text ? JSON.parse(text) as T : undefined as T;
 }
 
-export async function serverGet<T>(path: string, init?: RequestInit): Promise<T> {
+export async function serverGet<T>(path: string, init?: RequestInit, onResponse?: (response: Response, base: string) => void): Promise<T> {
   if (init?.method && !['GET', 'HEAD'].includes(init.method)) throw new Error('serverGet 只支持读取');
   const configured = process.env.SLORAY_API_INTERNAL_URLS ?? import.meta.env.SLORAY_API_INTERNAL_URL;
   const bases = configured ? configured.split(',').map((s: string) => s.trim().replace(/\/$/, '')) : ['http://127.0.0.1:8080', 'http://127.0.0.1:8081'];
@@ -52,7 +52,9 @@ export async function serverGet<T>(path: string, init?: RequestInit): Promise<T>
       headers.set('accept', 'application/json');
       const response = await fetch(`${base}${API_PREFIX}${path}`, { ...init, headers, signal: init?.signal ?? AbortSignal.timeout(5000) });
       if ([502, 503, 504].includes(response.status)) { last = new ApiRequestError(response.status, 'unavailable', '服务暂时不可用'); continue; }
-      return await parse<T>(response);
+      const value = await parse<T>(response);
+      onResponse?.(response, base);
+      return value;
     } catch (error) {
       if (error instanceof ApiRequestError) throw error;
       last = error;
@@ -60,6 +62,14 @@ export async function serverGet<T>(path: string, init?: RequestInit): Promise<T>
     }
   }
   throw last ?? new Error('API 不可达');
+}
+
+/** Use the upstream selected by a successful read; never replay a write on another instance. */
+export async function serverWrite<T>(base: string, path: string, method: 'POST' | 'PUT' | 'DELETE', body: unknown, headers: HeadersInit): Promise<T> {
+  return parse<T>(await fetch(`${base}${API_PREFIX}${path}`, {
+    method, headers: { ...Object.fromEntries(new Headers(headers)), accept: 'application/json', 'content-type': 'application/json' },
+    body: JSON.stringify(body), signal: AbortSignal.timeout(30000), redirect: 'error',
+  }));
 }
 
 export async function clientGet<T>(path: string, init?: RequestInit): Promise<T> {

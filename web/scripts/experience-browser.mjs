@@ -29,6 +29,7 @@ export async function testExperience(page, origin, audit) {
   await page.screenshot({path:'/tmp/sloray-glass-mobile-expanded.png',fullPage:false});
   await page.emulateMedia({reducedMotion:'reduce'});
   check(await page.locator('.dock-tool').first().evaluate(el => getComputedStyle(el).transitionDuration) === '0s', 'dock still animates in reduced motion');
+  await page.locator('[data-dock-toggle]').click();
   await page.emulateMedia({colorScheme:'light',reducedMotion:'no-preference'});
   await page.setViewportSize({width:1280,height:720});
   await page.goto(origin + '/posts/browser-seed');

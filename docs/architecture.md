@@ -7,8 +7,8 @@ Rust（axum + SeaORM）负责数据、鉴权与业务；Astro SSR 负责呈现�
 ## 1. 拓扑与权威数据
 
 ```text
-浏览器 ── HTTPS ── Nginx ── /api/*、探针、安装/登录/设置 ── sloray serve × 2
-                     └── 页面、静态资源 ── Astro SSR ── 内网只读 API
+浏览器 ── HTTPS ── Nginx ── /api/*、探针、安装/登录/登出 ── sloray serve × 2
+                     └── 页面（含设置）、静态资源 ── Astro SSR ── 内网 API
                                                            │
                                                         Postgres
                                                            │
@@ -37,7 +37,7 @@ Astro session 显式关闭，SSR 发布包自包含，不依赖构建机的 node
 | config | 分层配置、校验、原子落盘 | 无 |
 | store | SeaORM 实体、连接池 | config |
 | auth | 密码、数据库会话、Cookie、用户与共享限流 | store |
-| setup | token、数据库探测、迁移调用、嵌入的 systemd 单元 | config、auth、migration |
+| setup | token、部署配置合并校验、数据库探测、迁移调用、嵌入的 systemd 单元 | config、auth、migration |
 | content | 文章、标签、修订、评论、搜索、计数与到期发布 | store |
 | media | 上传许可、对象校验、派生、清理与 CDN 投递 | config、store |
 | web | HTTP 编排、DTO 响应、安装 HTML、日志与服务启动 | 以上各层 |
@@ -119,7 +119,8 @@ Markdown 正文经 `rehype-sanitize` 清洗，内部标题从 h2 起，文章页
 ## 5. SSR、导航与缓存
 
 浏览器使用同源 `/api/v1/*`。SSR 使用回环 API 列表，连接失败或 502/503/504
-时对只读请求切换上游；不重放写请求。开发服务器代理 API 与安装/登录/设置，
+时对只读请求切换上游；不重放写请求。开发服务器代理 API 与安装/登录/登出，
+设置页由 Astro 处理，原生 POST 只写入已选的健康上游一次。
 本地前端的交互无需额外 Nginx。
 
 ClientRouter 管理局部导航、历史与焦点。交互绑定 `astro:page-load`，
@@ -127,6 +128,8 @@ ClientRouter 管理局部导航、历史与焦点。交互绑定 `astro:page-loa
 文章/页面编辑器进入与离开采用完整导航边界，使浏览器返回也执行原生未保存检查；
 点击站内链接先确认离开，取消时保留正文和预览。
 浏览器测试验证导航前后 window 状态保持、历史前进后退与换页后的表单绑定。
+后台设置与其他后台页共用请求内会话、持久 Dock/Tab、表单增强和 Toast；
+JSON 与原生 SSR 提交共用生成类型和输入模型。安装/救急 HTML 保持独立，字段与边界见[设置绑定](settings.md)。
 
 文章 JSON 与 HTML 是不同表示，分别计算 ETag。HTML ETag 包含最终渲染结果，
 所以评论、作者名、封面、模板和静态资源变化不会继续命中旧 HTML。
@@ -148,6 +151,8 @@ Cookie 为 HttpOnly、SameSite=Lax，站点 HTTPS 时加 Secure。
 JSON 写请求与 HTML 管理表单均校验 double-submit CSRF；安装依赖一次性 token。
 登录、评论、浏览、点赞、创建用户和媒体写入独立限流；数据库不可达时失败关闭。
 只在 loopback 代理连接上信任 X-Real-IP，Nginx 必须覆盖客户端同名头。
+Astro 同样只监听回环，接收 Nginx 覆盖的转发协议以正确校验 HTTPS 表单 Origin；
+Nginx 保留实际 Host 并清除客户端转发 Host/Port。域名可在运行时修改，无需重建前端域名白名单。
 
 密码计算与图片解码/缩放放在阻塞线程；图片限制为 10 MiB、10000px 边长、
 3200 万像素与 128 MiB 解码分配。只收 PNG/JPEG/WebP，拒绝 SVG 和伪装类型。
@@ -208,6 +213,7 @@ SSR 负责提供资源身份与可见操作，持久 Dock 以稳定动作键同�
 异步统计/点赞通过页面代次隔离，旧文章结果不能覆盖新文章状态；业务权限、审核、CSRF 与版本锁继续由 Rust 执行。
 Dock 连续排列与操作集增减形变见 [ADR-0031](adr/0031-continuous-dock-and-mobile-side-rail.md)，
 手机固定底栏、分阶段额外侧栏及快速模糊退出见 [ADR-0032](adr/0032-anchored-mobile-dock-and-blur-dissolve.md)。
+手机展开偏好在切页、刷新和断点往返时恢复，设置页的统一前端模型见 [ADR-0033](adr/0033-shared-settings-frontend-and-dock-preference.md)。
 背景表面与按钮分别过渡，退出副本仅参与绘制；手机常用图标原位保留，额外选项在右侧滚动时仍可直接收起。
 
 MD3 切页和图片内容属性见 [ADR-0024](adr/0024-material-motion-and-content-image-dimensions.md)。

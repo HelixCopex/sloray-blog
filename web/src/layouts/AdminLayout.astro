@@ -22,7 +22,7 @@ const active = links.find(link => current.startsWith(link.href));
     <div class="admin-bar" transition:persist="admin-tabs" transition:animate="none">
       <nav aria-label="后台导航">
         {links.map(link => (
-          <a href={link.href} aria-current={link === active ? 'page' : undefined} data-astro-prefetch="false" data-astro-reload={link.href === '/admin/settings' || undefined}>
+          <a href={link.href} aria-current={link === active ? 'page' : undefined} data-astro-prefetch="false">
             <span class="admin-tab-indicator" aria-hidden="true"></span>
             <Icon name={link.icon} />{link.label}
           </a>
