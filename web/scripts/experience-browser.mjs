@@ -72,6 +72,7 @@ async function testReadingToc(page, origin, audit) {
   await page.waitForFunction(() => document.querySelector('reading-toc [aria-current="location"]')?.textContent === '第三章');
   check((await page.evaluate(() => document.activeElement?.tagName)) === 'H2', 'TOC anchor did not transfer keyboard focus');
   await toc.locator('summary').click(); await toc.locator('summary').press('Escape');
+  await page.waitForFunction(() => !document.querySelector('reading-toc details').open);
   check(await toc.locator('details').getAttribute('open') === null, 'Escape leaves TOC expanded');
   await page.locator('.prose').evaluate(el => { const h = document.createElement('h2'); h.textContent = '动态新增章节'; el.append(h); });
   await toc.locator('summary').click();

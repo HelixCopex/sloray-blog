@@ -29,7 +29,7 @@ const seed = JSON.stringify(originals).replace(/</g, '\\u003c');
         return <article class="revision-card card card-outlined" data-revision-id={revision.id}>
           <div class="revision-heading">
             <div><time datetime={revision.created_at}>{view.time}</time>{index === 0 && <span class="revision-badge">最新版本</span>}</div>
-            <button type="button" class="tonal" data-revision-restore={revision.id} aria-label={`将正文重置到 ${view.time} 的版本`}><Icon name="refresh" />将正文重置到此版本</button>
+            <button type="button" class="tonal" data-revision-restore={revision.id} aria-label={`将正文重置到此版本（${view.time}）`}><Icon name="refresh" />将正文重置到此版本</button>
           </div>
           <details open={index === 0}>
             <summary>查看差异<Icon name="expand" /></summary>

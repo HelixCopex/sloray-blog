@@ -22,7 +22,7 @@ function frameDocument() {
   // Only the two application scripts receive a nonce. Author text enters separately by postMessage.
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
-    <title>Mermaid 图表</title><link rel="license" href="${licenseUrl}"><link rel="license" href="/licenses/mermaid-third-party.txt"><style>html,body,#drawing{margin:0;width:100%;height:100%}#drawing>svg{display:block;width:100%;height:100%;max-width:none!important}</style>
+    <title>Mermaid 图表</title><link rel="license" href="${licenseUrl}"><link rel="license" href="/licenses/mermaid-third-party.txt"><style>html,body,#drawing{margin:0;width:100%;height:100%;background:transparent}#drawing>svg{display:block;width:100%;height:100%;max-width:none!important}</style>
     </head><body><div id="drawing"></div><script nonce="${nonce}">${frameScript}</script></body></html>`;
 }
 
@@ -35,12 +35,18 @@ class MermaidDiagram extends HTMLElement {
   private colors = '';
 
   connectedCallback() {
+    const details = this.querySelector('details');
+    this.listeners = new AbortController();
+    if (details) {
+      details.open = false;
+      details.addEventListener('toggle', () => this.toggleAttribute('data-source-open', details.open), { signal: this.listeners.signal });
+    }
+    this.viewport = this.querySelector<HTMLElement>('.mermaid-viewport') ?? undefined;
     this.intersection = new IntersectionObserver(entries => {
       if (!entries.some(entry => entry.isIntersecting)) return;
       this.intersection?.disconnect();
       const dark = matchMedia('(prefers-color-scheme: dark)');
-      this.listeners = new AbortController();
-      dark.addEventListener('change', () => this.draw(), { signal: this.listeners.signal });
+      dark.addEventListener('change', () => this.draw(), { signal: this.listeners!.signal });
       this.theme = new MutationObserver(() => this.draw());
       this.theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-appearance'] });
       this.draw();
@@ -53,8 +59,9 @@ class MermaidDiagram extends HTMLElement {
     this.theme?.disconnect();
     this.listeners?.abort();
     this.rendering?.abort();
-    this.viewport?.remove();
+    this.viewport?.querySelector('iframe')?.remove();
     this.colors = '';
+    delete this.dataset.state;
   }
 
   private draw() {
@@ -66,24 +73,21 @@ class MermaidDiagram extends HTMLElement {
     const colors = {
       dark: document.documentElement.dataset.appearance === 'dark' ||
         (!document.documentElement.dataset.appearance && matchMedia('(prefers-color-scheme: dark)').matches),
-      surface: token('--surface'), container: token('--primary-container'),
-      text: token('--on-surface'), outline: token('--outline'),
+      surface: token('--surface-container'), container: token('--primary-container'),
+      text: token('--on-surface'), onContainer: token('--on-primary-container'),
+      outline: token('--outline'), primary: token('--primary'),
+      font: token('--font'),
     };
     const key = JSON.stringify(colors);
     if (key === this.colors) return;
     this.colors = key;
 
-    const showSource = this.dataset.state === 'ready' && details.open;
     this.rendering?.abort();
     this.dataset.state = 'loading';
-    details.open = true;
-    this.viewport?.remove();
-    const viewport = document.createElement('div');
-    this.viewport = viewport;
-    viewport.className = 'mermaid-viewport';
-    viewport.setAttribute('role', 'region');
-    viewport.setAttribute('aria-label', 'Mermaid 图表');
-    viewport.tabIndex = 0;
+    const viewport = this.viewport;
+    if (!viewport) return;
+    viewport.setAttribute('aria-busy', 'true');
+    viewport.querySelector('iframe')?.remove();
     const frame = document.createElement('iframe');
     frame.title = 'Mermaid 图表';
     frame.setAttribute('sandbox', 'allow-scripts');
@@ -93,7 +97,8 @@ class MermaidDiagram extends HTMLElement {
     const error = () => {
       controller.abort();
       this.dataset.state = 'error';
-      viewport.remove();
+      viewport.removeAttribute('aria-busy');
+      frame.remove();
       details.open = true;
       details.querySelector('summary')!.textContent = '图表未能显示 · 查看 Mermaid 源码';
     };
@@ -115,14 +120,15 @@ class MermaidDiagram extends HTMLElement {
       frame.height = String(Math.ceil(height));
       frame.style.setProperty('--diagram-width', `${width}px`);
       frame.style.aspectRatio = `${width} / ${height}`;
-      details.open = showSource;
-      this.dataset.state = 'ready';
+      viewport.removeAttribute('aria-busy');
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        if (this.isConnected && this.rendering === controller) this.dataset.state = 'ready';
+      }));
       details.querySelector('summary')!.textContent = 'Mermaid 图表源码';
       controller.abort();
     }, { signal: controller.signal });
     frame.srcdoc = frameDocument();
     viewport.append(frame);
-    this.prepend(viewport);
   }
 }
 

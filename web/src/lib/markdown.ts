@@ -68,6 +68,10 @@ export function articleComponents() {
             parent.children![index] = {
               type: 'element', tagName: 'mermaid-diagram',
               children: [{
+                type: 'element', tagName: 'div',
+                properties: { className: ['mermaid-viewport'], role: 'region', ariaLabel: 'Mermaid 图表，可滚动', tabIndex: 0 },
+                children: [{ type: 'element', tagName: 'span', properties: { className: ['mermaid-placeholder'], ariaHidden: true } }],
+              }, {
                 type: 'element', tagName: 'details', properties: { open: true },
                 children: [
                   { type: 'element', tagName: 'summary', children: [{ type: 'text', value: 'Mermaid 图表源码' }] },

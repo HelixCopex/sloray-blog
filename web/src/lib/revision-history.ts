@@ -101,7 +101,7 @@ class RevisionHistory extends HTMLElement {
       const time = node('time', view.time); time.dateTime = revision.created_at; meta.append(time);
       if (index === 0) meta.append(node('span', '最新版本', 'revision-badge'));
       const restore = node('button', undefined, 'tonal'); restore.type = 'button'; restore.dataset.revisionRestore = revision.id;
-      restore.setAttribute('aria-label', `将正文重置到 ${view.time} 的版本`); restore.append(icon('refresh'), document.createTextNode('将正文重置到此版本'));
+      restore.setAttribute('aria-label', `将正文重置到此版本（${view.time}）`); restore.append(icon('refresh'), document.createTextNode('将正文重置到此版本'));
       heading.append(meta, restore); card.append(heading);
       const details = node('details'); details.open = index === 0;
       const summary = node('summary', '查看差异'); summary.append(icon('expand')); details.append(summary);

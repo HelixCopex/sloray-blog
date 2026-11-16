@@ -92,7 +92,7 @@
   }
   .prose blockquote blockquote::before { content: none; }
   .prose :is(code, kbd, samp) {
-    font-family: ui-monospace, monospace;
+    font-family: var(--font-mono);
     font-size: .875em;
     letter-spacing: 0;
   }
@@ -122,7 +122,7 @@
     border: 1px solid var(--outline-variant);
     border-radius: 12px;
     background: var(--surface-container);
-    font: .875rem/1.5rem ui-monospace, monospace;
+    font: .875rem/1.5rem var(--font-mono);
     letter-spacing: 0;
     tab-size: 4;
   }
@@ -165,7 +165,10 @@
     .prose .markdown-alert { border: 1px solid CanvasText; }
   }
 
-  .prose math { letter-spacing: normal; }
+  .prose math { font-family: "Times New Roman", Times, serif; letter-spacing: normal; }
+  /* MathML's math-auto substitutes Unicode mathematical letters outside Times.
+     Keep ordinary variables in the same family as numerals and operators. */
+  .prose math mi:not([mathvariant]) { text-transform: none; font-style: italic; }
   .prose .math-display {
     display: block;
     margin-block: 1rem;

@@ -31,6 +31,11 @@
   .reading-toc summary::-webkit-details-marker { display: none; }
   .reading-toc summary > .icon:last-child { margin-inline-start: auto; color: var(--on-surface-variant); rotate: 180deg; }
   .reading-toc details[open] summary > .icon:last-child { rotate: 0deg; }
+  .reading-toc details[data-expanded="false"] summary > .icon:last-child { rotate: 180deg; }
+  .reading-toc .disclosure-moving { overflow: clip; }
+  @media (prefers-reduced-motion: no-preference) {
+    .reading-toc summary > .icon:last-child { transition: rotate var(--md-duration-medium-1) var(--md-easing-standard); }
+  }
   .toc-current { font-size: .875rem; font-weight: 400; color: var(--on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .reading-toc nav { position: relative; max-height: 50dvh; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: .25rem .5rem .5rem; }
   .toc-caption { display: none; margin: 0; }

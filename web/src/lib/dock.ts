@@ -26,31 +26,66 @@ class SiteDock extends HTMLElement {
   private controller?: AbortController;
   private epoch = 0;
   private liked = false;
+  private expansion?: Animation;
+  private movements: Animation[] = [];
+  private stopExpansion() {
+    this.expansion?.cancel(); this.expansion = undefined;
+    this.movements.forEach(animation => animation.cancel()); this.movements = [];
+    this.querySelector('.dock-panel')?.classList.remove('disclosure-moving');
+  }
+  private setExpanded(open: boolean, animate = true) {
+    if (open === (this.dataset.expanded === 'true')) return;
+    const panel = this.querySelector<HTMLElement>('.dock-panel')!;
+    const from = panel.getBoundingClientRect();
+    const controls = [...panel.querySelectorAll<HTMLElement>('nav a, .dock-tool')];
+    const before = new Map(controls.filter(node => node.checkVisibility()).map(node => [node, node.getBoundingClientRect()]));
+    this.stopExpansion();
+    this.dataset.expanded = String(open); this.sync(); this.syncEditor();
+    if (!animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const to = panel.getBoundingClientRect();
+    const easing = getComputedStyle(this).getPropertyValue(open ? '--md-easing-emphasized-decelerate' : '--md-easing-emphasized-accelerate').trim();
+    const after = new Map(controls.filter(node => node.checkVisibility()).map(node => [node, node.getBoundingClientRect()]));
+    panel.classList.add('disclosure-moving');
+    this.expansion = panel.animate([
+      { width: `${from.width}px`, height: `${from.height}px`, transform: `translateX(${from.x - to.x}px)` },
+      { width: `${to.width}px`, height: `${to.height}px`, transform: 'none' },
+    ], { duration: open ? 350 : 200, easing, id: 'dock-expand' });
+    for (const node of controls.filter(node => node.checkVisibility())) {
+      const old = before.get(node), next = after.get(node)!;
+      const movement = old ? { transform: `translate(${old.x - from.x - next.x + to.x}px, ${old.y - from.y - next.y + to.y}px)` } : { opacity: 0, transform: 'translateY(8px)' };
+      this.movements.push(node.animate([movement, { transform: 'none', opacity: 1 }], { duration: open ? 350 : 200, easing }));
+    }
+    this.expansion.onfinish = () => this.stopExpansion();
+  }
   private context(): DockContext { return JSON.parse(this.dataset.context ?? '{"kind":"other"}'); }
   connectedMoveCallback() {} // Native moveBefore preserves focus, custom-element state and animations.
   connectedCallback() {
     this.controller?.abort(); this.controller = new AbortController();
     const { signal } = this.controller;
     const mobile = matchMedia('(max-width: 999px)');
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    reduced.addEventListener('change', () => this.stopExpansion(), { signal });
+    window.addEventListener('resize', () => this.stopExpansion(), { signal });
     this.dataset.ready = 'true'; this.sync();
     this.addEventListener('animationend', event => { if (event.animationName === 'dock-action-enter') delete (event.target as HTMLElement).dataset.dockEnter; }, { signal });
     this.addEventListener('error', event => { if ((event.target as HTMLElement)?.matches('.dock-favicon')) (event.target as HTMLElement).closest<HTMLElement>('focus-image')!.hidden = true; }, { capture: true, signal });
     this.addEventListener('click', event => {
       const button = (event.target as Element).closest<HTMLElement>('[data-dock-toggle],[data-back-top],[data-like],[data-editor-action]');
-      if (button?.hasAttribute('data-dock-toggle')) { this.dataset.expanded = String(this.dataset.expanded !== 'true'); this.sync(); this.syncEditor(); }
+      if (button?.hasAttribute('data-dock-toggle')) this.setExpanded(this.dataset.expanded !== 'true');
       if (button?.hasAttribute('data-back-top')) { window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); document.querySelector<HTMLElement>('#content')?.focus({ preventScroll: true }); }
       if (button?.hasAttribute('data-like')) void this.like(button as HTMLButtonElement);
       if (button?.dataset.editorAction) this.editorAction(button.dataset.editorAction);
     }, { signal });
-    mobile.addEventListener('change', () => { this.dataset.expanded = 'false'; this.sync(); }, { signal });
-    document.addEventListener('keydown', event => { if (event.key === 'Escape' && this.dataset.expanded === 'true') { this.dataset.expanded = 'false'; this.sync(); this.querySelector<HTMLElement>('[data-dock-toggle]')?.focus(); } }, { signal });
-    document.addEventListener('pointerdown', event => { if (!this.contains(event.target as Node)) { this.dataset.expanded = 'false'; this.sync(); } }, { signal });
+    mobile.addEventListener('change', () => { this.stopExpansion(); this.setExpanded(false, false); this.sync(); }, { signal });
+    document.addEventListener('keydown', event => { if (event.key === 'Escape' && this.dataset.expanded === 'true') { this.setExpanded(false); this.querySelector<HTMLElement>('[data-dock-toggle]')?.focus(); } }, { signal });
+    document.addEventListener('pointerdown', event => { if (!this.contains(event.target as Node)) this.setExpanded(false); }, { signal });
     document.addEventListener('editor:sync', () => this.syncEditor(), { signal });
     document.addEventListener('astro:before-swap', event => {
       const incoming = event.newDocument.querySelector('site-dock'); if (!incoming) return;
       reconcile(this.querySelector('nav')!, incoming.querySelector('nav')!);
       reconcile(this.querySelector('.dock-context')!, incoming.querySelector('.dock-context')!);
       this.dataset.context = (incoming as HTMLElement).dataset.context;
+      this.stopExpansion();
       this.epoch++; this.liked = false; this.dataset.expanded = 'false'; this.sync();
       // Fallback browsers relocate persisted elements using remove/append. Restore timelines after the swap.
       const timelines = this.getAnimations({ subtree: true }).map(animation => ({ animation, time: animation.currentTime, state: animation.playState, target: (animation.effect as KeyframeEffect | null)?.target, name: animation instanceof CSSAnimation ? animation.animationName : animation instanceof CSSTransition ? animation.transitionProperty : undefined }));
@@ -124,6 +159,6 @@ class SiteDock extends HTMLElement {
     if (preview && original) { preview.href = original.href; preview.hidden = original.hidden || matchMedia('(max-width: 999px)').matches && this.dataset.expanded !== 'true'; }
     this.revealActions();
   }
-  disconnectedCallback() { this.controller?.abort(); }
+  disconnectedCallback() { this.stopExpansion(); this.controller?.abort(); }
 }
 if (!customElements.get('site-dock')) customElements.define('site-dock', SiteDock);

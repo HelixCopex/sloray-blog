@@ -11,6 +11,25 @@ async function checkDiagram(host) {
   return svg;
 }
 
+async function checkExpansion(page, surface, trigger, id) {
+  const element = page.locator(surface);
+  const before = await element.boundingBox();
+  await page.locator(trigger).click();
+  const middle = await element.evaluate((node, id) => {
+    const animation = node.getAnimations().find(animation => animation.id === id);
+    if (!animation) throw new Error(id + ' did not animate');
+    animation.pause();
+    animation.currentTime = animation.effect.getTiming().duration / 2;
+    return node.getBoundingClientRect().height;
+  }, id);
+  await element.evaluate((node, id) => node.getAnimations().find(animation => animation.id === id).finish(), id);
+  await page.waitForFunction(({ surface, id }) => !document.querySelector(surface).getAnimations().some(animation => animation.id === id), {surface, id});
+  const after = await element.boundingBox();
+  assert.ok(middle > before.height && middle < after.height, id + ' lacked an intermediate size');
+  await page.locator(trigger).click();
+  await page.waitForFunction(({ surface, id }) => !document.querySelector(surface).getAnimations().some(animation => animation.id === id), {surface, id});
+}
+
 export async function testRichMarkdown(page, origin, audit) {
   // This is the article from docs/markdown-sample.md, served from a temporary database.
   const sampleUrl = origin + '/posts/markdown-sample';
@@ -27,11 +46,27 @@ export async function testRichMarkdown(page, origin, audit) {
   for (const kind of ['note', 'tip', 'important', 'warning', 'caution']) {
     assert.equal(await prose.locator('.markdown-alert-' + kind).count(), 1);
   }
+  const originalViewport = page.viewportSize();
+  await page.setViewportSize({width: 412, height: 823});
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await checkExpansion(page, 'reading-toc details', 'reading-toc summary', 'toc-expand');
+  await checkExpansion(page, '.dock-panel', '[data-dock-toggle]', 'dock-expand');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.locator('reading-toc summary').click();
+  assert.equal(await page.locator('reading-toc details').evaluate(node => node.getAnimations().length), 0);
+  await page.locator('reading-toc summary').click();
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.setViewportSize(originalViewport);
   const diagrams = prose.locator('mermaid-diagram');
   assert.equal(await diagrams.count(), 2);
   const tocLink = await page.locator('reading-toc[data-ready=true] nav a').first().elementHandle();
   for (const diagram of await diagrams.all()) {
+    await diagram.scrollIntoViewIfNeeded();
+    const before = await diagram.locator('.mermaid-viewport').boundingBox();
     const svg = await checkDiagram(diagram);
+    const after = await diagram.locator('.mermaid-viewport').boundingBox();
+    assert.equal(after.height, before.height, 'Mermaid changed its reserved height');
+    assert.equal(await diagram.locator('iframe').evaluate(node => getComputedStyle(node).borderWidth), '0px');
     assert.ok(await svg.locator(':scope > title').textContent());
     assert.ok(await svg.locator(':scope > desc').textContent());
   }
@@ -77,5 +112,5 @@ export async function testRichMarkdown(page, origin, audit) {
   } finally {
     await fallback.close();
   }
-  console.log('PASS 样稿 GitHub 提示、嵌套引用、两种 Mermaid 图、LaTeX 行内及独立公式、移动深色布局、实时编辑预览及无 JS 阅读');
+  console.log('PASS 样稿 GitHub 提示、嵌套引用、两种 Mermaid 图、LaTeX 行内及独立公式、移动深色布局、实时编辑预览、图表稳定占位、目录/Dock 展开中间帧、减少动态效果及无 JS 阅读');
 }

@@ -35,6 +35,9 @@ const pageTitle = title.includes('静线数据库') ? title.replaceAll('静线�
     <script is:inline>document.documentElement.dataset.imageEffects = 'true';</script>
     <title>{pageTitle}</title>
     <link rel="icon" href={favicon} />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&amp;display=optional" /></noscript>
     <link rel="alternate" type="application/rss+xml" title={siteName} href="/rss.xml" />
     <script is:inline>try { const appearance = localStorage.getItem('sloray-appearance'); if (appearance === 'light' || appearance === 'dark') document.documentElement.dataset.appearance = appearance; } catch {}</script>
     <meta name="description" content={description?.trim() || `${pageTitle}。记录、分享与讨论，在文字里连接想法。`} />
@@ -84,4 +87,7 @@ const pageTitle = title.includes('静线数据库') ? title.replaceAll('静线�
     </footer>
   </body>
 </html>
-<script>import '../lib/interactions';</script>
+<script>
+  import '../lib/interactions';
+  import '../lib/code-font';
+</script>

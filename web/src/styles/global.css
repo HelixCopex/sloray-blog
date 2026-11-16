@@ -62,7 +62,7 @@ theme-workbench { display: block; }
 .connected-buttons .connected-button:disabled { background: color-mix(in srgb, var(--on-surface) 12%, transparent); color: color-mix(in srgb, var(--on-surface) 38%, transparent); }
 @media (prefers-reduced-motion: no-preference) { .connected-buttons .connected-button { transition: border-radius .2s var(--md-easing-standard), background-color .2s var(--md-easing-standard), color .2s var(--md-easing-standard); } }
 .editor-columns[data-view="split"] { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 1rem; }
-.editor-columns textarea { font-family: ui-monospace,monospace; }
+.editor-columns textarea { font-family: var(--font-mono); }
 .preview-label { font-size: 1rem; margin: 1rem 0 .3rem; }
 .composer-row { background: var(--surface-container); }
 .composer-widget { border-top: 1px solid var(--border); padding-block: .5rem; }
@@ -71,7 +71,7 @@ theme-workbench { display: block; }
 [data-markdown-preview] { min-height: 10rem; max-height: 40rem; overflow: auto; padding: 1rem; border: 1px solid var(--border); border-radius: 12px; }
 @media screen and (scripting: enabled) {
  /* 预览靠近视口时移除延迟标记，键盘与片段导航也能直接使用完整布局。 */
- [data-defer-preview] [data-markdown-preview]:not(:focus-within, :has(:target)) > :not(h1,h2,h3,h4,h5,h6,hr) {
+ [data-defer-preview] [data-markdown-preview]:not(:focus-within, :has(:target)) > :not(h1,h2,h3,h4,h5,h6,hr,mermaid-diagram) {
    content-visibility: auto;
    contain-intrinsic-block-size: auto 6rem;
    overflow-clip-margin: 4px;
@@ -89,7 +89,7 @@ dialog::backdrop { background: rgb(0 0 0 / .4); }
 .theme-workspace>*,.theme-library { min-width: 0; }
 .theme-preview { width: 100%; height: 640px; border: 1px solid var(--border); border-radius: 20px; background: #fff; }
 .theme-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
-.theme-code { font-family: ui-monospace,monospace; min-height: 12rem; }
+.theme-code { font-family: var(--font-mono); min-height: 12rem; }
 .theme-library { display: flex; flex-wrap: wrap; gap: .5rem; }
 .theme-status { min-height: 1.7em; overflow-wrap: anywhere; }
 @media (min-width: 1000px) {
