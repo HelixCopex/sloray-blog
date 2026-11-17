@@ -64,7 +64,8 @@ class ActionDialogs extends HTMLElement {
     search.querySelector('form')!.addEventListener('submit', event => {
       event.preventDefault(); if (!approve()) { search.close(); if (!comment.open) comment.showModal(); return; } baseline = JSON.stringify([...new FormData(form)]); const query = search.querySelector<HTMLInputElement>('input')!.value.trim(); if (!query) return;
       const url = `/search?q=${encodeURIComponent(query)}`;
-      if (document.querySelector('#editor')) location.assign(url); else void navigate(url);
+      if (!document.dispatchEvent(new CustomEvent('sloray:before-editor-navigation', { cancelable: true }))) return;
+      void navigate(url);
     }, { signal });
     form.addEventListener('submit', async event => {
       event.preventDefault(); const context = dockContext(); if (submitting || context.kind !== 'post' || !context.slug) return;

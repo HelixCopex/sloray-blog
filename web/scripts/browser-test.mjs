@@ -131,9 +131,9 @@ try {
   const backPrompt = page.waitForEvent('dialog');
   await page.evaluate(() => history.back());
   const backDialog = await backPrompt;
-  check(backDialog.type() === 'beforeunload', 'browser back bypassed unsaved check');
+  check(backDialog.type() === 'confirm', 'browser back bypassed unsaved check');
   await backDialog.dismiss();
-  check(page.url().endsWith('/admin/posts/new'), 'cancelled browser back changed URL');
+  await page.waitForURL('**/admin/posts/new');
   await page.locator('#status').selectOption('scheduled');
   check(await page.locator('#published').evaluate(input => input.required), 'scheduled date is not required');
   await page.locator('#published').fill('2099-01-01T10:00');

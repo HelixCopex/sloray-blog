@@ -120,8 +120,18 @@ pub async fn by_slug(db: &DatabaseConnection, slug: &str) -> Result<Post> {
 }
 
 pub async fn owned<C: ConnectionTrait>(db: &C, id: Uuid, actor: Actor) -> Result<Post> {
+    owned_with_lock(db, id, actor, false).await
+}
+
+async fn owned_with_lock<C: ConnectionTrait>(
+    db: &C,
+    id: Uuid,
+    actor: Actor,
+    lock: bool,
+) -> Result<Post> {
+    let lock = if lock { " FOR UPDATE OF p" } else { "" };
     let sql = format!(
-        "SELECT {DETAIL} FROM posts p JOIN users u ON u.id=p.author_id WHERE p.id=$1 AND p.deleted_at IS NULL"
+        "SELECT {DETAIL} FROM posts p JOIN users u ON u.id=p.author_id WHERE p.id=$1 AND p.deleted_at IS NULL{lock}"
     );
     let mut post = query::one::<Post, _>(db, &sql, vec![id.into()])
         .await?
@@ -180,11 +190,35 @@ pub async fn save(
         }
         let _ = cover.map(|cover| cover.id);
     }
-    let id = if let Some(id) = id {
-        owned(&txn, id, actor).await?;
+    let current = if let Some(id) = id {
+        let post = owned_with_lock(&txn, id, actor, true).await?;
         let expected = input
             .version
             .ok_or_else(|| Error::Validation("更新必须提供 version".into()))?;
+        if post.version != expected {
+            return Err(Error::Conflict);
+        }
+        Some(post)
+    } else {
+        None
+    };
+    let published_at = input.published_at.or_else(|| {
+        (input.status == "published").then(|| {
+            current
+                .as_ref()
+                .and_then(|post| post.published_at)
+                .unwrap_or_else(Utc::now)
+        })
+    });
+    let current = match current {
+        Some(post) if unchanged(&post, &input, published_at) => {
+            txn.commit().await?;
+            return Ok(post);
+        }
+        current => current,
+    };
+    let id = if let Some(post) = current {
+        let id = post.id;
         let sql = "UPDATE posts SET slug=$1,title=$2,summary=$3,body_md=$4,status=$5,published_at=$6,cover_media_id=$7,lang=$8,version=version+1,updated_at=now() WHERE id=$9 AND version=$10 AND deleted_at IS NULL";
         if query::exec(
             &txn,
@@ -195,14 +229,11 @@ pub async fn save(
                 input.summary.clone().into(),
                 input.body_md.clone().into(),
                 input.status.clone().into(),
-                input
-                    .published_at
-                    .or_else(|| (input.status == "published").then(Utc::now))
-                    .into(),
+                published_at.into(),
                 input.cover_media_id.into(),
                 input.lang.clone().into(),
                 id.into(),
-                expected.into(),
+                post.version.into(),
             ],
         )
         .await?
@@ -213,7 +244,7 @@ pub async fn save(
         id
     } else {
         let id = Uuid::now_v7();
-        query::exec(&txn, "INSERT INTO posts(id,slug,title,summary,body_md,status,published_at,author_id,cover_media_id,lang) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)", vec![id.into(), input.slug.clone().into(), input.title.clone().into(), input.summary.clone().into(), input.body_md.clone().into(), input.status.clone().into(), input.published_at.or_else(|| (input.status == "published").then(Utc::now)).into(), actor.id.into(), input.cover_media_id.into(), input.lang.into()]).await?;
+        query::exec(&txn, "INSERT INTO posts(id,slug,title,summary,body_md,status,published_at,author_id,cover_media_id,lang) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)", vec![id.into(), input.slug.clone().into(), input.title.clone().into(), input.summary.clone().into(), input.body_md.clone().into(), input.status.clone().into(), published_at.into(), actor.id.into(), input.cover_media_id.into(), input.lang.into()]).await?;
         id
     };
     crate::revisions::record(&txn, id, input.title, input.body_md, actor.id).await?;
@@ -236,6 +267,24 @@ pub async fn save(
     let post = owned(&txn, id, actor).await?;
     txn.commit().await?;
     Ok(post)
+}
+
+fn unchanged(post: &Post, input: &WritePost, published_at: Option<DateTime<Utc>>) -> bool {
+    use std::collections::BTreeSet;
+    post.slug == input.slug
+        && post.title == input.title
+        && post.summary == input.summary
+        && post.body_md == input.body_md
+        && post.status == input.status
+        && post.published_at == published_at
+        && post.cover_media_id == input.cover_media_id
+        && post.lang == input.lang
+        && post
+            .tags
+            .iter()
+            .map(|tag| &tag.slug)
+            .collect::<BTreeSet<_>>()
+            == input.tags.iter().collect::<BTreeSet<_>>()
 }
 
 pub async fn delete(db: &DatabaseConnection, actor: Actor, id: Uuid, version: i32) -> Result<()> {

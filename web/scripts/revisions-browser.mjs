@@ -1,3 +1,4 @@
+import { testEditorNavigation } from './editor-navigation-browser.mjs';
 function check(value, message) { if (!value) throw new Error(message); }
 export async function testRevisions(page, context, origin, audit) {
   const session = await (await context.request.get(origin + '/api/v1/auth/session')).json();
@@ -10,7 +11,7 @@ export async function testRevisions(page, context, origin, audit) {
     const response = await context.request.put(origin+path,{headers,data:{...draft,title:`历史标题 ${version}`,body_md:draft.body_md.replace('正文 1',`正文 ${version}`),version:version-1}});
     check(response.ok(),'revision fixture save failed');
   }
-  await page.goto(origin+`/admin/posts/${post.id}`);
+  await testEditorNavigation(page, origin, {...post,title:'历史标题 7'});
   const history = page.locator('revision-history[data-ready=true]'), cards = history.locator('[data-revision-id]');
   await history.waitFor();
   check(await cards.count()===5,'history does not show exactly five snapshots');
@@ -61,6 +62,11 @@ export async function testRevisions(page, context, origin, audit) {
   check(await cards.count()===5 && !await history.locator('[data-revision-undo]').isVisible(),'successful save did not refresh/prune history or clear undo');
   check(writes===1,'restoration made unexpected writes');
   await page.unroute('**'+path);
+  const beforeRepeat = await (await context.request.get(origin+path+'/revisions')).json();
+  await page.getByRole('button',{name:'保存草稿',exact:true}).click();
+  await page.getByText('内容未变更，仍为版本 8。',{exact:true}).waitFor();
+  check(await page.locator('#editor').getAttribute('data-version')==='8','unchanged save incremented version');
+  check(JSON.stringify(await (await context.request.get(origin+path+'/revisions')).json())===JSON.stringify(beforeRepeat),'unchanged save consumed revision history');
   const pattern = '**'+path+'/revisions?limit=5';
   await page.route(pattern,route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:{code:'unavailable',message:'test'}})}));
   await page.locator('#body').fill('**刷新失败仍能保存**');
@@ -93,6 +99,16 @@ export async function testRevisions(page, context, origin, audit) {
   await page.emulateMedia({reducedMotion:'no-preference'});
   // Verify client-rendered diff HTML is also literal, then leave with a clean buffer.
   check(!await page.evaluate(()=>window.__revisionXss),'refreshed revision view executed HTML');
+  // Published timestamps retain sub-minute precision and non-default language.
+  const published = await (await context.request.post(origin+'/api/v1/admin/posts',{headers,data:{...draft,slug:'published-no-change',status:'published',lang:'en',published_at:'2020-01-01T01:02:03.123456Z'}})).json();
+  await page.goto(origin+`/admin/posts/${published.id}`);
+  await page.locator('#editor[data-bound=true]').waitFor();
+  for (let repeat=0; repeat<2; repeat++) {
+    await page.getByRole('button',{name:'发布文章',exact:true}).click();
+    await page.getByText('内容未变更，仍为版本 1。',{exact:true}).first().waitFor();
+    await page.waitForFunction(()=>!document.querySelector('#editor').dataset.busy);
+    check(JSON.stringify(await (await context.request.get(origin+`/api/v1/admin/posts/${published.id}`)).json())===JSON.stringify(published),'published no-op lost timestamp precision, language or version');
+  }
   await page.goto(origin+'/admin/posts');
-  console.log('PASS 修订五版本/相邻差异/XSS、仅正文重置/撤销/预览/字数/离开检查、保存禁用/自动刷新/失败重试/409、深色移动端 axe');
+  console.log('PASS 修订五版本/相邻差异/XSS、正文重置/撤销/预览/字数、无变更保存/时间精度/语言、保存禁用/刷新/失败重试/409、深色移动端 axe');
 }

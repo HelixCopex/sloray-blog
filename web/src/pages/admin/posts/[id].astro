@@ -38,7 +38,7 @@ const localDate = post?.published_at ? new Date(new Date(post.published_at).getT
   <p><a href="/admin/posts" data-astro-prefetch="false">返回文章列表</a></p>
   <PageHeader title={post ? '编辑文章' : '新建文章'} />
   {failed ? <p role="alert">文章不可访问或服务暂时不可用。</p> : <>
-    <form id="editor" data-kind="posts" data-id={id} data-version={post?.version ?? ''}>
+    <form id="editor" data-kind="posts" data-id={id} data-version={post?.version ?? ''} data-published-at={post?.published_at} data-lang={post?.lang}>
       <label for="title">标题</label><input id="title" name="title" required maxlength="200" value={post?.title} />
       <label for="slug">文章地址</label><input id="slug" name="slug" required maxlength="160" value={post?.slug} />
       <p class="hint">公开地址为 /posts/文章地址；使用文字、数字、短横线或下划线。</p>

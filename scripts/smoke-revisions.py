@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from smoke_support import App
 
 with App() as app:
-    draft = {"slug": "revision-retention", "title": "修订测试", "body_md": "正文 1", "status": "draft", "tags": ["original"]}
+    draft = {"slug": "revision-retention", "title": "修订测试", "body_md": "正文 1", "status": "draft", "tags": ["original", "another"]}
     status, _, post = app.json('/api/v1/admin/posts', 'POST', draft)
     assert status == 201
     identifier = post['id']
@@ -15,6 +15,32 @@ with App() as app:
     history = app.json(path + '/revisions?limit=5')[2]
     assert [row['body_md'] for row in history['items']] == [f'正文 {i}' for i in range(8, 3, -1)]
     assert history['next_cursor'] is None
+    # Repeated identical saves must not consume the five retained snapshots or
+    # change the timestamp, tags, version, search data or purge queue.
+    unchanged = draft | {'body_md': '正文 8', 'version': 8}
+    outbox = app.sql('SELECT count(*) FROM outbox')
+    for tags in [draft['tags'], ['another', 'original', 'original']]:
+        status, _, repeated = app.json(path, 'PUT', unchanged | {'tags': tags})
+        assert status == 200 and repeated == post, repeated
+        assert app.json(path + '/revisions?limit=5')[2] == history
+        assert app.sql('SELECT count(*) FROM outbox') == outbox
+    assert app.json(path, 'PUT', unchanged | {'version': 7})[0] == 409
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: app.json(path, 'PUT', unchanged), range(2)))
+    assert all(status == 200 and repeated == post for status, _, repeated in results)
+    # Every editable field still counts as a change, even without a body diff.
+    fields = draft | {'slug': 'revision-fields', 'status': 'published', 'lang': 'en'}
+    changed = app.json('/api/v1/admin/posts', 'POST', fields)[2]
+    fields['published_at'] = changed['published_at']
+    assert app.json(f"/api/v1/admin/posts/{changed['id']}", 'PUT', fields | {'version': 1})[2] == changed
+    # Omitting the publication date preserves the current instant instead of using now().
+    assert app.json(f"/api/v1/admin/posts/{changed['id']}", 'PUT', fields | {'version': 1, 'published_at': None})[2] == changed
+    for update in [{'summary':'摘要'}, {'title':'新标题'}, {'body_md':'新正文'}, {'tags':['replacement']}, {'slug':'revision-fields-new'}, {'lang':'zh'}, {'published_at':'2020-01-01T01:02:03.123456Z'}, {'status':'draft'}]:
+        fields |= update
+        previous = changed['version']
+        status, _, changed = app.json(f"/api/v1/admin/posts/{changed['id']}", 'PUT', fields | {'version': previous})
+        assert status == 200 and changed['version'] == previous + 1, changed
+        assert app.json(f"/api/v1/admin/posts/{changed['id']}", 'PUT', fields | {'version': changed['version']})[2] == changed
     assert app.sql(f"SELECT count(*) FROM post_revisions WHERE post_id='{identifier}'") == '5'
     assert app.json(path + '/revisions', cookie=False)[0] == 401
     app.json('/api/v1/admin/users', 'POST', {'email':'revision-author@example.com','display_name':'作者','password':'a-test-only-password','role':'author'})
@@ -61,3 +87,4 @@ with App() as app:
         app.sql('ALTER TABLE post_revisions_unavailable RENAME TO post_revisions')
     print('PASS 五版本裁剪、文章隔离、鉴权、并发 409、事务失败回滚、同时间排序与游标')
     print('PASS SSR 首次修订加载失败不阻断编辑器或改变文章正文')
+    print('PASS 无变更/标签重排/并发重复保存保持版本、时间、修订与 outbox；旧版本 409；元数据变化仍记录版本')
