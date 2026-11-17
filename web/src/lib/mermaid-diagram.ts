@@ -1,6 +1,7 @@
 import libraryUrl from '@mermaid-js/tiny/dist/mermaid.tiny.js?url&no-inline';
 import licenseUrl from '@mermaid-js/tiny/LICENSE?url&no-inline';
 import frameScript from './mermaid-frame.js?raw';
+import { bindMermaidPan } from './mermaid-pan';
 
 let library: Promise<Blob> | undefined;
 
@@ -21,7 +22,7 @@ function frameDocument() {
   // Only the two application scripts receive a nonce. Author text enters separately by postMessage.
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
-    <title>Mermaid 图表</title><link rel="license" href="${licenseUrl}"><link rel="license" href="/licenses/mermaid-third-party.txt"><style>html,body,#drawing{margin:0;width:100%;height:100%;background:transparent}#drawing>svg{display:block;width:100%;height:100%;max-width:none!important}</style>
+    <title>Mermaid 图表</title><link rel="license" href="${licenseUrl}"><link rel="license" href="/licenses/mermaid-third-party.txt"><style>html,body,#drawing{margin:0;width:100%;height:100%;background:transparent}html,body{overflow:hidden}#drawing>svg{display:block;width:100%;height:100%;max-width:none!important}</style>
     </head><body><div id="drawing"></div><script nonce="${nonce}">${frameScript}</script></body></html>`;
 }
 
@@ -31,6 +32,7 @@ class MermaidDiagram extends HTMLElement {
   private listeners?: AbortController;
   private rendering?: AbortController;
   private viewport?: HTMLElement;
+  private pan?: ReturnType<typeof bindMermaidPan>;
   private colors = '';
 
   connectedCallback() {
@@ -41,6 +43,7 @@ class MermaidDiagram extends HTMLElement {
       details.addEventListener('toggle', () => this.toggleAttribute('data-source-open', details.open), { signal: this.listeners.signal });
     }
     this.viewport = this.querySelector<HTMLElement>('.mermaid-viewport') ?? undefined;
+    if (this.viewport) this.pan = bindMermaidPan(this, this.viewport);
     this.intersection = new IntersectionObserver(entries => {
       if (!entries.some(entry => entry.isIntersecting)) return;
       this.intersection?.disconnect();
@@ -58,6 +61,7 @@ class MermaidDiagram extends HTMLElement {
     this.theme?.disconnect();
     this.listeners?.abort();
     this.rendering?.abort();
+    this.pan?.destroy(); this.pan = undefined;
     this.viewport?.querySelector('iframe')?.remove();
     this.colors = '';
     delete this.dataset.state;
@@ -83,6 +87,7 @@ class MermaidDiagram extends HTMLElement {
 
     this.rendering?.abort();
     this.dataset.state = 'loading';
+    this.pan?.refresh();
     const viewport = this.viewport;
     if (!viewport) return;
     viewport.setAttribute('aria-busy', 'true');
@@ -91,11 +96,13 @@ class MermaidDiagram extends HTMLElement {
     frame.title = 'Mermaid 图表';
     frame.setAttribute('sandbox', 'allow-scripts');
     frame.referrerPolicy = 'no-referrer';
+    frame.tabIndex = -1;
     const controller = new AbortController();
     this.rendering = controller;
     const error = () => {
       controller.abort();
       this.dataset.state = 'error';
+      this.pan?.refresh();
       viewport.removeAttribute('aria-busy');
       frame.remove();
       details.open = true;
@@ -117,11 +124,15 @@ class MermaidDiagram extends HTMLElement {
       if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return error();
       frame.width = String(Math.ceil(width));
       frame.height = String(Math.ceil(height));
-      frame.style.setProperty('--diagram-width', `${width}px`);
+      viewport.style.setProperty('--diagram-width', `${width}px`);
+      viewport.style.setProperty('--diagram-aspect', `${width} / ${height}`);
       frame.style.aspectRatio = `${width} / ${height}`;
       viewport.removeAttribute('aria-busy');
       requestAnimationFrame(() => requestAnimationFrame(() => {
-        if (this.isConnected && this.rendering === controller) this.dataset.state = 'ready';
+        if (this.isConnected && this.rendering === controller) {
+          this.dataset.state = 'ready';
+          this.pan?.refresh();
+        }
       }));
       details.querySelector('summary')!.textContent = 'Mermaid 图表源码';
       controller.abort();

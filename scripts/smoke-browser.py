@@ -36,6 +36,11 @@ with objects_module.Objects() as objects, App() as app:
     assert app.json('/api/v1/admin/posts', 'POST', {
         'slug': 'markdown-sample', 'title': '河岸观测手记', 'body_md': sample, 'status': 'published',
     })[0] == 201
+    tall_diagram = 'flowchart TD\n' + '\n'.join(f'  A{i}[观测站点 {i}] --> A{i+1}[观测站点 {i+1}]' for i in range(20))
+    assert app.json('/api/v1/admin/posts', 'POST', {
+        'slug': 'mermaid-pan', 'title': '图表滚动测试', 'status': 'published',
+        'body_md': '# 图表滚动\n\n' + ('图表周围的正文。\n\n' * 6) + '```mermaid\n' + tall_diagram + '\n```\n\n' + ('继续阅读页面正文。\n\n' * 30),
+    })[0] == 201
     paragraphs = ('在阅读中留出呼吸的空间，让文字沿着清晰的路径展开。' * 8 + '\n\n') * 12
     guide = '# 第一章\n\n' + paragraphs + '## 细节与注释\n\n' + paragraphs + '# 第二章\n\n' + paragraphs + '# 第三章\n\n' + paragraphs
     assert app.json('/api/v1/admin/posts','POST',{'slug':'toc-guide','title':'阅读随动指南','body_md':guide,'status':'published'})[0]==201

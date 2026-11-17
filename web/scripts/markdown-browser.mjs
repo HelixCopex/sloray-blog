@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { testMarkdownNavigation } from './markdown-navigation.mjs';
+import { testMermaidPan } from './mermaid-pan-browser.mjs';
 
 async function checkDiagram(host) {
   await host.scrollIntoViewIfNeeded();
@@ -41,6 +42,7 @@ async function checkExpansion(page, surface, trigger, id) {
 
 export async function testRichMarkdown(page, origin, audit) {
   await testMarkdownNavigation(page.context().browser(), origin);
+  await testMermaidPan(page.context().browser(), origin);
   // This is the article from docs/markdown-sample.md, served from a temporary database.
   const sampleUrl = origin + '/posts/markdown-sample';
   await page.goto(sampleUrl);
@@ -89,10 +91,12 @@ export async function testRichMarkdown(page, origin, audit) {
   const tocLink = await page.locator('reading-toc[data-ready=true] nav a').first().elementHandle();
   for (const diagram of await diagrams.all()) {
     await diagram.scrollIntoViewIfNeeded();
-    const before = await diagram.locator('.mermaid-viewport').boundingBox();
     const svg = await checkDiagram(diagram);
-    const after = await diagram.locator('.mermaid-viewport').boundingBox();
-    assert.equal(after.height, before.height, 'Mermaid changed its reserved height');
+    const geometry = await diagram.locator('.mermaid-viewport').evaluate(node => ({
+      height: node.clientHeight, drawing: node.querySelector('iframe').getBoundingClientRect().height,
+      limit: parseFloat(getComputedStyle(node).maxBlockSize),
+    }));
+    assert.ok(Math.abs(geometry.height - Math.min(geometry.drawing, geometry.limit)) <= 1, 'Mermaid kept unused space below the drawing');
     assert.equal(await diagram.locator('iframe').evaluate(node => getComputedStyle(node).borderWidth), '0px');
     assert.ok(await svg.locator(':scope > title').textContent());
     assert.ok(await svg.locator(':scope > desc').textContent());
@@ -142,5 +146,5 @@ export async function testRichMarkdown(page, origin, audit) {
   } finally {
     await fallback.close();
   }
-  console.log('PASS 样稿 GitHub 提示、嵌套引用、两种 Mermaid 图、LaTeX 行内及独立公式、移动深色布局、实时编辑预览、图表稳定占位、目录/正文/Dock 展开收起中间帧、键盘反向切换、减少动态效果及无 JS 阅读');
+  console.log('PASS 样稿 GitHub 提示、嵌套引用、两种 Mermaid 图、LaTeX 行内及独立公式、移动深色布局、实时编辑预览、图框高度适配、目录/正文/Dock 展开收起中间帧、键盘反向切换、减少动态效果及无 JS 阅读');
 }

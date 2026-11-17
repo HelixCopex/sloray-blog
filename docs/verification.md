@@ -1905,3 +1905,57 @@ PASS island appearance {"width":320,"scheme":"dark","weights":["700","700","700"
 ```
 
 构建保留既有上游 MDX 的 `MODULE_LEVEL_DIRECTIVE` 警告。本轮无依赖、迁移和版本变更，未推送或发布。
+
+## Mermaid 显式拖拽与紧凑图框（2026-11-17）
+
+图表区域默认不接收 iframe 指针输入，也不阻断页面滚动。仅当图形超出可视高度时，
+左下角显示“拖动图表”手柄，支持鼠标、触摸拖拽、局部滚轮、方向键、Home/End 和翻页键。
+松开、取消或窗口失焦会释放指针捕获，离开页面会清理监听和观察器。图形仍保留独立沙盒、源码回退、主题重绘及模糊聚焦。
+
+图框按绘图比例计算高度，移除原先至少 18rem 的固定占位，长图仍限制可视高度。
+412px 手机样稿的时序图实测绘图高约 221px、外框 253px，仅有上下各 16px 留白；
+约 2087px 的长图显示在 448px 窗口内，手柄位于窗口外的左下角，拖动时保持可见。
+截图已人工查看，保存在 `.dev-cache/mermaid-pan/`。
+
+实际执行：
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+cargo build --locked --bin sloray
+./scripts/check-architecture.sh
+pnpm --dir web run api:check
+pnpm --dir web run test
+pnpm --dir web run check
+pnpm --dir web run build
+SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" SLORAY_TEST_MARKDOWN=only python3 scripts/smoke-browser.py
+SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-dev.py
+SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-browser.py
+git diff --check
+```
+
+Rust 65 项、前端 35 项测试及架构/依赖门禁通过。浏览器回归验证普通滚轮、Chromium CDP 原生触摸事件
+滚动页面而不移动图形，手柄拖动只移动图形，键盘/手柄滚轮、取消捕获、历史重连、主题重绘及可见手柄的 axe 审计。
+既有阅读回归改为断言实际图形与高度上限，检查 320/768/1280px 无多余空白，继续覆盖预览、错误源码及无 JS 阅读。
+
+并行运行构建/开发复核时，既有背景动画测试曾出现一次 `island resize extended the focus deadline` 断言失败；
+随后同一代码串行完整重跑通过，未修改该动画实现或断言。最终完整输出位于 `.dev-cache/mermaid-pan-browser.log`。
+
+实际输出摘录：
+
+```text
+ℹ tests 35
+ℹ pass 35
+ℹ fail 0
+Result (113 files):
+- 0 errors
+- 0 warnings
+- 0 hints
+advisories ok, bans ok, licenses ok, sources ok
+PASS 首页局部导航/历史往返/刷新后的 Mermaid 模糊聚焦、内容比例图框、320/768/1280px 自适应图宽与前两级标题字重
+PASS Mermaid 桌面滚轮/手机真实触摸穿透页面、左下角鼠标/触摸拖拽、滚轮/方向键平移、取消捕获、历史重连、主题重绘与 axe
+```
+
+触摸回归在 Chromium 手机模拟环境运行，未在实体手机上测试。构建保留既有上游 MDX 警告。
+本轮未新增依赖、迁移或版本更改，未推送或发布。

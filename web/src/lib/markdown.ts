@@ -82,8 +82,12 @@ export function articleComponents() {
               type: 'element', tagName: 'mermaid-diagram',
               children: [{
                 type: 'element', tagName: 'div',
-                properties: { className: ['mermaid-viewport'], role: 'region', ariaLabel: 'Mermaid 图表，可滚动', tabIndex: 0 },
-                children: [{ type: 'element', tagName: 'span', properties: { className: ['mermaid-placeholder'], ariaHidden: true } }],
+                properties: { className: ['mermaid-figure'] },
+                children: [{
+                  type: 'element', tagName: 'div',
+                  properties: { className: ['mermaid-viewport'], role: 'region', ariaLabel: 'Mermaid 图表' },
+                  children: [{ type: 'element', tagName: 'span', properties: { className: ['mermaid-placeholder'], ariaHidden: true } }],
+                }],
               }, {
                 type: 'element', tagName: 'details', properties: { open: true },
                 children: [
