@@ -2,6 +2,7 @@ const controls = 'nav a, .dock-context > *, .dock-tools > *, [data-dock-toggle]'
 
 interface ItemFrame {
   rect: DOMRect;
+  layoutRect: DOMRect;
   opacity: number;
   copy: HTMLElement;
 }
@@ -24,14 +25,18 @@ export class DockMotion {
       if (surface.checkVisibility()) surfaces.set(surface, { rect: surface.getBoundingClientRect(), opacity: Number(getComputedStyle(surface).opacity) });
     }
     const items = new Map<HTMLElement, ItemFrame>();
+    const scrollports = new Map<HTMLElement, { left: number; top: number; right: number; bottom: number }>();
     for (const node of panel.querySelectorAll<HTMLElement>(controls)) {
       if (!node.checkVisibility()) continue;
       let scroller = node.closest<HTMLElement>('.dock-items, .dock-overflow-items')!;
       if (getComputedStyle(scroller).display === 'contents') scroller = panel.querySelector<HTMLElement>('.dock-items')!;
-      const scrollRect = scroller.getBoundingClientRect();
-      const rect = node.getBoundingClientRect(), inScroller = getComputedStyle(scroller).overflowY !== 'visible';
-      const left = Math.max(0, inScroller ? scrollRect.left : 0), top = Math.max(0, inScroller ? scrollRect.top : 0);
-      const right = Math.min(innerWidth, inScroller ? scrollRect.right : innerWidth), bottom = Math.min(innerHeight, inScroller ? scrollRect.bottom : innerHeight);
+      let scrollport = scrollports.get(scroller);
+      if (!scrollport) {
+        const scrollRect = scroller.getBoundingClientRect(), clipped = getComputedStyle(scroller).overflowY !== 'visible';
+        scrollport = { left: Math.max(0, clipped ? scrollRect.left : 0), top: Math.max(0, clipped ? scrollRect.top : 0), right: Math.min(innerWidth, clipped ? scrollRect.right : innerWidth), bottom: Math.min(innerHeight, clipped ? scrollRect.bottom : innerHeight) };
+        scrollports.set(scroller, scrollport);
+      }
+      const { left, top, right, bottom } = scrollport, rect = node.getBoundingClientRect();
       if (rect.right <= left || rect.bottom <= top || rect.left >= right || rect.top >= bottom) continue;
       const style = getComputedStyle(node);
       // A plain wrapper avoids connecting another appearance-control in the exit layer.
@@ -41,7 +46,10 @@ export class DockMotion {
       // Clipped/offscreen items must not escape the scrollport as exit copies.
       const clip = [Math.max(0, top - rect.top), Math.max(0, rect.right - right), Math.max(0, rect.bottom - bottom), Math.max(0, left - rect.left)];
       if (clip.some(value => value > 0)) copy.style.clipPath = `inset(${clip.map(value => `${value}px`).join(' ')})`;
-      items.set(node, { rect, opacity: Number(style.opacity), copy });
+      // Press feedback scales around the centre; FLIP measures only layout translation.
+      const scale = Number.parseFloat(style.scale) || 1, width = rect.width / scale, height = rect.height / scale;
+      const layoutRect = new DOMRect(rect.x + (rect.width - width) / 2, rect.y + (rect.height - height) / 2, width, height);
+      items.set(node, { rect, layoutRect, opacity: Number(style.opacity), copy });
     }
     return { surfaces, items };
   }
@@ -54,19 +62,23 @@ export class DockMotion {
     delete this.dock.dataset.moving;
   }
 
-  play(before: DockFrame, duration = 350, enabled = true): Promise<boolean> {
+  play(before: DockFrame, duration = 350, enabled = true, curve = '--md-easing-standard'): Promise<boolean> {
     this.clear();
     if (!enabled || matchMedia('(prefers-reduced-motion: reduce)').matches) return Promise.resolve(true);
     const after = this.capture();
     const items = this.dock.querySelector<HTMLElement>('.dock-items')!;
     const scrollable = items.scrollHeight > items.clientHeight || items.scrollWidth > items.clientWidth;
     const style = getComputedStyle(this.dock);
-    const easing = style.getPropertyValue('--md-easing-emphasized-decelerate').trim();
+    const easing = style.getPropertyValue(curve).trim();
+    // Read once, before animate/append writes; a long exit list must not force a layout per ghost.
+    const origin = this.dock.getBoundingClientRect();
     for (const [surface, next] of after.surfaces) {
       const old = before.surfaces.get(surface); if (!old) continue;
       const from = old.rect, to = next.rect, dx = from.x - to.x, dy = from.y - to.y;
       const changed = Math.abs(dx) + Math.abs(dy) + Math.abs(from.width - to.width) + Math.abs(from.height - to.height) > .5 || old.opacity !== next.opacity;
       if (!changed) continue;
+      // Animate the independent surface's bounds to preserve circular ends and the glass/shadow.
+      // Standard easing starts at rest; emphasized-decelerate jumps ~44% in the first 60Hz frame.
       this.animations.push(surface.animate([
         { width: `${from.width}px`, height: `${from.height}px`, transform: `translate(${dx}px, ${dy}px)`, opacity: old.opacity },
         { width: `${to.width}px`, height: `${to.height}px`, transform: 'none', opacity: next.opacity },
@@ -74,8 +86,8 @@ export class DockMotion {
     }
     for (const [node, next] of after.items) {
       const old = before.items.get(node);
-      const x = old ? old.rect.x - next.rect.x : 0;
-      const y = old ? old.rect.y - next.rect.y : 12;
+      const x = old ? old.layoutRect.x - next.layoutRect.x : 0;
+      const y = old ? old.layoutRect.y - next.layoutRect.y : 12;
       if (old && Math.abs(x) + Math.abs(y) < .5 && old.opacity === 1) continue;
       this.animations.push(node.animate([
         { opacity: old?.opacity ?? 0, transform: `translate(${x}px, ${y}px)` },
@@ -86,7 +98,7 @@ export class DockMotion {
       if (after.items.has(node)) continue;
       if (!this.layer) {
         this.layer = document.createElement('div'); this.layer.className = 'dock-motion-layer';
-        this.layer.inert = true; this.layer.setAttribute('aria-hidden', 'true'); this.dock.append(this.layer);
+        this.layer.inert = true; this.layer.setAttribute('aria-hidden', 'true');
       }
       const copy = old.copy;
       // Exit copies paint only: no stale actions, duplicate IDs, links or focus targets.
@@ -98,13 +110,13 @@ export class DockMotion {
       }
       copy.querySelectorAll('.touch-ripple').forEach(ripple => ripple.remove());
       copy.hidden = false; copy.inert = true; copy.classList.add('dock-ghost');
-      const origin = this.dock.getBoundingClientRect();
       Object.assign(copy.style, { left: `${old.rect.x - origin.x}px`, top: `${old.rect.y - origin.y}px`, width: `${old.rect.width}px`, height: `${old.rect.height}px` });
       this.layer.append(copy);
       this.animations.push(copy.animate([
         { opacity: old.opacity, filter: 'blur(0px)' }, { opacity: 0, filter: 'blur(24px)' },
       ], { duration: Math.min(duration, 160), easing: style.getPropertyValue('--md-easing-standard').trim(), fill: 'both', id: 'dock-item-exit' }));
     }
+    if (this.layer) this.dock.append(this.layer);
     if (!this.animations.length) return Promise.resolve(true);
     if (!scrollable) items.classList.add('dock-items-moving');
     this.dock.dataset.moving = 'true';

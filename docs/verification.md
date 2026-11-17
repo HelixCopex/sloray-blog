@@ -1959,3 +1959,165 @@ PASS Mermaid 桌面滚轮/手机真实触摸穿透页面、左下角鼠标/触�
 
 触摸回归在 Chromium 手机模拟环境运行，未在实体手机上测试。构建保留既有上游 MDX 警告。
 本轮未新增依赖、迁移或版本更改，未推送或发布。
+
+## 提交前整站 Lighthouse 门槛（2026-11-18）
+
+`AGENTS.md` 与 `CONTRIBUTING.md` 新增每次提交前的整站手机/桌面审计要求，
+Performance、Accessibility、Best Practices、SEO 各项须 ≥90。维护者确认保留原有例外：
+仅登录/安装页经确认设置 `noindex` 时豁免 SEO 门槛，原始分数与原因仍须单列，其他三项不能豁免。
+脚本同时拒绝缺失/无效评分、低于 90 的门槛参数，使用原始值比较以免低分被四舍五入为通过。
+
+实际重新构建 Rust 二进制和 Astro 生产产物，使用 Lighthouse 13.6.0、Chromium 151、Node 26.13.1，
+在隔离测试数据库中启用内置默认主题，生成完整 Markdown、封面、修订、独立页面、评论、媒体及后台账号。
+手机保留默认模拟限速，桌面使用 desktop preset；每页使用冷 SSR 进程和冷浏览器，后台通过真实会话访问。
+完整运行取得 21 个页面/状态 × 两种设备，共 42 份原始 HTML/JSON 报告和 6 项 HTTP 响应检查。
+
+审计命令等价于以下参数（本轮通过本地包装脚本注入测试连接串）：
+
+```bash
+cargo build --locked --bin sloray
+pnpm --dir web run build
+SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" \
+  python3 scripts/lighthouse.py --profiles mobile desktop --minimum 90 \
+  --lighthouse .dev-cache/lighthouse-20261115/tools/node_modules/.bin/lighthouse \
+  --output .dev-cache/lighthouse-20261118
+python3 .dev-cache/lighthouse-20261118/verify-policy.py
+git diff --check
+```
+
+完整采集进程启动时尚未保留 SEO 豁免，实际以四份 SEO 低分退出 1；维护者确认保留豁免后，
+使用最终脚本的评分函数逐份复核相同原始报告，退出 0。复核同时检查页面/设备矩阵完整性、
+最终 URL、工具版本、冷缓存、报告文件、`noindex` 证据及六项响应记录，没有重写原始评分。
+实际复核输出：
+
+```text
+PASS 42 份报告按最终规则复核：38 份四项 >=90，4 份登录/安装页 SEO 原始分数 60 单列、其余三项 >=90；6 项 HTTP 响应检查通过；0 份未达标
+```
+
+| 页面/状态（脚本名称） | 手机：性能 / 无障碍 / 最佳实践 / SEO | 桌面：性能 / 无障碍 / 最佳实践 / SEO |
+|---|---|---|
+| home | 92 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| article | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| about | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| page | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| tag | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| search | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| search-results | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| search-empty | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| login（SEO 豁免） | 100 / 100 / 100 / 60 | 100 / 100 / 100 / 60 |
+| setup（SEO 豁免） | 100 / 100 / 100 / 60 | 100 / 100 / 100 / 60 |
+| posts | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| post-new | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| post-edit | 97 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| pages | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| page-new | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| page-edit | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| comments | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| media | 100 / 98 / 100 / 100 | 93 / 98 / 100 / 100 |
+| themes | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| users | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| settings | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+
+两种设备上的登录/安装页 SEO 扣分项均只有 `is-crawlable`（有意禁止收录）。
+其余适用评分最低为手机首页性能 92；桌面媒体页性能 93、无障碍 98。
+两类真实 404 与旧设置路径的 303 分别在两种设备下通过响应核验，不伪造 Lighthouse 成绩。
+
+原始报告与采集汇总 `summary.json` 保留在 `.dev-cache/lighthouse-20261118/`；
+最终规则的复核汇总为 `summary-current-policy.json`，复核程序与输出分别是
+`verify-policy.py`、`policy-check.log`，响应检查为 `response-checks.json`。
+评分函数的 136 个针对性校验通过，`git diff --check` 退出 0；构建成功且保留既有上游 MDX 警告。
+Chrono 继续使用，停止维护及依赖门禁影响记录在 [已知问题](known-issues.md)，本轮未修改依赖或添加公告豁免。
+本次是本地验证，没有远程 CI 或发布结果。
+
+
+## 首页稳定占位与 Mermaid 引擎预热（2026-11-18）
+
+首页继续使用 server:defer。占位与最终组件共用标题、图标和配置文字；便笺与 RSS 直接显示
+已知内容，标签和页面目录预留一行 48px 操作区域及上下边距。动态列表超过一行时自然增长，
+不裁切内容；禁用 JavaScript 时保留静态文字、订阅链接和动态目录说明。
+在 320、412、1280px 下延迟真实岛响应，默认主题和含页面目录的自定义主题均验证了
+便笺/订阅加载前后尺寸不变、动态列表不低于预留行、无横向溢出、请求失败及无脚本回退。
+
+Mermaid 在图表进入视口外 1000px 后，等待页面 load 和空闲时间逐个建立 opaque-origin 沙盒，
+执行图表引擎；进入原有 200px 范围才发送源码并绘图。下载字节共享，执行实例仍逐图隔离。
+浏览器专项检查确认预热后 mermaid.render 已存在、引擎脚本仅执行一次，而 SVG 尚未生成；
+远处图表没有创建 iframe，占位尺寸不变。主题重绘保留原 iframe 和执行引擎，绘图串行处理，
+离页清理队列、实例和消息监听；隐藏页面暂停预热，引擎失败或超时释放队列。
+
+本轮评估过通过有限 SVG filter 区域缩小长文模糊范围，但实验浏览器未成功运行，无法确认
+连续插值与实际绘制收益；候选的自定义属性驱动方案也存在逐帧重绘风险，因此未纳入本版。
+仍保留原位页面/章节模糊。Chromium 与 Zen 回归确认现有动画、持久 Dock/Tab、取消和减少动态效果正常。
+
+按维护者明确授权，一并提交已有的章节树/编号/高亮与当前标题交互、手机目录覆盖布局、
+Dock 按压与展开曲线、二级折叠动效，以及提交前整站 Lighthouse 门禁文档和检查逻辑。
+Chrono 仅豁免 RUSTSEC-2026-0543，理由与复查/移除条件见 deny.toml 及已知问题 KI-0001。
+
+实际执行并通过：
+
+```text
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace                 # 65 passed, 0 failed
+cargo build --locked --bin sloray
+./scripts/check-architecture.sh                 # advisories ok, bans ok, licenses ok, sources ok
+pnpm --dir web run api:check
+pnpm --dir web run test                         # 37 pass, 0 fail
+pnpm --dir web run check                        # 129 files; 0 errors, 0 warnings, 0 hints
+pnpm --dir web run build
+python3 scripts/smoke-dev.py                    # 隔离库、真实 Astro dev
+python3 scripts/smoke-browser.py                # 完整 Chromium/axe
+SLORAY_TEST_ZEN=only python3 scripts/smoke-browser.py
+python3 scripts/lighthouse.py --profiles mobile desktop --minimum 90
+```
+
+本轮浏览器、开发服务和 Lighthouse 命令由忽略目录中的 run-validation.py 注入独立 PostgreSQL
+测试实例连接串（55440），每次创建并删除隔离测试库。准备阶段沙盒进程隔离导致开发库脚本误判，
+影响进程锁并使原实例短暂退出；已恢复原 55432 实例并确认 PostgreSQL 18.7 正常，后续验证使用独立实例。
+验证使用 Rust 1.98.1、Node 26.13.1、pnpm 12.21.0、Lighthouse 13.6.0、Chromium 151 和 Zen 1.24.2b。
+构建仍保留上游 MDX 的 MODULE_LEVEL_DIRECTIVE 警告，退出状态为 0。
+
+最终生产构建共审计 21 个页面/状态 × 手机和桌面。每份报告使用冷 SSR 与冷浏览器，
+保留默认手机网络/4 倍 CPU 模拟及 desktop preset，后台使用真实会话。
+默认主题、完整 Markdown/封面/五份修订/媒体等 fixture 与本日稍早报告一致。
+手机首页对比此前的单次原始报告：性能 92 → 100，CLS 0.1810 → 0.0216，
+本轮 LCP 1060ms、TBT 0ms。此对比不代表真实用户统计或多轮平均。
+手机性能最低 97，最大 LCP 1658ms、最大 TBT 25ms；桌面性能最低 93，最大 LCP 853ms、TBT 均为 0。
+桌面媒体库 CLS 仍为 0.1553，是已有独立问题；分类分数达标不代表全部 Core Web Vitals 达标。
+
+实际汇总输出：
+
+```text
+PASS 42 份报告，评分门槛 90，0 份未达标（含缺失或无效评分）；登录/安装页保留 noindex，SEO 单列
+PASS 42 份原始报告：38 份四项 >=90，4 份 noindex 登录/安装页前三项 >=90、原始 SEO 60；6 项 HTTP 响应检查。
+```
+
+| 页面/状态 | 手机：性能 / 无障碍 / 最佳实践 / SEO | 桌面：性能 / 无障碍 / 最佳实践 / SEO |
+|---|---|---|
+| home | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| article | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| about | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| page | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| tag | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| search | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| search-results | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| search-empty | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| login | 100 / 100 / 100 / 60 | 100 / 100 / 100 / 60 |
+| setup | 100 / 100 / 100 / 60 | 100 / 100 / 100 / 60 |
+| posts | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| post-new | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| post-edit | 97 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| pages | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| page-new | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| page-edit | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| comments | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| media | 100 / 98 / 100 / 100 | 93 / 98 / 100 / 100 |
+| themes | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| users | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| settings | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+
+登录/安装页的原始 SEO 60 仅因有意 noindex，其他三项均为 100。真实 404 与旧设置路径 303
+单独检查状态、正文或目标，不使用目标页或伪造错误页评分。
+原始 HTML/JSON、summary.json 与 response-checks.json 位于
+`.dev-cache/performance-20261118/lighthouse/`，其余日志与逐份核对输出位于同级验证目录。
+逐份核对了报告存在、原始四项评分、设备、冷缓存、默认模拟、noindex 例外及完整页面矩阵。
+未递增版本，未推进 main、创建发布标签或执行远程 push CI。

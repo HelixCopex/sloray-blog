@@ -5,7 +5,8 @@ Rust（axum + SeaORM）+ Astro SSR 的动态博客，单台 VPS 原生部署，�
 启动项目先读 [开发指南](docs/development.md)；改代码前读 [架构](docs/architecture.md) 和
 [贡献指南](CONTRIBUTING.md) 和 [治理约定](AGENTS.md)，部署主机时读 [部署手册](docs/deployment.md)。
 专项说明：[中文检索](docs/search.md)、[媒体](docs/media.md)、[备份恢复](docs/backup.md)、
-[管理后台](docs/admin.md)、[设置绑定](docs/settings.md)、[ADR](docs/adr/README.md)、[本地验证记录](docs/verification.md)。
+[管理后台](docs/admin.md)、[设置绑定](docs/settings.md)、[ADR](docs/adr/README.md)、
+[本地验证记录](docs/verification.md)、[已知问题](docs/known-issues.md)。
 
 ## 功能
 
@@ -102,6 +103,9 @@ cd web && pnpm run api:check && pnpm run check && pnpm run build
 
 架构检查需要 cargo-deny、Python 3.11+ 与 ripgrep；公告检查需要网络。
 浏览器验证先在 web 运行 `pnpm exec playwright install chromium`，Linux CI 使用 --with-deps。
+每次提交前还须按 [贡献指南](CONTRIBUTING.md#提交前的验证) 执行 Lighthouse 全量手机/桌面测试，
+每页的性能、无障碍、最佳实践和 SEO 四项均须 ≥90，并保存原始报告；
+仅登录/安装页有意设置 `noindex` 的 SEO 保留豁免，原始分数与原因仍须披露。
 实际数据库和部署验证见 [验证记录](docs/verification.md)。
 
 生产主路径：`provision-debian.sh` 初始化 → 构建 → `activate-release.sh` 校验版本、

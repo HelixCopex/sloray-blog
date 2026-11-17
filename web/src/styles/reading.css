@@ -14,8 +14,9 @@
   .reading-header,.reading-content { min-width: 0; max-width: min(100%, var(--reading-width), 760px); }
   .reading-header h1 { font-weight: 700; }
   .reading-content > .prose { padding: clamp(1rem, 3vw, 2rem); border-radius: 24px; background: var(--surface-low); }
+  .reading-content > .prose[data-chapter-motion] { will-change: filter, opacity; }
   .reading-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-  .reading-toc { display: block; width: 100%; position: sticky; top: .75rem; align-self: start; order: -1; z-index: 15; }
+  .reading-toc { --toc-indent: 1rem; --toc-stroke: 2px; --toc-line: color-mix(in srgb, var(--on-surface-variant) 30%, var(--surface-container)); display: block; width: 100%; position: sticky; top: .75rem; align-self: start; order: -1; z-index: 15; container: chapters / inline-size; }
   .reading-toc details { border-radius: 24px; background: var(--surface-container); }
   .reading-toc summary, .toc-caption {
     display: flex;
@@ -38,17 +39,31 @@
   @media (prefers-reduced-motion: no-preference) {
     .reading-toc summary > .icon:last-child { transition: rotate var(--md-duration-medium-1) var(--md-easing-standard); }
   }
-  .toc-current { font-size: .875rem; font-weight: 400; color: var(--on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .reading-toc nav { position: relative; max-height: 50dvh; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: .25rem .5rem .5rem; }
+  .toc-current { position: relative; flex: 1; min-width: 0; height: 1.75rem; padding-block: .25rem; font-size: .875rem; line-height: 1.25rem; font-weight: 400; color: var(--on-surface-variant); overflow: hidden; mask-image: linear-gradient(to bottom, transparent, #000 .25rem, #000 calc(100% - .25rem), transparent); }
+  .toc-current-label,.toc-current-ghost { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .toc-current-ghost { position: absolute; inset: .25rem 0 auto; }
+  .reading-toc nav { position: relative; isolation: isolate; max-height: 50dvh; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: .75rem .5rem; scroll-padding-block: 1rem; mask-image: linear-gradient(to bottom, transparent, #000 .75rem, #000 calc(100% - .75rem), transparent); }
+  .toc-indicator { position: absolute; inset: 0 auto auto 0; z-index: -1; pointer-events: none; border-radius: 24px; background: var(--secondary-container); }
   .toc-caption { display: none; margin: 0; }
   .reading-toc ol { list-style: none; padding: 0; margin: 0; }
-  .reading-toc li { padding-inline-start: calc(min(var(--toc-depth), 3) * .75rem); }
+  .reading-toc .toc-children { margin-inline-start: var(--toc-indent); }
+  .toc-children > li { position: relative; }
+  .toc-children > li::before,.toc-children > li::after { content: ''; box-sizing: border-box; position: absolute; pointer-events: none; inset-inline-start: calc(23px - var(--toc-indent)); inset-block-start: 0; border-inline-start: var(--toc-stroke) solid var(--toc-line); }
+  .toc-children > li::before { height: 100%; }
+  /* The last elbow owns its vertical segment; no straight tail can protrude. */
+  .toc-children > li:last-child::before { content: none; }
+  .toc-children > li::after { width: calc(var(--toc-indent) - 4px); height: 25px; border-block-end: var(--toc-stroke) solid var(--toc-line); border-end-start-radius: 10px; }
+  /* Nodes sit at the capsule's 24px corner center. Stems meet their outer edge,
+     so the hollow center stays clear, including on wrapped parent headings. */
+  .reading-toc nav a::before { content: ''; box-sizing: border-box; position: absolute; pointer-events: none; inset-inline-start: 19px; inset-block-start: 19px; width: 10px; height: 10px; border: var(--toc-stroke) solid var(--toc-line); border-radius: 50%; }
+  .reading-toc nav a:has(+ .toc-children)::after { content: ''; box-sizing: border-box; position: absolute; pointer-events: none; inset-inline-start: 23px; inset-block: 29px 0; border-inline-start: var(--toc-stroke) solid var(--toc-line); }
   .reading-toc nav a {
     --toc-fill: transparent;
-    display: flex;
-    align-items: center;
+    position: relative;
+    display: block;
     min-height: 48px;
-    padding: .625rem 1rem;
+    padding: .875rem 1rem;
+    padding-inline-start: 36px;
     border-radius: 24px;
     background: var(--toc-fill);
     color: var(--on-surface-variant);
@@ -59,14 +74,23 @@
     line-height: 1.25rem;
     letter-spacing: .00625rem;
   }
+  .toc-number { display: inline-block; margin-inline-start: .5em; color: color-mix(in srgb, currentColor 80%, var(--surface-container)); font-family: "JetBrains Mono", ui-monospace, monospace; font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0; white-space: nowrap; }
+  .toc-number:empty { display: none; }
+  .toc-label { display: inline; }
   .reading-toc a[aria-current="location"] { --toc-fill: var(--secondary-container); color: var(--on-secondary-container); font-weight: 700; }
+  .reading-toc a[aria-current="location"]::before { border-color: color-mix(in srgb, var(--on-secondary-container) 65%, var(--secondary-container)); }
+  .reading-toc a[aria-current="location"] .toc-number { color: color-mix(in srgb, currentColor 80%, var(--secondary-container)); }
+  .reading-toc nav[data-toc-indicator] a[aria-current="location"] { --toc-fill: transparent; }
   .reading-toc nav a:hover { background: color-mix(in srgb, currentColor 8%, var(--toc-fill)); }
   .reading-toc nav a:active { background: color-mix(in srgb, currentColor 12%, var(--toc-fill)); }
   .reading-toc :is(summary, a):focus-visible { outline: 3px solid var(--primary); outline-offset: -3px; }
   @media (max-width: 999px) {
-    .reading-toc details { box-shadow: var(--elevation-1); }
-    .reading-toc details:not([open]) .toc-current { flex: 1; }
-    .reading-toc details[open] .toc-current { display: none; }
+    @container chapters (max-width: 300px) {
+      .toc-number { display: none; }
+    }
+    /* Reserve only the summary row; the expanded surface overlays the article. */
+    .reading-toc { height: 56px; }
+    .reading-toc details { position: absolute; inset: 0 0 auto; box-shadow: var(--elevation-1); }
   }
   .reading-section { display: contents; }
   .reading-section:first-child > :first-child { margin-block-start: 0; }
@@ -80,31 +104,34 @@
       content-visibility: auto;
       contain-intrinsic-block-size: auto 10rem;
     }
-    :root:not(:has(:target)) .reading-page[data-defer-prose]:not(:focus-within) .reading-section {
+    /* Opening the menu must not materialize every deferred chapter. Only focus
+       inside the content needs the complete layout for keyboard reading. */
+    :root:not(:has(:target)) .reading-page[data-defer-prose] .reading-content:not(:focus-within) .reading-section {
       display: block;
       content-visibility: auto;
       contain-intrinsic-block-size: auto 22lh;
       overflow-clip-margin: 4px;
     }
     .reading-page[data-defer-prose] .reading-section + .reading-section { margin-block-start: 2rem; }
-    :root:not(:has(:target)) .reading-page[data-defer-prose]:not(:focus-within) .reading-section > :first-child {
+    :root:not(:has(:target)) .reading-page[data-defer-prose] .reading-content:not(:focus-within) .reading-section > :first-child {
       margin-block-start: 0;
     }
-    :root:not(:has(:target)) .reading-page[data-defer-prose]:not(:focus-within) .reading-section > :last-child {
+    :root:not(:has(:target)) .reading-page[data-defer-prose] .reading-content:not(:focus-within) .reading-section > :last-child {
       margin-block-end: 0;
     }
   }
   @media (min-width: 1000px) {
-    .reading-header { width: calc(100% - 248px); }
-    .reading-layout { grid-template-columns: minmax(0, 1fr) 216px; gap: 2rem; }
+    .reading-header { width: calc(100% - 288px); }
+    .reading-layout { grid-template-columns: minmax(0, 1fr) 256px; gap: 2rem; }
     .reading-layout:has(.reading-toc[hidden]) { grid-template-columns: minmax(0, 760px); }
     .reading-page:has(.reading-toc[hidden]) .reading-header { width: 100%; }
-    .reading-toc { top: 2rem; order: 1; }
+    .reading-toc { --toc-indent: .75rem; top: 2rem; order: 1; }
     .reading-toc summary { display: none; }
     .reading-toc nav { max-height: calc(100dvh - 4rem); }
     .toc-caption { display: flex; padding-inline: 1rem; }
   }
   @media (forced-colors: active) {
+    .toc-current,.reading-toc nav { mask-image: none; }
     .reading-content > .prose { outline: 1px solid CanvasText; }
     .reading-toc details { border: 1px solid CanvasText; }
     .reading-toc a[aria-current="location"] { outline: 2px solid Highlight; outline-offset: -4px; }

@@ -1,4 +1,5 @@
 import type { DockMotion } from './dock-motion';
+import { disclosureTiming } from './motion-tokens';
 
 const preferenceKey = 'sloray-dock-expanded';
 function stored(fallback = false) {
@@ -35,16 +36,17 @@ export class DockDisclosure {
     if (!animate || !mobile || matchMedia('(prefers-reduced-motion: reduce)').matches) { this.settle(open && mobile); return; }
     if (open === (this.dock.dataset.expanded === 'true')) return;
     const revision = ++this.revision, before = this.motion.capture();
+    const curve = open ? '--md-easing-emphasized-decelerate' : '--md-easing-emphasized-accelerate';
     const hadExtras = this.dock.dataset.disclosure === 'open';
     this.dock.dataset.expanded = String(open);
     this.dock.dataset.disclosure = !open && !hadExtras ? 'closed' : 'moving';
     this.sync();
-    const finished = await this.motion.play(before, !open && hadExtras ? 160 : 220);
+    const finished = await this.motion.play(before, !open && hadExtras ? 160 : 200, true, curve);
     if (!finished || revision !== this.revision || !this.dock.isConnected || !open && !hadExtras) return;
     const next = this.motion.capture();
     this.dock.dataset.disclosure = open ? 'open' : 'closed';
     this.sync();
     this.dock.querySelector<HTMLElement>('.dock-overflow-items')!.scrollTop = 0;
-    await this.motion.play(next, open ? 350 : 220);
+    await this.motion.play(next, disclosureTiming(this.dock, open).duration, true, curve);
   }
 }

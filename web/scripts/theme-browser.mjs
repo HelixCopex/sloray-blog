@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { testWidgetReservations } from './widget-reservation-browser.mjs';
 function check(value, message) { if (!value) throw new Error(message); }
 export async function testThemes(page, context, origin, audit) {
   await page.getByRole('navigation',{name:'后台导航'}).getByRole('link',{name:'主题',exact:true}).click();
@@ -112,6 +113,7 @@ export async function testThemes(page, context, origin, audit) {
   await audit();
   const widget = page.getByRole('region',{name:'我的组件域'}).locator('widget-card').first();
   await widget.getByRole('button').click(); await page.locator('.toast[data-kind=success]').getByText('已更新',{exact:true}).waitFor();
+  await testWidgetReservations(context.browser(), origin);
   await page.goto(origin + '/admin/themes'); await page.locator('theme-workbench[data-bound="true"]').waitFor();
   await page.getByRole('button',{name:'恢复默认',exact:true}).click();
   await page.getByText('已恢复默认主题，主题库仍保留。',{exact:true}).waitFor();

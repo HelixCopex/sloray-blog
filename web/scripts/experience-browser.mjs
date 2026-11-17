@@ -1,3 +1,6 @@
+import { testChapterMotion } from './chapter-motion-browser.mjs';
+import { testTocPresentation } from './toc-presentation-browser.mjs';
+
 function check(value, message) { if (!value) throw new Error(message); }
 export async function testExperience(page, origin, audit) {
   await page.goto(origin);
@@ -13,6 +16,8 @@ export async function testExperience(page, origin, audit) {
     await page.setViewportSize({width,height:900}); await audit();
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `home overflows ${width}`);
     if (width < 1000) {
+      check(await page.locator('header.site').evaluate(el => el.getBoundingClientRect().height) === 0, 'mobile header still occupies space');
+      check(!await page.locator('.site-title').isVisible(), 'mobile site title remains above content');
       const toggle = page.locator('[data-dock-toggle]');
       await toggle.click(); check(await toggle.getAttribute('aria-expanded') === 'true', 'dock did not expand');
       await audit();
@@ -38,9 +43,11 @@ export async function testExperience(page, origin, audit) {
   check(await page.locator('.reading-summary').textContent() === '在文字与交互之间，留出阅读的空间。', 'summary missing');
   check(await page.locator('.discussion button,.discussion form').count() === 0, 'article still contains actions');
   await testDockActions(page, origin, audit);
-  check(await page.getByRole('navigation',{name:'正文目录'}).getByRole('link').count() === 1, 'article headings not in TOC');
+  check(await page.getByRole('navigation',{name:'章节'}).getByRole('link').count() === 1, 'article headings not in TOC');
   await audit();
   await testReadingToc(page, origin, audit);
+  await testChapterMotion(page.context().browser(), origin);
+  await testTocPresentation(page.context().browser(), origin);
   await testDockFallback(page.context().browser(), origin);
   await page.setViewportSize({width:1280,height:720});
   await page.goto(origin);
@@ -49,13 +56,14 @@ export async function testExperience(page, origin, audit) {
 
 async function testReadingToc(page, origin, audit) {
   await page.goto(origin + '/posts/toc-guide');
-  const toc = page.locator('reading-toc'), nav = page.getByRole('navigation',{name:'正文目录'});
+  const toc = page.locator('reading-toc'), nav = page.getByRole('navigation',{name:'章节'});
   check(await nav.getByRole('link').count() === 4, 'SSR headings missing');
   check(await toc.locator('li').nth(1).evaluate(el => el.style.getPropertyValue('--toc-depth')) === '1', 'heading indentation lost');
   const target = await page.locator('.prose h2').nth(1).getAttribute('id');
   await page.locator('.prose h2').nth(1).evaluate(el => scrollTo(0, el.getBoundingClientRect().top + scrollY - 60));
   await page.waitForFunction(id => document.querySelector('reading-toc [aria-current="location"]')?.getAttribute('data-heading-id') === id, target);
   check(await toc.evaluate(el => Math.abs(el.getBoundingClientRect().top - 32) < 2), 'desktop TOC does not follow scroll');
+  await testTocHighlight(page);
   await audit();
   await page.emulateMedia({colorScheme:'dark'});
   await page.screenshot({path:'/tmp/sloray-reading-desktop.png',fullPage:false});
@@ -69,10 +77,17 @@ async function testReadingToc(page, origin, audit) {
   await audit();
   await page.screenshot({path:'/tmp/sloray-reading-mobile-menu.png',fullPage:false});
   await nav.getByRole('link',{name:'第三章',exact:true}).click();
+  await page.waitForFunction(() => !document.querySelector('reading-toc details').open);
   check(await toc.locator('details').getAttribute('open') === null, 'TOC anchor leaves mobile menu expanded');
-  await page.waitForFunction(() => document.querySelector('reading-toc [aria-current="location"]')?.textContent === '第三章');
+  await page.waitForFunction(() => document.querySelector('reading-toc [aria-current="location"] .toc-label')?.textContent === '第三章');
   check((await page.evaluate(() => document.activeElement?.tagName)) === 'H2', 'TOC anchor did not transfer keyboard focus');
-  await toc.locator('summary').click(); await toc.locator('summary').press('Escape');
+  await toc.locator('summary').click();
+  await page.waitForFunction(() => {
+    const nav = document.querySelector('reading-toc nav').getBoundingClientRect();
+    const active = document.querySelector('reading-toc [aria-current="location"]').getBoundingClientRect();
+    return active.top >= nav.top && active.bottom <= nav.bottom;
+  });
+  await toc.locator('summary').press('Escape');
   await page.waitForFunction(() => !document.querySelector('reading-toc details').open);
   check(await toc.locator('details').getAttribute('open') === null, 'Escape leaves TOC expanded');
   await page.locator('.prose').evaluate(el => { const h = document.createElement('h2'); h.textContent = '动态新增章节'; el.append(h); });
@@ -88,17 +103,57 @@ async function testReadingToc(page, origin, audit) {
   await page.goto(origin + '/toc-page');
   await page.locator('reading-toc[data-ready="true"]').waitFor();
   check(await page.evaluate(() => window.__initialTocOpen === false), 'mobile TOC starts expanded and shifts the article');
-  check(await page.getByRole('navigation',{name:'正文目录'}).locator('a').count() === 0, 'closed mobile TOC unexpectedly visible');
+  check(await page.getByRole('navigation',{name:'章节'}).locator('a').count() === 0, 'closed mobile TOC unexpectedly visible');
   await page.locator('reading-toc summary').click();
-  check(await page.getByRole('navigation',{name:'正文目录'}).getByRole('link').count() === 4, 'page TOC missing');
+  check(await page.getByRole('navigation',{name:'章节'}).getByRole('link').count() === 4, 'page TOC missing');
   await audit();
   const context = await page.context().browser().newContext({javaScriptEnabled:false,viewport:{width:1280,height:900}});
   try {
     const fallback = await context.newPage(); await fallback.goto(origin + '/toc-page');
-    check(await fallback.getByRole('navigation',{name:'正文目录'}).getByRole('link').count() === 4, 'no-JavaScript SSR TOC lost');
+    check(await fallback.getByRole('navigation',{name:'章节'}).getByRole('link').count() === 4, 'no-JavaScript SSR TOC lost');
   } finally { await context.close(); }
   await page.emulateMedia({colorScheme:'light'});
   console.log('PASS 文章/页面 SSR 目录、桌面随动/章节高亮、手机展开/锚点焦点/Escape、动态标题重载、3840px 宽度与无 JS 目录');
+}
+
+async function testTocHighlight(page) {
+  const geometry = () => {
+    const marker = document.querySelector('.toc-indicator').getBoundingClientRect();
+    const active = document.querySelector('reading-toc [aria-current="location"]').getBoundingClientRect();
+    return Math.abs(marker.top - active.top) < 1 && Math.abs(marker.left - active.left) < 1 && Math.abs(marker.width - active.width) < 1 && Math.abs(marker.height - active.height) < 1;
+  };
+  const marker = page.locator('.toc-indicator');
+  await page.waitForFunction(() => document.querySelector('.toc-indicator').getAnimations().length === 0);
+  await page.waitForFunction(geometry);
+  const position = node => node.getBoundingClientRect().top - node.parentElement.getBoundingClientRect().top + node.parentElement.scrollTop;
+  const before = await marker.evaluate(position);
+  await page.locator('reading-toc a').first().click();
+  await page.waitForFunction(() => document.querySelector('reading-toc a').getAttribute('aria-current') === 'location');
+  await page.waitForFunction(() => document.querySelector('.toc-indicator').getAnimations().some(a => a.id === 'toc-highlight'));
+  const middle = await marker.evaluate(node => {
+    const animation = node.getAnimations().find(a => a.id === 'toc-highlight');
+    animation.pause(); animation.currentTime = 125;
+    return node.getBoundingClientRect().top - node.parentElement.getBoundingClientRect().top + node.parentElement.scrollTop;
+  });
+  const target = await page.locator('reading-toc [aria-current="location"]').evaluate(node => {
+    const nav = node.closest('nav');
+    return node.getBoundingClientRect().top - nav.getBoundingClientRect().top + nav.scrollTop - nav.clientTop;
+  });
+  check(middle > Math.min(before, target) && middle < Math.max(before, target), `TOC highlight lacked an intermediate position: ${before} -> ${middle} -> ${target}`);
+  // A scroll update must not cancel the highlight while it is travelling.
+  await page.evaluate(() => window.dispatchEvent(new Event('scroll')));
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  check(await marker.evaluate(node => node.getAnimations().some(a => a.playState === 'paused')), 'scroll update cancelled the TOC highlight');
+  await page.locator('reading-toc a').nth(1).click();
+  await page.waitForFunction(() => document.querySelectorAll('reading-toc a')[1].getAttribute('aria-current') === 'location');
+  await page.waitForFunction(geometry);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.locator('reading-toc a').first().click();
+  await page.waitForFunction(() => document.querySelector('reading-toc a').getAttribute('aria-current') === 'location');
+  check(await marker.evaluate(node => node.getAnimations().length) === 0, 'reduced motion still animates the TOC highlight');
+  await page.waitForFunction(geometry);
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  console.log('PASS 目录高亮跳转中间帧、连续跳转、滚动期间动画连续与减少动态效果');
 }
 
 export async function testIdentity(page, context, origin, audit) {

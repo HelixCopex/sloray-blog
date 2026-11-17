@@ -1,5 +1,8 @@
 // This classic script runs inside the diagram's opaque-origin sandbox.
 const nonce = document.currentScript.nonce;
+let engine;
+let pendingDraw;
+let rendering = false;
 
 async function loadEngine(bytes) {
   const url = URL.createObjectURL(bytes);
@@ -12,16 +15,16 @@ async function loadEngine(bytes) {
       script.src = url;
       document.head.append(script);
     });
+    if (typeof globalThis.mermaid?.render !== 'function') throw new Error('Missing Mermaid engine');
   } finally {
     URL.revokeObjectURL(url);
   }
 }
 
-window.addEventListener('message', async (event) => {
-  if (event.source !== parent || event.data?.type !== 'draw-mermaid') return;
-  const { source, colors } = event.data;
+async function draw({ source, colors, request }) {
   try {
-    await loadEngine(event.data.library);
+    if (!engine) throw new Error('Engine not prepared');
+    await engine;
     document.documentElement.style.colorScheme = colors.dark ? 'dark' : 'light';
     document.documentElement.style.backgroundColor = 'transparent';
     globalThis.mermaid.initialize({
@@ -71,8 +74,31 @@ window.addEventListener('message', async (event) => {
     });
     const { width, height } = drawing.viewBox.baseVal;
     if (!(width > 0 && height > 0)) throw new Error('Missing diagram dimensions');
-    parent.postMessage({ type: 'mermaid-ready', width, height }, '*');
+    parent.postMessage({ type: 'mermaid-ready', width, height, request }, '*');
   } catch {
-    parent.postMessage({ type: 'mermaid-error' }, '*');
+    parent.postMessage({ type: 'mermaid-error', request }, '*');
+  }
+}
+
+window.addEventListener('message', async event => {
+  if (event.source !== parent) return;
+  if (event.data?.type === 'preload-mermaid') {
+    try {
+      engine ??= loadEngine(event.data.library);
+      await engine;
+      parent.postMessage({ type: 'mermaid-engine-ready' }, '*');
+    } catch { parent.postMessage({ type: 'mermaid-engine-error' }, '*'); }
+  } else if (event.data?.type === 'draw-mermaid') {
+    // Theme changes share the engine and serialize Mermaid's global render state.
+    // While one render is in flight, only the latest requested theme needs another draw.
+    pendingDraw = event.data;
+    if (rendering) return;
+    rendering = true;
+    try {
+      while (pendingDraw) {
+        const next = pendingDraw; pendingDraw = undefined;
+        await draw(next);
+      }
+    } finally { rendering = false; }
   }
 });

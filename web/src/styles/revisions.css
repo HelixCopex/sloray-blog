@@ -15,6 +15,8 @@
 .revision-card summary::-webkit-details-marker { display: none; }
 .revision-card summary .icon { rotate: 180deg; }
 .revision-card details[open] summary .icon { rotate: 0deg; }
+.revision-card details[data-expanded="false"] summary .icon { rotate: 180deg; }
+@media (prefers-reduced-motion: no-preference) { .revision-card summary .icon { transition: rotate var(--md-duration-medium-1) var(--md-easing-standard); } }
 .revision-card h3 { margin: .75rem 0; font-size: 1rem; }
 .revision-title-diff p { margin: 0; padding: .5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .revision-diff { overflow: auto; max-height: 28rem; border-radius: 12px; background: var(--surface-container); font-family: var(--font-mono); font-size: .875rem; }

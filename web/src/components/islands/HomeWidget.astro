@@ -4,23 +4,31 @@ import { allPublicPages } from '../../lib/pages';
 import { widgetLabels } from '../../lib/theme.mjs';
 import type { components } from '../../lib/schema';
 import Icon from '../ui/Icon.astro';
-interface Props { widget: components['schemas']['HomeWidget']; heading?: 'h2' | 'h3' }
-const { widget, heading: Heading = 'h2' } = Astro.props;
+interface Props { widget: components['schemas']['HomeWidget']; heading?: 'h2' | 'h3'; loading?: boolean }
+const { widget, heading: Heading = 'h2', loading = false } = Astro.props;
 let tags: Tag[] = [];
 let pages: Awaited<ReturnType<typeof allPublicPages>> = [];
 let failed = false;
 try {
-  if (widget.kind === 'tags') tags = (await serverGet<Tag[]>('/tags')).slice(0, 12);
-  if (widget.kind === 'pages') pages = await allPublicPages();
+  if (!loading && widget.kind === 'tags') tags = (await serverGet<Tag[]>('/tags')).slice(0, 12);
+  if (!loading && widget.kind === 'pages') pages = await allPublicPages();
 } catch { failed = true; }
 const icon = { note: 'edit', tags: 'tag', pages: 'article', subscribe: 'rss' }[widget.kind] ?? 'article';
 ---
-<div data-widget-loaded>
+<div data-widget-loaded={!loading || undefined} data-widget-placeholder={loading || undefined}>
   <div class="widget-heading"><span class="widget-icon"><Icon name={icon} /></span><Heading>{widget.title || widgetLabels[widget.kind]}</Heading></div>
+  <div class="widget-body" data-kind={widget.kind}>
   {failed ? <p role="alert">暂时无法读取，点击刷新重试。</p> : <>
     {widget.kind === 'note' && <p class="widget-note">{widget.text || '写下一点想法，留给下次相遇。'}</p>}
-    {widget.kind === 'tags' && <>{tags.length ? <ul class="tag-list">{tags.map(tag => <li><a href={`/tags/${encodeURIComponent(tag.slug)}`}>{tag.name}</a></li>)}</ul> : <p class="muted">文章的标签会出现在这里。</p>}</>}
-    {widget.kind === 'pages' && <>{pages.length ? <ul class="page-directory">{pages.map(page => <li><a href={`/${encodeURIComponent(page.slug)}`}>{page.title}</a></li>)}</ul> : <p class="muted">还没有公开页面。</p>}</>}
+    {loading && (widget.kind === 'tags' || widget.kind === 'pages') ? <>
+      <div class="widget-placeholder-list" aria-hidden="true"><span></span><span></span><span></span></div>
+      <span class="widget-loading-label" role="status">正在载入{widget.kind === 'tags' ? '标签' : '页面目录'}…</span>
+      <noscript><p class="hint">启用 JavaScript 后可查看{widget.kind === 'tags' ? '标签' : '页面目录'}。</p></noscript>
+    </> : <>
+      {widget.kind === 'tags' && <>{tags.length ? <ul class="tag-list">{tags.map(tag => <li><a href={`/tags/${encodeURIComponent(tag.slug)}`}>{tag.name}</a></li>)}</ul> : <p class="muted">文章的标签会出现在这里。</p>}</>}
+      {widget.kind === 'pages' && <>{pages.length ? <ul class="page-directory">{pages.map(page => <li><a href={`/${encodeURIComponent(page.slug)}`}>{page.title}</a></li>)}</ul> : <p class="muted">还没有公开页面。</p>}</>}
+    </>}
     {widget.kind === 'subscribe' && <><p>{widget.text || '用你喜欢的阅读器订阅，下一篇文章自然抵达。'}</p><a class="button-link tonal" href="/rss.xml" data-astro-reload><Icon name="rss" />订阅 RSS</a></>}
   </>}
+  </div>
 </div>

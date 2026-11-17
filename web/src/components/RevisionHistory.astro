@@ -33,6 +33,7 @@ const seed = JSON.stringify(originals).replace(/</g, '\\u003c');
           </div>
           <details open={index === 0}>
             <summary>查看差异<Icon name="expand" /></summary>
+            <animated-disclosure>
             {view.message && <p class="hint">{view.message}</p>}
             {view.titleChanged && <section class="revision-title-diff" aria-label="标题差异"><h3>标题</h3><p class="diff-remove">− 删除：{view.olderTitle}</p><p class="diff-add">+ 新增：{revision.title}</p></section>}
             {view.body?.tooLarge && <p class="hint">正文较长或变化较大，暂不展示差异；仍可重置到此版本。</p>}
@@ -41,6 +42,7 @@ const seed = JSON.stringify(originals).replace(/</g, '\\u003c');
                 {row.kind === 'skip' ? row.text : <><span class="diff-line" aria-hidden="true">{row.oldLine ?? row.newLine}</span>{row.kind === 'remove' ? '−' : '+'}<span class="diff-text">{row.text}{row.ending && <small class="diff-ending"> [{row.ending}]</small>}</span></>}
               </div>)}</div>
             </section>}
+            </animated-disclosure>
           </details>
         </article>;
       })}

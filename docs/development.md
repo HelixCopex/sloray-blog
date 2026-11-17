@@ -212,7 +212,10 @@ Astro 的 web/.env 由开发工具加载；数据库密码和 S3 密钥不需要
 
 ## 5. 本地验证
 
-贡献门禁见 [AGENTS.md](../AGENTS.md)。开发路径新增两个真实服务检查：
+贡献门禁见 [AGENTS.md](../AGENTS.md)。先按上文启动开发数据库，并运行
+`pnpm --dir web exec playwright install chromium` 安装审计浏览器；Linux 缺少浏览器系统库时
+使用 `install --with-deps chromium`。测试数据库角色须有创建数据库的权限。
+开发路径新增两个真实服务检查：
 
 ```bash
 python3 scripts/test-dev-db.py
@@ -223,7 +226,8 @@ SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-dev-
 pnpm --dir web run build
 SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-pages.py
 SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-browser.py
-SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/lighthouse.py
+SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" \
+  python3 scripts/lighthouse.py --profiles mobile desktop --minimum 90
 ```
 
 `lighthouse.py` 使用 Lighthouse 13.6.0 和 Playwright Chromium，依次审计生产构建的手机、桌面页面。
@@ -231,12 +235,17 @@ SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/lighthouse
 它在隔离库创建带封面的完整 Markdown、五份修订、页面、评论、作者、主题和媒体，
 通过正常安装生成的会话审计真实后台，结束后删除测试库。开发库内容不会改动。
 `--theme /绝对路径/主题包.json` 可在测试库启用导出的当前主题；`--pages article post-edit themes`
-和 `--profiles mobile --runs 3` 可复测重点页面。首次通过 `pnpm dlx` 获取工具，
+和 `--profiles mobile --runs 3` 可复测重点页面，但不能替代提交前的完整手机/桌面矩阵。
+新增页面或独立状态时同步维护脚本内的页面清单。首次通过 `pnpm dlx` 获取工具，
 也可用 `--lighthouse /绝对路径/lighthouse` 指向已安装版本。
 原始 HTML/JSON 报告及 `summary.json` 默认写入忽略目录 `.dev-cache/lighthouse/`。
-公开页与后台页面四项按 90 分门槛检查；登录/安装入口保留有意的 `noindex`，
-原始 SEO 分数单列，其余三项仍须达标。真实 404 和旧设置路径的 303 单独核验状态及目标，
-Lighthouse 成绩仅对应实际目标页面，错误页与旧路径仅记录响应检查。
+每次提交前必须全量执行，Performance、Accessibility、Best Practices、SEO 四项按
+逐页、逐设备、逐次 ≥90 检查，不取平均。仅保留登录/安装入口有意设置 `noindex` 的
+SEO 豁免：保存原始分数并在 `excluded_categories` 记录原因，其他三项仍须 ≥90。
+该豁免不适用于其他页面；任一适用项低分、四项中缺分或审计失败均不通过。
+真实 404 和旧设置路径的 303 单独核验状态、正文或目标，写入 `response-checks.json`；
+Lighthouse 成绩仅对应实际目标页面，不伪造错误页或旧路径的分类分数。
+RSS、sitemap、API 和 HTML 片段属于非完整页面，继续使用功能测试。
 
 test-dev-db 使用临时隔离集群并在结束停止，不修改当前开发库。
 test-dev-start 使用临时目录、模拟业务进程及真实 HTTP/进程组，验证首次/已有依赖同步、

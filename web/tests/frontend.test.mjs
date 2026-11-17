@@ -231,6 +231,24 @@ test('SSR table of contents matches normalized heading depths, unique IDs and es
   for (const heading of article.headings) assert.ok(article.code.includes(`id="${heading.slug}"`));
   assert.doesNotMatch(article.code, /<坏标签>/);
 });
+test('chapter numbers preserve missing ancestors, reset deeper levels, and leave h1 unnumbered', async () => {
+  const { chapterNumbers } = await import(await compile('toc-numbering'));
+  assert.deepEqual(chapterNumbers([1,3,4,2,3,4,4,4,2,4,3,6].map(depth => ({ depth }))),
+    ['', '0.1', '0.1.1', '1', '1.1', '1.1.1', '1.1.2', '1.1.3', '2', '2.0.1', '2.1', '2.1.0.0.1']);
+  assert.deepEqual(chapterNumbers([]), []);
+});
+test('chapter trees preserve document order and attach skipped levels to their nearest ancestor', async () => {
+  const numbering = await compile('toc-numbering');
+  const { chapterTree } = await import(await compile('toc-tree', { "'./toc-numbering'": JSON.stringify(numbering) }));
+  const headings = [3,4,2,4,3,4,2].map((depth, index) => ({ depth, slug: String(index), text: `章节 ${index}` }));
+  const tree = chapterTree(headings);
+  const shape = nodes => nodes.map(node => [node.slug, node.number, shape(node.children)]);
+  assert.deepEqual(shape(tree), [
+    ['0', '0.1', [['1', '0.1.1', []]]],
+    ['2', '1', [['3', '1.0.1', []], ['4', '1.1', [['5', '1.1.1', []]]]]],
+    ['6', '2', []],
+  ]);
+});
 test('media clipboard links escape labels, multiline text and unsafe destination punctuation', async () => {
   const link = mediaMarkdown(' 图[片]\\\n换行 ', 'https://example.com/a b(1)<x>.webp');
   assert.equal(link, '![图\\[片\\]\\\\ 换行](<https://example.com/a%20b(1)%3Cx%3E.webp>)');

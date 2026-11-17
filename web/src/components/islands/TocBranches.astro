@@ -1,0 +1,12 @@
+---
+import TocBranches from './TocBranches.astro';
+import type { TocBranch } from '../../lib/toc-tree';
+interface Props { branches: TocBranch[]; base: number }
+const { branches, base } = Astro.props;
+---
+{branches.map(branch => <li style={`--toc-depth:${branch.depth - base}`}>
+  <a href={`#${encodeURIComponent(branch.slug)}`} data-heading-id={branch.slug}>
+    <span class="toc-label">{branch.text}</span><span class="toc-number" aria-hidden="true">{branch.number}</span>
+  </a>
+  {branch.children.length > 0 && <ol class="toc-children"><TocBranches branches={branch.children} base={base} /></ol>}
+</li>)}

@@ -187,6 +187,23 @@ def seed(app, objects, theme_file=None):
     ]
 
 
+def category_scores(report, minimum, *, exclude_seo=False):
+    scores, failures = {}, []
+    categories = report.get("categories")
+    if not isinstance(categories, dict):
+        categories = {}
+    for key in ("performance", "accessibility", "best-practices", "seo"):
+        category = categories.get(key)
+        value = category.get("score") if isinstance(category, dict) else None
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1:
+            failures.append(f"{key}: 缺少或无效评分（{value!r}）")
+            continue
+        scores[key] = value * 100
+        if value < minimum / 100 and not (exclude_seo and key == "seo"):
+            failures.append(f"{key}: {scores[key]} < {minimum}")
+    return scores, failures
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=pathlib.Path, default=ROOT / ".dev-cache/lighthouse")
@@ -198,7 +215,8 @@ def main():
     parser.add_argument("--runs", type=int, default=1)
     parser.add_argument("--minimum", type=int, default=90)
     args = parser.parse_args()
-    assert args.runs > 0 and 0 <= args.minimum <= 100
+    if args.runs <= 0 or not 90 <= args.minimum <= 100:
+        parser.error("运行次数必须大于 0，评分门槛必须在 90–100 之间")
     args.output = args.output.resolve()
     args.output.mkdir(parents=True, exist_ok=True)
     assert (args.dist / "server/entry.mjs").is_file(), "先运行 pnpm --dir web run build"
@@ -259,23 +277,27 @@ def main():
                             assert marker in html, (name, "找不到页面标记", marker)
                             conn.close()
                             audits = report["audits"]
-                            scores = {key: round(value["score"] * 100) for key, value in report["categories"].items()}
                             excluded = {}
                             if name in ("login", "setup"):
-                                assert '<meta name="robots" content="noindex, nofollow">' in html
+                                if '<meta name="robots" content="noindex, nofollow">' not in html:
+                                    raise AssertionError(f"{name}: SEO 豁免必须确认 noindex, nofollow")
                                 excluded["seo"] = "登录/安装入口有意 noindex；保留原始 SEO 分数，不参与门槛"
+                            scores, failures = category_scores(report, args.minimum, exclude_seo=bool(excluded))
                             result = {"page": name, "path": path, "profile": profile, "run": run, "scores": scores,
                                 "excluded_categories": excluded,
+                                "failures": failures,
                                 "lcp_ms": round(audits["largest-contentful-paint"]["numericValue"]),
                                 "tbt_ms": round(audits["total-blocking-time"]["numericValue"]),
                                 "cls": audits["cumulative-layout-shift"]["numericValue"],
                                 "report": str(prefix.with_suffix(".report.html"))}
                             results.append(result)
                             (args.output / "summary.json").write_text(json.dumps(results, ensure_ascii=False, indent=2) + "\n")
-                            print(profile, name, scores, f"LCP {result['lcp_ms']}ms TBT {result['tbt_ms']}ms CLS {result['cls']:.4f}", flush=True)
-    failures = [item for item in results if any(score < args.minimum for key, score in item["scores"].items()
-                                               if key not in item["excluded_categories"])]
-    print(f"{'FAIL' if failures else 'PASS'} {len(results)} 份报告，评分门槛 {args.minimum}，{len(failures)} 份未达标；登录/安装页保留 noindex，SEO 单列", flush=True)
+                            score_text = " ".join(f"{key}={value}" for key, value in scores.items())
+                            print(profile, name, score_text, f"LCP {result['lcp_ms']}ms TBT {result['tbt_ms']}ms CLS {result['cls']:.4f}", flush=True)
+                            for reason in failures:
+                                print(f"FAIL {profile} {name} 第 {run} 次：{reason}", flush=True)
+    failures = [item for item in results if item["failures"]]
+    print(f"{'FAIL' if failures else 'PASS'} {len(results)} 份报告，评分门槛 {args.minimum}，{len(failures)} 份未达标（含缺失或无效评分）；登录/安装页保留 noindex，SEO 单列", flush=True)
     return bool(failures)
 
 

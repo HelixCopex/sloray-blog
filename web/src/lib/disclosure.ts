@@ -1,4 +1,6 @@
-/** Shared Material expansion for the reading menu and native Markdown details. */
+import { disclosureTiming, motionDuration } from './motion-tokens';
+
+/** Shared Material expansion for reading, Markdown and admin secondary panels. */
 export function enhanceDisclosure(details: HTMLDetailsElement, content: HTMLElement, id: string, enabled = () => true) {
   const summary = details.querySelector<HTMLElement>(':scope > summary')!;
   const controller = new AbortController(), { signal } = controller;
@@ -28,20 +30,22 @@ export function enhanceDisclosure(details: HTMLDetailsElement, content: HTMLElem
     expanded = open;
     details.open = open;
     sync();
-    if (!animate || !enabled() || reduced.matches) return;
+    const animated = animate && enabled() && !reduced.matches;
+    if (!animated) return;
+    const timing = disclosureTiming(details, open);
     // Measure the native closed box too: prose details have borders and open-only padding.
     const to = details.getBoundingClientRect().height;
     details.open = true;
     sync();
     details.classList.add('disclosure-moving');
-    const easing = getComputedStyle(details).getPropertyValue(open ? '--md-easing-emphasized-decelerate' : '--md-easing-emphasized-accelerate').trim();
     expansion = details.animate([{ height: `${from}px` }, { height: `${to}px` }], {
-      duration: open ? 350 : 200, easing, fill: 'both', id,
+      ...timing, fill: 'both', id,
     });
     fade = content.animate([{ opacity, transform }, { opacity: open ? 1 : 0, transform: 'none' }], {
-      duration: open ? 250 : 150, easing, fill: 'both',
+      duration: motionDuration(getComputedStyle(details), open ? '--md-duration-medium-1' : '--md-duration-short-3'), easing: timing.easing, fill: 'both',
     });
-    expansion.onfinish = finish;
+    const running = expansion;
+    expansion.onfinish = () => { if (expansion === running) finish(); };
   };
   summary.addEventListener('click', event => {
     if (!enabled() || event.defaultPrevented || (event.target as Element).closest('a,button,input,select,textarea')) return;

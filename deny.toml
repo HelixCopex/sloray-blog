@@ -10,7 +10,7 @@
 # 已知漏洞/未维护/被 yank 的依赖一律视为阻断项。
 # 需要临时豁免时**必须写 reason**，并在 PR 描述里说明何时移除。
 ignore = [
-    # { id = "RUSTSEC-0000-0000", reason = "等待上游修复，跟踪 issue #123" },
+    { id = "RUSTSEC-2026-0543", reason = "维护者于 2026-11-18 批准暂时保留 Chrono；SeaORM/sea-orm-migration 2.0.4 仍传递依赖它。上游发布可移除 Chrono 的正式版本或启动时间库迁移时复查，完整依赖树移除 Chrono 后删除此豁免，见 docs/known-issues.md KI-0001。" },
 ]
 
 [licenses]

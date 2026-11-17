@@ -92,7 +92,7 @@ export async function testMotion(page, origin, audit) {
   check(await page.locator('#page-content').evaluate(el => getComputedStyle(el).opacity === '1' && getComputedStyle(el).filter === 'none' && getComputedStyle(el).willChange === 'auto' && !el.style.opacity && !el.getAnimations().length), 'motion left content hidden, blurred or animated');
   check(await page.evaluate(() => window.__enteringDockActions.includes('like') && !window.__enteringDockActions.includes('home')), 'retained Dock actions were reanimated');
   await page.waitForFunction(() => window.__dockEnter?.some(a => a.id === 'dock-item-enter'));
-  check(await page.evaluate(() => window.__dockEnter.find(a => a.id === 'dock-item-enter').timing.easing === 'cubic-bezier(0.05, 0.7, 0.1, 1)'), 'new Dock actions do not use MD3 easing');
+  check(await page.evaluate(() => window.__dockEnter.find(a => a.id === 'dock-item-enter').timing.easing === 'cubic-bezier(0.2, 0, 0, 1)'), 'new Dock actions do not use the shared standard easing');
   await page.waitForFunction(() => !document.querySelector('site-dock[data-moving]'));
   await page.evaluate(() => history.back());
   await page.waitForFunction(() => window.__motionAnimations.at(-1).id === 'page-back-away');

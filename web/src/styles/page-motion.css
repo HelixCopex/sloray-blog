@@ -6,8 +6,10 @@
   --md-easing-standard-accelerate: cubic-bezier(.3, 0, 1, 1);
   --md-easing-standard-decelerate: cubic-bezier(0, 0, 0, 1);
   --md-duration-short-2: 100ms;
+  --md-duration-short-3: 150ms;
   --md-duration-short-4: 200ms;
   --md-duration-medium-1: 250ms;
+  --md-duration-medium-3: 350ms;
   --md-duration-long-2: 500ms;
 }
 /* Surface geometry and content focus have separate paint layers; neither scales the text. */

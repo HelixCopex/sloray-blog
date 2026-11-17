@@ -105,12 +105,13 @@ class RevisionHistory extends HTMLElement {
       heading.append(meta, restore); card.append(heading);
       const details = node('details'); details.open = index === 0;
       const summary = node('summary', '查看差异'); summary.append(icon('expand')); details.append(summary);
-      if (view.message) details.append(node('p', view.message, 'hint'));
+      const content = document.createElement('animated-disclosure');
+      if (view.message) content.append(node('p', view.message, 'hint'));
       if (view.titleChanged) {
         const section = node('section', undefined, 'revision-title-diff'); section.setAttribute('aria-label', '标题差异');
-        section.append(node('h3', '标题'), node('p', `− 删除：${view.olderTitle}`, 'diff-remove'), node('p', `+ 新增：${revision.title}`, 'diff-add')); details.append(section);
+        section.append(node('h3', '标题'), node('p', `− 删除：${view.olderTitle}`, 'diff-remove'), node('p', `+ 新增：${revision.title}`, 'diff-add')); content.append(section);
       }
-      if (view.body?.tooLarge) details.append(node('p', '正文较长或变化较大，暂不展示差异；仍可重置到此版本。', 'hint'));
+      if (view.body?.tooLarge) content.append(node('p', '正文较长或变化较大，暂不展示差异；仍可重置到此版本。', 'hint'));
       if (view.body?.rows.length) {
         const section = node('section'); section.setAttribute('aria-label', '正文差异');
         const title = node('h3', '正文 '); title.append(node('span', `新增 ${view.body.added} 行 · 删除 ${view.body.removed} 行`, 'hint')); section.append(title);
@@ -127,9 +128,9 @@ class RevisionHistory extends HTMLElement {
           }
           diff.append(line);
         }
-        section.append(diff); details.append(section);
+        section.append(diff); content.append(section);
       }
-      card.append(details); fragment.append(card);
+      details.append(content); card.append(details); fragment.append(card);
     });
     if (!revisions.length) fragment.append(node('p', '尚无修订历史，保存文章后将在此显示。', 'hint'));
     list.replaceChildren(fragment);

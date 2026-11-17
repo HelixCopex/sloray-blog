@@ -1,6 +1,6 @@
 /** Online code fonts enhance the loaded page without blocking its first render. */
 function loadCodeFont() {
-  if (!document.querySelector('pre, code, textarea') || document.querySelector('[data-code-font]')) return;
+  if (!document.querySelector('pre, code, textarea, .toc-number') || document.querySelector('[data-code-font]')) return;
   const link = document.createElement('link');
   link.rel = 'stylesheet';
   link.href = 'https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=optional';

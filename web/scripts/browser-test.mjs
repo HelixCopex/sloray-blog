@@ -11,6 +11,8 @@ import { testRichMarkdown } from './markdown-browser.mjs';
 import { testRevisions } from './revisions-browser.mjs';
 import { testMediaBatch } from './media-browser.mjs';
 import { testLoginDesign, testSettingsDesign } from './forms-browser.mjs';
+import { testWidgetReservations } from './widget-reservation-browser.mjs';
+import { testMermaidPreload } from './mermaid-preload-browser.mjs';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const axeSource = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
@@ -27,7 +29,7 @@ page.on('console', message => {
 });
 function check(value, message) { if (!value) throw new Error(message); }
 async function audit() {
-  await page.waitForFunction(() => !document.querySelector('#page-content[data-page-motion], reading-toc .disclosure-moving, site-dock[data-moving]'));
+  await page.waitForFunction(() => !document.querySelector('#page-content[data-page-motion], [data-chapter-motion], reading-toc .disclosure-moving, site-dock[data-moving]'));
   await page.evaluate(() => Promise.all([...document.querySelectorAll('.toast')].flatMap(node => node.getAnimations().map(animation => animation.finished.catch(() => {})))));
   await page.evaluate(axeSource);
   const result = await page.evaluate(async () => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a','wcag2aa','wcag21aa'] } }));
@@ -35,7 +37,10 @@ async function audit() {
   check(await page.locator('h1').count() === 1, 'single h1 required');
 }
 try {
-  if (process.env.SLORAY_TEST_MARKDOWN === 'only') {
+  if (process.env.SLORAY_TEST_PERFORMANCE === 'only') {
+    await testWidgetReservations(browser, origin);
+    await testMermaidPreload(browser, origin);
+  } else if (process.env.SLORAY_TEST_MARKDOWN === 'only') {
     await page.goto(origin + '/login');
     await page.locator('input[name=email]').fill('admin@example.com');
     await page.locator('input[name=password]').fill('a-test-only-password');
@@ -64,6 +69,8 @@ try {
     await page.waitForURL('**/admin/posts');
     await testRevisions(page,context,origin,audit);
   } else {
+  await testWidgetReservations(browser, origin);
+  await testMermaidPreload(browser, origin);
   await page.goto(origin);
   await page.getByRole('link', { name: '浏览器测试文章', exact: true }).waitFor();
   check(await page.getByRole('link', { name: '写作', exact: true }).count() === 0, 'guest sees writing entry');

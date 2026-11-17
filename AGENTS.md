@@ -68,6 +68,8 @@ config  ←  store  ←  auth  ←  setup  ←  web
 
 `cargo deny check` 必须全绿（advisories / bans / licenses / sources）。
 策略见 [`deny.toml`](deny.toml)，细则见第 4 节。
+当前依赖的已知问题及处理决定记录在 [`docs/known-issues.md`](docs/known-issues.md)；
+记录为已知问题不等于门禁通过。
 
 ### 1.4 其它不可协商项
 
@@ -181,7 +183,7 @@ cargo deny check bans         # 禁用列表与重复版本
 
 ## 5. 提交与审查
 
-### 5.1 提交前必须跑（与 CI 一致）
+### 5.1 提交前必须跑
 
 ```bash
 cargo fmt --all -- --check
@@ -190,6 +192,30 @@ cargo test --workspace
 ./scripts/check-architecture.sh          # 行数上限 + cargo deny
 cd web && pnpm run check && pnpm run build
 ```
+
+**每次提交前还必须使用 Lighthouse 对最终生产构建作全量页面测试**，覆盖手机和桌面，
+包括公开页、登录/安装页和真实登录后的全部后台页面。每个页面、每种设备、每次运行的
+**Performance、Accessibility、Best Practices、SEO 四项评分都必须不低于 90**。
+唯一保留的评分豁免是：登录/安装页经确认有意设置 `noindex` 时，SEO 不参与门槛，
+但仍须保留原始 SEO 分数并说明原因，其他三项仍须 ≥90。
+任意适用评分项低于 90、缺少评分或审计失败，都不能判定通过。不得用平均分、页面抽样、
+降低门槛或扩大豁免范围代替全量达标。
+
+在仓库根目录执行（数据库与浏览器准备见 [`docs/development.md`](docs/development.md#5-本地验证)）：
+
+```bash
+cargo build --locked --bin sloray
+pnpm --dir web run build
+SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" \
+  python3 scripts/lighthouse.py --profiles mobile desktop --minimum 90
+```
+
+新增页面或独立页面状态时同步维护 `scripts/lighthouse.py` 的审计清单；提交验收不得传
+`--pages` 缩小范围。保留冷缓存和默认网络/CPU 模拟，保存逐页 HTML/JSON 报告与汇总，
+并在提交说明中记录工具版本、页面覆盖和各项结果。404、重定向等 Lighthouse 不提供
+分类评分的响应须单独验证状态、正文或目标，不能改成 200 或用目标页分数充当其成绩；
+RSS、sitemap、API 和 HTML 片段继续使用功能测试。不得为评分删除有意设置的 `noindex`；
+登录/安装页按上述 SEO 豁免单列，其余低分仍须如实报告为未达标。
 
 改动涉及数据库或部署时，额外跑：
 
@@ -270,3 +296,4 @@ sudo cargo run --bin sloray -- systemd install
 | 媒体与对象存储 | `docs/media.md` |
 | 为什么这么决定 | `docs/adr/` |
 | 依赖合规策略 | `deny.toml` |
+| 已知问题与处理决定 | `docs/known-issues.md` |

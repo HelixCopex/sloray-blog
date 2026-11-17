@@ -16,7 +16,12 @@ async function checkDiagram(host) {
 
 async function checkExpansion(page, surface, trigger, id) {
   const element = page.locator(surface);
+  const articleGeometry = () => ({
+    height: document.documentElement.scrollHeight,
+    proseTop: document.querySelector('.reading-content').getBoundingClientRect().top + scrollY,
+  });
   for (const open of [true, false]) {
+    const layout = id === 'toc-expand' ? await page.evaluate(articleGeometry) : undefined;
     const before = await element.boundingBox();
     await page.locator(trigger).click();
     const middle = await element.evaluate((node, id) => {
@@ -27,17 +32,23 @@ async function checkExpansion(page, surface, trigger, id) {
       return {
         height:node.getBoundingClientRect().height,
         inert:node.querySelector(':scope > nav, :scope > markdown-disclosure').inert,
+        timing:animation.effect.getTiming(),
       };
     }, id);
+    assert.equal(middle.timing.duration, open ? 350 : 200);
+    assert.equal(middle.timing.easing, open ? 'cubic-bezier(0.05, 0.7, 0.1, 1)' : 'cubic-bezier(0.3, 0, 0.8, 0.15)');
+    if (layout) assert.deepEqual(await page.evaluate(articleGeometry), layout, 'TOC animation shifted the article or changed page length');
     await element.evaluate((node, id) => node.getAnimations().find(animation => animation.id === id).finish(), id);
     await page.waitForFunction(surface => !document.querySelector(surface).classList.contains('disclosure-moving'), surface);
     const after = await element.boundingBox();
+    if (layout) assert.deepEqual(await page.evaluate(articleGeometry), layout, 'expanded TOC shifted the article or changed page length');
     assert.ok(middle.height > Math.min(before.height, after.height) && middle.height < Math.max(before.height, after.height), `${id} (${open ? 'opening' : 'closing'}) lacked an intermediate size: ${before.height} -> ${middle.height} -> ${after.height}`);
     assert.equal(middle.inert, !open, 'closing content stayed interactive');
     assert.equal(await element.evaluate(node => node.open), open);
     assert.equal(await page.locator(trigger).getAttribute('aria-expanded'), String(open));
     assert.equal(await element.locator(':scope > nav, :scope > markdown-disclosure').evaluate(node => node.inert), false, 'native details content became permanently unsearchable');
   }
+  if (id === 'toc-expand') console.log('PASS 手机目录展开/收起的中间帧与终态：页面总高和正文起点保持不变');
 }
 
 export async function testRichMarkdown(page, origin, audit) {
@@ -61,6 +72,10 @@ export async function testRichMarkdown(page, origin, audit) {
   const originalViewport = page.viewportSize();
   await page.setViewportSize({width: 412, height: 823});
   await page.emulateMedia({reducedMotion:'no-preference'});
+  // Let the responsive menu and deferred chapter measurements finish their
+  // ResizeObserver/frame work before comparing the disclosure's geometry.
+  await page.waitForFunction(() => !document.querySelector('reading-toc details').open);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await checkExpansion(page, 'reading-toc details', 'reading-toc summary', 'toc-expand');
   const notes = '.prose details:not(mermaid-diagram details)';
   await checkExpansion(page, notes, notes + ' > summary', 'prose-expand');

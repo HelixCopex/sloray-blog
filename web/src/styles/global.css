@@ -52,6 +52,8 @@ article:has(>.prose),:is(main,#page-content)>.prose { max-width: var(--reading-w
 @media (forced-colors: active) { .discussion,.discussion li { border: 1px solid CanvasText; } }
 .comment-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .honeypot { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+animated-disclosure { display: block; }
+details.disclosure-moving { overflow: clip; }
 .admin-bar,.admin-bar nav,.admin-account,.picker-heading,.editor-toolbar,.actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 .admin-bar { justify-content: space-between; padding: 1rem; border-radius: 20px; background: var(--surface-container); margin-bottom: 2rem; }
 .admin-bar nav { isolation: isolate; }

@@ -1,3 +1,4 @@
+import { testDockFeedback } from './dock-feedback-browser.mjs';
 function check(value, message) { if (!value) throw new Error(message); }
 const selector = 'site-dock nav a, .dock-context > *, .dock-tools > *, [data-dock-toggle]';
 
@@ -23,6 +24,25 @@ async function shape(page, selector = '.dock-base-surface') {
     const a = el.getAnimations().find(a => a.id === 'dock-shape');
     return a && {frames:a.effect.getKeyframes(),timing:a.effect.getTiming(),rect:el.getBoundingClientRect().toJSON()};
   });
+}
+async function smoothShape(page) {
+  const samples = await page.locator('.dock-base-surface').evaluate(el => {
+    const animation = el.getAnimations().find(animation => animation.id === 'dock-shape');
+    const previous = animation.currentTime, duration = Number(animation.effect.getTiming().duration);
+    try {
+      return [0, 1000 / 60, ...Array.from({length:20}, (_, index) => duration * (index + 1) / 20)]
+        .sort((a,b) => a-b).map(time => {
+          animation.currentTime = time;
+          return {time,height:el.getBoundingClientRect().height};
+        });
+    } finally { animation.currentTime = previous; }
+  });
+  const start = samples[0].height, delta = samples.at(-1).height - start;
+  const progress = samples.map(sample => (sample.height - start) / delta);
+  check(progress[1] > 0 && progress[1] < .05, 'Dock edge jumps in its first frame: ' + JSON.stringify(samples));
+  check(progress.every((value,index) => !index || value >= progress[index-1]), 'Dock shape reverses or overshoots: ' + JSON.stringify(samples));
+  check(progress.every((value,index) => !index || value - progress[index-1] < .2), 'Dock edge has a large frame step: ' + JSON.stringify(samples));
+  console.log(`PASS Dock ${delta > 0 ? 'grow' : 'shrink'} ${Math.abs(delta).toFixed(1)}px: first 60Hz frame ${(progress[1]*100).toFixed(2)}%, monotonic edges`);
 }
 async function primary(page) {
   return page.locator('[data-dock-section=primary] a, [data-dock-section=primary-actions] > *').evaluateAll(nodes => nodes.map(node => ({key:node.dataset.dockKey,rect:node.getBoundingClientRect().toJSON()})));
@@ -64,7 +84,8 @@ export async function testDock(browser, origin) {
     await navigate(page, origin, '/posts/browser-seed');
     let motion = await shape(page);
     check(motion && Number.parseFloat(motion.frames[0].height) === homeHeight && Number.parseFloat(motion.frames.at(-1).height) > homeHeight, 'article did not grow the Dock');
-    check(motion.timing.easing === 'cubic-bezier(0.05, 0.7, 0.1, 1)', 'Dock shape does not use MD3 easing');
+    check(motion.timing.easing === 'cubic-bezier(0.2, 0, 0, 1)', 'Dock shape does not use the shared standard easing');
+    await smoothShape(page);
     check(await page.evaluate(() => window.__dockHome === document.querySelector('[data-dock-key=home]') && !window.__dockHome.getAnimations().some(a => a.id === 'dock-item-enter')), 'retained home node reentered');
     await page.evaluate(() => document.querySelector('site-dock').getAnimations({subtree:true}).filter(a => a.id.startsWith('dock-')).forEach(a => { a.currentTime = 100; }));
     motion = await shape(page);
@@ -91,6 +112,29 @@ export async function testDock(browser, origin) {
     }), 'removed action did not quickly dissolve through blur without sliding');
     await page.screenshot({path:'/tmp/sloray-dock-dissolving.png'});
     await finish(page);
+
+    // A large action-count change amplifies the old first-frame jump; reverse it before settling.
+    await page.evaluate(() => document.addEventListener('astro:before-swap', event => {
+      const nav = event.newDocument.querySelector('[data-dock-section=navigation]');
+      for (let index = 0; index < 9; index++) {
+        const link = nav.lastElementChild.cloneNode(true);
+        link.dataset.dockKey = `many-actions-${index}`;
+        link.setAttribute('aria-label', `多按钮导航 ${index}`); nav.append(link);
+      }
+    }, {capture:true,once:true}));
+    await navigate(page, origin, '/posts/browser-seed');
+    motion = await shape(page);
+    check(Number.parseFloat(motion.frames.at(-1).height) - Number.parseFloat(motion.frames[0].height) > 300,
+      'large Dock fixture did not grow enough to expose first-frame jumps');
+    await smoothShape(page);
+    await page.evaluate(() => document.querySelector('site-dock').getAnimations({subtree:true})
+      .filter(animation => animation.id.startsWith('dock-')).forEach(animation => { animation.currentTime = 100; }));
+    const interruptedShape = await page.locator('.dock-base-surface').boundingBox();
+    await navigate(page, origin, '/');
+    const resumedShape = await page.locator('.dock-base-surface').boundingBox();
+    check(['x','y','width','height'].every(key => Math.abs(interruptedShape[key] - resumedShape[key]) < 1),
+      'navigation during Dock growth jumped to a previous endpoint');
+    await smoothShape(page); await finish(page); await singleColumn(page);
 
     await page.setViewportSize({width:390,height:844});
     await page.waitForFunction(() => !document.querySelector('[data-dock-toggle]').hidden);
@@ -185,4 +229,5 @@ export async function testDock(browser, origin) {
     const page = await fallback.newPage(); await page.goto(origin);
     check(await page.locator('site-dock nav a').evaluateAll(nodes => nodes.every(node => node.checkVisibility())), 'no-JavaScript navigation hides links');
   } finally { await fallback.close(); }
+  await testDockFeedback(browser, origin);
 }

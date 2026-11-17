@@ -13,6 +13,15 @@
   .widget-heading :is(h2,h3) { margin: 0; font-size: 1.15rem; }
   .widget-icon { display: grid; place-items: center; width: 40px; height: 40px; background: var(--secondary-container); color: var(--on-secondary-container); border-radius: 12px; }
   .widget-note { white-space: pre-wrap; overflow-wrap: anywhere; }
+  /* Known text is rendered in the fallback at its final wrapping width. Dynamic
+     collections reserve one real 48px row, including the list's block margins. */
+  .widget-body { display: flow-root; }
+  .widget-body:is([data-kind="tags"], [data-kind="pages"]) { min-block-size: calc(48px + 2rem); }
+  .widget-placeholder-list { display: flex; gap: .5rem; align-items: center; height: 48px; margin-block: 1rem; overflow: hidden; }
+  .widget-placeholder-list span { flex: 0 1 5ch; min-width: 0; height: 32px; border-radius: 999px; background: var(--secondary-container); }
+  .widget-body[data-kind="pages"] .widget-placeholder-list span { flex-basis: 8ch; height: 48px; border-radius: 16px; background: var(--surface-container); }
+  .widget-loading-label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+  @media (scripting: none) { .widget-placeholder-list,.widget-loading-label { display: none; } }
   .widget-refresh { position: absolute; top: .65rem; right: .65rem; padding: .35rem; }
   .widget-status { min-height: 1.5em; margin: .5rem 0 0; }
   .home-widget[aria-busy="true"] .widget-refresh .icon { animation: widget-spin 1s linear infinite; }

@@ -45,6 +45,11 @@ with objects_module.Objects() as objects, App() as app:
     guide = '# 第一章\n\n' + paragraphs + '## 细节与注释\n\n' + paragraphs + '# 第二章\n\n' + paragraphs + '# 第三章\n\n' + paragraphs
     assert app.json('/api/v1/admin/posts','POST',{'slug':'toc-guide','title':'阅读随动指南','body_md':guide,'status':'published'})[0]==201
     assert app.json('/api/v1/admin/pages','POST',{'slug':'toc-page','title':'页面阅读指南','body_md':guide,'status':'published','show_in_nav':False,'nav_order':0})[0]==201
+    numbered = '\n\n'.join(heading + '\n\n' + paragraphs for heading in [
+        '## 起始小节', '### 先行细节', '# 第一章', '## 第一节：较长的父章节标题换行后仍应保持树形连线连续',
+        '### 细节甲', '### 细节乙', '### 细节丙', '# 第二章', '### 跳级细节与较长的章节标题：检查标题换行后编号是否保持对齐',
+    ])
+    assert app.json('/api/v1/admin/posts','POST',{'slug':'toc-numbering','title':'章节编号指南','body_md':numbered,'status':'published'})[0]==201
     images = '# 图片聚焦\n\n![横图](/test-focus.png){width=400 height=200}\n\n占位之后的正文。\n\n![竖图](/test-portrait.png){width=200 height=400}'
     assert app.json('/api/v1/admin/posts','POST',{'slug':'image-focus','title':'图像加载指南','body_md':images,'status':'published'})[0]==201
     app.start_web()
@@ -83,6 +88,7 @@ with objects_module.Objects() as objects, App() as app:
                      'SLORAY_TEST_MOTION':os.environ.get('SLORAY_TEST_MOTION',''),
                      'SLORAY_TEST_SETTINGS':os.environ.get('SLORAY_TEST_SETTINGS','')}
         env['SLORAY_TEST_MARKDOWN'] = os.environ.get('SLORAY_TEST_MARKDOWN', '')
+        env['SLORAY_TEST_PERFORMANCE'] = os.environ.get('SLORAY_TEST_PERFORMANCE', '')
         if os.environ.get('SLORAY_TEST_ZEN') != 'only':
             subprocess.run([os.environ.get('NODE_BIN','node'),str(ROOT/'web/scripts/browser-test.mjs')],env=env,check=True)
         if os.environ.get('SLORAY_TEST_ZEN') in ('1', 'only'):
