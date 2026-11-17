@@ -119,7 +119,9 @@ test('Mermaid fences retain their exact source for isolated diagrams and no-scri
   const source = 'flowchart LR\nA["甲 < 乙"] --> B\n';
   const html = await markdown.renderMarkdown('```mermaid\n' + source + '```\n\n```text\nmermaid\n```');
   assert.equal((html.match(/<mermaid-diagram>/g) ?? []).length, 1);
-  assert.match(html, /<details open><summary>Mermaid 图表源码<\/summary><markdown-disclosure><pre[^>]*><code class="language-mermaid">/);
+  assert.match(html, /<div class="mermaid-source"><pre[^>]*><code class="language-mermaid">/);
+  assert.doesNotMatch(html, /<details|<summary/);
+  assert.match(html, /<source-copy class="mermaid-figure" data-kind="mermaid">/);
   assert.match(html, /flowchart LR\nA\["甲 (?:&#x3C;|&lt;) 乙"\] (?:-->|--&#x3E;|--&gt;) B\n<\/code>/);
   assert.doesNotMatch(html, /<iframe|<svg/);
 });
@@ -129,12 +131,14 @@ test('GitHub math produces native MathML for inline, backtick, display and fence
     '$$\n\\sqrt{x_1}\n$$', '```math\n\\sum_{i=1}^n x_i\n```',
   ].join('\n\n'));
   assert.equal((article.code.match(/<math /g) ?? []).length, 5);
+  assert.equal((article.code.match(/<source-copy data-kind="math"/g) ?? []).length, 3);
   assert.equal((article.code.match(/display="block"/g) ?? []).length, 3);
   assert.equal((article.code.match(/class="math-display" role="region"/g) ?? []).length, 3);
   assert.match(article.code, /<mfrac>/);
   assert.match(article.code, /<msqrt>/);
   assert.match(article.code, /<annotation encoding="application\/x-tex">x_i<\/annotation>/);
   assert.equal(article.headings[0].text, '平均值 x_1');
+  assert.doesNotMatch(article.code, /<h2[^>]*>[^<]*<source-copy/);
   assert.doesNotMatch(article.code, /sloray-formula|<script|<link/);
 });
 test('math leaves code, escaped dollars and invalid TeX readable', async () => {

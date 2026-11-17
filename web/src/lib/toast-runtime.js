@@ -36,12 +36,20 @@
     const symbol = document.createElementNS('http://www.w3.org/2000/svg', 'use'); symbol.setAttribute('href', '#mi-close');
     icon.append(symbol); close.append(icon);
     const previousFocus = document.activeElement;
-    function remove() {
+    function finishRemove() {
       clearTimeout(timers.get(card)); const focused = card.contains(document.activeElement); card.remove();
       if (!host.children.length && host.matches(':popover-open')) host.hidePopover();
       if (focused && previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
     }
-    const schedule = () => { clearTimeout(timers.get(card)); timers.set(card, setTimeout(remove, kind === 'error' || kind === 'warning' ? 12000 : 6000)); };
+    function remove() {
+      if (card.hasAttribute('data-closing')) return;
+      clearTimeout(timers.get(card));
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) { finishRemove(); return; }
+      card.setAttribute('data-closing', '');
+      card.addEventListener('animationend', finishRemove, { once: true });
+      timers.set(card, setTimeout(finishRemove, 300));
+    }
+    const schedule = () => { if (card.hasAttribute('data-closing')) return; clearTimeout(timers.get(card)); timers.set(card, setTimeout(remove, kind === 'error' || kind === 'warning' ? 6000 : 2500)); };
     close.addEventListener('click', remove);
     card.addEventListener('pointerenter', () => clearTimeout(timers.get(card)));
     card.addEventListener('focusin', () => clearTimeout(timers.get(card)));

@@ -54,10 +54,13 @@ export function articleMath() {
             type: 'element', tagName: 'sloray-formula', properties: { dataIndex: formulas.length },
             children: [{ type: 'element', tagName: 'code', properties: {}, children: [{ type: 'text', value: tex }] }],
           };
-          formulas.push(result);
+          formulas.push(display ? `<source-copy data-kind="math">${result}</source-copy>` : result);
         } catch (error) {
           if (!(error instanceof katex.ParseError || error instanceof RangeError)) throw error;
-          // Invalid or incomplete input (for example, in live preview) remains readable code.
+          // Invalid or incomplete input (for example, in live preview) remains copyable code.
+          if (block) parent.children![index] = {
+            type: 'element', tagName: 'source-copy', properties: { dataKind: 'code' }, children: [node],
+          };
         }
       });
     }

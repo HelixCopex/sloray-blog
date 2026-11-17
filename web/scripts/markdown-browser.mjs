@@ -4,7 +4,8 @@ import { testMermaidPan } from './mermaid-pan-browser.mjs';
 
 async function checkDiagram(host) {
   await host.scrollIntoViewIfNeeded();
-  await host.locator('details:not([open])').waitFor({ state: 'attached' });
+  assert.equal(await host.locator('details').count(), 0);
+  await host.getByRole('button', {name:'复制Mermaid 源代码', exact:true}).waitFor();
   const frame = host.locator('iframe');
   assert.equal(await frame.getAttribute('sandbox'), 'allow-scripts');
   const svg = frame.contentFrame().locator('svg').first();
@@ -69,6 +70,46 @@ export async function testRichMarkdown(page, origin, audit) {
   for (const kind of ['note', 'tip', 'important', 'warning', 'caution']) {
     assert.equal(await prose.locator('.markdown-alert-' + kind).count(), 1);
   }
+  assert.equal(await prose.locator('source-copy[data-kind=math]').count(), await equations.count());
+  assert.equal(await prose.locator('p source-copy[data-kind=math]').count(), 0);
+  for (const kind of ['code', 'math', 'mermaid']) {
+    const block = prose.locator(`source-copy[data-kind=${kind}]`).first();
+    const source = kind === 'mermaid' ? block.locator('xpath=..').locator('.mermaid-source code')
+      : kind === 'math' ? block.locator('annotation[encoding="application/x-tex"]') : block.locator('pre > code');
+    const expected = await source.textContent();
+    await block.locator('.source-copy-button').click();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), expected);
+    await page.locator('.toast[data-kind=success]').last().waitFor();
+  }
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('sloray:toast', {detail:{message:'动画验证',kind:'success'}})));
+  const toast = page.locator('.toast').filter({hasText:'动画验证'});
+  const enter = await toast.evaluate(node => ({...node.getAnimations()[0].effect.getTiming(), easing:getComputedStyle(node).animationTimingFunction}));
+  assert.equal(enter.duration, 350);
+  assert.equal(enter.easing, 'cubic-bezier(0.05, 0.7, 0.1, 1)');
+  await toast.getByRole('button', {name:'关闭通知'}).click();
+  const exit = await toast.evaluate(node => ({...node.getAnimations()[0].effect.getTiming(), easing:getComputedStyle(node).animationTimingFunction}));
+  assert.equal(exit.duration, 200);
+  assert.equal(exit.easing, 'cubic-bezier(0.3, 0, 0.8, 0.15)');
+  await toast.waitFor({state:'detached'});
+  for (const close of await page.locator('.toast .toast-close').all()) await close.click();
+  await page.waitForFunction(() => !document.querySelector('.toast'));
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('sloray:toast', {detail:{message:'自动关闭验证',kind:'success'}})));
+  const autoClose = page.locator('.toast').filter({hasText:'自动关闭验证'});
+  await autoClose.waitFor();
+  const shownAt = Date.now();
+  await autoClose.waitFor({state:'detached',timeout:4000});
+  assert.ok(Date.now() - shownAt >= 2000, 'success toast disappeared before it could be read');
+  await page.evaluate(() => document.querySelector('[data-comment-dialog]').showModal());
+  const dialog = page.locator('[data-comment-dialog]');
+  assert.equal(await dialog.evaluate(node => getComputedStyle(node).transitionTimingFunction), 'cubic-bezier(0.05, 0.7, 0.1, 1)');
+  await page.waitForTimeout(400);
+  await dialog.getByRole('button', {name:'关闭评论'}).click();
+  assert.ok(await dialog.evaluate(node => node.getAnimations().some(animation => animation.effect.getTiming().easing === 'cubic-bezier(0.3, 0, 0.8, 0.15)')));
+  await page.waitForTimeout(250);
+  await page.screenshot({path:'.dev-cache/source-copy-desktop.png'});
+  console.log('PASS 代码/独立公式/Mermaid 源码复制、行内公式无按钮、成功 Toast 2.5s 自动关闭、Toast 与评论框 MD3 进入/退出曲线');
   const originalViewport = page.viewportSize();
   await page.setViewportSize({width: 412, height: 823});
   await page.emulateMedia({reducedMotion:'no-preference'});
@@ -142,9 +183,11 @@ export async function testRichMarkdown(page, origin, audit) {
     await checkExpansion(editor, '[data-markdown-preview] details:not(mermaid-diagram details)', '[data-markdown-preview] details:not(mermaid-diagram details) > summary', 'prose-expand');
     await checkDiagram(preview.locator('mermaid-diagram'));
     await editor.locator('#body').fill('```mermaid\nunknownDiagram\n```');
-    const source = preview.locator('mermaid-diagram[data-state="error"] details[open] code');
-    await source.waitFor();
+    const source = preview.locator('mermaid-diagram[data-state="error"] .mermaid-source code');
+    await source.waitFor({state:'attached'});
     assert.equal((await source.textContent()).trim(), 'unknownDiagram');
+    await preview.getByRole('button', {name:'复制Mermaid 源代码', exact:true}).click();
+    assert.equal((await editor.evaluate(() => navigator.clipboard.readText())).trim(), 'unknownDiagram');
   } finally {
     await editor.close();
   }
@@ -153,7 +196,7 @@ export async function testRichMarkdown(page, origin, audit) {
   try {
     const reader = await fallback.newPage();
     await reader.goto(sampleUrl);
-    assert.equal(await reader.locator('.prose mermaid-diagram details[open] pre code').count(), 2);
+    assert.equal(await reader.locator('.prose mermaid-diagram .mermaid-source pre code').count(), 2);
     assert.equal(await reader.locator('.prose .markdown-alert').count(), 5);
     assert.equal(await reader.locator('.prose math[display="block"]').count(), 2);
     await reader.getByText('展开现场速记', {exact:true}).click();

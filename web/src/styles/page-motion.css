@@ -20,3 +20,27 @@
   @media (prefers-reduced-motion: no-preference) { .action-dialog[open] { animation: dialog-open var(--md-duration-medium-1) var(--md-easing-emphasized-decelerate); } }
   @keyframes dialog-open { from { transform: translateY(1rem) scale(.96); } to { transform: none; } }
 }
+
+/* Discrete display/overlay transitions keep closing comments modal until motion ends. */
+@layer layout {
+  @media (prefers-reduced-motion: no-preference) {
+    [data-comment-dialog] {
+      opacity: 0; transform: translateY(1rem) scale(.96);
+      transition: opacity var(--md-duration-short-4) var(--md-easing-emphasized-accelerate), transform var(--md-duration-short-4) var(--md-easing-emphasized-accelerate), display var(--md-duration-short-4) allow-discrete, overlay var(--md-duration-short-4) allow-discrete;
+    }
+    [data-comment-dialog][open] {
+      animation: none; opacity: 1; transform: none;
+      transition-duration: var(--md-duration-medium-3);
+      transition-timing-function: var(--md-easing-emphasized-decelerate);
+    }
+    [data-comment-dialog]::backdrop {
+      opacity: 0;
+      transition: opacity var(--md-duration-short-4) var(--md-easing-emphasized-accelerate), display var(--md-duration-short-4) allow-discrete, overlay var(--md-duration-short-4) allow-discrete;
+    }
+    [data-comment-dialog][open]::backdrop { opacity: 1; transition-duration: var(--md-duration-medium-3); transition-timing-function: var(--md-easing-emphasized-decelerate); }
+    @starting-style {
+      [data-comment-dialog][open] { opacity: 0; transform: translateY(1rem) scale(.96); }
+      [data-comment-dialog][open]::backdrop { opacity: 0; }
+    }
+  }
+}

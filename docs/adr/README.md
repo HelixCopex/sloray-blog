@@ -44,6 +44,7 @@
 | [0035](0035-smooth-page-focus-motion.md) | 正文原位 8px 聚焦、缓起步与持久衬底尺寸形变 | 已接受 |
 | [0036](0036-synchronized-surface-and-focus.md) | 衬底/聚焦共用时间线、剩余时长衔接与大尺寸交叉淡化 | 已接受 |
 | [0037](0037-unchanged-post-saves.md) | 无变更文章保存保持当前版本 | 已接受 |
+| [0038](0038-article-source-copy.md) | 正文源码复制按钮替代 Mermaid 源码折叠区 | 已接受 |
 
 配套文档：[deployment.md](../deployment.md)（部署手册）、
 [search.md](../search.md)（检索设计）、[media.md](../media.md)（媒体设计）。

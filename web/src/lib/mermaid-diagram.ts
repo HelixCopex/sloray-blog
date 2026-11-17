@@ -16,12 +16,7 @@ class MermaidDiagram extends HTMLElement {
   private readyFrame = 0;
 
   connectedCallback() {
-    const details = this.querySelector('details');
     this.listeners = new AbortController();
-    if (details) {
-      details.open = false;
-      details.addEventListener('toggle', () => this.toggleAttribute('data-source-open', details.open), { signal: this.listeners.signal });
-    }
     this.viewport = this.querySelector<HTMLElement>('.mermaid-viewport') ?? undefined;
     if (this.viewport) this.pan = bindMermaidPan(this, this.viewport);
     // Execute nearby engines ahead of scrolling, without rendering or measuring the drawing yet.
@@ -73,15 +68,10 @@ class MermaidDiagram extends HTMLElement {
   }
 
   private error() {
-    const details = this.querySelector('details');
     this.engine?.destroy(); this.engine = undefined;
     delete this.dataset.engine;
     this.dataset.state = 'error'; this.pan?.refresh();
     this.viewport?.removeAttribute('aria-busy');
-    if (details) {
-      details.open = true;
-      details.querySelector('summary')!.textContent = '图表未能显示 · 查看 Mermaid 源码';
-    }
   }
 
   private receive(result: MermaidResult) {
@@ -102,13 +92,11 @@ class MermaidDiagram extends HTMLElement {
         if (this.isConnected && request === this.request) { this.dataset.state = 'ready'; this.pan?.refresh(); }
       });
     });
-    this.querySelector('details summary')!.textContent = 'Mermaid 图表源码';
   }
 
   private async draw() {
-    const details = this.querySelector('details');
-    const source = details?.querySelector('pre > code')?.textContent;
-    if (!details || source == null) return;
+    const source = this.querySelector('.mermaid-source code')?.textContent;
+    if (source == null) return;
     const style = getComputedStyle(this);
     const token = (name: string) => style.getPropertyValue(name).trim();
     const colors = {

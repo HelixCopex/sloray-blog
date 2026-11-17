@@ -2121,3 +2121,99 @@ PASS 42 份原始报告：38 份四项 >=90，4 份 noindex 登录/安装页前�
 `.dev-cache/performance-20261118/lighthouse/`，其余日志与逐份核对输出位于同级验证目录。
 逐份核对了报告存在、原始四项评分、设备、冷缓存、默认模拟、noindex 例外及完整页面矩阵。
 未递增版本，未推进 main、创建发布标签或执行远程 push CI。
+
+
+## 正文源码复制与 Toast/评论动效（2026-11-18）
+
+代码块、独立公式与 Mermaid 复用右上角 `code_xml` 源码复制按钮；默认弱化，悬停和键盘聚焦时
+呈现按钮背景，触屏保持可见。行内公式不添加按钮。Mermaid 移除源码折叠区；无脚本时显示
+源码，绘图失败时仍可复制。实时预览替换内容后，复制与图表事件自动重新绑定。
+
+复制结果复用已有 Toast。成功/普通提示停留 2500ms，警告/错误停留 6000ms，悬停或聚焦暂停
+自动关闭。Toast 和评论框使用 Material 3 emphasized-decelerate（350ms）进入、
+emphasized-accelerate（200ms）退出，保留 reduced-motion 支持。交互决定见 ADR-0038。
+
+实际执行通过：
+
+```text
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+./scripts/check-architecture.sh
+  advisories ok, bans ok, licenses ok, sources ok
+  结果：全部通过
+cargo build --locked --bin sloray
+pnpm --dir web run api:check
+pnpm --dir web run test
+  ℹ tests 37
+  ℹ pass 37
+  ℹ fail 0
+pnpm --dir web run check
+  Result (130 files):
+  - 0 errors
+  - 0 warnings
+  - 0 hints
+pnpm --dir web run build
+  [build] Complete!
+SLORAY_TEST_MARKDOWN=only python3 scripts/smoke-browser.py
+  PASS 代码/独立公式/Mermaid 源码复制、行内公式无按钮、成功 Toast 2.5s 自动关闭、Toast 与评论框 MD3 进入/退出曲线
+```
+
+浏览器回归使用隔离数据库和真实登录，另覆盖 Mermaid 沙盒、桌面/手机图表拖动、320/768/1280px
+宽度、深色主题、实时预览、错误图表源码复制、无脚本阅读、目录/正文折叠区与 axe 审计。
+日志保存在 `.dev-cache/source-copy-20261118/`。
+
+开发服务验收也实际访问运行中的 4321 端口，确认：
+
+```text
+/posts/hello HTTP 200
+/src/styles/source-copy.css HTTP 200
+/src/lib/source-copy.ts HTTP 200
+MarkdownBody script HTTP 200
+```
+
+本次写文件期间，组件曾先引用尚未创建的 CSS，现有 Astro/Vite 开发进程缓存了失败的 SSR
+模块加载。文件补齐后，通过触发 MarkdownBody.astro 重新编译恢复文章页面，未重启用户的
+开发进程。后续添加新模块时先创建依赖文件，再更新导入者，避免同类热更新窗口。
+
+本轮工具版本为 Rust 1.98.1、Node 26.13.1、pnpm 12.21.0、Lighthouse 13.6.0、Chromium 151。
+最终生产构建的全量手机/桌面审计保留冷缓存与默认网络/CPU 模拟；独立测试库通过真实会话
+覆盖后台。登录/安装页继续保留 noindex，仅 SEO 评分按既定规则豁免；404 与 303 响应单列验证。
+
+实际最终全量命令与输出：
+
+```text
+python3 scripts/lighthouse.py --profiles mobile desktop --minimum 90 --output .dev-cache/lighthouse-source-copy-final-20261118
+PASS 42 份报告，评分门槛 90，0 份未达标（含缺失或无效评分）；登录/安装页保留 noindex，SEO 单列
+PASS 42 份原始报告：38 份四项 >=90，4 份 noindex 登录/安装页前三项 >=90、原始 SEO 60；6 项 HTTP 响应检查。
+```
+
+| 页面/状态 | 手机：性能 / 无障碍 / 最佳实践 / SEO | 桌面：性能 / 无障碍 / 最佳实践 / SEO |
+|---|---|---|
+| home | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| article | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| about | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| page | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| tag | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| search | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| search-results | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| search-empty | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| login | 100 / 100 / 100 / 60 | 100 / 100 / 100 / 60 |
+| setup | 100 / 100 / 100 / 60 | 100 / 100 / 100 / 60 |
+| posts | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| post-new | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| post-edit | 97 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| pages | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| page-new | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| page-edit | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| comments | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| media | 100 / 98 / 100 / 100 | 93 / 98 / 100 / 100 |
+| themes | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| users | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| settings | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+
+登录/安装页原始 SEO 均为 60，仅因有意 noindex 单列；其余适用项逐页、逐设备达标。
+桌面媒体库 CLS 0.1553 是既有独立问题，本次评分通过不代表所有 Core Web Vitals 达标。
+完整 HTML/JSON、summary.json 与 response-checks.json 保存在
+`.dev-cache/lighthouse-source-copy-final-20261118/`，逐份核对了完整页面矩阵、报告存在、实际四项
+分数、冷缓存及默认限速。未递增版本，未推进 main 或执行远程 push CI。

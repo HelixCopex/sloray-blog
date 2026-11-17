@@ -1,8 +1,6 @@
 @layer material, layout, components;
 @layer layout {
   mermaid-diagram { display: block; position: relative; margin-block: 1rem; }
-  .prose mermaid-diagram details { margin: 0; border: 0; padding: 0; background: transparent; }
-  .prose mermaid-diagram summary { font-size: .875rem; }
   .mermaid-figure {
     display: none;
     position: relative;
@@ -43,9 +41,9 @@
   mermaid-diagram:not([data-state=ready]) iframe { opacity: 0; filter: blur(24px); }
   @media screen and (scripting: enabled) {
     .mermaid-figure { display: block; }
-    mermaid-diagram:not([data-state=ready], [data-state=error], [data-source-open]) details > markdown-disclosure { display: none; }
+    .mermaid-source { display: none; }
     mermaid-diagram[data-state=error] .mermaid-placeholder::after {
-      content: '图表暂时无法显示，请查看下方源码';
+      content: '图表暂时无法显示，请使用右上角按钮复制源码';
       color: var(--on-surface-variant);
     }
     mermaid-diagram[data-state=error] .mermaid-placeholder { filter: none; background: transparent; display: grid; place-items: center; }
@@ -59,7 +57,7 @@
     mermaid-diagram[data-state=ready] .mermaid-figure { display: block; }
     mermaid-diagram[data-state=ready] .mermaid-viewport { max-block-size: none; overflow: visible; }
     .mermaid-pan { display: none; }
-    mermaid-diagram[data-state=ready] details { display: none; }
+    mermaid-diagram[data-state=ready] .mermaid-source { display: none; }
   }
   @media (forced-colors: active) { .mermaid-figure { outline: 1px solid CanvasText; } .mermaid-pan { border: 1px solid ButtonText; } }
 }
