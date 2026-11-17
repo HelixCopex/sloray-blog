@@ -7,7 +7,7 @@ let admin = false;
 try { admin = (await serverSession(Astro)).user?.role === 'admin'; } catch { /* 显示登录入口。 */ }
 if (!admin) Astro.response.status = 403;
 ---
-<AdminLayout title="主题 · 管理后台"><PageHeader title="主题" icon="palette" description="管理 JSON＋CSS 主题包，预览颜色、字体和页面布局。" />{admin ? <div class="theme-workbench-shell"><ThemeWorkbench server:defer><p role="status" slot="fallback">正在读取主题库…</p></ThemeWorkbench></div> : <p>请使用管理员账号<a href="/login" data-astro-reload>登录</a>。</p>}</AdminLayout>
+<AdminLayout title="主题 · 管理后台"><PageHeader title="主题" description="管理 JSON＋CSS 主题包，预览颜色、字体和页面布局。" />{admin ? <div class="theme-workbench-shell"><ThemeWorkbench server:defer><p role="status" slot="fallback">正在读取主题库…</p></ThemeWorkbench></div> : <p>请使用管理员账号<a href="/login" data-astro-reload>登录</a>。</p>}</AdminLayout>
 <style>
   /* Keep the footer below the first viewport while the deferred workspace arrives. */
   .theme-workbench-shell { min-block-size: 100svh; }

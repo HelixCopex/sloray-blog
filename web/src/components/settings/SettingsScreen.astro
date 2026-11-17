@@ -9,7 +9,7 @@ const { model } = Astro.props;
 const identity = model.settings?.identity;
 ---
 <div class="settings-page">
-  <PageHeader title="设置" icon="settings" description="管理站点标识、公开地址与媒体服务。" />
+  <PageHeader title="设置" description="管理站点标识、公开地址与媒体服务。" />
   {model.error && <p class="notice err" role="alert">{model.error}</p>}
   {model.notice && <p class="notice ok" role="status">{model.notice}</p>}
   {!model.settings && <p>数据库不可用时，可通过<a href="/setup" data-astro-reload>安装与救急向导</a>恢复连接。</p>}
