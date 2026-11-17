@@ -17,7 +17,7 @@
   .media-file-input::file-selector-button:hover { background: color-mix(in srgb, var(--on-secondary-container) 8%, var(--secondary-container)); }
   .media-file-input:disabled::file-selector-button { opacity: .38; cursor: default; }
   [data-upload-list] { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: .5rem; }
-  [data-upload-list] li { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; font-size: .875rem; padding-block: .5rem; border-bottom: 1px solid var(--outline-variant); overflow-wrap: anywhere; }
+  [data-upload-list] li { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; font-size: .875rem; padding: .75rem 1rem; border-radius: 12px; background: var(--surface-high); overflow-wrap: anywhere; }
   [data-upload-list] li > :first-child { min-width: 0; }
   .media-upload-name { overflow-wrap: anywhere; }
   [data-upload-list] li > :last-child { flex-shrink: 0; color: var(--fg-muted); }

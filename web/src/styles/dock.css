@@ -62,7 +62,7 @@
     .site-dock[data-ready]:not([data-disclosure="closed"]) .dock-rail-surface { opacity: 1; }
     .site-dock[data-ready]:not([data-disclosure="closed"]) .dock-base-surface { right: 56px; }
     header.site .site-dock nav a,.dock-tool { flex-basis: 48px; width: 48px; min-width: 48px; height: 48px; min-height: 48px; }
-    footer.site { padding-bottom: calc(7rem + env(safe-area-inset-bottom)); }
+    footer.site { margin-bottom: calc(7rem + env(safe-area-inset-bottom)); }
     main { scroll-margin-bottom: 7rem; }
     :root { scroll-padding-bottom: 7rem; }
   }

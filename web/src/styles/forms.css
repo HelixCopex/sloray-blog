@@ -23,7 +23,7 @@ main { width: min(100%, 960px); margin: 2.5rem auto; padding: 0 1.5rem; }
 .settings-help a { color: inherit; }
 .checkbox-field { display: flex; align-items: center; gap: .75rem; min-height: 48px; font-weight: 400; }
 .checkbox-field input { flex: 0 0 24px; margin: 0; }
-.settings-footer { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 2rem 0; padding-top: 1.5rem; border-top: 1px solid var(--outline-variant); }
+.settings-footer { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin: 2rem 0; padding: 1.25rem 1.5rem; border-radius: var(--radius); background: var(--surface-container); }
 .settings-footer p { margin: 0; color: var(--fg-muted); font-size: .875rem; }
 .settings-footer form { flex-shrink: 0; }
 .settings-footer button { margin: 0; }

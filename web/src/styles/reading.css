@@ -12,6 +12,8 @@
   .reading-summary:empty { display: none; }
   .reading-page { width: 100%; }
   .reading-header,.reading-content { min-width: 0; max-width: min(100%, var(--reading-width), 760px); }
+  .reading-header h1 { font-weight: 700; }
+  .reading-content > .prose { padding: clamp(1rem, 3vw, 2rem); border-radius: 24px; background: var(--surface-low); }
   .reading-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   .reading-toc { display: block; width: 100%; position: sticky; top: .75rem; align-self: start; order: -1; z-index: 15; }
   .reading-toc details { border-radius: 24px; background: var(--surface-container); }
@@ -103,6 +105,7 @@
     .toc-caption { display: flex; padding-inline: 1rem; }
   }
   @media (forced-colors: active) {
+    .reading-content > .prose { outline: 1px solid CanvasText; }
     .reading-toc details { border: 1px solid CanvasText; }
     .reading-toc a[aria-current="location"] { outline: 2px solid Highlight; outline-offset: -4px; }
   }

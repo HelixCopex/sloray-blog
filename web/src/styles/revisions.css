@@ -17,7 +17,7 @@
 .revision-card details[open] summary .icon { rotate: 0deg; }
 .revision-card h3 { margin: .75rem 0; font-size: 1rem; }
 .revision-title-diff p { margin: 0; padding: .5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
-.revision-diff { overflow: auto; max-height: 28rem; border: 1px solid var(--outline-variant); border-radius: 12px; font-family: var(--font-mono); font-size: .875rem; }
+.revision-diff { overflow: auto; max-height: 28rem; border-radius: 12px; background: var(--surface-container); font-family: var(--font-mono); font-size: .875rem; }
 .diff-row { display: grid; grid-template-columns: 4ch 1ch minmax(0, 1fr); gap: .5rem; padding: .25rem .5rem; min-height: 1.75rem; }
 .diff-row:not(.diff-skip) { font-weight: 700; }
 .diff-line, .diff-text { font-weight: 400; }

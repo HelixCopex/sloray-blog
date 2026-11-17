@@ -60,7 +60,7 @@ export async function testMarkdownNavigation(browser, origin) {
     assert.equal(await diagram.locator('.mermaid-viewport').evaluate(node => node.clientHeight), loading.height);
     assert.ok(await diagram.locator('iframe').evaluate(node => node.getAnimations().some(animation => animation instanceof CSSTransition && animation.transitionProperty === 'filter')), 'diagram did not focus after loading');
     const weights = await page.locator('.reading-header h1, .prose h2, .prose h3').evaluateAll(nodes => nodes.map(node => Number(getComputedStyle(node).fontWeight)));
-    assert.ok(weights.length > 2 && weights.every(weight => weight >= 500), 'heading weights: ' + weights);
+    assert.ok(weights.length > 2 && weights.every(weight => weight >= 700), 'heading weights: ' + weights);
     for (const width of [320, 768, 1280]) {
       await page.setViewportSize({width,height:823});
       await checkFit();

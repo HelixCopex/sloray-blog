@@ -1852,3 +1852,56 @@ PASS Astro dev 实际页面、同源 API/登录/探针代理、设置公共布�
 
 构建保留既有上游 MDX 的 `MODULE_LEVEL_DIRECTIVE` 警告。本轮未新增依赖、迁移或版本更改，
 未推送、执行远程 CI 或发布。
+
+## Bold 标题、细长标签与背景岛屿（2026-11-16）
+
+正文前两级标题、文章标题及脚注标题采用 700 字重。标签改为无描边的圆角填色胶囊，
+可见高度 32px，完整链接仍有 48px 点击高度，并支持长标签换行和键盘焦点。
+
+正文使用浅层圆角背景，脚注、评论及评论条目使用不同深度的表面色，页脚成为独立背景岛屿。
+删除这些区域之间的分割线，Markdown 水平分隔保留语义并以留白显示。
+后台内容列表、编辑器、编排工具栏、上传条目、修订和设置页尾也改用填色分层。
+表格通过表头和交替行背景区分，嵌套引文采用圆角底色。控件焦点及强制配色的可识别边界仍保留。
+手机 Dock 的底部避让放在页脚外侧，避免页脚背景被拉成大块空白。
+
+实际执行：
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+cargo build --locked --bin sloray
+./scripts/check-architecture.sh
+pnpm --dir web run api:check
+pnpm --dir web run test
+pnpm --dir web run check
+pnpm --dir web run build
+SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-browser.py
+SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-dev.py
+git diff --check
+```
+
+Rust 65 项、前端 35 项测试及全站 Chromium/axe 回归通过。既有导航回归将标题字重断言提高到 700，
+继续验证 Mermaid 聚焦/缩放、目录与正文展开栏动画、历史导航和无 JS 阅读。
+另在隔离库创建带标签、嵌套引文、表格、脚注和已审核评论的文章，检查 1280px 浅色、412px 浅/深色和
+320px 深色四种布局；全部无横向溢出、无 WCAG AA 违规，相关岛屿边框计算值均为 0。
+人工查看桌面浅色全文和手机深色页尾截图，截图保存在 `.dev-cache/island-surfaces/`，
+全站浏览器输出保存在 `.dev-cache/island-surfaces-browser.log`。
+
+实际输出摘录：
+
+```text
+ℹ tests 35
+ℹ pass 35
+ℹ fail 0
+Result (111 files):
+- 0 errors
+- 0 warnings
+- 0 hints
+advisories ok, bans ok, licenses ok, sources ok
+结果：全部通过
+PASS 首页局部导航/历史往返/刷新后的 Mermaid 模糊聚焦、稳定占位、320/768/1280px 自适应图宽与前两级标题字重
+PASS island appearance {"width":320,"scheme":"dark","weights":["700","700","700","700"],"touch":48,"capsule":32,"radius":"999px","surfaces":[{"selector":".reading-content > .prose","fill":"color(srgb 0.0845098 0.0923529 0.111961)","borders":["0px","0px","0px","0px"]},{"selector":".prose .footnotes","fill":"rgb(30, 32, 37)","borders":["0px","0px","0px","0px"]},{"selector":".discussion","fill":"rgb(30, 32, 37)","borders":["0px","0px","0px","0px"]},{"selector":"footer.site","fill":"color(srgb 0.0845098 0.0923529 0.111961)","borders":["0px","0px","0px","0px"]}],"overflow":false}
+```
+
+构建保留既有上游 MDX 的 `MODULE_LEVEL_DIRECTIVE` 警告。本轮无依赖、迁移和版本变更，未推送或发布。

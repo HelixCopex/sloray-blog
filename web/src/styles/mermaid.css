@@ -1,7 +1,7 @@
 @layer material, layout, components;
 @layer layout {
   mermaid-diagram { display: block; position: relative; margin-block: 1rem; }
-  .prose mermaid-diagram details { margin: 0; border: 0; padding: 0; }
+  .prose mermaid-diagram details { margin: 0; border: 0; padding: 0; background: transparent; }
   .prose mermaid-diagram summary { font-size: .875rem; }
   .mermaid-viewport {
     display: none;
