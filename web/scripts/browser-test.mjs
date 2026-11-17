@@ -12,6 +12,8 @@ import { testRevisions } from './revisions-browser.mjs';
 import { testMediaBatch } from './media-browser.mjs';
 import { testLoginDesign, testSettingsDesign } from './forms-browser.mjs';
 import { testWidgetReservations } from './widget-reservation-browser.mjs';
+import { testDockSearch } from './dock-search-browser.mjs';
+import { testDialogMotion } from './dialog-motion-browser.mjs';
 import { testMermaidPreload } from './mermaid-preload-browser.mjs';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
@@ -37,7 +39,10 @@ async function audit() {
   check(await page.locator('h1').count() === 1, 'single h1 required');
 }
 try {
-  if (process.env.SLORAY_TEST_PERFORMANCE === 'only') {
+  if (process.env.SLORAY_TEST_DIALOGS === 'only') {
+    await testDockSearch(browser, origin, axeSource);
+    await testDialogMotion(browser, origin, axeSource);
+  } else if (process.env.SLORAY_TEST_PERFORMANCE === 'only') {
     await testWidgetReservations(browser, origin);
     await testMermaidPreload(browser, origin);
   } else if (process.env.SLORAY_TEST_MARKDOWN === 'only') {
@@ -78,6 +83,8 @@ try {
   await audit();
   await page.emulateMedia({colorScheme:'dark'}); await audit();
   await page.emulateMedia({colorScheme:'light'});
+  await testDockSearch(browser, origin, axeSource);
+  await testDialogMotion(browser, origin, axeSource);
   await testExperience(page, origin, audit);
   await testDock(browser, origin);
   await testMotion(page, origin, audit);
@@ -102,8 +109,8 @@ try {
   await page.locator('.discussion[data-bound=true]').waitFor();
   check(await page.evaluate(() => window.__navigationProof) === 'persistent', 'history navigation reloaded page');
   await page.getByRole('link', { name:'搜索',exact:true }).click();
-  await page.locator('#search-dialog-q').fill('浏览器');
-  await page.getByRole('button', {name:'搜索',exact:true}).click();
+  await page.locator('#dock-search-q').fill('浏览器');
+  await page.locator('#dock-search-q').press('Enter');
   await page.getByRole('link', {name:'浏览器测试文章',exact:true}).waitFor();
   await audit();
   console.log('PASS 浏览器局部导航、前进后退、评论提交、中文搜索、SEO 与公开页 axe 检查');

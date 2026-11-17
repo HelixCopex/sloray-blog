@@ -8,7 +8,7 @@ export function disclosureTiming(element: Element, open: boolean) {
   const style = getComputedStyle(element);
   return {
     duration: motionDuration(style, open ? '--md-duration-medium-3' : '--md-duration-short-4'),
-    easing: style.getPropertyValue(open ? '--md-easing-emphasized-decelerate' : '--md-easing-emphasized-accelerate').trim(),
+    easing: style.getPropertyValue(open ? '--md-easing-emphasized-decelerate' : '--md-easing-standard').trim(),
   };
 }
 export type DisclosureTiming = ReturnType<typeof disclosureTiming>;

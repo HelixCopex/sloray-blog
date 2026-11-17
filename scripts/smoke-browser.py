@@ -87,6 +87,7 @@ with objects_module.Objects() as objects, App() as app:
                      'SLORAY_TEST_DOCK':os.environ.get('SLORAY_TEST_DOCK',''),
                      'SLORAY_TEST_MOTION':os.environ.get('SLORAY_TEST_MOTION',''),
                      'SLORAY_TEST_SETTINGS':os.environ.get('SLORAY_TEST_SETTINGS','')}
+        env['SLORAY_TEST_DIALOGS'] = os.environ.get('SLORAY_TEST_DIALOGS', '')
         env['SLORAY_TEST_MARKDOWN'] = os.environ.get('SLORAY_TEST_MARKDOWN', '')
         env['SLORAY_TEST_PERFORMANCE'] = os.environ.get('SLORAY_TEST_PERFORMANCE', '')
         if os.environ.get('SLORAY_TEST_ZEN') != 'only':

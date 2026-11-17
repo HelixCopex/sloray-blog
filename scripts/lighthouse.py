@@ -162,6 +162,8 @@ def seed(app, objects, theme_file=None):
     return [
         ("home", "/", "河岸观测手记", False, 200),
         ("article", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
+        ("search-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
+        ("comment-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
         ("about", "/about", "关于", False, 200),
         ("page", "/reading", "阅读指南", False, 200),
         ("tag", "/tags/观测", "标签：观测", False, 200),
@@ -258,10 +260,18 @@ def main():
                                 "--chrome-flags=--headless --disable-dev-shm-usage", "--quiet",
                                 "--only-categories=performance,accessibility,best-practices,seo",
                                 "--output=json", "--output=html", f"--output-path={prefix}"]
+                            ui_state = name.removesuffix("-open") if name in ("search-open", "comment-open") else None
+                            if ui_state:
+                                command.append(f"--config-path={ROOT / 'scripts/lighthouse-ui-state.mjs'}")
                             if profile == "desktop":
                                 command.append("--preset=desktop")
+                            audit_env = os.environ | {"CHROME_PATH": chrome}
+                            if ui_state:
+                                prefix.with_suffix(".state.json").unlink(missing_ok=True)
+                                audit_env |= {"SLORAY_LIGHTHOUSE_UI_STATE": ui_state, "SLORAY_LIGHTHOUSE_PROFILE": profile,
+                                              "SLORAY_LIGHTHOUSE_UI_STATE_OUTPUT": str(prefix.with_suffix(".state.json"))}
                             with prefix.with_suffix(".log").open("w") as stream:
-                                subprocess.run(command, cwd=ROOT, env=os.environ | {"CHROME_PATH": chrome},
+                                subprocess.run(command, cwd=ROOT, env=audit_env,
                                                stdout=stream, stderr=subprocess.STDOUT, check=True)
                             report = json.loads(prefix.with_suffix(".report.json").read_text())
                             assert not report.get("runtimeError"), report.get("runtimeError")
@@ -276,6 +286,11 @@ def main():
                             assert response.status == status, (name, response.status, status)
                             assert marker in html, (name, "找不到页面标记", marker)
                             conn.close()
+                            state = None
+                            if ui_state:
+                                state = json.loads(prefix.with_suffix(".state.json").read_text())
+                                assert state == {"kind": ui_state, "phase": "open", "visible": True,
+                                                 "modal": ui_state == "comment"}, state
                             audits = report["audits"]
                             excluded = {}
                             if name in ("login", "setup"):
@@ -290,6 +305,8 @@ def main():
                                 "tbt_ms": round(audits["total-blocking-time"]["numericValue"]),
                                 "cls": audits["cumulative-layout-shift"]["numericValue"],
                                 "report": str(prefix.with_suffix(".report.html"))}
+                            if state:
+                                result["ui_state"] = state
                             results.append(result)
                             (args.output / "summary.json").write_text(json.dumps(results, ensure_ascii=False, indent=2) + "\n")
                             score_text = " ".join(f"{key}={value}" for key, value in scores.items())

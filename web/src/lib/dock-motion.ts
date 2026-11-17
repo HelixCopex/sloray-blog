@@ -1,3 +1,5 @@
+import { motionDuration } from './motion-tokens';
+
 const controls = 'nav a, .dock-context > *, .dock-tools > *, [data-dock-toggle]';
 
 interface ItemFrame {
@@ -114,7 +116,7 @@ export class DockMotion {
       this.layer.append(copy);
       this.animations.push(copy.animate([
         { opacity: old.opacity, filter: 'blur(0px)' }, { opacity: 0, filter: 'blur(24px)' },
-      ], { duration: Math.min(duration, 160), easing: style.getPropertyValue('--md-easing-standard').trim(), fill: 'both', id: 'dock-item-exit' }));
+      ], { duration: Math.min(duration, motionDuration(style, '--md-duration-short-4')), easing: style.getPropertyValue('--md-easing-standard').trim(), fill: 'both', id: 'dock-item-exit' }));
     }
     if (this.layer) this.dock.append(this.layer);
     if (!this.animations.length) return Promise.resolve(true);

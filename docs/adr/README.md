@@ -45,6 +45,7 @@
 | [0036](0036-synchronized-surface-and-focus.md) | 衬底/聚焦共用时间线、剩余时长衔接与大尺寸交叉淡化 | 已接受 |
 | [0037](0037-unchanged-post-saves.md) | 无变更文章保存保持当前版本 | 已接受 |
 | [0038](0038-article-source-copy.md) | 正文源码复制按钮替代 Mermaid 源码折叠区 | 已接受 |
+| [0039](0039-dock-search-and-comment-transform.md) | Dock 轻量搜索、评论形变与 Standard 收回动效 | 已接受 |
 
 配套文档：[deployment.md](../deployment.md)（部署手册）、
 [search.md](../search.md)（检索设计）、[media.md](../media.md)（媒体设计）。

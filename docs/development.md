@@ -232,7 +232,7 @@ SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" \
 
 `lighthouse.py` 使用 Lighthouse 13.6.0 和 Playwright Chromium，依次审计生产构建的手机、桌面页面。
 每份报告使用新 SSR 进程和冷浏览器，保留默认网络/CPU 模拟；不要同时运行构建或其它浏览器测试。
-它在隔离库创建带封面的完整 Markdown、五份修订、页面、评论、作者、主题和媒体，
+审计清单包含 `search-open` 与 `comment-open`：审计脚本在正常加载时点击真实入口，记录 `.state.json` 验证展开状态后再检查无障碍，不能以普通正文评分代替。它在隔离库创建带封面的完整 Markdown、五份修订、页面、评论、作者、主题和媒体，
 通过正常安装生成的会话审计真实后台，结束后删除测试库。开发库内容不会改动。
 `--theme /绝对路径/主题包.json` 可在测试库启用导出的当前主题；`--pages article post-edit themes`
 和 `--profiles mobile --runs 3` 可复测重点页面，但不能替代提交前的完整手机/桌面矩阵。
@@ -291,4 +291,4 @@ Dock、站点标识与首页编排的隔离验收：`SLORAY_TEST_DATABASE_URL=..
 页面 Dock、弹窗及图标迁移验收：先 `cargo build --locked` 和 `cd web && pnpm run build`，
 然后以 `SLORAY_TEST_DATABASE_URL` 指向测试服务运行 `scripts/smoke-pages.py`、
 `scripts/smoke-migrations.py` 和 `scripts/smoke-browser.py`。这些脚本使用独立临时数据库。
-浏览器回归覆盖持久节点/动画时间线、320px Dock、搜索先弹窗后切页、评论草稿取消离开、后台保存/发布/删除。
+浏览器回归覆盖持久节点/动画时间线、320px Dock、搜索非模态展开后回车查询、评论草稿取消离开、后台保存/发布/删除。

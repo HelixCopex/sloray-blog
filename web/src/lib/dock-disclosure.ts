@@ -36,12 +36,12 @@ export class DockDisclosure {
     if (!animate || !mobile || matchMedia('(prefers-reduced-motion: reduce)').matches) { this.settle(open && mobile); return; }
     if (open === (this.dock.dataset.expanded === 'true')) return;
     const revision = ++this.revision, before = this.motion.capture();
-    const curve = open ? '--md-easing-emphasized-decelerate' : '--md-easing-emphasized-accelerate';
+    const curve = open ? '--md-easing-emphasized-decelerate' : '--md-easing-standard';
     const hadExtras = this.dock.dataset.disclosure === 'open';
     this.dock.dataset.expanded = String(open);
     this.dock.dataset.disclosure = !open && !hadExtras ? 'closed' : 'moving';
     this.sync();
-    const finished = await this.motion.play(before, !open && hadExtras ? 160 : 200, true, curve);
+    const finished = await this.motion.play(before, disclosureTiming(this.dock, false).duration, true, curve);
     if (!finished || revision !== this.revision || !this.dock.isConnected || !open && !hadExtras) return;
     const next = this.motion.capture();
     this.dock.dataset.disclosure = open ? 'open' : 'closed';

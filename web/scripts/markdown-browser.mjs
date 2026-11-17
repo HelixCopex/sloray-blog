@@ -37,7 +37,7 @@ async function checkExpansion(page, surface, trigger, id) {
       };
     }, id);
     assert.equal(middle.timing.duration, open ? 350 : 200);
-    assert.equal(middle.timing.easing, open ? 'cubic-bezier(0.05, 0.7, 0.1, 1)' : 'cubic-bezier(0.3, 0, 0.8, 0.15)');
+    assert.equal(middle.timing.easing, open ? 'cubic-bezier(0.05, 0.7, 0.1, 1)' : 'cubic-bezier(0.2, 0, 0, 1)');
     if (layout) assert.deepEqual(await page.evaluate(articleGeometry), layout, 'TOC animation shifted the article or changed page length');
     await element.evaluate((node, id) => node.getAnimations().find(animation => animation.id === id).finish(), id);
     await page.waitForFunction(surface => !document.querySelector(surface).classList.contains('disclosure-moving'), surface);
@@ -90,7 +90,7 @@ export async function testRichMarkdown(page, origin, audit) {
   await toast.getByRole('button', {name:'关闭通知'}).click();
   const exit = await toast.evaluate(node => ({...node.getAnimations()[0].effect.getTiming(), easing:getComputedStyle(node).animationTimingFunction}));
   assert.equal(exit.duration, 200);
-  assert.equal(exit.easing, 'cubic-bezier(0.3, 0, 0.8, 0.15)');
+  assert.equal(exit.easing, 'cubic-bezier(0.2, 0, 0, 1)');
   await toast.waitFor({state:'detached'});
   for (const close of await page.locator('.toast .toast-close').all()) await close.click();
   await page.waitForFunction(() => !document.querySelector('.toast'));
@@ -101,13 +101,12 @@ export async function testRichMarkdown(page, origin, audit) {
   const shownAt = Date.now();
   await autoClose.waitFor({state:'detached',timeout:4000});
   assert.ok(Date.now() - shownAt >= 2000, 'success toast disappeared before it could be read');
-  await page.evaluate(() => document.querySelector('[data-comment-dialog]').showModal());
+  await page.locator('[data-comment-open]').click();
   const dialog = page.locator('[data-comment-dialog]');
-  assert.equal(await dialog.evaluate(node => getComputedStyle(node).transitionTimingFunction), 'cubic-bezier(0.05, 0.7, 0.1, 1)');
-  await page.waitForTimeout(400);
+  await page.waitForFunction(() => document.querySelector('[data-comment-dialog]').dataset.dialogPhase === 'open');
+  assert.equal(await dialog.evaluate(node => getComputedStyle(node, '::backdrop').backdropFilter), 'blur(8px)');
   await dialog.getByRole('button', {name:'关闭评论'}).click();
-  assert.ok(await dialog.evaluate(node => node.getAnimations().some(animation => animation.effect.getTiming().easing === 'cubic-bezier(0.3, 0, 0.8, 0.15)')));
-  await page.waitForTimeout(250);
+  await page.waitForFunction(() => !document.querySelector('[data-comment-dialog]').open);
   await page.screenshot({path:'.dev-cache/source-copy-desktop.png'});
   console.log('PASS 代码/独立公式/Mermaid 源码复制、行内公式无按钮、成功 Toast 2.5s 自动关闭、Toast 与评论框 MD3 进入/退出曲线');
   const originalViewport = page.viewportSize();

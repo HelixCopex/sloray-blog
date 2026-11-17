@@ -55,6 +55,7 @@ class SiteDock extends HTMLElement {
     mobile.addEventListener('change', settle, { signal });
     document.addEventListener('keydown', event => { if (event.key === 'Escape' && this.dataset.expanded === 'true') { void this.disclosure.set(false); this.querySelector<HTMLElement>('[data-dock-toggle]')?.focus(); } }, { signal });
     document.addEventListener('pointerdown', event => {
+      if (document.querySelector('dialog:modal')) return;
       if (!this.contains(event.target as Node) && this.dataset.expanded === 'true' && !(event.target as Element).closest('a[href]')) void this.disclosure.set(false);
     }, { signal });
     document.addEventListener('editor:sync', () => this.syncEditor(), { signal });

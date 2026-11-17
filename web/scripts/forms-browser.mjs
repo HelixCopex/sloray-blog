@@ -60,9 +60,10 @@ export async function testToastDesign(page, audit) {
   }
   await page.locator('.toast[data-kind=error] .toast-close').focus();
   await page.keyboard.press('Enter');
-  assert.equal(await page.locator('.toast[data-kind=error]').count(), 0);
+  await page.locator('.toast[data-kind=error]').waitFor({state:'detached'});
   assert.ok(await page.locator('#email').evaluate(node => node === document.activeElement), 'closing a focused notification must restore focus');
-  while (await page.locator('.toast-close').count()) await page.locator('.toast-close').first().click();
+  for (const close of await page.locator('.toast-close').all()) await close.click();
+  await page.waitForFunction(() => !document.querySelector('.toast'));
   await page.setViewportSize({width:1280,height:720});
   await page.emulateMedia({colorScheme:'light'});
 }

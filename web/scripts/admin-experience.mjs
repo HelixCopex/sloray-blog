@@ -85,7 +85,7 @@ export async function testAdminChrome(page, origin, audit) {
   const modalNotice = page.locator('.toast[data-kind=error]').filter({hasText:'1 张上传失败'});
   await modalNotice.waitFor();
   await modalNotice.getByRole('button',{name:'关闭通知',exact:true}).click();
-  check(await modalNotice.count() === 0, 'toast above a modal cannot be dismissed');
+  await modalNotice.waitFor({state:'detached'});
   await page.locator('#media-picker').getByRole('button',{name:'关闭',exact:true}).click();
   await page.locator('#title').fill('不可达图片仍可保存'); await page.locator('#slug').fill('unreachable-image');
   await page.locator('#body').fill('![离线图片](/unreachable-test-image.png)');

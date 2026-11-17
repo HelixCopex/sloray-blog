@@ -2217,3 +2217,110 @@ PASS 42 份原始报告：38 份四项 >=90，4 份 noindex 登录/安装页前�
 完整 HTML/JSON、summary.json 与 response-checks.json 保存在
 `.dev-cache/lighthouse-source-copy-final-20261118/`，逐份核对了完整页面矩阵、报告存在、实际四项
 分数、冷缓存及默认限速。未递增版本，未推进 main 或执行远程 push CI。
+
+
+## Dock 轻量搜索与评论入口形变（2026-11-18）
+
+桌面搜索从 Dock 按钮横向展开为胶囊输入框，手机搜索位于 Dock 主栏上方。搜索是非模态
+表单，不改变正文位置或滚动、不遮暗或模糊阅读内容。回车/搜索按钮查询，Esc 或收起按钮
+恢复入口焦点，点击外部或 Tab 离开关闭而不抢焦点；取消后保留查询。评论保留模态框，
+入口图标/框体展开并反向收回，背景 40% 暗色与 8px 模糊，表单文字不缩放。
+
+动效按官方 Token Spec 的 CSS 表格取值：桌面搜索 300ms/200ms standard，手机搜索
+250ms standard.decelerate / 150ms standard，评论展开 400ms
+emphasized.decelerate / 收回 200ms standard。都通过 motion token 读取，
+支持 reduced-motion、resize/软键盘视口变化、导航清理和草稿保护。评论视觉代理使用
+transform，避免逐帧改变宽高/定位造成布局位移。评论、搜索、目录/正文折叠、Dock 和 Toast 的关闭均使用 Standard `cubic-bezier(.2,0,0,1)`；Dock 收回阶段和操作溶解改用 short4 = 200ms。决定见 ADR-0039。
+
+实际开发文章请求返回 `HTTP 200`。定向浏览器已验证 1280/412/320px 搜索和 1280/412px
+评论，覆盖展开/收回首中末帧、正文零位移、模态/非模态状态、回车、Esc 中断、点击外部、
+焦点恢复、保留草稿、resize、无 JS 搜索链接、历史往返及 axe。
+
+实际执行通过的代码门禁：
+
+```text
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace                       # 65 passed, 0 failed
+./scripts/check-architecture.sh
+  advisories ok, bans ok, licenses ok, sources ok
+  结果：全部通过
+cargo build --locked --bin sloray
+pnpm --dir web run api:check
+pnpm --dir web run test                              # 37 pass, 0 fail
+pnpm --dir web run check
+  Result (134 files):
+  - 0 errors
+  - 0 warnings
+  - 0 hints
+pnpm --dir web run build
+  [build] Complete!
+```
+
+最终全量 Lighthouse 清单新增 `search-open`、`comment-open`，总计 23 个页面/状态 × 手机和桌面。
+两种展开状态在冷加载时点击真实入口，由标准 Accessibility gatherer 的扩展验证打开状态，
+额外保存 `.state.json`（搜索非模态、评论模态），其余标准审计与分类权重保持不变。
+自定义 gatherer 继续使用 Lighthouse 默认手机参数或完整桌面 preset；逐份检查真实设备类型、
+冷缓存与默认网络/CPU 模拟，不以普通文章页评分替代展开状态。
+
+实际完整浏览器与最终定向回归均通过：
+
+```text
+python3 scripts/smoke-browser.py
+  PASS 编辑器新建/编辑入口与退出聚焦动画、持久 Dock/Tab、未保存链接/搜索/历史取消、前进后退与减少动态效果
+  PASS HTML 登录、后台连续保存、跨域直传与封面展示、点赞、审核、删除媒体及管理页 axe 检查
+SLORAY_TEST_DIALOGS=only python3 scripts/smoke-browser.py
+  PASS 1280px 桌面按钮横向胶囊/手机 Dock 上方输入、MD3 tokens、正文零位移/无模态遮罩、键盘回车/Esc、点击外部、resize、减少动态效果、历史往返和 axe
+  PASS 412px 桌面按钮横向胶囊/手机 Dock 上方输入、MD3 tokens、正文零位移/无模态遮罩、键盘回车/Esc、点击外部、resize、减少动态效果、历史往返和 axe
+  PASS 320px 桌面按钮横向胶囊/手机 Dock 上方输入、MD3 tokens、正文零位移/无模态遮罩、键盘回车/Esc、点击外部、resize、减少动态效果、历史往返和 axe
+  PASS 1280px 评论 400ms/200ms MD3 曲线、图标与容器首/中/末帧、返回入口和焦点、背景模糊、草稿保留、Esc 中断、点击遮罩、resize、减少动态效果与 axe
+  PASS 412px 评论 400ms/200ms MD3 曲线、图标与容器首/中/末帧、返回入口和焦点、背景模糊、草稿保留、Esc 中断、点击遮罩、resize、减少动态效果与 axe
+```
+
+定向回归还验证了缺失 Popover API 时的普通固定定位表单，以及禁用 JavaScript 的 `/search`
+链接回退。拒绝编辑器离开确认后，搜索仍然展开且保留输入焦点；评论草稿的离开确认继续生效。
+原始测试日志与截图保存在 `.dev-cache/dock-search-20261118/`。
+
+工具版本：Rust 1.98.1、Node 26.13.1、pnpm 12.21.0、Lighthouse 13.6.0、Chromium 151。
+展开状态审计配置不修改默认分类审计和权重，打开状态记录与原始报告一并保留；登录/安装页
+有意 noindex 的原始 SEO 分数按既定规则单列，其余适用评分不降低门槛。
+
+实际最终全量命令与输出：
+
+```text
+python3 scripts/lighthouse.py --profiles mobile desktop --minimum 90 --output .dev-cache/lighthouse-dock-search-standard-final-20261118
+PASS 46 份报告，评分门槛 90，0 份未达标（含缺失或无效评分）；登录/安装页保留 noindex，SEO 单列
+PASS 46 份原始报告：42 份四项 >=90，4 份 noindex 登录/安装页前三项 >=90、原始 SEO 60；4 份展开状态证明，6 项 HTTP 响应检查。
+```
+
+| 页面/状态 | 手机：性能 / 无障碍 / 最佳实践 / SEO | 桌面：性能 / 无障碍 / 最佳实践 / SEO |
+|---|---|---|
+| home | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| article | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| search-open | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| comment-open | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| about | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| page | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| tag | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| search | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| search-results | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| search-empty | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| login | 100 / 100 / 100 / 60 | 100 / 100 / 100 / 60 |
+| setup | 100 / 100 / 100 / 60 | 100 / 100 / 100 / 60 |
+| posts | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| post-new | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| post-edit | 97 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| pages | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| page-new | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| page-edit | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| comments | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| media | 100 / 98 / 100 / 100 | 93 / 98 / 100 / 100 |
+| themes | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| users | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| settings | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+
+登录/安装页原始 SEO 均为 60，仅因有意 noindex 单列；其余适用项逐页、逐设备达标。
+桌面媒体库已有 CLS 0.1553，分类评分通过不代表所有 Core Web Vitals 达标。
+完整 HTML/JSON、summary.json、4 份展开状态 `.state.json` 与 response-checks.json 保存在
+`.dev-cache/lighthouse-dock-search-standard-final-20261118/`。
+未递增版本，未推进 main 或执行远程 push CI。

@@ -108,7 +108,7 @@ export async function testDock(browser, origin) {
     check(await page.locator('.dock-ghost').first().evaluate(el => Number(getComputedStyle(el).opacity) > 0 && Number(getComputedStyle(el).opacity) < 1), 'removed action did not fade out');
     check(await page.locator('.dock-ghost').first().evaluate(el => {
       const a = el.getAnimations().find(a => a.id === 'dock-item-exit');
-      return a.effect.getTiming().duration === 160 && Number.parseFloat(getComputedStyle(el).filter.slice(5)) > 0 && a.effect.getKeyframes().at(-1).filter === 'blur(24px)' && getComputedStyle(el).transform === 'none';
+      return a.effect.getTiming().duration === 200 && Number.parseFloat(getComputedStyle(el).filter.slice(5)) > 0 && a.effect.getKeyframes().at(-1).filter === 'blur(24px)' && getComputedStyle(el).transform === 'none';
     }), 'removed action did not quickly dissolve through blur without sliding');
     await page.screenshot({path:'/tmp/sloray-dock-dissolving.png'});
     await finish(page);

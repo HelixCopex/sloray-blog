@@ -1,6 +1,7 @@
 # ADR-0030：图表稳定占位与在线代码字体
 
 - 状态：已接受
+- 第 5 项收回曲线 Superseded by [ADR-0039](0039-dock-search-and-comment-transform.md)。
 - 日期：2026-11-16
 
 Mermaid 在靠近视口后才知道成图的尺寸，直接用成图替换源码会移动后续正文。公式与代码也需要分别使用

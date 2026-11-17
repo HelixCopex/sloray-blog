@@ -1,6 +1,7 @@
 # ADR-0032：固定手机底栏入口、独立侧栏与快速模糊溶解
 
 - 状态：已接受
+- 第 2 项收回阶段与第 3 项操作退出时长 Superseded by [ADR-0039](0039-dock-search-and-comment-transform.md)。
 - 切页与断点恢复补充见 [ADR-0033](0033-shared-settings-frontend-and-dock-preference.md)。
 - 日期：2026-11-16
 - 取代 ADR-0031 第 1、4 项的手机整栏移动策略，以及第 2、3 项的退出表现。

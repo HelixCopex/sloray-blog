@@ -48,10 +48,11 @@ export async function testEditorNavigation(page, origin, post) {
   const refresh = await refreshPrompt; assert.equal(refresh.type(), 'beforeunload'); await refresh.dismiss(); await reloading; await retained();
   // Same-document search uses the same editor guard.
   await page.getByRole('link',{name:'搜索',exact:true}).click();
-  await page.locator('#search-dialog-q').fill('未保存');
+  await page.locator('#dock-search-q').fill('未保存');
   page.once('dialog', dialog => dialog.dismiss());
-  await page.getByRole('button',{name:'搜索',exact:true}).click(); await retained();
-  await page.locator('[data-search-dialog] [data-close-dialog]').click();
+  await page.getByRole('button',{name:'执行搜索',exact:true}).click(); await retained();
+  assert.ok(await page.locator('#dock-search-form').evaluate(node => node.matches(':popover-open') && node.contains(document.activeElement)), 'cancelled search navigation lost its popover or focus');
+  await page.locator('[data-search-close]').click();
   page.once('dialog', dialog => dialog.accept());
   await moved(() => page.getByRole('link',{name:'返回文章列表',exact:true}).click(), '/admin/posts');
   await moved(() => page.getByRole('link',{name:post.title,exact:true}).click(), `/admin/posts/${post.id}`);

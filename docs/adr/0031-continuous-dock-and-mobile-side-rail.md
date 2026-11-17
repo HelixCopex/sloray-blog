@@ -1,6 +1,7 @@
 # ADR-0031：连续 Dock、手机侧边竖列与操作集形变
 
 - 状态：已接受
+- 第 3 项收回曲线 Superseded by [ADR-0039](0039-dock-search-and-comment-transform.md)。
 - 手机展开策略与退出表现 Superseded by [ADR-0032](0032-anchored-mobile-dock-and-blur-dissolve.md)。
 - 第 4 项切页收起策略 Superseded by [ADR-0033](0033-shared-settings-frontend-and-dock-preference.md)。
 - 日期：2026-11-16

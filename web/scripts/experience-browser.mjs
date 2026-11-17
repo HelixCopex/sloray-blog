@@ -216,11 +216,11 @@ async function testDockActions(page, origin, audit) {
   await page.getByRole('link',{name:'搜索',exact:true}).click();
   await page.waitForTimeout(400);
   check(page.url().endsWith('/posts/browser-seed'), 'opening search navigated before confirmation');
-  check(await page.locator('[data-search-dialog]').evaluate(el => getComputedStyle(el,'::backdrop').backgroundColor) === 'rgba(0, 0, 0, 0.4)', 'search backdrop must use the shared black scrim');
+  check(await page.locator('dialog[open]').count() === 0 && await page.locator('#dock-search-form').isVisible(), 'search must remain non-modal');
   await audit();
   await page.screenshot({path:'/tmp/sloray-search-dialog.png'});
-  await page.locator('#search-dialog-q').press('Escape');
-  await page.locator('[data-search-dialog]').waitFor({state:'hidden'});
+  await page.locator('#dock-search-q').press('Escape');
+  await page.locator('#dock-search-form').waitFor({state:'hidden'});
   await page.setViewportSize({width:320,height:844});
   await page.waitForFunction(() => [...document.querySelectorAll('site-dock nav a')].filter(link => link.checkVisibility()).length === 2);
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector('.dock-panel').scrollWidth <= document.querySelector('.dock-panel').clientWidth), 'post Dock overflows 320px');
@@ -228,7 +228,7 @@ async function testDockActions(page, origin, audit) {
   check(await page.getByRole('button',{name:'评论',exact:true}).isVisible(), 'mobile collapsed Dock hides comment');
   await page.setViewportSize({width:1280,height:720});
   await page.screenshot({path:'/tmp/sloray-contextual-article.png'});
-  console.log('PASS Favicon 主页、按页面切换操作、评论取消/放弃草稿、黑色搜索弹窗、320px Dock、AJAX 节点与动画时间线连续');
+  console.log('PASS Favicon 主页、按页面切换操作、评论取消/放弃草稿、非模态搜索胶囊、320px Dock、AJAX 节点与动画时间线连续');
 }
 
 async function testDockFallback(browser, origin) {
@@ -246,7 +246,7 @@ async function testDockFallback(browser, origin) {
     await page.locator('.discussion[data-bound=true]').waitFor();
     check(await page.evaluate(() => window.__dock === document.querySelector('site-dock') && window.__home === document.querySelector('[data-dock-key=home]') && window.__ripple.getAnimations()[0]?.currentTime >= 7000), 'fallback browser reset persisted CSS animation');
     await page.getByRole('link',{name:'搜索',exact:true}).click();
-    await page.locator('[data-search-dialog]').waitFor();
+    await page.locator('#dock-search-form').waitFor();
     check(page.url().endsWith('/posts/browser-seed'), 'fallback browser duplicated navigation listeners');
     console.log('PASS 禁用 moveBefore 的旧浏览器路径保持 Dock 节点、CSS 动画时间及弹窗监听');
   } finally { await context.close(); }
