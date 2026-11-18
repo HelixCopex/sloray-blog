@@ -1,8 +1,9 @@
 @layer material, layout, components;
 @layer components {
   #editor, #editor[data-kind="posts"] ~ #media-picker { --field-radius: var(--shape-medium); }
+  .markdown-editor, .editor-workspace { display: flex; flex-direction: column; gap: .75rem; }
   .markdown-editor { border: 0; border-radius: var(--shape-large); padding: 1rem; margin-block: 1rem; background: var(--surface-container); }
-  .writing-toolbar { padding: .25rem; gap: .125rem .375rem; margin-block: .75rem; border-radius: var(--field-radius); background: var(--surface-high); }
+  .writing-toolbar { padding: .25rem; gap: .125rem .375rem; border-radius: var(--field-radius); background: var(--surface-high); }
   .writing-tools { display: inline-flex; flex-wrap: wrap; }
   .editor-columns { --editor-pane-height: clamp(22rem, 62vh, 36rem); border: 1px solid var(--field-outline); border-radius: var(--field-radius); background: var(--field-surface); }
   .editor-columns[data-view=split] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }

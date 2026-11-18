@@ -65,13 +65,35 @@ export async function testEditorPreview(page, origin) {
   assert.match(await body.inputValue(), /^第一项\n第二项\n\n\| 列一/);
   await preview.getByRole('table').waitFor();
 
-  await page.setViewportSize({ width: 320, height: 780 });
-  await page.getByRole('button', { name: '只预览' }).click();
+  const views = page.getByRole('group', { name: '编辑器视图' });
+  const workspace = page.locator('.editor-workspace');
+  const switchView = button => button.evaluate(async node => {
+    node.click();
+    const [animation] = node.closest('[data-markdown-editor]').querySelector('.editor-workspace').getAnimations();
+    await animation?.finished;
+    return Boolean(animation);
+  });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  for (const width of [785, 320]) {
+    await page.setViewportSize({ width, height: 849 });
+    for (const [name, editing, previewing] of [['只预览', false, true], ['只编辑', true, false], ['分栏', true, true]]) {
+      const button = views.getByRole('button', { name });
+      assert.ok(await switchView(button), `${width}px ${name} should animate`);
+      assert.equal(await button.getAttribute('aria-pressed'), 'true');
+      assert.equal(await body.isVisible(), editing);
+      assert.equal(await tools.isVisible(), editing);
+      assert.equal(await preview.isVisible(), previewing);
+      if (!editing) {
+        const controls = await views.boundingBox(), content = await workspace.boundingBox();
+        assert.equal(content.y - controls.y - controls.height, 12, `${width}px preview gap`);
+      }
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  assert.equal(await switchView(views.getByRole('button', { name: '只预览' })), false);
   assert.equal(await body.isVisible(), false);
-  assert.equal(await tools.isVisible(), false);
-  await page.getByRole('button', { name: '分栏' }).click();
-  assert.equal(await body.isVisible(), true);
   assert.equal(await preview.isVisible(), true);
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  console.log('PASS 文章编辑分栏无缝排列、双向按块滚动、键入后高亮、字数位置和字体、图标格式操作/撤销、320px 视图切换');
+  await page.emulateMedia({ reducedMotion: null });
+  console.log('PASS 文章编辑分栏无缝排列、双向按块滚动、键入后高亮、字数位置和字体、图标格式操作/撤销、785px 与 320px 三种视图动效和预览间距、减少动态效果');
 }
