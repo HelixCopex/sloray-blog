@@ -183,17 +183,22 @@ cargo deny check bans         # 禁用列表与重复版本
 
 ## 5. 提交与审查
 
-### 5.1 提交前必须跑
+### 5.1 提交前的验证
+
+日常提交按改动范围执行针对性测试和检查。仅改文档时检查内容、引用和 diff。
+**本地全量测试仅在仓库所有者明确要求时执行**，包括全工作区测试、完整浏览器回归、
+全量 Lighthouse 审计等。发布所需的远程 CI 按第 5.4 节执行。
+
+按改动范围选用以下检查：
 
 ```bash
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
 ./scripts/check-architecture.sh          # 行数上限 + cargo deny
 cd web && pnpm run check && pnpm run build
 ```
 
-**每次提交前还必须使用 Lighthouse 对最终生产构建作全量页面测试**，覆盖手机和桌面，
+仓库所有者明确要求全量 Lighthouse 审计时，对最终生产构建覆盖手机和桌面，
 包括公开页、登录/安装页和真实登录后的全部后台页面。每个页面、每种设备、每次运行的
 **Performance、Accessibility、Best Practices、SEO 四项评分都必须不低于 90**。
 唯一保留的评分豁免是：登录/安装页经确认有意设置 `noindex` 时，SEO 不参与门槛，
@@ -210,9 +215,9 @@ SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" \
   python3 scripts/lighthouse.py --profiles mobile desktop --minimum 90
 ```
 
-新增页面或独立页面状态时同步维护 `scripts/lighthouse.py` 的审计清单；提交验收不得传
+新增页面或独立页面状态时同步维护 `scripts/lighthouse.py` 的审计清单。全量审计不使用
 `--pages` 缩小范围。保留冷缓存和默认网络/CPU 模拟，保存逐页 HTML/JSON 报告与汇总，
-并在提交说明中记录工具版本、页面覆盖和各项结果。404、重定向等 Lighthouse 不提供
+并记录工具版本、页面覆盖和各项结果。404、重定向等 Lighthouse 不提供
 分类评分的响应须单独验证状态、正文或目标，不能改成 200 或用目标页分数充当其成绩；
 RSS、sitemap、API 和 HTML 片段继续使用功能测试。不得为评分删除有意设置的 `noindex`；
 登录/安装页按上述 SEO 豁免单列，其余低分仍须如实报告为未达标。

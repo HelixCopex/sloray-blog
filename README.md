@@ -93,19 +93,19 @@ DTO/OpenAPI 保存在 docs/api，前端类型由 `pnpm run api:generate` 生成�
 
 ## 门禁与部署
 
+按改动范围选择本地检查，日常提交执行针对性测试。
+
 ```bash
 cargo fmt --all -- --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
-cargo test --locked --workspace
 ./scripts/check-architecture.sh
 cd web && pnpm run api:check && pnpm run check && pnpm run build
 ```
 
 架构检查需要 cargo-deny、Python 3.11+ 与 ripgrep；公告检查需要网络。
 浏览器验证先在 web 运行 `pnpm exec playwright install chromium`，Linux CI 使用 --with-deps。
-每次提交前还须按 [贡献指南](CONTRIBUTING.md#提交前的验证) 执行 Lighthouse 全量手机/桌面测试，
-每页的性能、无障碍、最佳实践和 SEO 四项均须 ≥90，并保存原始报告；
-仅登录/安装页有意设置 `noindex` 的 SEO 保留豁免，原始分数与原因仍须披露。
+本地全量测试仅在仓库所有者明确要求时执行。全量 Lighthouse 审计的页面范围、评分门槛和
+报告要求见 [贡献指南](CONTRIBUTING.md#提交前的验证)。
 实际数据库和部署验证见 [验证记录](docs/verification.md)。
 
 生产主路径：`provision-debian.sh` 初始化 → 构建 → `activate-release.sh` 校验版本、

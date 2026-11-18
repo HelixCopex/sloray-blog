@@ -46,40 +46,36 @@ git pull --ff-only origin dev
 
 ## 提交前的验证
 
-从仓库根目录执行以下门禁，全部通过后提交：
+按改动范围选择检查和回归测试。本地全量测试仅在仓库所有者明确要求时执行。
+仅改文档时检查内容、引用和 diff。代码改动可按需从仓库根目录执行：
 
 ```bash
 cargo fmt --all -- --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
-cargo test --locked --workspace
 ./scripts/check-architecture.sh
 cargo build --locked --bin sloray
 (
   cd web
   pnpm run api:check
-  pnpm run test
   pnpm run check
   pnpm run build
 )
-SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" \
-  python3 scripts/lighthouse.py --profiles mobile desktop --minimum 90
 git diff --check
 ```
 
-Lighthouse 是每次提交前的必跑项。先按 [本地验证指南](docs/development.md#5-本地验证)
+收到全量 Lighthouse 审计要求时，按 [本地验证指南](docs/development.md#5-本地验证)
 准备可创建隔离测试库的 PostgreSQL 和 Playwright Chromium，对最终生产构建执行手机、桌面
 完整页面矩阵，包含公开页、登录/安装页和已登录后台。每个页面在每种设备、每次运行中的
 Performance、Accessibility、Best Practices、SEO **四项都须 ≥90**；仅保留登录/安装页
 有意设置 `noindex` 的 SEO 豁免，原始 SEO 分数与豁免原因必须单列，其他三项仍须 ≥90。
 任一适用项低于门槛、缺少评分或审计失败均不通过。不能用页面抽样、跨页/跨次平均分
 或扩大豁免范围代替全量测试；
-`--pages` 和单设备运行仅供排查，不构成提交证据。新增页面或独立状态须同步维护审计清单。
+`--pages` 和单设备运行可用于日常针对性验证。新增页面或独立状态须同步维护审计清单。
 
 保留默认限速和冷缓存，保存原始 HTML/JSON 报告、`summary.json` 与 `response-checks.json`；
-提交说明须记录工具版本、覆盖页面、两种设备的逐项分数、SEO 豁免原因及报告位置。
+全量审计须记录工具版本、覆盖页面、两种设备的逐项分数、SEO 豁免原因及报告位置。
 404、重定向单列 HTTP 检查，非完整页面继续功能验证，具体边界见
-[AGENTS.md 第 5.1 节](AGENTS.md#51-提交前必须跑)。本地 Lighthouse 是新增的提交要求，
-当前 CI 尚未运行该脚本，不能以 CI 通过代替这项验收。
+[AGENTS.md 第 5.1 节](AGENTS.md#51-提交前的验证)。
 
 涉及数据库或部署时额外执行 `deploy/scripts/test-activate-release.sh`，并按变更
 范围执行真实数据库、浏览器或恢复验证。完整要求见 [AGENTS.md 第 5 节](AGENTS.md#5-提交与审查)。

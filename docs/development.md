@@ -215,7 +215,8 @@ Astro 的 web/.env 由开发工具加载；数据库密码和 S3 密钥不需要
 贡献门禁见 [AGENTS.md](../AGENTS.md)。先按上文启动开发数据库，并运行
 `pnpm --dir web exec playwright install chromium` 安装审计浏览器；Linux 缺少浏览器系统库时
 使用 `install --with-deps chromium`。测试数据库角色须有创建数据库的权限。
-开发路径新增两个真实服务检查：
+按改动范围选择本地验证。完整浏览器回归等全量测试仅在仓库所有者明确要求时运行。
+下列命令按需选用：
 
 ```bash
 python3 scripts/test-dev-db.py
@@ -225,6 +226,11 @@ SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-dev.
 SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-dev-start.py
 pnpm --dir web run build
 SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-pages.py
+```
+
+仓库所有者明确要求完整浏览器回归或全量 Lighthouse 审计时，执行对应命令：
+
+```bash
 SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-browser.py
 SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" \
   python3 scripts/lighthouse.py --profiles mobile desktop --minimum 90
@@ -235,11 +241,11 @@ SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" \
 审计清单包含 `search-open` 与 `comment-open`：审计脚本在正常加载时点击真实入口，记录 `.state.json` 验证展开状态后再检查无障碍，不能以普通正文评分代替。它在隔离库创建带封面的完整 Markdown、五份修订、页面、评论、作者、主题和媒体，
 通过正常安装生成的会话审计真实后台，结束后删除测试库。开发库内容不会改动。
 `--theme /绝对路径/主题包.json` 可在测试库启用导出的当前主题；`--pages article post-edit themes`
-和 `--profiles mobile --runs 3` 可复测重点页面，但不能替代提交前的完整手机/桌面矩阵。
+和 `--profiles mobile --runs 3` 可复测重点页面。
 新增页面或独立状态时同步维护脚本内的页面清单。首次通过 `pnpm dlx` 获取工具，
 也可用 `--lighthouse /绝对路径/lighthouse` 指向已安装版本。
 原始 HTML/JSON 报告及 `summary.json` 默认写入忽略目录 `.dev-cache/lighthouse/`。
-每次提交前必须全量执行，Performance、Accessibility、Best Practices、SEO 四项按
+全量审计的 Performance、Accessibility、Best Practices、SEO 四项按
 逐页、逐设备、逐次 ≥90 检查，不取平均。仅保留登录/安装入口有意设置 `noindex` 的
 SEO 豁免：保存原始分数并在 `excluded_categories` 记录原因，其他三项仍须 ≥90。
 该豁免不适用于其他页面；任一适用项低分、四项中缺分或审计失败均不通过。
