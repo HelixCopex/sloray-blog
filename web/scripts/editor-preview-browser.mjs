@@ -1,12 +1,49 @@
 import assert from 'node:assert/strict';
 
+async function positionSource(body, text, height, caret = false) {
+  await body.evaluate((field, { text, height, caret }) => {
+    if (caret) field.focus({ preventScroll: true });
+    else field.blur();
+    const overlay = field.previousElementSibling;
+    const walker = document.createTreeWalker(overlay, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode, offset = node.data.indexOf(text);
+      if (offset < 0) continue;
+      const range = document.createRange();
+      range.setStart(node, offset);
+      range.setEnd(node, offset + 1);
+      const rect = range.getBoundingClientRect();
+      const row = rect.top + rect.height / 2 - overlay.getBoundingClientRect().top + overlay.scrollTop;
+      field.scrollTop = row - height;
+      if (caret) {
+        const selection = field.value.indexOf(text);
+        field.setSelectionRange(selection, selection);
+      }
+      return;
+    }
+    throw new Error(`Missing source line: ${text}`);
+  }, { text, height, caret });
+}
+
+function expectPreviewPosition(page, text, height) {
+  return page.waitForFunction(({ text, height }) => {
+    const block = document.querySelector('[data-editor-active]');
+    if (block?.textContent !== text) return false;
+    const viewport = block.parentElement;
+    const bounds = block.getBoundingClientRect();
+    const lineCenter = Math.min(bounds.height / 2, parseFloat(getComputedStyle(viewport).lineHeight) / 2);
+    return Math.abs(bounds.top + lineCenter - viewport.getBoundingClientRect().top - height) <= 2;
+  }, { text, height });
+}
+
 export async function testEditorPreview(page, origin) {
-  const source = '\n# 分栏联动\n\n' +
+  const source = '\n# 分栏联动\n\n**强调** 与 [链接](/about)。\n\n```html\n<b>代码</b>\n```\n\n' +
     '在较窄的正文栏中自动换行。'.repeat(110) + '\n'.repeat(150) +
     Array.from({length: 28}, (_, index) => `## 第 ${index + 1} 节\n\n观测记录 ${index + 1}。\n\n`).join('');
   await page.goto(origin + '/admin/posts/new');
   await page.setViewportSize({ width: 785, height: 849 });
   const body = page.getByRole('textbox', { name: '正文', exact: true });
+  const sourceText = page.locator('.editor-source-highlight');
   const preview = page.locator('[data-markdown-preview]');
   const tools = page.getByRole('group', { name: 'Markdown 格式' });
   await page.locator('#editor[data-bound=true]').waitFor();
@@ -17,35 +54,36 @@ export async function testEditorPreview(page, origin) {
   assert.equal(await tools.locator('button > svg').count(), 16);
 
   await body.fill(source);
+  await sourceText.locator('[data-syntax="heading"]').first().waitFor();
+  assert.equal(await sourceText.textContent(), source + '\u200b');
+  assert.equal(await sourceText.locator('[data-syntax="link"]').textContent(), '[链接](/about)');
+  assert.equal(await sourceText.locator('[data-syntax="marker"]').first().textContent(), '**');
+  assert.equal(await sourceText.locator('b').count(), 0);
+  assert.ok((await sourceText.locator('[data-syntax="code"]').allTextContents()).includes('<b>代码</b>'));
+  assert.equal(await body.evaluate(field => field.scrollHeight), await sourceText.evaluate(layer => layer.scrollHeight));
   const before = preview.getByText('观测记录 12。', { exact: true });
   await before.waitFor();
-  await body.focus();
-  await body.evaluate((node, offset) => node.setSelectionRange(offset, offset), source.indexOf('观测记录 12。') + 1);
-  await page.waitForFunction(() => document.querySelector('[data-editor-active]')?.textContent === '观测记录 12。');
+  const middle = await body.evaluate(node => node.clientHeight / 2);
+  await positionSource(body, '观测记录 12。', middle - 50, true);
+  await expectPreviewPosition(page, '观测记录 12。', middle - 50);
   await page.keyboard.insertText('新');
-  await page.waitForFunction(() => document.querySelector('[data-editor-active]')?.textContent === '观新测记录 12。');
+  await expectPreviewPosition(page, '新观测记录 12。', middle - 50);
   const count = page.locator('[data-word-count]');
   assert.match(await count.evaluate(node => getComputedStyle(node).fontFamily), /JetBrains Mono/);
   assert.equal(await count.textContent(), `${source.replace(/\s/g, '').length + 1} 字`);
 
-  // Start from a preview block whose source/preview heights differ substantially.
-  const target = preview.getByRole('heading', { name: '第 5 节' });
-  const targetTop = await target.evaluate(node => {
-    const pane = node.parentElement;
-    return Math.round(pane.scrollTop + node.getBoundingClientRect().top - pane.getBoundingClientRect().top - parseFloat(getComputedStyle(pane).paddingTop));
-  });
-  await body.evaluate(node => { node.blur(); });
-  await preview.evaluate((node, y) => { node.scrollTop = y; }, targetTop);
-  await page.waitForFunction(() => document.querySelector('#body').scrollTop > 500);
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  // Align corresponding content after a wrapped paragraph and many source-only lines.
+  await positionSource(body, '## 第 5 节', middle);
+  await expectPreviewPosition(page, '第 5 节', middle);
   const sourceTop = await body.evaluate(node => node.scrollTop);
-  const sourceRatio = await body.evaluate(node => node.scrollTop / (node.scrollHeight - node.clientHeight));
-  const previewRatio = await preview.evaluate(node => node.scrollTop / (node.scrollHeight - node.clientHeight));
-  assert.ok(Math.abs(sourceRatio - previewRatio) > .04, `expected distinct ratios for the same source block: ${sourceRatio}, ${previewRatio}`);
-  await body.evaluate(node => { node.scrollTop = 0; });
-  await page.waitForFunction(() => document.querySelector('[data-markdown-preview]').scrollTop === 0);
-  await body.evaluate((node, y) => { node.scrollTop = y; }, sourceTop);
-  await page.waitForFunction(y => Math.abs(document.querySelector('[data-markdown-preview]').scrollTop - y) <= 3, targetTop);
+  const reverse = preview.getByRole('heading', { name: '第 9 节', exact: true });
+  await reverse.evaluate(node => {
+    const pane = node.parentElement;
+    pane.scrollTop += node.getBoundingClientRect().top - pane.getBoundingClientRect().top
+      + parseFloat(getComputedStyle(pane).lineHeight) / 2 - pane.clientHeight / 2;
+  });
+  await page.waitForFunction(top => document.querySelector('#body').scrollTop > top
+    && document.querySelector('[data-editor-active]')?.textContent === '第 9 节', sourceTop);
 
   const panes = page.locator('[data-editor-columns] > .editor-pane');
   const left = await panes.nth(0).boundingBox(), right = await panes.nth(1).boundingBox();
@@ -61,24 +99,57 @@ export async function testEditorPreview(page, origin) {
   await preview.locator('ol li').last().waitFor();
   await body.press('ControlOrMeta+z');
   assert.equal(await body.inputValue(), '第一项\n第二项');
+  await page.waitForFunction(() => document.querySelector('.editor-source-highlight').textContent === '第一项\n第二项');
   await tools.getByRole('button', { name: '表格' }).click();
   assert.match(await body.inputValue(), /^第一项\n第二项\n\n\| 列一/);
   await preview.getByRole('table').waitFor();
+  await page.emulateMedia({ forcedColors: 'active' });
+  assert.equal(await sourceText.isVisible(), false);
+  assert.notEqual(await body.evaluate(field => getComputedStyle(field).color), 'rgba(0, 0, 0, 0)');
+  await page.emulateMedia({ forcedColors: null });
 
   const views = page.getByRole('group', { name: '编辑器视图' });
   const workspace = page.locator('.editor-workspace');
   const switchView = button => button.evaluate(async node => {
+    const editor = node.closest('[data-markdown-editor]');
+    const columns = editor.querySelector('[data-editor-columns]');
+    const tracks = () => {
+      const style = getComputedStyle(columns);
+      const values = style.gridTemplateColumns.split(' ');
+      return (values.length === 2 ? values : style.gridTemplateRows.split(' ')).map(parseFloat);
+    };
+    const before = tracks();
     node.click();
-    const [animation] = node.closest('[data-markdown-editor]').querySelector('.editor-workspace').getAnimations();
-    await animation?.finished;
-    return Boolean(animation);
+    const animated = editor.getAnimations({ subtree: true }).filter(animation => animation.id === 'editor-away');
+    if (!animated.length) return null;
+    const departure = animated[0].effect.getTiming();
+    const blur = animated[0].effect.getKeyframes().at(-1).filter;
+    animated.forEach(animation => animation.finish());
+    await Promise.all(animated.map(animation => animation.finished));
+    const incoming = editor.getAnimations({ subtree: true }).filter(animation => ['editor-arrive','editor-panes','editor-toolbar'].includes(animation.id));
+    const arrival = incoming.find(animation => animation.id === 'editor-arrive').effect.getTiming();
+    const oneTimeline = incoming.every(animation => animation.startTime === incoming[0].startTime);
+    incoming.forEach(animation => { animation.currentTime = arrival.duration / 2; });
+    const middle = tracks();
+    incoming.forEach(animation => animation.finish());
+    await Promise.all(incoming.map(animation => animation.finished));
+    return { before, middle, after: tracks(), blur, departure, arrival, oneTimeline };
   });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   for (const width of [785, 320]) {
     await page.setViewportSize({ width, height: 849 });
-    for (const [name, editing, previewing] of [['只预览', false, true], ['只编辑', true, false], ['分栏', true, true]]) {
+    for (const [name, editing, previewing] of [['只预览', false, true], ['只编辑', true, false], ['分栏', true, true], ['只编辑', true, false], ['只预览', false, true], ['分栏', true, true]]) {
       const button = views.getByRole('button', { name });
-      assert.ok(await switchView(button), `${width}px ${name} should animate`);
+      const motion = await switchView(button);
+      assert.ok(motion, `${width}px ${name} should animate`);
+      assert.equal(motion.blur, 'blur(8px)');
+      assert.equal(motion.departure.duration, 100);
+      assert.equal(motion.arrival.duration, 200);
+      assert.equal(motion.oneTimeline, true);
+      assert.ok(motion.before.some((start, index) => {
+        const end = motion.after[index], mid = motion.middle[index];
+        return mid > Math.min(start, end) + 1 && mid < Math.max(start, end) - 1;
+      }), `${width}px ${name}: ${JSON.stringify(motion)}`);
       assert.equal(await button.getAttribute('aria-pressed'), 'true');
       assert.equal(await body.isVisible(), editing);
       assert.equal(await tools.isVisible(), editing);
@@ -90,10 +161,17 @@ export async function testEditorPreview(page, origin) {
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     }
   }
+  // Retarget during arrival and let the real clock run through cleanup.
+  await views.getByRole('button', { name: '只预览' }).click();
+  await page.waitForFunction(() => document.querySelector('[data-editor-columns]').getAnimations().some(animation => animation.id === 'editor-panes'));
+  await views.getByRole('button', { name: '只编辑' }).click();
+  await page.waitForFunction(() => document.querySelector('[data-editor-columns][data-view="edit"]:not([data-view-moving])'));
+  assert.equal(await body.isVisible(), true);
+  assert.equal(await preview.isVisible(), false);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  assert.equal(await switchView(views.getByRole('button', { name: '只预览' })), false);
+  assert.equal(await switchView(views.getByRole('button', { name: '只预览' })), null);
   assert.equal(await body.isVisible(), false);
   assert.equal(await preview.isVisible(), true);
   await page.emulateMedia({ reducedMotion: null });
-  console.log('PASS 文章编辑分栏无缝排列、双向按块滚动、键入后高亮、字数位置和字体、图标格式操作/撤销、785px 与 320px 三种视图动效和预览间距、减少动态效果');
+  console.log('PASS 源码语法高亮、光标与视口中央按块对齐、双向滚动、格式操作/撤销、785px 与 320px 面板形变和失焦聚焦、预览间距、减少动态效果');
 }

@@ -1,131 +1,153 @@
-interface PreviewBlock { element: HTMLElement; start: number; end: number }
-interface Anchor { source: number; preview: number }
+interface Interval { start: number; end: number }
+interface PreviewBlock extends Interval { element: HTMLElement }
+interface BlockPosition { block: PreviewBlock; source: Interval; preview: Interval }
+type Driver = 'source' | 'preview' | 'caret';
 
-function measureSource(body: HTMLTextAreaElement, blocks: PreviewBlock[], mirror: HTMLElement) {
-  const style = getComputedStyle(body);
-  Object.assign(mirror.style, {
-    width: `${body.clientWidth}px`, font: style.font, letterSpacing: style.letterSpacing,
-    padding: style.padding, tabSize: style.tabSize, direction: style.direction,
-  });
-  const source = document.createTextNode(body.value);
-  mirror.replaceChildren(source);
-  const top = mirror.getBoundingClientRect().top + parseFloat(style.paddingTop);
-  const range = document.createRange();
-  return blocks.map(({start}) => {
-    range.setStart(source, start);
-    range.setEnd(source, start + 1);
-    return Math.max(0, range.getBoundingClientRect().top - top);
-  });
+function clamp(value: number, { start, end }: Interval) {
+  return Math.min(end, Math.max(start, value));
 }
 
-function locate(anchors: Anchor[], from: keyof Anchor, to: keyof Anchor, offset: number) {
-  let low = 0, high = anchors.length - 1;
-  while (high - low > 1) {
+function nearest<T>(items: T[], at: number, interval: (item: T) => Interval) {
+  let low = 0, high = items.length;
+  while (low < high) {
     const middle = (low + high) >> 1;
-    if (anchors[middle][from] <= offset) low = middle;
+    if (interval(items[middle]).start <= at) low = middle + 1;
     else high = middle;
   }
-  const first = anchors[low], last = anchors[high];
-  const fraction = Math.min(1, Math.max(0, (offset - first[from]) / (last[from] - first[from] || 1)));
-  return first[to] + (last[to] - first[to]) * fraction;
+  const before = items[low - 1], after = items[low];
+  if (!before) return after;
+  if (!after) return before;
+  return at - interval(before).end <= interval(after).start - at ? before : after;
 }
 
-/** Link rendered block boundaries to the actual wrapped rows of the native textarea. */
+function measureRows(body: HTMLTextAreaElement, mirror: HTMLElement) {
+  const style = getComputedStyle(body);
+  Object.assign(mirror.style, {
+    width: `${body.clientWidth}px`, letterSpacing: style.letterSpacing, direction: style.direction,
+  });
+  const source = document.createTextNode(body.value + '\u200b');
+  mirror.replaceChildren(source);
+  const origin = mirror.getBoundingClientRect().top;
+  const range = document.createRange();
+  return (offset: number) => {
+    range.setStart(source, offset);
+    range.setEnd(source, offset + 1);
+    const rect = range.getBoundingClientRect();
+    return rect.top + rect.height / 2 - origin;
+  };
+}
+
+/** Match the visible row or caret to the same rendered Markdown block. */
 export function bindEditorScroll(body: HTMLTextAreaElement, preview: HTMLElement, columns: HTMLElement, signal: AbortSignal) {
   const mirror = document.createElement('div'); mirror.className = 'editor-source-measure';
   mirror.setAttribute('aria-hidden', 'true'); columns.append(mirror);
-  let rendered = '', blocks: PreviewBlock[] = [], sourceRows: number[] | undefined;
-  let active: HTMLElement | undefined, selectionFrame = 0, scrollFrame = 0;
-  let anchors: Anchor[] | undefined;
-  let pending: 'source' | 'preview';
+  let rendered = '', blocks: PreviewBlock[] = [];
+  let row: ReturnType<typeof measureRows> | undefined;
+  let positions: BlockPosition[] | undefined;
+  let active: HTMLElement | undefined;
+  let driver: Driver | undefined;
+  let frame = 0;
   const synchronized = new WeakMap<HTMLElement, number>();
-  const split = () => columns.dataset.view === 'split' && body.clientHeight > 0 && preview.clientHeight > 0;
-  const matching = () => split() && rendered === body.value;
-  const invalidate = () => { anchors = undefined; };
-  const observer = new ResizeObserver(invalidate);
-  const sourceObserver = new ResizeObserver(() => { sourceRows = undefined; invalidate(); });
-  sourceObserver.observe(body);
-  document.fonts.addEventListener('loadingdone', () => { sourceRows = undefined; invalidate(); }, { signal });
+  const matching = () => columns.dataset.view === 'split' && !columns.hasAttribute('data-view-moving')
+    && body.clientHeight > 0 && preview.clientHeight > 0 && rendered === body.value;
 
-  function getAnchors() {
-    if (anchors) return anchors;
-    sourceRows ??= measureSource(body, blocks, mirror);
-    const maxSource = body.scrollHeight - body.clientHeight, maxPreview = preview.scrollHeight - preview.clientHeight;
-    const previewTop = preview.getBoundingClientRect().top + preview.clientTop + parseFloat(getComputedStyle(preview).paddingTop);
-    const result: Anchor[] = [{ source: 0, preview: 0 }];
-    for (const [index, block] of blocks.entries()) {
-      const source = sourceRows[index], target = block.element.getBoundingClientRect().top - previewTop + preview.scrollTop;
-      const previous = result.at(-1)!;
-      if (source > previous.source && target > previous.preview && source < maxSource && target < maxPreview) {
-        result.push({source, preview: target});
-      }
+  function getPositions() {
+    if (positions) return positions;
+    row ??= measureRows(body, mirror);
+    const origin = preview.getBoundingClientRect().top - preview.scrollTop;
+    const lineCenter = parseFloat(getComputedStyle(preview).lineHeight) / 2;
+    return positions = blocks.map(block => {
+      const rect = block.element.getBoundingClientRect();
+      const inset = Math.min(lineCenter, rect.height / 2);
+      return {
+        block,
+        source: { start: row!(block.start), end: row!(block.end - 1) },
+        preview: { start: rect.top - origin + inset, end: rect.bottom - origin - inset },
+      };
+    });
+  }
+
+  function follow() {
+    frame = 0;
+    if (!driver || !matching() || !blocks.length) {
+      if (!blocks.length) active?.removeAttribute('data-editor-active');
+      return;
     }
-    result.push({ source: maxSource, preview: maxPreview });
-    return anchors = result;
-  }
-
-  function setScroll(element: HTMLElement, top: number) {
-    if (Math.abs(element.scrollTop - top) < 1) return;
-    element.scrollTop = top;
-    synchronized.set(element, element.scrollTop);
-  }
-
-  function follow(from: keyof Anchor) {
-    if (!matching()) return;
+    const from = driver === 'preview' ? 'preview' : 'source';
     const to = from === 'source' ? 'preview' : 'source';
-    const position = from === 'source' ? body.scrollTop : preview.scrollTop;
-    setScroll(to === 'source' ? body : preview, locate(getAnchors(), from, to, position));
+    const origin = from === 'source' ? body : preview;
+    const target = to === 'source' ? body : preview;
+    const viewport = { start: origin.scrollTop, end: origin.scrollTop + origin.clientHeight };
+    const midpoint = (viewport.start + viewport.end) / 2;
+    const candidates = getPositions();
+    const selection = body.selectionDirection === 'backward' ? body.selectionStart : body.selectionEnd;
+    const caret = driver === 'caret' && document.activeElement === body ? row!(selection) : undefined;
+    const editing = caret !== undefined && caret >= viewport.start && caret <= viewport.end;
+    const match = editing
+      ? nearest(candidates, selection, item => item.block)
+      : nearest(candidates, midpoint, item => item[from]);
+    if (!match) return;
+
+    if (match.block.element !== active) {
+      active?.removeAttribute('data-editor-active');
+      active = match.block.element;
+      active.setAttribute('data-editor-active', '');
+    }
+    // Project the same local pixel offset, clamped to the corresponding block.
+    const anchor = clamp(editing ? caret : midpoint, match[from]);
+    const reading = clamp(match[to].start + anchor - match[from].start, match[to]);
+    const top = reading - (anchor - viewport.start);
+    if (Math.abs(target.scrollTop - top) < 1) return;
+    const before = target.scrollTop;
+    target.scrollTop = top;
+    if (target.scrollTop !== before) synchronized.set(target, target.scrollTop);
   }
+
+  function schedule(next = driver) {
+    driver = next;
+    if (driver && !frame) frame = requestAnimationFrame(follow);
+  }
+
+  function invalidateSource() {
+    row = undefined;
+    positions = undefined;
+    schedule();
+  }
+
+  const observer = new ResizeObserver(() => { positions = undefined; schedule(); });
+  const sourceObserver = new ResizeObserver(invalidateSource);
+  sourceObserver.observe(body);
+  document.fonts.addEventListener('loadingdone', invalidateSource, { signal });
 
   for (const [element, side] of [[body, 'source'], [preview, 'preview']] as const) {
     element.addEventListener('scroll', () => {
       const expected = synchronized.get(element);
       synchronized.delete(element);
       if (expected !== undefined && Math.abs(expected - element.scrollTop) < 1) return;
-      pending = side;
-      if (!scrollFrame) scrollFrame = requestAnimationFrame(() => { scrollFrame = 0; follow(pending); });
+      if (!matching()) return;
+      // A native caret move can scroll the textarea before the queued alignment.
+      if (side === 'source' && frame && driver === 'caret') return;
+      schedule(side);
     }, { passive: true, signal });
   }
-
-  function selectBlock() {
-    if (selectionFrame) return;
-    selectionFrame = requestAnimationFrame(() => {
-      selectionFrame = 0;
-      if (!matching() || document.activeElement !== body) return;
-      const offset = body.selectionDirection === 'backward' ? body.selectionStart : body.selectionEnd;
-      let low = 0, high = blocks.length;
-      while (low < high) {
-        const middle = (low + high) >> 1;
-        if (blocks[middle].start <= offset) low = middle + 1;
-        else high = middle;
-      }
-      const block = blocks[low - 1];
-      const element = block && (offset <= block.end || /^\s*$/.test(rendered.slice(block.end, offset))) ? block.element : undefined;
-      if (element !== active) {
-        active?.removeAttribute('data-editor-active');
-        active = element;
-        active?.setAttribute('data-editor-active', '');
-      }
-      if (!active) return;
-      const bounds = active.getBoundingClientRect(), viewport = preview.getBoundingClientRect();
-      if (bounds.bottom <= viewport.top || bounds.top >= viewport.bottom) {
-        setScroll(preview, preview.scrollTop + bounds.top - viewport.top - 12);
-      }
-    });
+  for (const event of ['selectionchange', 'focus', 'pointerup', 'keyup']) {
+    body.addEventListener(event, () => schedule('caret'), { signal });
   }
-
-  for (const event of ['selectionchange', 'focus', 'pointerup', 'keyup']) body.addEventListener(event, selectBlock, { signal });
   signal.addEventListener('abort', () => {
     observer.disconnect(); sourceObserver.disconnect();
-    cancelAnimationFrame(selectionFrame); cancelAnimationFrame(scrollFrame);
+    cancelAnimationFrame(frame);
     mirror.remove();
   }, { once: true });
+
+  function alignSource() {
+    if (document.activeElement === body) schedule('caret');
+    else if (body.scrollTop > 0 || driver) schedule('source');
+  }
 
   return {
     refresh() {
       rendered = body.value;
       active = undefined;
-      sourceRows = undefined;
       observer.disconnect();
       observer.observe(preview);
       blocks = [...preview.querySelectorAll<HTMLElement>(':scope > [data-source-start]')].flatMap(element => {
@@ -133,14 +155,12 @@ export function bindEditorScroll(body: HTMLTextAreaElement, preview: HTMLElement
         return start < end && end <= rendered.length ? [{ element, start, end }] : [];
       }).sort((a, b) => a.start - b.start);
       for (const { element } of blocks) observer.observe(element);
-      invalidate();
-      if (body.scrollTop > 0 || document.activeElement === body) follow('source');
-      selectBlock();
+      invalidateSource();
+      alignSource();
     },
     viewChanged() {
-      sourceRows = undefined;
-      invalidate();
-      selectBlock();
+      invalidateSource();
+      alignSource();
     },
   };
 }

@@ -20,21 +20,30 @@ const tools = [
     <button type="button" class="connected-button" data-view="split" aria-pressed="true"><Icon name="article" />分栏</button>
   </div>
   <div class="editor-workspace">
-    <div class="editor-toolbar writing-toolbar" role="group" aria-label="Markdown 格式">
-      {tools.map(group => <div class="writing-tools">
-        {group.map(([action, icon, label]) =>
-          <button type="button" class="icon-button text" data-format={action} aria-label={label} title={label}><Icon name={icon} /></button>
-        )}
-      </div>)}
+    <div class="editor-formats">
+      <div class="editor-toolbar writing-toolbar" data-editor-focus role="group" aria-label="Markdown 格式">
+        {tools.map(group => <div class="writing-tools">
+          {group.map(([action, icon, label]) =>
+            <button type="button" class="icon-button text" data-format={action} aria-label={label} title={label}><Icon name={icon} /></button>
+          )}
+        </div>)}
+      </div>
     </div>
     <div class="editor-columns" data-editor-columns data-view="split">
       <div class="editor-pane" data-edit-panel>
-        <div class="editor-pane-header"><label for="body">正文</label><span class="editor-word-count" data-word-count>{count} 字</span></div>
-        <textarea id="body" name="body_md" rows="22">{'\n' + value}</textarea>
+        <div class="editor-pane-content" data-editor-focus>
+          <div class="editor-pane-header"><label for="body">正文</label><span class="editor-word-count" data-word-count>{count} 字</span></div>
+          <div class="editor-source">
+            <div class="editor-source-highlight" aria-hidden="true"></div>
+            <textarea id="body" name="body_md" rows="22">{'\n' + value}</textarea>
+          </div>
+        </div>
       </div>
       <section class="editor-pane" data-preview-panel data-defer-preview aria-labelledby="editor-preview-heading">
-        <div class="editor-pane-header"><h2 id="editor-preview-heading">正文预览</h2></div>
-        <MarkdownBody html={code} preview />
+        <div class="editor-pane-content" data-editor-focus>
+          <div class="editor-pane-header"><h2 id="editor-preview-heading">正文预览</h2></div>
+          <MarkdownBody html={code} preview />
+        </div>
       </section>
     </div>
   </div>
@@ -44,7 +53,8 @@ const tools = [
   import { notify } from '../lib/toast';
   import { bindEditorScroll } from '../lib/editor-scroll';
   import { formatBody } from '../lib/editor-format';
-  import { motionDuration } from '../lib/motion-tokens';
+  import { bindEditorViews } from '../lib/editor-view';
+  import { bindEditorHighlight } from '../lib/editor-highlight';
   document.addEventListener('astro:page-load', () => {
     const editor = document.querySelector<HTMLElement>('[data-markdown-editor]');
     if (!editor || editor.dataset.bound) return;
@@ -54,6 +64,7 @@ const tools = [
     const panel = editor.querySelector<HTMLElement>('[data-preview-panel]')!;
     const columns = editor.querySelector<HTMLElement>('[data-editor-columns]')!;
     const lifecycle = new AbortController();
+    bindEditorHighlight(body, lifecycle.signal);
     let sync: ReturnType<typeof bindEditorScroll> | undefined;
     const reveal = new IntersectionObserver(entries => {
       if (entries.some(entry => entry.isIntersecting)) {
@@ -96,39 +107,9 @@ const tools = [
         }
       }, 350);
     });
-    const workspace = editor.querySelector<HTMLElement>('.editor-workspace')!;
-    const toolbar = editor.querySelector<HTMLElement>('.writing-toolbar')!;
-    const editPanel = editor.querySelector<HTMLElement>('[data-edit-panel]')!;
-    const views = editor.querySelectorAll<HTMLButtonElement>('button[data-view]');
-    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-    let viewMotion: Animation | undefined;
-    reducedMotion.addEventListener('change', () => {
-      if (reducedMotion.matches) viewMotion?.cancel();
-    }, { signal: lifecycle.signal });
-    views.forEach(button => button.addEventListener('click', () => {
-      const mode = button.dataset.view!;
-      if (mode !== columns.dataset.view) {
-        views.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
-        columns.dataset.view = mode;
-        toolbar.hidden = editPanel.hidden = mode === 'preview';
-        panel.hidden = mode === 'edit';
-        sync?.viewChanged();
-        viewMotion?.cancel();
-        if (!reducedMotion.matches) {
-          const style = getComputedStyle(workspace);
-          viewMotion = workspace.animate([
-            { opacity: .78, translate: '0 .375rem' },
-            { opacity: 1, translate: '0 0' },
-          ], {
-            duration: motionDuration(style, '--md-duration-short-4'),
-            easing: style.getPropertyValue('--md-easing-standard-decelerate').trim(),
-          });
-        }
-      }
-      if (mode !== 'preview') body.focus();
-    }, { signal: lifecycle.signal }));
+    bindEditorViews(editor, body, columns, lifecycle.signal, () => sync?.viewChanged());
     document.addEventListener('astro:before-swap', () => {
-      reveal.disconnect(); lifecycle.abort(); clearTimeout(timer); pending?.abort(); viewMotion?.cancel();
+      reveal.disconnect(); lifecycle.abort(); clearTimeout(timer); pending?.abort();
     }, { once: true });
   });
 </script>

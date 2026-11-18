@@ -13,6 +13,7 @@
   --md-duration-medium-3: 350ms;
   --md-duration-medium-4: 400ms;
   --md-duration-long-2: 500ms;
+  --content-focus-blur: 8px;
 }
 /* Surface geometry and content focus have separate paint layers; neither scales the text. */
 @layer layout { .page-surface-layer { position: fixed; inset: auto; pointer-events: none; } }

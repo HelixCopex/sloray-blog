@@ -1,5 +1,6 @@
 /** Animate the actual content: deferred islands must never be fitted into an earlier snapshot. */
 import { captureSurface, clearSurface, prepareSurface, startSurface, type SurfacePaint } from './page-surface';
+import { contentFocusFrames, contentFocusTiming } from './motion-tokens';
 
 let active: { element: HTMLElement; animation: Animation; restore: () => void } | undefined;
 let incoming: { element: HTMLElement; restore: () => void; direction: string; surface: SurfacePaint[]; frame?: number } | undefined;
@@ -24,18 +25,10 @@ function conceal(element: HTMLElement) {
   };
 }
 function animate(element: HTMLElement, direction: string, entering: boolean) {
-  const filter = getComputedStyle(element).filter;
-  const blurred = `${filter === 'none' ? '' : `${filter} `}blur(8px)`;
-  const visible = {opacity:1,filter};
-  const hidden = {opacity:0,filter:blurred};
-  const frames = entering ? [hidden,visible] : [visible,hidden];
-  const style = getComputedStyle(document.documentElement);
   // A zero initial slope makes content emerge gradually instead of jumping into view.
-  const easing = style.getPropertyValue(entering ? '--md-easing-standard' : '--md-easing-standard-accelerate').trim();
-  // CSS minification may express 100ms as .1s; Web Animations always expects milliseconds.
-  const token = style.getPropertyValue(entering ? '--md-duration-short-4' : '--md-duration-short-2').trim();
-  const duration = parseFloat(token) * (token.endsWith('ms') ? 1 : 1000);
-  const animation = element.animate(frames, {duration,easing,fill:'both',id:`page-${direction === 'back' ? 'back-' : ''}${entering ? 'arrive' : 'away'}`});
+  const animation = element.animate(contentFocusFrames(element, entering), {
+    ...contentFocusTiming(entering), id: `page-${direction === 'back' ? 'back-' : ''}${entering ? 'arrive' : 'away'}`,
+  });
   element.dataset.pageMotion = entering ? 'arriving' : 'departing';
   return animation;
 }

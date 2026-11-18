@@ -141,7 +141,7 @@ try {
   check(await page.locator('[data-markdown-preview] table').count() === 1, 'Markdown table missing');
   check(await page.locator('[data-markdown-preview] script, [data-markdown-preview] a[href^="javascript:"]').count() === 0, 'unsafe preview markup');
   await page.getByRole('button', {name:'只预览',exact:true}).click();
-  check(!await page.locator('#body').isVisible(), 'preview-only mode did not hide editor');
+  await page.locator('#body').waitFor({state:'hidden'});
   await page.getByRole('button', {name:'分栏',exact:true}).click();
   page.once('dialog', dialog => dialog.dismiss());
   await page.getByRole('navigation', {name:'后台导航'}).getByRole('link', {name:'文章',exact:true}).click();
