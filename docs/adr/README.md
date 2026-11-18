@@ -51,6 +51,7 @@
 | [0042](0042-editor-spatial-spring.md) | 编辑器采用 Material 3 空间弹簧 | 已接受 |
 | [0043](0043-immersive-rail-and-overlay-scrollbars.md) | 沉浸侧栏、媒体弹窗和覆盖式滚动条 | 已接受 |
 | [0044](0044-instant-chapter-navigation.md) | 目录在失焦与聚焦之间直接定位 | 已接受 |
+| [0045](0045-overlay-scrollbars-through-navigation.md) | 切页期间保持覆盖式滚动条 | 已接受 |
 
 配套文档：[deployment.md](../deployment.md)（部署手册）、
 [search.md](../search.md)（检索设计）、[media.md](../media.md)（媒体设计）。

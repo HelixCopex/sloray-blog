@@ -46,7 +46,7 @@ export function articleMath() {
           });
           const tag = block ? 'div' : 'span';
           const result = display
-            ? `<${tag} class="math-display" role="region" aria-label="数学公式，可水平滚动" tabindex="0">${math}</${tag}>`
+            ? `<${tag} class="math-display" role="region" aria-label="数学公式，可水平滚动" tabindex="0" data-horizontal-scrollport>${math}</${tag}>`
             : math;
           // Keep plain TeX for Astro's heading labels and anchor generation. Only our own
           // placeholders can survive here: author HTML was sanitized earlier in the pipeline.

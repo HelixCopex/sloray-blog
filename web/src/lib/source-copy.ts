@@ -1,4 +1,5 @@
 import { notify } from './toast';
+import { bindArticleScrollbar } from './overlay-scrollbar';
 
 class SourceCopy extends HTMLElement {
   private controller?: AbortController;
@@ -22,6 +23,8 @@ class SourceCopy extends HTMLElement {
       } catch { notify('复制失败，请检查浏览器的剪贴板权限。', 'error'); }
     }, { signal: this.controller.signal });
     this.append(button);
+    const viewport = this.querySelector<HTMLElement>(':scope > [data-horizontal-scrollport]');
+    if (viewport) bindArticleScrollbar(viewport, this.controller.signal);
   }
   disconnectedCallback() { this.controller?.abort(); }
 }

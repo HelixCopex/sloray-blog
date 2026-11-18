@@ -113,6 +113,8 @@ export async function testEditorPreview(page, origin) {
   const tableRow = values => `| ${values.join(' | ')} |`;
   await body.fill(['> 河岸观测记录。'.repeat(20), '', tableRow(cells), tableRow(cells.map(() => '---')), tableRow(cells)].join('\n'));
   await preview.getByRole('table').waitFor();
+  await preview.locator('.markdown-table').scrollIntoViewIfNeeded();
+  await preview.getByRole('scrollbar', { name: '数据表，可水平滚动' }).waitFor();
   for (const width of [785, 1339]) {
     await page.setViewportSize({ width, height: 849 });
     await assertPaneViewport(page);

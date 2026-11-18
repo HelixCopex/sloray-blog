@@ -105,17 +105,23 @@ export function articleComponents() {
                 type: 'element', tagName: 'div', properties: { className: ['mermaid-source'] }, children: [node],
               }],
             };
-          } else if (!Array.isArray(classes) || !classes.includes('language-math')) {
-            parent.children![index] = {
-              type: 'element', tagName: 'source-copy', position: node.position, properties: { dataKind: 'code' }, children: [node],
-            };
+          } else {
+            props.dataHorizontalScrollport = '';
+            if (!Array.isArray(classes) || !classes.includes('language-math')) {
+              parent.children![index] = {
+                type: 'element', tagName: 'source-copy', position: node.position, properties: { dataKind: 'code' }, children: [node],
+              };
+            }
           }
         } else if (node.tagName === 'table') {
           parent.children![index] = {
             type: 'element',
-            tagName: 'div', position: node.position,
-            properties: { className: ['markdown-table'], role: 'region', tabIndex: 0, ariaLabel: '数据表，可水平滚动' },
-            children: [node],
+            tagName: 'markdown-scroll', position: node.position,
+            children: [{
+              type: 'element', tagName: 'div',
+              properties: { className: ['markdown-table'], role: 'region', tabIndex: 0, ariaLabel: '数据表，可水平滚动', dataHorizontalScrollport: '' },
+              children: [node],
+            }],
           };
         } else if (node.tagName === 'li' && Array.isArray(props.className) && props.className.includes('task-list-item')) {
           labelTask(node);

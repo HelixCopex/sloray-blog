@@ -52,6 +52,46 @@ async function checkExpansion(page, surface, trigger, id) {
   if (id === 'toc-expand') console.log('PASS 手机目录展开/收起的中间帧与终态：页面总高和正文起点保持不变');
 }
 
+async function checkHorizontalScrollbars(page, prose) {
+  const prior = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 823 });
+  for (const selector of ['source-copy[data-kind=code] > pre', '.markdown-table', '.math-display']) {
+    const viewport = prose.locator(selector).first();
+    await viewport.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    const track = viewport.locator('xpath=..').locator('[role=scrollbar][aria-orientation=horizontal]');
+    await track.waitFor();
+    const id = await viewport.getAttribute('id');
+    assert.equal(await track.getAttribute('aria-controls'), id);
+    const box = await viewport.boundingBox();
+    const trackBox = await track.boundingBox();
+    assert.ok(trackBox.x > box.x && trackBox.x + trackBox.width < box.x + box.width
+      && trackBox.y + trackBox.height < box.y + box.height, JSON.stringify({ selector, box, trackBox }));
+    assert.equal(await track.evaluate(el => getComputedStyle(el).opacity), '0');
+    await track.press('End');
+    await page.waitForFunction(id => {
+      const el = document.getElementById(id);
+      return el.scrollWidth > el.clientWidth && Math.abs(el.scrollLeft - (el.scrollWidth - el.clientWidth)) <= 1;
+    }, id);
+    assert.equal(await track.evaluate(el => getComputedStyle(el).opacity), '1');
+    if (selector.includes('pre')) {
+      const thumb = await track.locator('.overlay-scrollbar-thumb').boundingBox();
+      const y = thumb.y + thumb.height / 2;
+      await page.mouse.move(thumb.x + thumb.width / 2, y);
+      await page.mouse.down();
+      await page.mouse.move(trackBox.x + 1, y, { steps: 5 });
+      await page.mouse.up();
+      await page.waitForFunction(id => document.getElementById(id).scrollLeft === 0, id);
+    }
+    assert.equal(await viewport.evaluate(el => el.getBoundingClientRect().height), box.height);
+    await page.emulateMedia({ forcedColors: 'active' });
+    assert.equal(await track.isVisible(), false);
+    assert.equal(await viewport.evaluate(el => getComputedStyle(el).scrollbarWidth), 'auto');
+    await page.emulateMedia({ forcedColors: null });
+  }
+  await page.setViewportSize(prior);
+  console.log('PASS 代码块、宽表格和独立公式使用悬浮横向胶囊，键盘、拖动、尺寸稳定及强制颜色回退');
+}
+
 export async function testRichMarkdown(page, origin, audit) {
   await testMarkdownNavigation(page.context().browser(), origin);
   await testMermaidPan(page.context().browser(), origin);
@@ -168,6 +208,7 @@ export async function testRichMarkdown(page, origin, audit) {
   await audit();
   await page.setViewportSize(viewport);
   await page.emulateMedia({ colorScheme: 'light' });
+  await checkHorizontalScrollbars(page, prose);
 
   // A live preview replaces its HTML after each edit. New diagrams must also connect.
   const editor = await page.context().newPage();
@@ -198,6 +239,7 @@ export async function testRichMarkdown(page, origin, audit) {
     assert.equal(await reader.locator('.prose mermaid-diagram .mermaid-source pre code').count(), 2);
     assert.equal(await reader.locator('.prose .markdown-alert').count(), 5);
     assert.equal(await reader.locator('.prose math[display="block"]').count(), 2);
+    assert.equal(await reader.locator('.prose .markdown-table').evaluate(el => getComputedStyle(el).scrollbarWidth), 'auto');
     await reader.getByText('展开现场速记', {exact:true}).click();
     assert.equal(await reader.locator('.prose details').last().evaluate(node => node.open), true);
   } finally {

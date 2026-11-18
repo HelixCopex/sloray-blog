@@ -1,5 +1,42 @@
 import assert from 'node:assert/strict';
 
+async function testDockDuringSwap(page, origin) {
+  for (const width of [1440, 785]) {
+    await page.setViewportSize({ width, height: 849 });
+    await page.goto(origin + '/posts/toc-guide');
+    await page.locator('site-dock[data-ready]').waitFor();
+    await page.evaluate(() => {
+      const samples = window.__scrollbarSwap = [];
+      const sample = stage => {
+        const root = document.documentElement;
+        const { x, width } = document.querySelector('.dock-base-surface').getBoundingClientRect();
+        samples.push({ stage, x, center: x + width / 2,
+          enabled: root.hasAttribute('data-overlay-scrollbars'), gutter: getComputedStyle(root).scrollbarGutter });
+      };
+      document.addEventListener('astro:before-swap', event => {
+        sample('before');
+        const swap = event.swap;
+        event.swap = () => { swap(); sample('inside'); };
+      }, { capture: true, once: true });
+      document.addEventListener('astro:after-swap', () => {
+        sample('after');
+        function paint() {
+          sample('paint');
+          if (samples.length < 27) requestAnimationFrame(paint);
+        }
+        requestAnimationFrame(paint);
+      }, { once: true });
+      document.querySelector('site-dock [data-dock-key=home]').click();
+    });
+    await page.waitForURL(origin + '/');
+    await page.waitForFunction(() => window.__scrollbarSwap?.length === 27);
+    const samples = await page.evaluate(() => window.__scrollbarSwap);
+    const axis = width < 1000 ? 'center' : 'x';
+    assert.ok(samples.every(sample => sample.enabled && sample.gutter === 'auto' && Math.abs(sample[axis] - samples[0][axis]) < 1), JSON.stringify(samples));
+  }
+  console.log('PASS 1440px 与 785px 切页前、交换中及动画阶段均保持覆盖式滚动条，Dock 无横向偏移');
+}
+
 export async function testScrollAndDockRules(page, origin) {
   await page.setViewportSize({ width: 1280, height: 768 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -86,6 +123,8 @@ export async function testScrollAndDockRules(page, origin) {
   assert.equal(samples.focus, decodeURIComponent(samples.hash.slice(1)));
   await page.goBack();
   await page.waitForFunction(() => location.hash === '' && scrollY === 0);
+
+  await testDockDuringSwap(page, origin);
 
   await page.goto(origin + '/admin/themes');
   await page.locator('theme-workbench[data-bound=true]').waitFor();
