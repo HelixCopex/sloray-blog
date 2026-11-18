@@ -220,7 +220,8 @@ export async function testEditorPreview(page, origin) {
   await page.waitForFunction(() => !document.querySelector('[data-disclosing]'));
   await assertPaneViewport(page);
   assert.ok(await page.locator('.editor-viewport').evaluate(editor => editor.scrollHeight > editor.clientHeight));
-  console.log('PASS 785px 与 1339px 分栏宽表格局部滚动、预览完整贴合面板、Markdown 图标；语法高亮、预览对齐、面板弹簧与失焦聚焦');
+  await assertScrollbarIdleCycle(page, page.getByRole('scrollbar', { name: '编辑器滚动', exact: true }));
+  console.log('PASS 785px 与 1339px 分栏宽表格局部滚动、预览贴合；320px 沉浸编辑区外层滚动条自动隐藏且宽度稳定');
 }
 
 async function testDesktopImmersive(page, origin) {
@@ -230,9 +231,12 @@ async function testDesktopImmersive(page, origin) {
   const rail = page.locator('header.site');
   const source = page.locator('#body');
   const sourceTrack = page.getByRole('scrollbar', { name: '正文滚动', exact: true });
+  const previewTrack = page.getByRole('scrollbar', { name: '正文预览滚动', exact: true });
   await page.locator('#editor[data-bound=true]').waitFor();
   const sourceWidth = await source.evaluate(el => el.clientWidth);
-  await source.fill(Array.from({ length: 100 }, (_, index) => `第 ${index + 1} 行\n`).join('\n'));
+  await source.fill(Array.from({ length: 100 }, (_, index) => `第 ${index + 1} 行`).join('\n\n'));
+  await assertScrollbarIdleCycle(page, sourceTrack);
+  await assertScrollbarIdleCycle(page, previewTrack);
   await sourceTrack.waitFor();
   assert.equal(await source.evaluate(el => el.clientWidth), sourceWidth);
   await sourceTrack.press('End');
@@ -282,7 +286,7 @@ async function testDesktopImmersive(page, origin) {
   assert.equal(sample.scrim, '::backdrop');
   assert.match(sample.spatial, /^linear\(/);
   await picker.evaluate(el => { el.style.maxHeight = '18rem'; });
-  await picker.getByRole('scrollbar', { name: '媒体选择器滚动' }).waitFor();
+  await assertScrollbarIdleCycle(page, picker.getByRole('scrollbar', { name: '媒体选择器滚动' }));
   await page.keyboard.press('Escape');
   const closing = await picker.evaluate(dialog => dialog.matches(':modal') && dialog.getAnimations().some(animation => animation.id === 'media-focus-exit'));
   assert.equal(closing, true);
@@ -300,7 +304,26 @@ async function testDesktopImmersive(page, origin) {
   await picker.getByRole('button', { name: '关闭', exact: true }).click();
   assert.equal(await picker.isVisible(), false);
   await page.emulateMedia({ reducedMotion: null });
-  console.log('PASS 1339px 沉浸侧栏双向弹簧与可点击性、图片选择器弹出/失焦/Esc/焦点恢复、滚动条拖动与键盘、强制颜色回退及宽度稳定');
+  console.log('PASS 1339px 沉浸侧栏、媒体选择器弹出/失焦与焦点恢复；正文、预览和媒体滚动条自动隐藏、宽度稳定、拖动与强制颜色回退');
+}
+
+async function assertScrollbarIdleCycle(page, track) {
+  await track.waitFor();
+  const id = await track.getAttribute('aria-controls');
+  const viewport = page.locator('#' + id);
+  const width = () => viewport.evaluate(el => el.clientWidth);
+  const waitForOpacity = value => page.waitForFunction(({ id, value }) => {
+    const track = document.querySelector(`[role="scrollbar"][aria-controls="${id}"]`);
+    return track && getComputedStyle(track).opacity === value;
+  }, { id, value });
+  await page.mouse.move(1, 1);
+  await waitForOpacity('0');
+  const originalWidth = await width();
+  await viewport.evaluate(el => { el.scrollTop = el.scrollTop > 0 ? 0 : el.scrollHeight; });
+  await waitForOpacity('1');
+  assert.equal(await width(), originalWidth);
+  await waitForOpacity('0');
+  assert.equal(await width(), originalWidth);
 }
 
 async function testImmersiveEditor(page, origin) {

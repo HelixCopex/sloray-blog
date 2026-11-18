@@ -7,10 +7,39 @@ export async function testScrollAndDockRules(page, origin) {
   await page.locator('reading-toc[data-ready=true]').waitFor();
   assert.equal(await page.locator('footer.site').count(), 1);
   const pageScrollbar = page.getByRole('scrollbar', { name: '页面滚动' });
+  const opacity = () => pageScrollbar.evaluate(track => getComputedStyle(track).opacity);
+  const idle = () => page.waitForFunction(() => getComputedStyle(document.querySelector('[data-page-scrollbar]')).opacity === '0');
+  const pageWidth = await page.locator('main').evaluate(main => main.getBoundingClientRect().width);
+  await page.mouse.move(400, 120);
+  await idle();
+  await pageScrollbar.hover();
+  assert.equal(await opacity(), '1');
+  await page.mouse.move(400, 120);
+  const animation = await page.waitForFunction(() => {
+    const scrollbar = document.querySelector('[data-page-scrollbar]');
+    const fade = scrollbar.getAnimations().find(animation => animation.transitionProperty === 'opacity');
+    if (!fade) return false;
+    fade.pause();
+    const duration = Number(fade.effect.getTiming().duration);
+    fade.currentTime = duration / 3;
+    return { duration, opacity: Number(getComputedStyle(scrollbar).opacity), easing: getComputedStyle(scrollbar).transitionTimingFunction };
+  });
+  const fade = await animation.jsonValue();
+  assert.ok(fade.opacity > 0 && fade.opacity < 1, JSON.stringify(fade));
+  assert.ok(Math.abs(fade.duration - 10000 / Math.sqrt(3800)) < 1, JSON.stringify(fade));
+  assert.match(fade.easing, /^linear\(/);
+  await pageScrollbar.hover();
+  assert.equal(await opacity(), '1');
+  await page.mouse.move(400, 120);
+  await idle();
   await pageScrollbar.press('End');
   await page.waitForFunction(() => document.querySelector('[data-page-scrollbar]').getAttribute('aria-valuenow') === '100');
   await pageScrollbar.press('Home');
-  await page.waitForFunction(() => window.scrollY === 0);
+  await page.waitForFunction(() => window.scrollY === 0 && !document.querySelector('[data-page-scrollbar]').hasAttribute('data-recent-activity'));
+  assert.equal(await opacity(), '1');
+  await pageScrollbar.evaluate(track => track.blur());
+  await idle();
+  assert.equal(await page.locator('main').evaluate(main => main.getBoundingClientRect().width), pageWidth);
 
   const wheel = () => page.evaluate(async () => {
     window.scrollTo(0, 0);
@@ -25,9 +54,13 @@ export async function testScrollAndDockRules(page, origin) {
   });
   const normal = await wheel();
   assert.ok(normal.captured && normal.values.some(y => y > 0 && y < 360) && normal.values.at(-1) === 360, JSON.stringify(normal));
+  assert.equal(await opacity(), '1');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   assert.equal((await wheel()).captured, false);
+  await idle();
+  assert.equal(await pageScrollbar.evaluate(track => getComputedStyle(track).transitionDuration), '0s');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
+  console.log('PASS 页面滚动条空闲隐藏、悬停与滚动显示、键盘保持可见、Fast Effects 淡出和中断、减少动态效果及宽度稳定');
 
   const chapter = page.getByRole('navigation', { name: '章节', exact: true }).getByRole('link', { name: '第三章', exact: true });
   const samples = await chapter.evaluate(async link => {

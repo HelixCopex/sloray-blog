@@ -21,6 +21,14 @@
       touch-action: none;
       border-radius: var(--shape-full);
       outline-offset: -2px;
+      opacity: 0;
+    }
+    [data-overlay-scrollbars] .overlay-scrollbar:is([data-recent-activity], [data-hovered], :focus-visible, [data-dragging]) {
+      opacity: 1;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .overlay-scrollbar { transition: opacity var(--scrollbar-fade); }
+      .overlay-scrollbar:is([data-recent-activity], [data-hovered], :focus-visible, [data-dragging]) { transition-duration: 0s; }
     }
     [data-overlay-scrollbars] .overlay-scrollbar[data-page-scrollbar] {
       position: fixed;
@@ -36,7 +44,7 @@
       background: var(--outline);
       pointer-events: none;
     }
-    .overlay-scrollbar:is(:hover, :focus-visible, [data-dragging]) { background: color-mix(in srgb, var(--on-surface) 8%, transparent); }
-    .overlay-scrollbar:is(:hover, :focus-visible, [data-dragging]) .overlay-scrollbar-thumb { background: var(--on-surface-variant); }
+    .overlay-scrollbar:is([data-hovered], :focus-visible, [data-dragging]) { background: color-mix(in srgb, var(--on-surface) 8%, transparent); }
+    .overlay-scrollbar:is([data-hovered], :focus-visible, [data-dragging]) .overlay-scrollbar-thumb { background: var(--on-surface-variant); }
   }
 }

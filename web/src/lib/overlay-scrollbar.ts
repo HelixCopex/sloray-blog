@@ -1,4 +1,7 @@
 import { stopScroll } from './scroll-motion.js';
+import { fastEffectsTiming } from './material-spring';
+
+const idleDelay = 700;
 
 function addScrollbar(viewport: HTMLElement, host: HTMLElement, signal: AbortSignal, page = false) {
   const track = document.createElement('div');
@@ -19,13 +22,22 @@ function addScrollbar(viewport: HTMLElement, host: HTMLElement, signal: AbortSig
   host.append(track);
 
   let frame = 0, range = 0, thumbHeight = 0, travel = 0, grabOffset = 0;
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
   const forced = matchMedia('(forced-colors: active)');
+  function showBriefly() {
+    clearTimeout(idleTimer);
+    track.toggleAttribute('data-recent-activity', true);
+    idleTimer = setTimeout(() => { delete track.dataset.recentActivity; }, idleDelay);
+  }
   const update = () => {
     frame = 0;
     range = viewport.scrollHeight - viewport.clientHeight;
     const scrollable = page || /^(auto|scroll)$/.test(getComputedStyle(viewport).overflowY);
     track.toggleAttribute('hidden', forced.matches || !scrollable || range < 1 || !viewport.clientHeight);
-    if (track.hidden) return;
+    if (track.hidden) {
+      delete track.dataset.hovered;
+      return;
+    }
     const length = track.clientHeight;
     thumbHeight = Math.min(length, Math.max(28, length * viewport.clientHeight / viewport.scrollHeight));
     travel = length - thumbHeight;
@@ -45,6 +57,15 @@ function addScrollbar(viewport: HTMLElement, host: HTMLElement, signal: AbortSig
     move((clientY - track.getBoundingClientRect().top - grabOffset) / travel * range);
   }
 
+  track.addEventListener('pointerenter', event => {
+    if (event.pointerType !== 'touch') track.dataset.hovered = '';
+  }, { signal });
+  track.addEventListener('pointerleave', () => {
+    if (!track.hasAttribute('data-hovered')) return;
+    delete track.dataset.hovered;
+    showBriefly();
+  }, { signal });
+  track.addEventListener('blur', showBriefly, { signal });
   track.addEventListener('pointerdown', event => {
     if (!event.isPrimary || event.button !== 0) return;
     const bounds = thumb.getBoundingClientRect();
@@ -58,7 +79,10 @@ function addScrollbar(viewport: HTMLElement, host: HTMLElement, signal: AbortSig
   track.addEventListener('pointermove', event => {
     if (track.hasPointerCapture(event.pointerId)) seek(event.clientY);
   }, { signal });
-  track.addEventListener('lostpointercapture', () => { delete track.dataset.dragging; }, { signal });
+  track.addEventListener('lostpointercapture', () => {
+    delete track.dataset.dragging;
+    showBriefly();
+  }, { signal });
   if (!page) track.addEventListener('wheel', event => {
     if (event.ctrlKey || event.metaKey || event.shiftKey || !event.deltaY || event.deltaX) return;
     const mode = event.deltaMode;
@@ -85,7 +109,10 @@ function addScrollbar(viewport: HTMLElement, host: HTMLElement, signal: AbortSig
   for (const element of content.children) observer.observe(element);
   const mutations = new MutationObserver(schedule);
   mutations.observe(content, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['open', 'hidden'] });
-  (page ? window : viewport).addEventListener('scroll', schedule, { passive: true, signal });
+  (page ? window : viewport).addEventListener('scroll', () => {
+    showBriefly();
+    schedule();
+  }, { passive: true, signal });
   viewport.addEventListener('input', schedule, { signal });
   content.addEventListener('load', schedule, { capture: true, signal });
   window.addEventListener('resize', schedule, { signal });
@@ -93,6 +120,7 @@ function addScrollbar(viewport: HTMLElement, host: HTMLElement, signal: AbortSig
   forced.addEventListener('change', schedule, { signal });
   signal.addEventListener('abort', () => {
     cancelAnimationFrame(frame);
+    clearTimeout(idleTimer);
     observer.disconnect();
     mutations.disconnect();
     track.remove();
@@ -107,6 +135,7 @@ function mountScrollbars() {
   if (!root.hasAttribute('data-site-scrollport') || !('PointerEvent' in window)
     || !('ResizeObserver' in window) || !CSS.supports('scrollbar-width', 'none')) return;
   root.dataset.overlayScrollbars = '';
+  root.style.setProperty('--scrollbar-fade', `${fastEffectsTiming.duration}ms ${fastEffectsTiming.easing}`);
   lifecycle = new AbortController();
   const { signal } = lifecycle;
   addScrollbar(root, document.body, signal, true);
