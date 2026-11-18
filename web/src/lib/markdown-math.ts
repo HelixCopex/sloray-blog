@@ -51,7 +51,7 @@ export function articleMath() {
           // Keep plain TeX for Astro's heading labels and anchor generation. Only our own
           // placeholders can survive here: author HTML was sanitized earlier in the pipeline.
           parent.children![index] = {
-            type: 'element', tagName: 'sloray-formula', properties: { dataIndex: formulas.length },
+            type: 'element', tagName: 'sloray-formula', position: node.position, properties: { dataIndex: formulas.length },
             children: [{ type: 'element', tagName: 'code', properties: {}, children: [{ type: 'text', value: tex }] }],
           };
           formulas.push(display ? `<source-copy data-kind="math">${result}</source-copy>` : result);
@@ -59,7 +59,7 @@ export function articleMath() {
           if (!(error instanceof katex.ParseError || error instanceof RangeError)) throw error;
           // Invalid or incomplete input (for example, in live preview) remains copyable code.
           if (block) parent.children![index] = {
-            type: 'element', tagName: 'source-copy', properties: { dataKind: 'code' }, children: [node],
+            type: 'element', tagName: 'source-copy', position: node.position, properties: { dataKind: 'code' }, children: [node],
           };
         }
       });
@@ -71,6 +71,9 @@ export function articleMath() {
 
 export function insertFormulas(html: string, formulas?: string[]) {
   if (!formulas?.length) return html;
-  return html.replace(/<sloray-formula data-index="(\d+)"><code>[^<]*<\/code><\/sloray-formula>/g,
-    (placeholder, index: string) => formulas[Number(index)] ?? placeholder);
+  return html.replace(/<sloray-formula data-index="(\d+)"( data-source-start="\d+" data-source-end="\d+")?><code>[^<]*<\/code><\/sloray-formula>/g,
+    (placeholder, index: string, range?: string) => {
+      const formula = formulas[Number(index)];
+      return formula && range ? formula.replace(/^<[\w-]+/, tag => tag + range) : formula ?? placeholder;
+    });
 }

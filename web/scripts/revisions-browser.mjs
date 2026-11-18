@@ -40,7 +40,7 @@ export async function testRevisions(page, context, origin, audit) {
   check(!await history.locator('[data-revision-undo]').isVisible(),'undo is not one-shot');
   await cards.last().locator('[data-revision-restore]').click();
   page.once('dialog',dialog=>dialog.dismiss());
-  await page.getByRole('link',{name:'返回文章列表',exact:true}).click();
+  await page.getByRole('navigation', {name:'后台导航'}).getByRole('link', {name:'文章',exact:true}).click();
   check(page.url().endsWith(post.id),'restored unsaved content bypassed navigation guard');
   await page.emulateMedia({colorScheme:'dark'}); await audit();
   await page.setViewportSize({width:390,height:844}); await audit();

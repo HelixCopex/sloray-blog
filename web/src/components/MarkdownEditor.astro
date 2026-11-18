@@ -1,10 +1,17 @@
 ---
 import MarkdownBody from './MarkdownBody.astro';
 import Icon from './ui/Icon.astro';
-import { renderMarkdown } from '../lib/render-markdown';
+import '../styles/editor.css';
+import { renderEditorPreview } from '../lib/render-markdown';
 interface Props { value?: string }
 const { value = '' } = Astro.props;
-const content = await renderMarkdown(value);
+const { code } = await renderEditorPreview(value);
+const count = value.replace(/\s/g, '').length;
+const tools = [
+  [['heading', 'format_h2', '二级标题'], ['subheading', 'format_h3', '三级标题'], ['bold', 'format_bold', '粗体'], ['italic', 'format_italic', '斜体'], ['strike', 'strikethrough_s', '删除线']],
+  [['list', 'format_list_bulleted', '无序列表'], ['ordered', 'format_list_numbered', '编号列表'], ['tasks', 'checklist', '任务列表'], ['quote', 'format_quote', '引用']],
+  [['link', 'link', '链接'], ['image', 'image', '图片'], ['code', 'code', '行内代码'], ['fence', 'code_xml', '代码块'], ['table', 'table_chart', '表格'], ['math', 'functions', '公式'], ['rule', 'horizontal_rule', '分隔线']],
+];
 ---
 <div class="markdown-editor" data-markdown-editor>
   <div class="editor-toolbar connected-buttons" role="group" aria-label="编辑器视图">
@@ -12,18 +19,29 @@ const content = await renderMarkdown(value);
     <button type="button" class="connected-button" data-view="preview" aria-pressed="false"><Icon name="preview" />只预览</button>
     <button type="button" class="connected-button" data-view="split" aria-pressed="true"><Icon name="article" />分栏</button>
   </div>
-  <div class="editor-toolbar writing-toolbar" aria-label="Markdown 格式">
-    <button type="button" class="text" data-format="bold">粗体</button><button type="button" class="text" data-format="italic">斜体</button><button type="button" class="text" data-format="link">链接</button><button type="button" class="text" data-format="list">列表</button><button type="button" class="text" data-format="code">代码</button><span class="hint" data-word-count></span>
+  <div class="editor-toolbar writing-toolbar" role="group" aria-label="Markdown 格式">
+    {tools.map(group => <div class="writing-tools">
+      {group.map(([action, icon, label]) =>
+        <button type="button" class="icon-button text" data-format={action} aria-label={label} title={label}><Icon name={icon} /></button>
+      )}
+    </div>)}
   </div>
   <div class="editor-columns" data-editor-columns data-view="split">
-    <div data-edit-panel><label for="body">正文（Markdown）</label><textarea id="body" name="body_md" rows="22">{value}</textarea></div>
-    <section data-preview-panel data-defer-preview aria-label="Markdown 预览"><h2 class="preview-label">正文预览</h2><MarkdownBody html={content} preview /></section>
+    <div class="editor-pane" data-edit-panel>
+      <div class="editor-pane-header"><label for="body">正文</label><span class="editor-word-count" data-word-count>{count} 字</span></div>
+      <textarea id="body" name="body_md" rows="22">{'\n' + value}</textarea>
+    </div>
+    <section class="editor-pane" data-preview-panel data-defer-preview aria-labelledby="editor-preview-heading">
+      <div class="editor-pane-header"><h2 id="editor-preview-heading">正文预览</h2></div>
+      <MarkdownBody html={code} preview />
+    </section>
   </div>
-  <p class="hint">支持标题、列表、表格、代码块和图片。预览会随输入更新；媒体选择器中点击图片可复制 Markdown，粘贴到正文即可。</p>
 </div>
 <script>
   import { clientGet, type Session } from '../lib/api';
   import { notify } from '../lib/toast';
+  import { bindEditorScroll } from '../lib/editor-scroll';
+  import { formatBody } from '../lib/editor-format';
   document.addEventListener('astro:page-load', () => {
     const editor = document.querySelector<HTMLElement>('[data-markdown-editor]');
     if (!editor || editor.dataset.bound) return;
@@ -31,41 +49,44 @@ const content = await renderMarkdown(value);
     const body = editor.querySelector<HTMLTextAreaElement>('#body')!;
     const preview = editor.querySelector<HTMLElement>('[data-markdown-preview]')!;
     const panel = editor.querySelector<HTMLElement>('[data-preview-panel]')!;
+    const columns = editor.querySelector<HTMLElement>('[data-editor-columns]')!;
+    const lifecycle = new AbortController();
+    let sync: ReturnType<typeof bindEditorScroll> | undefined;
     const reveal = new IntersectionObserver(entries => {
       if (entries.some(entry => entry.isIntersecting)) {
         panel.removeAttribute('data-defer-preview');
         reveal.disconnect();
+        sync = bindEditorScroll(body, preview, columns, lifecycle.signal);
+        if (preview.dataset.current !== 'false') sync.refresh();
       }
     }, { rootMargin: '200px' });
     reveal.observe(panel);
     const count = editor.querySelector<HTMLElement>('[data-word-count]')!;
-    const updateCount = () => { count.textContent = `${body.value.replace(/\s/g, '').length} 字 · Ctrl / ⌘ + S 保存`; };
-    updateCount(); body.addEventListener('input', updateCount);
-    editor.querySelectorAll<HTMLButtonElement>('[data-format]').forEach(button => button.addEventListener('click', () => {
-      const selection = body.value.slice(body.selectionStart, body.selectionEnd);
-      const [before, after, placeholder] = ({ bold: ['**','**','粗体文字'], italic: ['*','*','斜体文字'], link: ['[','](https://)','链接文字'], list: ['\n- ','','列表项目'], code: ['`','`','代码'] } as Record<string, string[]>)[button.dataset.format!];
-      const start = body.selectionStart; const text = selection || placeholder;
-      body.setRangeText(before + text + after, body.selectionStart, body.selectionEnd, 'end');
-      body.focus(); body.setSelectionRange(start + before.length, start + before.length + text.length);
-      body.dispatchEvent(new Event('input', { bubbles: true }));
-    }));
+    const updateCount = () => { count.textContent = `${body.value.replace(/\s/g, '').length} 字`; };
+    updateCount();
+    editor.querySelectorAll<HTMLButtonElement>('[data-format]').forEach(button =>
+      button.addEventListener('click', () => formatBody(body, button.dataset.format!)));
     let timer: ReturnType<typeof setTimeout>;
     let pending: AbortController | undefined;
     let sequence = 0;
     let csrf: string | undefined;
     body.addEventListener('input', () => {
       clearTimeout(timer); pending?.abort();
+      updateCount();
+      preview.dataset.current = 'false';
       const current = ++sequence;
       preview.setAttribute('aria-busy', 'true');
       timer = setTimeout(async () => {
         const controller = new AbortController(); pending = controller;
         try {
           csrf ??= (await clientGet<Session>('/auth/session', { signal: controller.signal })).csrf_token;
-          const response = await fetch('/admin/preview', { method: 'POST', credentials: 'same-origin', signal: controller.signal, headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify({ body_md: body.value }) });
+          const response = await fetch('/admin/preview', { method: 'POST', credentials: 'same-origin', signal: controller.signal, headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify({ body_md: body.value, source_positions: true }) });
           const result = await response.json();
           if (!response.ok) throw new Error(result.error?.message ?? '预览失败');
           if (current !== sequence || !editor.isConnected) return;
           preview.innerHTML = result.html;
+          delete preview.dataset.current;
+          sync?.refresh();
           preview.removeAttribute('aria-busy');
         } catch (error) {
           if (!controller.signal.aborted && current === sequence) { preview.removeAttribute('aria-busy'); notify(error instanceof Error ? error.message : '预览失败', 'error', {id:'markdown-preview'}); }
@@ -75,11 +96,13 @@ const content = await renderMarkdown(value);
     editor.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(button => button.addEventListener('click', () => {
       editor.querySelectorAll('button[data-view]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
       const mode = button.dataset.view!;
-      editor.querySelector<HTMLElement>('[data-editor-columns]')!.dataset.view = mode;
+      columns.dataset.view = mode;
+      editor.querySelector<HTMLElement>('.writing-toolbar')!.hidden = mode === 'preview';
       editor.querySelector<HTMLElement>('[data-edit-panel]')!.hidden = mode === 'preview';
       panel.hidden = mode === 'edit';
+      sync?.viewChanged();
       if (mode !== 'preview') body.focus();
     }));
-    document.addEventListener('astro:before-swap', () => { reveal.disconnect(); clearTimeout(timer); pending?.abort(); }, { once: true });
+    document.addEventListener('astro:before-swap', () => { reveal.disconnect(); lifecycle.abort(); clearTimeout(timer); pending?.abort(); }, { once: true });
   });
 </script>

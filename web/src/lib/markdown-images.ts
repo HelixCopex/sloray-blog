@@ -55,7 +55,7 @@ export function imageFrames() {
           const width = Number(node.properties.width), height = Number(node.properties.height);
           const sized = validDimensions(width, height);
           node.properties = { ...node.properties, decoding: 'async', loading: 'lazy', ...(sized ? { width, height } : {}) };
-          parent.children![index] = { type: 'element', tagName: 'focus-image', properties: { className: ['image-frame'], ...(sized ? { style: `--image-aspect:${width}/${height};--image-width:${width}px` } : { 'data-unsized': '' }) }, children: [node] };
+          parent.children![index] = { type: 'element', tagName: 'focus-image', position: node.position, properties: { className: ['image-frame'], ...(sized ? { style: `--image-aspect:${width}/${height};--image-width:${width}px` } : { 'data-unsized': '' }) }, children: [node] };
         } else visit(node);
       });
     }

@@ -39,7 +39,7 @@ export async function testEditorNavigation(page, origin, post) {
     assert.ok(await page.locator('[data-markdown-preview] strong').isVisible());
   }
   page.once('dialog', dialog => dialog.dismiss());
-  await page.getByRole('link',{name:'返回文章列表',exact:true}).click(); await retained();
+  await page.getByRole('navigation', {name:'后台导航'}).getByRole('link', {name:'文章',exact:true}).click(); await retained();
   const prompt = page.waitForEvent('dialog');
   await page.evaluate(() => history.back());
   const dialog = await prompt; assert.equal(dialog.type(), 'confirm'); await dialog.dismiss(); await retained();
@@ -54,12 +54,12 @@ export async function testEditorNavigation(page, origin, post) {
   assert.ok(await page.locator('#dock-search-form').evaluate(node => node.matches(':popover-open') && node.contains(document.activeElement)), 'cancelled search navigation lost its popover or focus');
   await page.locator('[data-search-close]').click();
   page.once('dialog', dialog => dialog.accept());
-  await moved(() => page.getByRole('link',{name:'返回文章列表',exact:true}).click(), '/admin/posts');
+  await moved(() => page.getByRole('navigation', {name:'后台导航'}).getByRole('link', {name:'文章',exact:true}).click(), '/admin/posts');
   await moved(() => page.getByRole('link',{name:post.title,exact:true}).click(), `/admin/posts/${post.id}`);
   await moved(() => page.goBack(), '/admin/posts');
   await moved(() => page.goForward(), `/admin/posts/${post.id}`);
   await page.emulateMedia({reducedMotion:'reduce'});
-  await moved(() => page.getByRole('link',{name:'返回文章列表',exact:true}).click(), '/admin/posts', true);
+  await moved(() => page.getByRole('navigation', {name:'后台导航'}).getByRole('link', {name:'文章',exact:true}).click(), '/admin/posts', true);
   await moved(() => page.getByRole('link',{name:post.title,exact:true}).click(), `/admin/posts/${post.id}`, true);
   await page.emulateMedia({reducedMotion:'no-preference'});
   console.log('PASS 编辑器新建/编辑入口与退出聚焦动画、持久 Dock/Tab、未保存链接/搜索/历史取消、前进后退与减少动态效果');

@@ -35,7 +35,6 @@ try {
 const localDate = post?.published_at ? new Date(new Date(post.published_at).getTime() + 8 * 3600 * 1000).toISOString().slice(0, 16) : '';
 ---
 <AdminLayout title={post ? `编辑：${post.title}` : '新建文章'}>
-  <p><a href="/admin/posts" data-astro-prefetch="false">返回文章列表</a></p>
   <PageHeader title={post ? '编辑文章' : '新建文章'} />
   {failed ? <p role="alert">文章不可访问或服务暂时不可用。</p> : <>
     <form id="editor" data-kind="posts" data-id={id} data-version={post?.version ?? ''} data-published-at={post?.published_at} data-lang={post?.lang}>

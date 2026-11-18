@@ -82,13 +82,9 @@ theme-workbench { display: block; }
 .connected-buttons .connected-button:focus-visible { z-index: 1; }
 .connected-buttons .connected-button:disabled { background: color-mix(in srgb, var(--on-surface) 12%, transparent); color: color-mix(in srgb, var(--on-surface) 38%, transparent); }
 @media (prefers-reduced-motion: no-preference) { .connected-buttons .connected-button { transition: border-radius .2s var(--md-easing-standard), background-color .2s var(--md-easing-standard), color .2s var(--md-easing-standard); } }
-.editor-columns[data-view="split"] { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 1rem; }
-.editor-columns textarea { font-family: var(--font-mono); }
-.preview-label { font-size: 1rem; margin: 1rem 0 .3rem; }
 .composer-row { background: var(--surface-container); }
 .composer-widget { margin-block-start: .75rem; padding: .75rem 1rem; border-radius: 16px; background: var(--surface-high); }
 .composer-row .actions button { min-width: 0; padding-inline: .8rem; }
-.writing-toolbar { padding: .5rem .75rem; margin-top: .75rem; border-radius: 16px; background: var(--surface-high); }
 [data-markdown-preview] { min-height: 10rem; max-height: 40rem; overflow: auto; padding: 1rem; border: 0; border-radius: 16px; background: var(--surface); }
 @media screen and (scripting: enabled) {
  /* 预览靠近视口时移除延迟标记，键盘与片段导航也能直接使用完整布局。 */
@@ -128,7 +124,7 @@ dialog::backdrop { background: rgb(0 0 0 / .4); }
  main { padding: 1.5rem 1rem 3rem; } header.site { gap: .5rem; } header.site nav { order: 3; flex-basis: 100%; }
  footer.site { width: calc(100% - 2rem); }
  header.site nav a { padding-inline: .75rem; } .appearance { margin-left: auto; }
- .post-list,.editor-columns[data-view="split"] { grid-template-columns: minmax(0,1fr); }
+ .post-list { grid-template-columns: minmax(0,1fr); }
  .connected-buttons .connected-button { padding-inline: .75rem; font-size: .8rem; }
  .hero { padding: 1.5rem; } .markdown-editor { padding: .75rem; }
  .content-list li { flex-wrap: wrap; } .theme-fields { grid-template-columns: 1fr; }

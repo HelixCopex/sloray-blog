@@ -4,6 +4,19 @@ interface Node {
   tagName?: string;
   children?: Node[];
   properties?: Record<string, unknown>;
+  position?: { start: { offset?: number }; end: { offset?: number } };
+}
+
+/** The editor needs offsets from the sanitized tree, never from authored attributes. */
+export function markPreviewBlocks() {
+  return (tree: Node, file: { data: { astro?: { frontmatter?: Record<string, unknown> } } }) => {
+    if (!file.data.astro?.frontmatter?.editorPreview) return;
+    for (const node of tree.children ?? []) {
+      const start = node.position?.start.offset, end = node.position?.end.offset;
+      if (node.type !== 'element' || start === undefined || end === undefined || start >= end) continue;
+      Object.assign(node.properties ??= {}, { dataSourceStart: start, dataSourceEnd: end });
+    }
+  };
 }
 
 // Author comments have already been removed by the sanitizer. Only top-level
@@ -79,7 +92,7 @@ export function articleComponents() {
           const classes = node.children?.[0]?.properties?.className;
           if (Array.isArray(classes) && classes.includes('language-mermaid')) {
             parent.children![index] = {
-              type: 'element', tagName: 'mermaid-diagram',
+              type: 'element', tagName: 'mermaid-diagram', position: node.position,
               children: [{
                 type: 'element', tagName: 'source-copy',
                 properties: { className: ['mermaid-figure'], dataKind: 'mermaid' },
@@ -94,13 +107,13 @@ export function articleComponents() {
             };
           } else if (!Array.isArray(classes) || !classes.includes('language-math')) {
             parent.children![index] = {
-              type: 'element', tagName: 'source-copy', properties: { dataKind: 'code' }, children: [node],
+              type: 'element', tagName: 'source-copy', position: node.position, properties: { dataKind: 'code' }, children: [node],
             };
           }
         } else if (node.tagName === 'table') {
           parent.children![index] = {
             type: 'element',
-            tagName: 'div',
+            tagName: 'div', position: node.position,
             properties: { className: ['markdown-table'], role: 'region', tabIndex: 0, ariaLabel: '数据表，可水平滚动' },
             children: [node],
           };

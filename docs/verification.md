@@ -2324,3 +2324,26 @@ PASS 46 份原始报告：42 份四项 >=90，4 份 noindex 登录/安装页前�
 完整 HTML/JSON、summary.json、4 份展开状态 `.state.json` 与 response-checks.json 保存在
 `.dev-cache/lighthouse-dock-search-standard-final-20261118/`。
 未递增版本，未推进 main 或执行远程 push CI。
+
+
+## Markdown 编辑器分栏联动（2026-11-18）
+
+编写区和预览共用一体式布局，按 Markdown 块双向滚动。预览高亮跟随正文光标，
+16 个带名称的格式图标支持常用 Markdown 插入。宽度不超过 600px 时上下排列。
+后台“文章”导航继续处理返回列表和未保存确认。
+
+```text
+ℹ pass 38
+ℹ fail 0
+advisories ok, bans ok, licenses ok, sources ok
+[build] Complete!
+PASS 文章编辑分栏无缝排列、双向按块滚动、键入后高亮、字数位置和字体、图标格式操作/撤销、320px 视图切换
+PASS 编辑器新建/编辑入口与退出聚焦动画、持久 Dock/Tab、未保存链接/搜索/历史取消、前进后退与减少动态效果
+```
+
+Rust 65 项测试、格式检查、Clippy、架构门禁、生产构建、API 契约与完整 Chromium/axe 回归
+通过。最终生产构建复测 Markdown 和编辑器交互通过。Astro check 为 0 errors、0 warnings，
+有一条原生文本撤销 API 的弃用提示。日志与截图位于 `.dev-cache/editor-sync-20261118/`。
+
+按维护者更新后的验证规则，中止全量 Lighthouse。已保存 42 份报告，适用评分均达标。
+这些报告是部分结果，位于 `.dev-cache/lighthouse-editor-sync-20261118/`。

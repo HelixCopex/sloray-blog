@@ -3,7 +3,7 @@ import { createMarkdownProcessor, rehypeShiki } from '@astrojs/markdown-remark';
 import rehypeRaw from 'rehype-raw';
 import rehypeSanitize from 'rehype-sanitize';
 import remarkMath from 'remark-math';
-import { articleComponents, markReadingSections, readingBreak } from './markdown';
+import { articleComponents, markPreviewBlocks, markReadingSections, readingBreak } from './markdown';
 import { githubAlerts } from './markdown-alerts';
 import { imageDimensions, imageFrames, type ContentImage } from './markdown-images';
 import { articleMath, insertFormulas } from './markdown-math';
@@ -25,20 +25,34 @@ const processor = createMarkdownProcessor({
   rehypePlugins: [
     rehypeRaw,
     [rehypeSanitize, { strip: ['script', 'style', 'iframe', 'object', 'textarea', 'title', 'noembed', 'noframes', 'xmp', 'plaintext'] }],
-    function () { return rehypeShiki.call(this, { theme: 'css-variables' }, ['mermaid', 'math']); },
+    function () {
+      const highlight = rehypeShiki.call(this, { theme: 'css-variables' }, ['mermaid', 'math']);
+      if (!highlight) return;
+      return async (tree: Parameters<typeof highlight>[0], file: Parameters<typeof highlight>[1]) => {
+        const positions = file.data.astro?.frontmatter?.editorPreview ? tree.children.map(node => node.position) : undefined;
+        await highlight(tree, file, () => {});
+        // Shiki replaces the entire pre node. Keep its source position for the editor.
+        if (positions) tree.children.forEach((node, index) => { node.position ??= positions[index]; });
+      };
+    },
     articleComponents,
     githubAlerts,
     imageFrames,
     articleMath,
+    markPreviewBlocks,
     markReadingSections,
   ],
 });
 export async function renderMarkdown(markdown: string): Promise<string> {
   return (await renderArticle(markdown)).code;
 }
+export function renderEditorPreview(markdown: string) {
+  // A native textarea exposes LF offsets even when the stored source uses CRLF.
+  return renderArticle(markdown.replace(/\r\n?/g, '\n'), false, true);
+}
 /** SSR 目录使用同一次清洗后的渲染结果，标题与锚点始终一致。 */
-export async function renderArticle(markdown: string, groupSections = false) {
-  const result = await (await processor).render(markdown);
+export async function renderArticle(markdown: string, groupSections = false, editorPreview = false) {
+  const result = await (await processor).render(markdown, editorPreview ? { frontmatter: { editorPreview } } : undefined);
   const rendered = insertFormulas(result.code, result.metadata.frontmatter.formulas as string[] | undefined);
   const marker = `<!--${readingBreak}-->`;
   const group = '<div class="reading-section">';

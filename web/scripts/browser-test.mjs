@@ -8,6 +8,7 @@ import { testNavigationMotion } from './navigation-motion.mjs';
 import { testSurface } from './surface-browser.mjs';
 import { testAdminChrome } from './admin-experience.mjs';
 import { testRichMarkdown } from './markdown-browser.mjs';
+import { testEditorPreview } from './editor-preview-browser.mjs';
 import { testRevisions } from './revisions-browser.mjs';
 import { testMediaBatch } from './media-browser.mjs';
 import { testLoginDesign, testSettingsDesign } from './forms-browser.mjs';
@@ -52,6 +53,7 @@ try {
     await page.getByRole('button',{name:'登录',exact:true}).click();
     await page.waitForURL('**/admin/posts');
     await testRichMarkdown(page, origin, audit);
+    await testEditorPreview(page, origin);
   } else if (process.env.SLORAY_TEST_MOTION === 'only') {
     await testMotion(page, origin, audit);
     await testNavigationMotion(page, origin);
@@ -122,6 +124,8 @@ try {
   await page.waitForURL('**/admin/posts');
   await testAdminChrome(page, origin, audit);
   await testRichMarkdown(page, origin, audit);
+  const previewPage = await context.newPage();
+  try { await testEditorPreview(previewPage, origin); } finally { await previewPage.close(); }
   await testRevisions(page, context, origin, audit);
   check(await page.getByRole('link', {name:'管理后台',exact:true}).count() === 1, 'logged-in admin entry missing');
   await testSettingsDesign(page, origin, audit);
@@ -140,7 +144,7 @@ try {
   check(!await page.locator('#body').isVisible(), 'preview-only mode did not hide editor');
   await page.getByRole('button', {name:'分栏',exact:true}).click();
   page.once('dialog', dialog => dialog.dismiss());
-  await page.getByRole('link', {name:'返回文章列表',exact:true}).click();
+  await page.getByRole('navigation', {name:'后台导航'}).getByRole('link', {name:'文章',exact:true}).click();
   check(page.url().endsWith('/admin/posts/new'), 'unsaved navigation was not cancelled');
   const backPrompt = page.waitForEvent('dialog');
   await page.evaluate(() => history.back());

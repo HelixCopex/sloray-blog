@@ -111,6 +111,15 @@ test('Markdown renders GFM, code and images while stripping executable HTML and 
   assert.match(html, /<h2/); assert.doesNotMatch(html, /<h1|<script|onerror=|href="javascript:/);
   assert.match(html, /<strong>粗体<\/strong>/); assert.match(html, /<table>/); assert.match(html, /<pre/); assert.match(html, /alt="示例"/);
 });
+test('editor preview maps rendered blocks to normalized source offsets only after sanitization', async () => {
+  const blocks = ['# 标题', '前文 😀', '```js\nconst n = 1;\n```', '$$\nx^2\n$$', '| A |\n| - |\n| B |', '<p data-source-start="9999">原始 HTML</p>'];
+  const source = '\n' + blocks.join('\n\n');
+  const { code } = await markdown.renderEditorPreview(source.replaceAll('\n', '\r\n'));
+  assert.deepEqual([...code.matchAll(/data-source-start="(\d+)" data-source-end="(\d+)"/g)].map(([,start,end]) => source.slice(+start,+end)), blocks);
+  assert.match(code, /<math /);
+  assert.doesNotMatch(code, /sloray-formula|data-source-start="9999"/);
+  assert.doesNotMatch(await markdown.renderMarkdown(source), /data-source-(?:start|end)/);
+});
 test('Markdown headings saturate at h6 and plain text remains escaped', async () => {
   const html = await markdown.renderMarkdown('###### 最深层\n\n&lt;script&gt;文字&lt;/script&gt;');
   assert.match(html, /<h6/); assert.doesNotMatch(html, /<h7|<script/);
