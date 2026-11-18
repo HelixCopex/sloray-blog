@@ -41,7 +41,7 @@ body[data-post-style="list"] .post-list { grid-template-columns: 1fr; }
 @media (prefers-reduced-motion: no-preference) { .tag-list a::before { transition: background-color .2s var(--md-easing-standard); } }
 @media (forced-colors: active) { .tag-list a::before,.page-directory a,footer.site { border: 1px solid CanvasText; } }
 article:has(>.prose),:is(main,#page-content)>.prose { max-width: var(--reading-width); margin-inline: auto; }
-.cover { max-width: 100%; height: auto; border-radius: 16px; }
+.cover { max-width: 100%; height: auto; border-radius: var(--shape-large); }
 .discussion { margin-top: 2rem; padding: clamp(1rem, 3vw, 2rem); border: 0; border-radius: 24px; background: var(--surface-container); }
 .discussion > [data-stats] { margin: 0 0 .5rem; color: var(--fg-muted); font-size: .875rem; }
 .discussion > h2 { margin: 0 0 1.25rem; font-weight: 700; }
@@ -71,14 +71,13 @@ theme-workbench { display: block; }
 .content-list li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.25rem; border: 0; border-radius: 20px; background: var(--surface-container); overflow-wrap: anywhere; }
 .content-list .hint { margin: .25rem 0 0; }
 .content-list li>a { flex-shrink: 0; }
-.markdown-editor { border: 0; border-radius: 24px; padding: 1rem; margin-block: 1rem; background: var(--surface-container); }
 .editor-toolbar button { margin-top: 0; }
 .connected-buttons { display: flex; flex-wrap: nowrap; width: min(100%, 28rem); gap: 2px; }
-.connected-buttons .connected-button { flex: 1 1 0; min-width: 0; border: 0; border-radius: 8px; margin: 0; padding-inline: 1rem; background: var(--secondary-container); color: var(--on-secondary-container); }
-.connected-buttons .connected-button:first-child { border-start-start-radius: 24px; border-end-start-radius: 24px; }
-.connected-buttons .connected-button:last-child { border-start-end-radius: 24px; border-end-end-radius: 24px; }
-.connected-buttons .connected-button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); border-radius: 24px; }
-.connected-buttons .connected-button:active:not(:disabled) { border-radius: 16px; }
+.connected-buttons .connected-button { flex: 1 1 0; min-width: 0; border: 0; border-radius: var(--shape-small); margin: 0; padding-inline: 1rem; background: var(--secondary-container); color: var(--on-secondary-container); }
+.connected-buttons .connected-button:first-child { border-start-start-radius: var(--shape-extra-large); border-end-start-radius: var(--shape-extra-large); }
+.connected-buttons .connected-button:last-child { border-start-end-radius: var(--shape-extra-large); border-end-end-radius: var(--shape-extra-large); }
+.connected-buttons .connected-button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); border-radius: var(--shape-extra-large); }
+.connected-buttons .connected-button:active:not(:disabled) { border-radius: var(--shape-large); }
 .connected-buttons .connected-button:focus-visible { z-index: 1; }
 .connected-buttons .connected-button:disabled { background: color-mix(in srgb, var(--on-surface) 12%, transparent); color: color-mix(in srgb, var(--on-surface) 38%, transparent); }
 @media (prefers-reduced-motion: no-preference) { .connected-buttons .connected-button { transition: border-radius .2s var(--md-easing-standard), background-color .2s var(--md-easing-standard), color .2s var(--md-easing-standard); } }

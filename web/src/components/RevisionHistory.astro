@@ -11,29 +11,32 @@ const reusable = initialBody?.includes('\r') || initialBody?.startsWith('\n') ? 
 const originals = Object.fromEntries(items.map(({ id, body_md }) => [id, body_md === reusable ? null : body_md]));
 const seed = JSON.stringify(originals).replace(/</g, '\\u003c');
 ---
-<revision-history data-failed={String(failed)}>
+<revision-history>
   <section class="revision-history" aria-labelledby="revision-history-title">
     <div class="revision-heading">
       <h2 id="revision-history-title"><Icon name="reading" />修订历史</h2>
       <span class="revision-badge">最近五个版本</span>
     </div>
-    <p class="hint">显示每次保存相对上一版的差异。重置仅替换正文，保存后生效。</p>
     <div class="revision-feedback" aria-live="polite">
       <p data-revision-error hidden={!failed}>修订历史读取失败，请重试。</p>
       <button type="button" class="text" data-revision-retry hidden={!failed}><Icon name="refresh" />重试加载</button>
       <button type="button" class="outlined" data-revision-undo hidden><Icon name="refresh" />撤销重置</button>
     </div>
-    <div data-revision-list>
+    <div class="revision-table-frame" data-revision-table hidden={!items.length}>
+      <table class="revision-table" aria-labelledby="revision-history-title">
+        <thead><tr><th scope="col">保存时间</th><th scope="col">差异</th><th scope="col">操作</th></tr></thead>
       {items.map((revision, index) => {
         const view = revisionView(revision, items[index + 1]);
-        return <article class="revision-card card card-outlined" data-revision-id={revision.id}>
-          <div class="revision-heading">
-            <div><time datetime={revision.created_at}>{view.time}</time>{index === 0 && <span class="revision-badge">最新版本</span>}</div>
-            <button type="button" class="tonal" data-revision-restore={revision.id} aria-label={`将正文重置到此版本（${view.time}）`}><Icon name="refresh" />将正文重置到此版本</button>
-          </div>
-          <details open={index === 0}>
-            <summary>查看差异<Icon name="expand" /></summary>
-            <animated-disclosure>
+        const detailId = `revision-detail-${revision.id}`;
+        return <tbody data-revision-id={revision.id} data-expanded={String(index === 0)}>
+          <tr class="revision-entry">
+            <th scope="row"><time datetime={revision.created_at}>{view.time}</time>{index === 0 && <span class="revision-badge">最新版本</span>}</th>
+            <td><button type="button" class="text revision-toggle" data-revision-toggle aria-expanded={index === 0 ? 'true' : 'false'} aria-controls={detailId} aria-label={`查看差异（${view.time}），${view.summary}`}>
+              {view.counts ? <><span class="revision-added">+{view.counts.added}</span><span class="revision-removed">−{view.counts.removed}</span></> : view.summary}<Icon name="expand" />
+            </button></td>
+            <td><button type="button" class="text revision-restore" data-revision-restore={revision.id} aria-label={`重置正文到此版本（${view.time}）`}><Icon name="refresh" />重置正文</button></td>
+          </tr>
+          <tr class="revision-detail" id={detailId}><td colspan="3"><div class="revision-detail-panel"><div class="revision-detail-clip"><div class="revision-detail-content">
             {view.message && <p class="hint">{view.message}</p>}
             {view.titleChanged && <section class="revision-title-diff" aria-label="标题差异"><h3>标题</h3><p class="diff-remove">− 删除：{view.olderTitle}</p><p class="diff-add">+ 新增：{revision.title}</p></section>}
             {view.body?.tooLarge && <p class="hint">正文较长或变化较大，暂不展示差异；仍可重置到此版本。</p>}
@@ -42,12 +45,12 @@ const seed = JSON.stringify(originals).replace(/</g, '\\u003c');
                 {row.kind === 'skip' ? row.text : <><span class="diff-line" aria-hidden="true">{row.oldLine ?? row.newLine}</span>{row.kind === 'remove' ? '−' : '+'}<span class="diff-text">{row.text}{row.ending && <small class="diff-ending"> [{row.ending}]</small>}</span></>}
               </div>)}</div>
             </section>}
-            </animated-disclosure>
-          </details>
-        </article>;
+          </div></div></div></td></tr>
+        </tbody>;
       })}
-      {!failed && !items.length && <p class="hint">尚无修订历史，保存文章后将在此显示。</p>}
+      </table>
     </div>
+    <p class="hint" data-revision-empty hidden={failed || !!items.length}>尚无修订历史，保存文章后将在此显示。</p>
   </section>
   <script type="application/json" data-revision-seed set:html={seed} />
 </revision-history>

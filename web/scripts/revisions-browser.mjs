@@ -12,15 +12,24 @@ export async function testRevisions(page, context, origin, audit) {
     check(response.ok(),'revision fixture save failed');
   }
   await testEditorNavigation(page, origin, {...post,title:'历史标题 7'});
-  const history = page.locator('revision-history[data-ready=true]'), cards = history.locator('[data-revision-id]');
+  const history = page.locator('revision-history[data-ready=true]');
+  const table = history.getByRole('table', {name:'修订历史'});
+  const revisions = table.locator('tbody[data-revision-id]');
+  const latest = revisions.first(), oldest = revisions.last();
   await history.waitFor();
-  check(await cards.count()===5,'history does not show exactly five snapshots');
-  check(await cards.first().locator('details').getAttribute('open')!==null,'latest diff is not expanded');
+  check(await revisions.count()===5,'history table does not show exactly five snapshots');
+  check(await latest.locator('[data-revision-toggle]').getAttribute('aria-expanded')==='true','latest diff is not expanded');
+  const compare = revisions.nth(1).locator('[data-revision-toggle]');
+  check(await compare.getAttribute('aria-expanded')==='false' && await compare.locator('.revision-added').textContent()==='+1' && await compare.locator('.revision-removed').textContent()==='−1','collapsed diff has incorrect line counts');
+  await compare.press('Enter');
+  await revisions.nth(1).getByRole('region',{name:'正文差异'}).waitFor();
+  await compare.press('Escape');
+  await revisions.nth(1).getByRole('region',{name:'正文差异'}).waitFor({state:'hidden'});
   check(!await history.getByText('更早的修订',{exact:true}).count(),'history still paginates');
-  check(!await cards.first().locator('.diff-text').filter({hasText:'共同内容'}).count(),'unchanged content is visible in diff');
-  check(await cards.first().locator('.revision-title-diff').textContent().then(text=>text.includes('历史标题 6')&&text.includes('历史标题 7')),'adjacent title diff is incorrect');
-  await cards.last().locator('summary').click();
-  await cards.last().getByText('无更早版本可比较',{exact:true}).waitFor();
+  check(!await latest.locator('.diff-text').filter({hasText:'共同内容'}).count(),'unchanged content is visible in diff');
+  check(await latest.locator('.revision-title-diff').textContent().then(text=>text.includes('历史标题 6')&&text.includes('历史标题 7')),'adjacent title diff is incorrect');
+  await oldest.getByRole('button',{name:/无对比版本/}).click();
+  await oldest.getByText('无更早版本可比较',{exact:true}).waitFor();
   check(!await page.evaluate(()=>window.__revisionXss),'SSR revision seed executed HTML');
   await page.locator('#title').fill('当前标题'); await page.locator('#summary').fill('当前摘要'); await page.locator('#tags').fill('current');
   const version = await page.locator('#editor').getAttribute('data-version');
@@ -29,7 +38,7 @@ export async function testRevisions(page, context, origin, audit) {
   let writes=0;
   const countWrites = request => { if (new URL(request.url()).pathname===path && request.method()==='PUT') writes++; };
   page.on('request',countWrites);
-  await cards.last().locator('[data-revision-restore]').click();
+  await oldest.locator('[data-revision-restore]').click();
   check(await page.locator('#body').inputValue()===oldBody,'restore did not use the selected snapshot');
   await page.locator('[data-markdown-preview] strong').filter({hasText:'正文 3'}).waitFor();
   check(await page.locator('[data-word-count]').textContent().then(text=>text.startsWith(oldBody.replace(/\s/g,'').length+' 字')),'restore did not update word count');
@@ -38,14 +47,18 @@ export async function testRevisions(page, context, origin, audit) {
   await history.getByRole('button',{name:'撤销重置',exact:true}).click();
   check(await page.locator('#body').inputValue()===buffer,'undo did not recover the unsaved buffer');
   check(!await history.locator('[data-revision-undo]').isVisible(),'undo is not one-shot');
-  await cards.last().locator('[data-revision-restore]').click();
+  await oldest.locator('[data-revision-restore]').click();
   page.once('dialog',dialog=>dialog.dismiss());
   await page.getByRole('navigation', {name:'后台导航'}).getByRole('link', {name:'文章',exact:true}).click();
   check(page.url().endsWith(post.id),'restored unsaved content bypassed navigation guard');
   await page.emulateMedia({colorScheme:'dark'}); await audit();
-  await page.setViewportSize({width:390,height:844}); await audit();
+  await page.setViewportSize({width:390,height:844}); await table.scrollIntoViewIfNeeded(); await audit();
   check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'revision history overflows mobile width');
   await page.screenshot({path:'/tmp/sloray-revisions-dark-mobile.png',fullPage:true});
+  await page.setViewportSize({width:320,height:844});
+  await table.scrollIntoViewIfNeeded();
+  check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'revision history overflows 320px width');
+  await page.setViewportSize({width:390,height:844});
   await page.emulateMedia({colorScheme:'light',reducedMotion:'reduce'}); await audit();
   await page.setViewportSize({width:1280,height:720});
   await page.screenshot({path:'/tmp/sloray-revisions-desktop.png',fullPage:true});
@@ -58,8 +71,9 @@ export async function testRevisions(page, context, origin, audit) {
   release();
   await page.getByText('已保存（版本 8）。',{exact:true}).waitFor();
   await page.waitForFunction(()=>!document.querySelector('revision-history').hasAttribute('aria-busy'));
-  await cards.first().locator('.revision-title-diff').getByText('+ 新增：当前标题',{exact:true}).waitFor();
-  check(await cards.count()===5 && !await history.locator('[data-revision-undo]').isVisible(),'successful save did not refresh/prune history or clear undo');
+  await latest.locator('.revision-title-diff').getByText('+ 新增：当前标题',{exact:true}).waitFor();
+  check(await compare.getAttribute('aria-expanded')==='false' && await compare.locator('.revision-added').textContent()==='+1' && await compare.locator('.revision-removed').textContent()==='−1','refreshed table lost collapsed counts');
+  check(await revisions.count()===5 && !await history.locator('[data-revision-undo]').isVisible(),'successful save did not refresh/prune history or clear undo');
   check(writes===1,'restoration made unexpected writes');
   await page.unroute('**'+path);
   const beforeRepeat = await (await context.request.get(origin+path+'/revisions')).json();
@@ -77,7 +91,7 @@ export async function testRevisions(page, context, origin, audit) {
   check(await page.locator('#editor').getAttribute('data-version')==='9','history failure lost saved version');
   await page.unroute(pattern); await history.getByRole('button',{name:'重试加载',exact:true}).click();
   await history.locator('[data-revision-error]').waitFor({state:'hidden'});
-  await cards.last().locator('[data-revision-restore]').click();
+  await oldest.locator('[data-revision-restore]').click();
   const restored = await page.locator('#body').inputValue();
   await page.route('**'+path,route=>route.fulfill({status:409,contentType:'application/json',body:JSON.stringify({error:{code:'conflict',message:'changed'}})}));
   await page.getByRole('button',{name:'保存草稿',exact:true}).click();
@@ -110,5 +124,5 @@ export async function testRevisions(page, context, origin, audit) {
     check(JSON.stringify(await (await context.request.get(origin+`/api/v1/admin/posts/${published.id}`)).json())===JSON.stringify(published),'published no-op lost timestamp precision, language or version');
   }
   await page.goto(origin+'/admin/posts');
-  console.log('PASS 修订五版本/相邻差异/XSS、正文重置/撤销/预览/字数、无变更保存/时间精度/语言、保存禁用/刷新/失败重试/409、深色移动端 axe');
+  console.log('PASS 五版本表格/折叠行数/键盘展开/相邻差异/XSS、正文重置/撤销/预览/字数、无变更保存/时间精度/语言、保存禁用/刷新/失败重试/409、深色移动端 axe');
 }

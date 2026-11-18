@@ -14,6 +14,13 @@ function icon(name: string) {
   return svg;
 }
 
+function setExpanded(button: HTMLButtonElement, expanded: boolean) {
+  const revision = button.closest('tbody')!;
+  revision.dataset.expanded = String(expanded);
+  button.setAttribute('aria-expanded', String(expanded));
+  revision.querySelector('.revision-detail')!.toggleAttribute('inert', !expanded);
+}
+
 class RevisionHistory extends HTMLElement {
   private controller?: AbortController;
   private request?: AbortController;
@@ -29,7 +36,12 @@ class RevisionHistory extends HTMLElement {
     this.controller = new AbortController(); const { signal } = this.controller;
     this.addEventListener('click', event => {
       const button = (event.target as Element).closest<HTMLButtonElement>('button');
-      if (!button || button.disabled || this.form?.dataset.busy) return;
+      if (!button || button.disabled) return;
+      if (button.hasAttribute('data-revision-toggle')) {
+        setExpanded(button, button.getAttribute('aria-expanded') !== 'true');
+        return;
+      }
+      if (this.form?.dataset.busy) return;
       if (button.hasAttribute('data-revision-retry')) { void this.refresh(); return; }
       const body = this.form!.querySelector<HTMLTextAreaElement>('[name=body_md]')!;
       if (button.hasAttribute('data-revision-undo')) {
@@ -45,6 +57,16 @@ class RevisionHistory extends HTMLElement {
       this.undoText = body.value; body.value = originals[id] ?? body.defaultValue;
       body.dispatchEvent(new Event('input', {bubbles:true})); this.sync();
       notify('正文已重置到所选版本，保存后生效。', 'info');
+    }, {signal});
+    this.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      const source = (event.target as Element).closest('[data-revision-toggle], .revision-detail');
+      const revision = source?.closest('tbody[data-expanded="true"]');
+      const button = revision?.querySelector<HTMLButtonElement>('[data-revision-toggle]');
+      if (!button) return;
+      event.stopPropagation();
+      button.focus();
+      setExpanded(button, false);
     }, {signal});
     document.addEventListener('editor:sync', () => this.sync(), {signal});
     this.form.addEventListener('editor:saved', () => {
@@ -89,23 +111,36 @@ class RevisionHistory extends HTMLElement {
   private error(failed: boolean) {
     this.querySelector<HTMLElement>('[data-revision-error]')!.hidden = !failed;
     this.querySelector<HTMLElement>('[data-revision-retry]')!.hidden = !failed;
+    this.querySelector<HTMLElement>('[data-revision-empty]')!.hidden = failed || !this.querySelector('[data-revision-table]')!.hasAttribute('hidden');
   }
 
   private render(revisions: Revision[], revisionView: typeof import('./revision-view').revisionView) {
-    const list = this.querySelector<HTMLElement>('[data-revision-list]')!;
+    const frame = this.querySelector<HTMLElement>('[data-revision-table]')!;
+    const table = frame.querySelector('table')!;
     const fragment = document.createDocumentFragment();
     revisions.forEach((revision, index) => {
       const view = revisionView(revision, revisions[index + 1]);
-      const card = node('article', undefined, 'revision-card card card-outlined'); card.dataset.revisionId = revision.id;
-      const heading = node('div', undefined, 'revision-heading'), meta = node('div');
+      const detailId = `revision-detail-${revision.id}`;
+      const group = node('tbody'); group.dataset.revisionId = revision.id;
+      const entry = node('tr', undefined, 'revision-entry');
+      const meta = node('th'); meta.scope = 'row';
       const time = node('time', view.time); time.dateTime = revision.created_at; meta.append(time);
       if (index === 0) meta.append(node('span', '最新版本', 'revision-badge'));
-      const restore = node('button', undefined, 'tonal'); restore.type = 'button'; restore.dataset.revisionRestore = revision.id;
-      restore.setAttribute('aria-label', `将正文重置到此版本（${view.time}）`); restore.append(icon('refresh'), document.createTextNode('将正文重置到此版本'));
-      heading.append(meta, restore); card.append(heading);
-      const details = node('details'); details.open = index === 0;
-      const summary = node('summary', '查看差异'); summary.append(icon('expand')); details.append(summary);
-      const content = document.createElement('animated-disclosure');
+      const toggle = node('button', undefined, 'text revision-toggle'); toggle.type = 'button'; toggle.dataset.revisionToggle = '';
+      toggle.setAttribute('aria-controls', detailId);
+      toggle.setAttribute('aria-label', `查看差异（${view.time}），${view.summary}`);
+      if (view.counts) toggle.append(node('span', `+${view.counts.added}`, 'revision-added'), node('span', `−${view.counts.removed}`, 'revision-removed'));
+      else toggle.textContent = view.summary;
+      toggle.append(icon('expand'));
+      const restore = node('button', undefined, 'text revision-restore'); restore.type = 'button'; restore.dataset.revisionRestore = revision.id;
+      restore.setAttribute('aria-label', `重置正文到此版本（${view.time}）`); restore.append(icon('refresh'), '重置正文');
+      const comparison = node('td'), action = node('td'); comparison.append(toggle); action.append(restore);
+      entry.append(meta, comparison, action);
+      const detail = node('tr', undefined, 'revision-detail'); detail.id = detailId;
+      const cell = node('td'); cell.colSpan = 3;
+      const panel = node('div', undefined, 'revision-detail-panel');
+      const clip = node('div', undefined, 'revision-detail-clip');
+      const content = node('div', undefined, 'revision-detail-content');
       if (view.message) content.append(node('p', view.message, 'hint'));
       if (view.titleChanged) {
         const section = node('section', undefined, 'revision-title-diff'); section.setAttribute('aria-label', '标题差异');
@@ -130,10 +165,11 @@ class RevisionHistory extends HTMLElement {
         }
         section.append(diff); content.append(section);
       }
-      details.append(content); card.append(details); fragment.append(card);
+      clip.append(content); panel.append(clip); cell.append(panel); detail.append(cell);
+      group.append(entry, detail); setExpanded(toggle, index === 0); fragment.append(group);
     });
-    if (!revisions.length) fragment.append(node('p', '尚无修订历史，保存文章后将在此显示。', 'hint'));
-    list.replaceChildren(fragment);
+    table.replaceChildren(table.tHead!, fragment);
+    frame.hidden = !revisions.length;
   }
 }
 if (!customElements.get('revision-history')) customElements.define('revision-history', RevisionHistory);
