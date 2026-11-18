@@ -50,6 +50,9 @@ export async function testEditorPreview(page, origin) {
   assert.equal(await page.getByText('返回文章列表', { exact: true }).count(), 0);
   assert.equal(await page.getByText('支持标题、列表', { exact: false }).count(), 0);
   assert.equal(await body.inputValue(), '');
+  const formats = page.getByRole('button', { name: 'Markdown 格式', exact: true });
+  assert.equal(await tools.count(), 0);
+  await formats.click();
   assert.equal(await tools.getByRole('button').count(), 16);
   assert.equal(await tools.locator('button > svg').count(), 16);
 
@@ -75,6 +78,18 @@ export async function testEditorPreview(page, origin) {
   // Align corresponding content after a wrapped paragraph and many source-only lines.
   await positionSource(body, '## 第 5 节', middle);
   await expectPreviewPosition(page, '第 5 节', middle);
+  const indicator = page.locator('.editor-block-indicator');
+  const motion = await indicator.evaluate(marker => {
+    const animation = marker.getAnimations().find(candidate => candidate.id === 'editor-block-move');
+    if (!animation) return null;
+    animation.pause();
+    const [from, to] = animation.effect.getKeyframes();
+    animation.currentTime = 125;
+    const middle = parseFloat(getComputedStyle(marker).top);
+    animation.finish();
+    return { from: parseFloat(from.top), to: parseFloat(to.top), middle, duration: animation.effect.getTiming().duration };
+  });
+  assert.ok(motion && motion.duration === 250 && motion.from > motion.middle && motion.middle > motion.to);
   const sourceTop = await body.evaluate(node => node.scrollTop);
   const reverse = preview.getByRole('heading', { name: '第 9 节', exact: true });
   await reverse.evaluate(node => {
@@ -155,7 +170,7 @@ export async function testEditorPreview(page, origin) {
       assert.equal(await tools.isVisible(), editing);
       assert.equal(await preview.isVisible(), previewing);
       if (!editing) {
-        const controls = await views.boundingBox(), content = await workspace.boundingBox();
+        const controls = await page.locator('.editor-controls').boundingBox(), content = await workspace.boundingBox();
         assert.equal(content.y - controls.y - controls.height, 12, `${width}px preview gap`);
       }
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -173,5 +188,40 @@ export async function testEditorPreview(page, origin) {
   assert.equal(await body.isVisible(), false);
   assert.equal(await preview.isVisible(), true);
   await page.emulateMedia({ reducedMotion: null });
-  console.log('PASS 源码语法高亮、光标与视口中央按块对齐、双向滚动、格式操作/撤销、785px 与 320px 面板形变和失焦聚焦、预览间距、减少动态效果');
+  await testImmersiveEditor(page, origin);
+  console.log('PASS 高亮框移动、源码语法高亮、光标与视口中央按块对齐、双向滚动、格式操作/撤销、785px 与 320px 面板形变和失焦聚焦、预览间距、减少动态效果');
+}
+
+async function testImmersiveEditor(page, origin) {
+  await page.setViewportSize({ width: 320, height: 780 });
+  for (const [kind, label] of [['posts', '文章'], ['pages', '页面']]) {
+    await page.goto(`${origin}/admin/${kind}/new`);
+    await page.locator('#editor[data-bound=true]').waitFor();
+    const dock = page.locator('site-dock');
+    const save = dock.getByRole('button', { name: '保存草稿', exact: true });
+    const publish = dock.getByRole('button', { name: '发布' + label, exact: true });
+    assert.ok(await save.isVisible() && await publish.isVisible());
+    assert.equal(await dock.locator('.dock-overflow-items').getAttribute('hidden'), '');
+    await page.locator('#title').fill('沉浸编辑测试');
+    await page.locator('#slug').fill('immersive-' + kind);
+    const launch = page.getByRole('button', { name: '沉浸编辑' });
+    await launch.click();
+    const surface = page.locator('.markdown-editor[data-immersive]');
+    assert.deepEqual(await surface.boundingBox(), { x: 0, y: 0, width: 320, height: 780 });
+    assert.equal(await page.locator('#title').evaluate(field => field.inert), true);
+    await page.keyboard.press('Escape');
+    assert.equal(await surface.count(), 0);
+    await launch.click();
+    await page.getByRole('textbox', { name: '正文', exact: true }).fill('# 可公开正文');
+    await page.getByRole('button', { name: '编辑备注' }).click();
+    await page.getByLabel('编辑备注（仅后台可见）').fill('这段只有编辑者可见');
+    await publish.click();
+    await page.waitForURL(new RegExp('/admin/' + kind + '/(?!new$)'));
+    await page.getByRole('button', { name: '编辑备注' }).click();
+    assert.equal(await page.getByLabel('编辑备注（仅后台可见）').inputValue(), '这段只有编辑者可见');
+    const publicResponse = await page.request.get(`${origin}/api/v1/${kind}/immersive-${kind}`);
+    assert.ok(publicResponse.ok(), await publicResponse.text());
+    assert.equal('editor_note' in await publicResponse.json(), false);
+  }
+  console.log('PASS 320px 文章和页面正文沉浸编辑、Esc、手机 Dock 固定保存发布、备注持久化且公开 API 隐藏');
 }

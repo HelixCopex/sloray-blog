@@ -59,6 +59,9 @@
     .site-dock { min-height: 0; }
     .dock-panel { max-height: calc(100dvh - 4rem); }
     .dock-toggle { display: none; }
+    .site-dock :is(a, .dock-tool)[data-mobile-overflow], .site-dock [data-mobile-overflow] > .dock-tool {
+      box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--primary) 34%, var(--surface-high));
+    }
   }
   @media (max-width: 999px) {
     header.site { display: contents; }

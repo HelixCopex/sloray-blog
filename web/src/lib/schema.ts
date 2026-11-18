@@ -567,6 +567,8 @@ export interface components {
         Page: {
             body_md: string;
             dock_icon: string;
+            /** @description Private editorial note. Returned only by authenticated editing endpoints. */
+            editor_note?: string | null;
             /** Format: uuid */
             id: string;
             /** Format: int32 */
@@ -610,6 +612,8 @@ export interface components {
             cover_media_id?: string | null;
             /** Format: date-time */
             created_at: string;
+            /** @description Private editorial note. Returned only by authenticated editing endpoints. */
+            editor_note?: string | null;
             /** Format: uuid */
             id: string;
             lang: string;
@@ -811,6 +815,10 @@ export interface components {
             description?: string;
             font: string;
             layout: components["schemas"]["ThemeLayout"];
+            /** @description Mobile Dock buttons kept visible, keyed by page type. */
+            mobile_dock?: {
+                [key: string]: string[];
+            };
             name: string;
             palette: string;
             /** Format: int32 */
@@ -848,6 +856,8 @@ export interface components {
         WritePage: {
             body_md: string;
             dock_icon?: string;
+            /** @description Omit to preserve the current note, or send an empty string to clear it. */
+            editor_note?: string | null;
             /** Format: int32 */
             nav_order: number;
             show_in_nav: boolean;
@@ -862,6 +872,8 @@ export interface components {
             body_md: string;
             /** Format: uuid */
             cover_media_id?: string | null;
+            /** @description Omit to preserve the current note, or send an empty string to clear it. */
+            editor_note?: string | null;
             lang?: string;
             /** Format: date-time */
             published_at?: string | null;

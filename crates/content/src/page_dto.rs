@@ -25,6 +25,9 @@ pub struct Page {
     pub title: String,
     pub summary: String,
     pub body_md: String,
+    /// Private editorial note. Returned only by authenticated editing endpoints.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub editor_note: Option<String>,
     pub status: String,
     pub show_in_nav: bool,
     pub nav_order: i32,
@@ -46,6 +49,8 @@ pub struct WritePage {
     #[serde(default)]
     pub summary: String,
     pub body_md: String,
+    /// Omit to preserve the current note, or send an empty string to clear it.
+    pub editor_note: Option<String>,
     pub status: String,
     pub show_in_nav: bool,
     pub nav_order: i32,

@@ -9,14 +9,16 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (!context.isPrerendered) {
     const [site, theme] = await Promise.all([
       serverGet<components['schemas']['Site']>('/site').catch(() => undefined),
-      context.url.pathname.startsWith('/admin/') ? undefined
-        : serverGet<components['schemas']['ThemeState']>('/theme').catch(() => undefined),
+      serverGet<components['schemas']['ThemeState']>('/theme').catch(() => undefined),
     ]);
     if (site) {
       context.locals.publicSiteUrl = site.public_site_url ?? undefined;
       context.locals.siteIdentity = site.identity;
     }
-    if (theme) context.locals.theme = theme.package;
+    if (theme) {
+      context.locals.mobileDock = theme.package.mobile_dock;
+      if (!context.url.pathname.startsWith('/admin/')) context.locals.theme = theme.package;
+    }
   }
   const response = await next();
   if (context.locals.csrfCookie) response.headers.append('set-cookie', context.locals.csrfCookie);

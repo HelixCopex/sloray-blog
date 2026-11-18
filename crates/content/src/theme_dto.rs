@@ -1,6 +1,7 @@
 //! 数据主题包是公开契约，不包含可执行模板或脚本。
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -18,6 +19,9 @@ pub struct ThemePackage {
     pub background: Option<ThemeBackground>,
     #[serde(default)]
     pub css: String,
+    /// Mobile Dock buttons kept visible, keyed by page type.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub mobile_dock: BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -86,6 +90,7 @@ impl Default for ThemePackage {
                 home_rows: vec![],
             },
             css: String::new(),
+            mobile_dock: BTreeMap::new(),
             background: None,
         }
     }

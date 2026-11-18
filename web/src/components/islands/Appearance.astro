@@ -1,7 +1,7 @@
 ---
 import Icon from '../ui/Icon.astro';
 ---
-<appearance-control class="appearance"><button type="button" class="dock-tool text" aria-label="外观：跟随系统，点击切换" title="外观：跟随系统，点击切换" data-appearance-toggle><Icon name="system" /></button></appearance-control>
+<appearance-control class="appearance" data-dock-key="appearance"><button type="button" class="dock-tool text" aria-label="外观：跟随系统，点击切换" title="外观：跟随系统，点击切换" data-appearance-toggle><Icon name="system" /></button></appearance-control>
 <script>
   const choices = ['system', 'light', 'dark'] as const;
   type Appearance = typeof choices[number];

@@ -4,6 +4,7 @@ export function bindEditorViews(editor: HTMLElement, body: HTMLTextAreaElement, 
   const workspace = editor.querySelector<HTMLElement>('.editor-workspace')!;
   const formats = editor.querySelector<HTMLElement>('.editor-formats')!;
   const toolbar = formats.querySelector<HTMLElement>('.writing-toolbar')!;
+  const formatToggle = editor.querySelector<HTMLButtonElement>('[data-formats-toggle]')!;
   const edit = columns.querySelector<HTMLElement>('[data-edit-panel]')!;
   const preview = columns.querySelector<HTMLElement>('[data-preview-panel]')!;
   const content = [...editor.querySelectorAll<HTMLElement>('[data-editor-focus]')];
@@ -12,15 +13,28 @@ export function bindEditorViews(editor: HTMLElement, body: HTMLTextAreaElement, 
   let requested = columns.dataset.view!;
   let revision = 0;
   let leaving = false;
+  let formatsOpen = false;
   let focus: Animation[] = [];
   let layout: Animation[] = [];
 
   function applyView() {
     columns.dataset.view = requested;
-    toolbar.hidden = edit.hidden = requested === 'preview';
+    edit.hidden = requested === 'preview';
     preview.hidden = requested === 'edit';
+    formatToggle.disabled = edit.hidden;
+    applyFormats();
     if (requested !== 'preview') body.focus({ preventScroll: true });
   }
+
+  function applyFormats() {
+    toolbar.hidden = edit.hidden || !formatsOpen;
+    formatToggle.setAttribute('aria-expanded', String(!toolbar.hidden));
+  }
+
+  formatToggle.addEventListener('click', () => {
+    formatsOpen = !formatsOpen;
+    applyFormats();
+  }, { signal });
 
   function clear() {
     revision++;

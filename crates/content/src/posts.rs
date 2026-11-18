@@ -31,6 +31,13 @@ fn validate(input: &WritePost) -> Result<()> {
     {
         return Err(Error::Validation("slug 或标题不合法".into()));
     }
+    if input
+        .editor_note
+        .as_ref()
+        .is_some_and(|note| note.chars().count() > 4000)
+    {
+        return Err(Error::Validation("备注不能超过 4000 字".into()));
+    }
     if input.body_md.len() > 512_000 || input.summary.chars().count() > 1000 {
         return Err(Error::Validation("正文或摘要过长".into()));
     }
@@ -110,7 +117,7 @@ pub async fn list(
 
 pub async fn by_slug(db: &DatabaseConnection, slug: &str) -> Result<Post> {
     let sql = format!(
-        "SELECT {DETAIL} FROM posts p JOIN users u ON u.id=p.author_id WHERE p.slug=$1 AND {PUBLIC}"
+        "SELECT {DETAIL},NULL::text AS editor_note FROM posts p JOIN users u ON u.id=p.author_id WHERE p.slug=$1 AND {PUBLIC}"
     );
     let mut post = query::one::<Post, _>(db, &sql, vec![slug.to_owned().into()])
         .await?
@@ -131,7 +138,7 @@ async fn owned_with_lock<C: ConnectionTrait>(
 ) -> Result<Post> {
     let lock = if lock { " FOR UPDATE OF p" } else { "" };
     let sql = format!(
-        "SELECT {DETAIL} FROM posts p JOIN users u ON u.id=p.author_id WHERE p.id=$1 AND p.deleted_at IS NULL{lock}"
+        "SELECT {DETAIL},p.editor_note FROM posts p JOIN users u ON u.id=p.author_id WHERE p.id=$1 AND p.deleted_at IS NULL{lock}"
     );
     let mut post = query::one::<Post, _>(db, &sql, vec![id.into()])
         .await?
@@ -211,7 +218,19 @@ pub async fn save(
         })
     });
     let current = match current {
-        Some(post) if unchanged(&post, &input, published_at) => {
+        Some(mut post) if unchanged(&post, &input, published_at) => {
+            if let Some(note) = &input.editor_note
+                && post.editor_note.as_deref().unwrap_or_default() != note
+            {
+                query::exec(
+                    &txn,
+                    "UPDATE posts SET editor_note=$1,version=version+1 WHERE id=$2",
+                    vec![note.clone().into(), post.id.into()],
+                )
+                .await?;
+                post.editor_note = Some(note.clone());
+                post.version += 1;
+            }
             txn.commit().await?;
             return Ok(post);
         }
@@ -219,7 +238,7 @@ pub async fn save(
     };
     let id = if let Some(post) = current {
         let id = post.id;
-        let sql = "UPDATE posts SET slug=$1,title=$2,summary=$3,body_md=$4,status=$5,published_at=$6,cover_media_id=$7,lang=$8,version=version+1,updated_at=now() WHERE id=$9 AND version=$10 AND deleted_at IS NULL";
+        let sql = "UPDATE posts SET slug=$1,title=$2,summary=$3,body_md=$4,status=$5,published_at=$6,cover_media_id=$7,lang=$8,editor_note=COALESCE($11,editor_note),version=version+1,updated_at=now() WHERE id=$9 AND version=$10 AND deleted_at IS NULL";
         if query::exec(
             &txn,
             sql,
@@ -234,6 +253,7 @@ pub async fn save(
                 input.lang.clone().into(),
                 id.into(),
                 post.version.into(),
+                input.editor_note.clone().into(),
             ],
         )
         .await?
@@ -244,7 +264,7 @@ pub async fn save(
         id
     } else {
         let id = Uuid::now_v7();
-        query::exec(&txn, "INSERT INTO posts(id,slug,title,summary,body_md,status,published_at,author_id,cover_media_id,lang) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)", vec![id.into(), input.slug.clone().into(), input.title.clone().into(), input.summary.clone().into(), input.body_md.clone().into(), input.status.clone().into(), published_at.into(), actor.id.into(), input.cover_media_id.into(), input.lang.into()]).await?;
+        query::exec(&txn, "INSERT INTO posts(id,slug,title,summary,body_md,status,published_at,author_id,cover_media_id,lang,editor_note) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)", vec![id.into(), input.slug.clone().into(), input.title.clone().into(), input.summary.clone().into(), input.body_md.clone().into(), input.status.clone().into(), published_at.into(), actor.id.into(), input.cover_media_id.into(), input.lang.into(),input.editor_note.into()]).await?;
         id
     };
     crate::revisions::record(&txn, id, input.title, input.body_md, actor.id).await?;

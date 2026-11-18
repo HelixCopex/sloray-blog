@@ -2,6 +2,7 @@
 import { serverGet, type Session } from '../../lib/api';
 import type { components } from '../../lib/schema';
 import Icon from '../ui/Icon.astro';
+import { dockRules } from '../../lib/dock-rules';
 const cookie = Astro.request.headers.get('cookie') ?? '';
 let allowed = false;
 let themes: components['schemas']['Theme'][] = [];
@@ -21,6 +22,16 @@ try {
       <fieldset><legend>页面布局</legend><div class="theme-fields"><div><label for="theme-width">内容宽度（640–1600 px）</label><input id="theme-width" name="width" type="number" min="640" max="1600" required /></div><div><label for="theme-columns">文章列数</label><select id="theme-columns" name="columns"><option value="1">1 列</option><option value="2">2 列</option><option value="3">3 列</option></select></div><div><label for="theme-navigation">导航位置</label><select id="theme-navigation" name="navigation"><option value="side">桌面侧栏 / 手机底部 Dock</option><option value="top">兼容旧主题（使用响应式 Dock）</option></select></div><div><label for="theme-posts">文章列表</label><select id="theme-posts" name="posts"><option value="cards">卡片</option><option value="list">列表</option></select></div></div>
       <label for="theme-blocks">首页区块顺序（逗号分隔）</label><input id="theme-blocks" name="home_blocks" required /><p class="hint">hero：引言；posts：文章（必需）；pages：独立页面；widgets：小组件域。调整顺序或移除可选区块。</p>
       <fieldset><legend>首页编排</legend><p class="hint">纵向排列区块；每个小组件域可放 1–4 个组件。上移、下移调整顺序，保存并启用后生效。</p><textarea name="home_rows" hidden aria-hidden="true">[]</textarea><div data-home-composer></div><div class="actions"><button type="button" class="text" data-add-row="hero">添加引言</button><button type="button" class="text" data-add-row="widgets">添加小组件域</button></div></fieldset><label for="theme-hero-title">首页引言标题</label><input id="theme-hero-title" name="hero_title" maxlength="200" /><label for="theme-hero-description">首页引言说明</label><textarea id="theme-hero-description" name="hero_description" maxlength="1000" rows="2" /><label for="theme-footer">页脚文字</label><input id="theme-footer" name="footer" maxlength="300" /></fieldset>
+      <fieldset>
+        <legend>手机 Dock</legend>
+        <label for="theme-dock-page">页面类型</label>
+        <select id="theme-dock-page" data-dock-rule-page>{Object.entries(dockRules).map(([key, rule]) => <option value={key}>{rule.label}</option>)}</select>
+        <p class="hint" id="theme-dock-hint">勾选直接显示的按钮，其余按钮收进展开菜单。编辑页始终显示保存和发布，可再选两项；其他页面最多选四项。</p>
+        {Object.entries(dockRules).map(([key, rule]) => <div data-dock-rule={key} role="group" aria-label={`${rule.label}固定按钮`} aria-describedby="theme-dock-hint" hidden={key !== 'home'}>
+          {rule.options.map(([value, label]) => <label class="checkbox-label"><input type="checkbox" value={value} data-dock-rule-choice />{label}</label>)}
+        </div>)}
+        <button type="button" class="text" data-dock-rule-reset>恢复此页默认按钮</button>
+      </fieldset>
       <fieldset><legend>自定义 CSS</legend><label for="theme-css">公开站点样式</label><textarea id="theme-css" class="theme-code" name="css" spellcheck="false" rows="10" maxlength="65536" /><p class="hint">可使用 .hero、.post-card、.prose、header.site 等选择器。后台和登录页不受影响。</p></fieldset>
       <div class="actions"><button type="submit" class="filled"><Icon name="save" />保存主题</button><button type="button" class="tonal" data-enable><Icon name="check" />启用主题</button><button type="button" class="text" data-export><Icon name="download" />导出主题包</button><button type="button" class="text danger" data-delete><Icon name="delete" />删除主题</button></div>
       <p class="hint">保存后可预览；点击启用才会发布到全站。启用前请保存修改。</p>

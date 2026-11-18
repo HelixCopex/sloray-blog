@@ -3,8 +3,8 @@ import MarkdownBody from './MarkdownBody.astro';
 import Icon from './ui/Icon.astro';
 import '../styles/editor.css';
 import { renderEditorPreview } from '../lib/render-markdown';
-interface Props { value?: string }
-const { value = '' } = Astro.props;
+interface Props { value?: string; note?: string | null }
+const { value = '', note } = Astro.props;
 const { code } = await renderEditorPreview(value);
 const count = value.replace(/\s/g, '').length;
 const tools = [
@@ -14,14 +14,27 @@ const tools = [
 ];
 ---
 <div class="markdown-editor" data-markdown-editor>
-  <div class="editor-toolbar connected-buttons" role="group" aria-label="编辑器视图">
-    <button type="button" class="connected-button" data-view="edit" aria-pressed="false"><Icon name="edit" />只编辑</button>
-    <button type="button" class="connected-button" data-view="preview" aria-pressed="false"><Icon name="preview" />只预览</button>
-    <button type="button" class="connected-button" data-view="split" aria-pressed="true"><Icon name="article" />分栏</button>
+  <div class="editor-controls">
+    <div class="editor-mode-controls">
+      <div class="editor-toolbar connected-buttons" role="group" aria-label="编辑器视图">
+        <button type="button" class="connected-button" data-view="edit" aria-pressed="false"><Icon name="edit" />只编辑</button>
+        <button type="button" class="connected-button" data-view="preview" aria-pressed="false"><Icon name="preview" />只预览</button>
+        <button type="button" class="connected-button" data-view="split" aria-pressed="true"><Icon name="article" />分栏</button>
+      </div>
+      <button type="button" class="icon-button tonal editor-circle" data-formats-toggle aria-controls="editor-format-tools" aria-expanded="false" aria-label="Markdown 格式" title="Markdown 格式"><Icon name="format_bold" /></button>
+    </div>
+    <div class="editor-utility-controls">
+      <button type="button" class="icon-button text editor-circle" data-notes-toggle aria-controls="editor-notes" aria-expanded="false" aria-label="编辑备注" title="编辑备注"><Icon name="note" /><span class="editor-note-dot" hidden={!note} aria-hidden="true"></span></button>
+      <button type="button" class="icon-button text editor-circle" data-immersive-toggle aria-pressed="false" aria-label="沉浸编辑" title="展开沉浸编辑"><Icon name="fullscreen" /><Icon name="fullscreen_exit" /></button>
+    </div>
+  </div>
+  <div id="editor-notes" class="editor-notes" hidden>
+    <label for="editor-note">编辑备注（仅后台可见）</label>
+    <textarea id="editor-note" name="editor_note" rows="3" maxlength="4000">{'\n' + (note ?? '')}</textarea>
   </div>
   <div class="editor-workspace">
     <div class="editor-formats">
-      <div class="editor-toolbar writing-toolbar" data-editor-focus role="group" aria-label="Markdown 格式">
+      <div id="editor-format-tools" class="editor-toolbar writing-toolbar" data-editor-focus role="group" aria-label="Markdown 格式" hidden>
         {tools.map(group => <div class="writing-tools">
           {group.map(([action, icon, label]) =>
             <button type="button" class="icon-button text" data-format={action} aria-label={label} title={label}><Icon name={icon} /></button>
@@ -42,7 +55,7 @@ const tools = [
       <section class="editor-pane" data-preview-panel data-defer-preview aria-labelledby="editor-preview-heading">
         <div class="editor-pane-content" data-editor-focus>
           <div class="editor-pane-header"><h2 id="editor-preview-heading">正文预览</h2></div>
-          <MarkdownBody html={code} preview />
+          <div class="editor-preview-scroll"><MarkdownBody html={code} preview /></div>
         </div>
       </section>
     </div>
@@ -55,6 +68,7 @@ const tools = [
   import { formatBody } from '../lib/editor-format';
   import { bindEditorViews } from '../lib/editor-view';
   import { bindEditorHighlight } from '../lib/editor-highlight';
+  import { bindEditorTools } from '../lib/editor-tools';
   document.addEventListener('astro:page-load', () => {
     const editor = document.querySelector<HTMLElement>('[data-markdown-editor]');
     if (!editor || editor.dataset.bound) return;
@@ -64,6 +78,7 @@ const tools = [
     const panel = editor.querySelector<HTMLElement>('[data-preview-panel]')!;
     const columns = editor.querySelector<HTMLElement>('[data-editor-columns]')!;
     const lifecycle = new AbortController();
+    bindEditorTools(editor, lifecycle.signal);
     bindEditorHighlight(body, lifecycle.signal);
     let sync: ReturnType<typeof bindEditorScroll> | undefined;
     const reveal = new IntersectionObserver(entries => {

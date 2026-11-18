@@ -12,6 +12,20 @@
 }
 :root:is(:lang(zh-CN), :lang(zh-Hans), :lang(zh-SG)) { --ui-sans: "Sloray Han", system-ui; }
 :root {
+  /* Material 3: utility navigation uses standard curves; expressive components keep emphasis. */
+  --md-easing-emphasized-accelerate: cubic-bezier(.3, 0, .8, .15);
+  --md-easing-emphasized-decelerate: cubic-bezier(.05, .7, .1, 1);
+  --md-easing-standard: cubic-bezier(.2, 0, 0, 1);
+  --md-easing-standard-accelerate: cubic-bezier(.3, 0, 1, 1);
+  --md-easing-standard-decelerate: cubic-bezier(0, 0, 0, 1);
+  --md-duration-short-2: 100ms;
+  --md-duration-short-3: 150ms;
+  --md-duration-short-4: 200ms;
+  --md-duration-medium-1: 250ms;
+  --md-duration-medium-2: 300ms;
+  --md-duration-medium-3: 350ms;
+  --md-duration-medium-4: 400ms;
+  --md-duration-long-2: 500ms;
   color-scheme: light dark;
   /* Match defaultTheme's blue palette on self-contained pages as well. */
   --primary: #005ac1; --on-primary: #fff; --primary-container: #d8e2ff; --on-primary-container: #001a41;

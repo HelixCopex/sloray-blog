@@ -22,6 +22,10 @@
 首页区块用逗号分隔：hero（引言）、posts（文章，必需）、pages（已发布独立页面目录）、widgets（默认小组件域）。
 顺序可以调整，可移除引言或目录；区块不能重复。
 
+「手机 Dock」可为首页、文章正文、独立页面、搜索、后台和两类编辑页分别选择固定按钮。其余按钮收进展开菜单，
+在桌面上以浅色边框标记。文章与页面编辑页固定显示保存和发布，可另外选择两项，其他页面最多选四项。
+规则随主题保存、启用、导入和导出，用主题包可选的 `mobile_dock` 字段表示。未设置的页面类型使用默认分组。
+
 CSS 可使用 `.hero`、`.post-list`、`.post-card`、`.prose`、`header.site`、`footer.site`，
 或覆盖 `--reading-width`、`--surface`、`--radius` 等变量。
 管理员需要自行保持自定义样式的对比度、响应式布局和可访问性。
@@ -54,7 +58,7 @@ CSS 可使用 `.hero`、`.post-list`、`.post-card`、`.prose`、`header.site`�
 [卡片规范](https://m3.material.io/components/cards/guidelines)与
 [按钮组规范](https://m3.material.io/components/button-groups/guidelines)。
 FAB 只适合屏幕最重要的正向操作，因此不为每张卡片或工具栏动作另加浮动主按钮。
-主题只影响公开站点，登录、setup 与后台保持可访问的内置样式。
+主题颜色和自定义 CSS 作用于公开站点，登录、setup 与后台使用内置样式。后台 Dock 可使用启用主题的分组配置。
 Dock 中的外观图标可依次选择跟随系统、浅色、深色，保存在当前浏览器中。Dock 为纯图标，悬停提示和无障碍名称说明用途。
 
 登录、安装与 API 回环端口的救急设置页通过内联 `material.css`、`forms.css`、`toasts.css` 复用控件与表面，

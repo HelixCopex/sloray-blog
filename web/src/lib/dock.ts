@@ -4,6 +4,7 @@ import type { DockContext } from './dock-context';
 import { notify } from './toast';
 import { DockMotion } from './dock-motion';
 import { DockDisclosure } from './dock-disclosure';
+import { scrollWithMotion } from './scroll-motion.js';
 
 // Reconcile by action identity: hovering buttons and their ripples retain the same DOM nodes.
 function reconcile(current: Element, incoming: Element) {
@@ -48,7 +49,7 @@ class SiteDock extends HTMLElement {
     this.addEventListener('click', event => {
       const button = (event.target as Element).closest<HTMLElement>('[data-dock-toggle],[data-back-top],[data-like],[data-editor-action]');
       if (button?.hasAttribute('data-dock-toggle')) void this.disclosure.set(this.dataset.expanded !== 'true');
-      if (button?.hasAttribute('data-back-top')) { window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); document.querySelector<HTMLElement>('#content')?.focus({ preventScroll: true }); }
+      if (button?.hasAttribute('data-back-top')) { document.querySelector<HTMLElement>('#content')?.focus({ preventScroll: true }); if (document.scrollingElement) scrollWithMotion(document.scrollingElement, 0); }
       if (button?.hasAttribute('data-like')) void this.like(button as HTMLButtonElement);
       if (button?.dataset.editorAction) this.editorAction(button.dataset.editorAction);
     }, { signal });
@@ -63,8 +64,10 @@ class SiteDock extends HTMLElement {
       if (event.signal.aborted) return;
       const incoming = event.newDocument.querySelector('site-dock'); if (!incoming) return;
       const before = this.motion.capture(); this.disclosure.cancel();
+      this.restorePlacement();
       for (const section of this.querySelectorAll<HTMLElement>('[data-dock-section]')) reconcile(section, incoming.querySelector(`[data-dock-section="${section.dataset.dockSection}"]`)!);
       this.dataset.context = (incoming as HTMLElement).dataset.context;
+      this.dataset.mobilePinned = (incoming as HTMLElement).dataset.mobilePinned;
       this.epoch++; this.liked = false; this.disclosure.restore();
       // Fallback browsers relocate persisted elements using remove/append. Restore timelines after the swap.
       const timelines = this.getAnimations({ subtree: true }).map(animation => ({ animation, time: animation.currentTime, state: animation.playState, target: (animation.effect as KeyframeEffect | null)?.target, name: animation instanceof CSSAnimation ? animation.animationName : animation instanceof CSSTransition ? animation.transitionProperty : undefined }));
@@ -91,19 +94,47 @@ class SiteDock extends HTMLElement {
     const open = this.dataset.expanded === 'true', mobile = matchMedia('(max-width: 999px)').matches;
     const toggle = this.querySelector<HTMLElement>('[data-dock-toggle]')!;
     toggle.setAttribute('aria-expanded', String(open)); toggle.setAttribute('aria-label', open ? '收起导航' : '展开导航'); toggle.title = open ? '收起导航' : '展开导航';
-    // Preserve desktop navigation order and the same article-action nodes on mobile.
-    const primary = this.querySelector<HTMLElement>('[data-dock-section=primary-actions]')!;
-    const anchor = this.querySelector<HTMLElement>(mobile ? '.dock-toggle-slot' : '[data-dock-section=page-actions]')!;
-    if (primary.nextElementSibling !== anchor) {
-      const focused = primary.contains(document.activeElement) ? document.activeElement as HTMLElement : undefined;
-      anchor.parentElement!.insertBefore(primary, anchor);
-      focused?.focus({ preventScroll: true });
-    }
+    this.placeButtons(mobile);
     const extras = this.querySelector<HTMLElement>('.dock-overflow-items')!;
     extras.hidden = mobile && this.dataset.disclosure !== 'open'; extras.inert = extras.hidden;
     this.querySelectorAll<HTMLElement>('nav a, .dock-tools > *, .dock-context > :not([data-editor-preview])').forEach(node => { node.hidden = false; });
     toggle.hidden = !mobile;
+    this.syncEditor(false);
     this.restoreFocus();
+  }
+
+  private placements = new Map<HTMLElement, Comment>();
+  private mobileLayout?: boolean;
+  private restorePlacement() {
+    for (const [node, marker] of this.placements) marker.replaceWith(node);
+    this.placements.clear();
+    this.mobileLayout = undefined;
+  }
+
+  private placeButtons(mobile: boolean) {
+    if (this.mobileLayout === mobile) return;
+    const focused = this.contains(document.activeElement) ? document.activeElement as HTMLElement : undefined;
+    this.restorePlacement();
+    const primary = this.querySelector<HTMLElement>('[data-dock-section=primary-actions]')!;
+    const anchor = this.querySelector<HTMLElement>(mobile ? '.dock-toggle-slot' : '[data-dock-section=page-actions]')!;
+    if (primary.nextElementSibling !== anchor) anchor.before(primary);
+    const pinned = new Set<string>(JSON.parse(this.dataset.mobilePinned ?? '[]'));
+    for (const node of this.querySelectorAll<HTMLElement>('.dock-items [data-dock-key]:not([data-dock-toggle])')) {
+      const keep = pinned.has(node.dataset.dockChoice ?? node.dataset.dockKey!)
+        || node.closest('[data-dock-section=editor-essential]') !== null;
+      node.toggleAttribute('data-mobile-overflow', !keep);
+      if (!mobile || keep === !node.closest('.dock-overflow-items')) continue;
+      const slot = this.querySelector<HTMLElement>(`[data-dock-${keep ? 'kept' : 'extra'}-${node instanceof HTMLAnchorElement ? 'links' : 'actions'}]`)!;
+      const marker = document.createComment('');
+      node.before(marker);
+      this.placements.set(node, marker);
+      slot.append(node);
+    }
+    for (const slot of this.querySelectorAll<HTMLElement>('[data-dock-kept-links],[data-dock-kept-actions],[data-dock-extra-links],[data-dock-extra-actions]')) {
+      slot.hidden = !slot.childElementCount;
+    }
+    this.mobileLayout = mobile;
+    if (focused?.checkVisibility()) focused.focus({ preventScroll: true });
   }
   private restoreFocus() {
     if (this.contains(document.activeElement) && !(document.activeElement as HTMLElement).checkVisibility()) {
@@ -149,7 +180,7 @@ class SiteDock extends HTMLElement {
     const original = form.querySelector<HTMLAnchorElement>('[data-public-link]'), preview = this.querySelector<HTMLAnchorElement>('[data-editor-preview]');
     if (preview && original) {
       preview.href = original.href;
-      const hidden = original.hidden || matchMedia('(max-width: 999px)').matches && this.dataset.disclosure !== 'open';
+      const hidden = original.hidden || Boolean(preview.closest('.dock-overflow-items')?.hasAttribute('hidden'));
       if (preview.hidden !== hidden) {
         const before = animate ? this.motion.capture() : undefined;
         preview.hidden = hidden;

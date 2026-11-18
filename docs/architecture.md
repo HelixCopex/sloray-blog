@@ -60,6 +60,7 @@ Rust 网络依赖统一走 rustls；不用 OpenSSL/native-tls，也没有 git �
 `privacy_secrets`、`request_limits`、`search_settings`、`media_uploads`，
 另以 expand 迁移增加独立 `pages` 表，再以第六条 expand 迁移增加主题库与启用快照，另以第七条 expand 迁移增加站点标识，第八条 expand 迁移为 pages 增加受控 dock_icon 列，合计 20 张业务表，加 `seaql_migrations` 为 21 张表。
 第九条为数据保留迁移，仅裁剪各文章第五版之后的修订，不改变表结构。
+第十条 expand 迁移为文章和页面增加私有编辑备注，在主题库与启用快照中增加手机 Dock 分组。
 
 | 数据 | 实现 |
 |---|---|
@@ -238,3 +239,4 @@ Astro 和 Rust 页面共享原生 Toast，完整导航后的反馈只使用一�
 时长读取 CSS token，并兼容秒与毫秒单位；取消导航时同时清理等待帧及动画，恢复正文原有滤镜。
 before-swap 跳过浏览器快照，动态群岛按实际布局绘制；动画以 both 保持交接端点。
 中止导航和减少动态效果会恢复可见样式，旧导航回调不能取消新导航的动画。
+按 [ADR-0040](adr/0040-scroll-and-editor-controls.md)，滚轮步进、锚点、返回顶部与编辑器高亮使用共享 Material 3 Motion Token。

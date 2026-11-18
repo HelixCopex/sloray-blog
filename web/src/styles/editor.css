@@ -2,6 +2,17 @@
 @layer components {
   #editor, #editor[data-kind="posts"] ~ #media-picker { --field-radius: var(--shape-medium); }
   .markdown-editor { display: flex; flex-direction: column; gap: .75rem; border: 0; border-radius: var(--shape-large); padding: 1rem; margin-block: 1rem; background: var(--surface-container); }
+  .editor-controls, .editor-mode-controls, .editor-utility-controls { display: flex; align-items: center; gap: .5rem; }
+  .editor-controls { flex-wrap: wrap; }
+  .editor-mode-controls { flex: 0 1 31.5rem; min-width: 0; }
+  .editor-controls .connected-buttons { flex: 1; min-width: 0; width: auto; }
+  .editor-utility-controls { margin-inline-start: auto; }
+  .editor-circle { position: relative; flex: 0 0 48px; border-radius: var(--shape-full); }
+  .editor-note-dot { position: absolute; inset: .5rem .5rem auto auto; width: .5rem; height: .5rem; background: var(--primary); border-radius: 50%; }
+  .editor-notes label { margin-block: 0 .25rem; }
+  .editor-notes textarea { display: block; max-height: 22dvh; }
+  [data-immersive-toggle][aria-pressed="false"] .icon:last-child,
+  [data-immersive-toggle][aria-pressed="true"] .icon:first-child { display: none; }
   .editor-workspace { display: grid; grid-template: auto auto / minmax(0, 1fr); }
   .editor-formats { display: flow-root; min-height: 0; }
   .editor-workspace:has([data-view-moving]) .editor-formats { overflow: clip; }
@@ -37,11 +48,34 @@
   .editor-columns[data-view=split] [data-edit-panel] { border-start-end-radius: 0; border-end-end-radius: 0; }
   .editor-columns[data-view=split] [data-preview-panel] { border-start-start-radius: 0; border-end-start-radius: 0; }
   .editor-columns [data-markdown-preview] { overflow-anchor: none; padding: var(--field-padding); background: var(--field-surface); }
-  .editor-columns[data-view=split] [data-markdown-preview] > [data-editor-active] { outline: 2px solid var(--primary); outline-offset: 3px; border-radius: var(--shape-small); }
+  .editor-preview-scroll { position: relative; min-height: 0; }
+  .editor-block-layer { position: absolute; inset: 0; overflow: clip; pointer-events: none; }
+  .editor-columns:not([data-view=split]) .editor-block-layer { display: none; }
+  .editor-block-indicator { position: absolute; outline: 2px solid var(--primary); outline-offset: 3px; border-radius: var(--shape-small); }
+  @media (forced-colors: active) { .editor-block-indicator { outline-color: Highlight; } }
   .editor-source-measure { position: fixed; inset: 0 auto auto 0; visibility: hidden; pointer-events: none; }
+  body:has(.markdown-editor[data-immersive]) { overflow: hidden; }
+  body:has(.markdown-editor[data-immersive]) .site-dock { z-index: 40; }
+  .markdown-editor[data-immersive] { position: fixed; inset: 0; z-index: 35; margin: 0; border-radius: 0; padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); }
+  [data-immersive] .editor-workspace { flex: 1; min-height: 0; grid-template-rows: auto minmax(0,1fr); }
+  [data-immersive] .editor-columns { min-height: 0; }
+  [data-immersive] .editor-pane-content { height: 100%; grid-template-rows: auto minmax(0,1fr); }
+  [data-immersive] :is(textarea, [data-markdown-preview]):not(#editor-note) { height: 100%; }
+  @media (min-width: 1000px) {
+    .markdown-editor[data-immersive] { padding-inline-start: 7rem; }
+    body:has(.markdown-editor[data-immersive]) header.site { left: 1rem; }
+  }
+  @media (max-width: 999px) {
+    .markdown-editor[data-immersive] { padding-block-end: calc(5.5rem + env(safe-area-inset-bottom)); }
+  }
+  @media (max-width: 480px) {
+    .editor-controls .connected-button { padding-inline: .25rem; white-space: nowrap; }
+    .editor-controls .connected-button .icon { display: none; }
+  }
   @media (max-width: 600px) {
     .editor-columns { --editor-pane-height: clamp(16rem, 38vh, 24rem); }
     .editor-columns { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, auto) minmax(0, auto); }
+    [data-immersive] .editor-columns { grid-template-rows: minmax(0, var(--edit-share)) minmax(0, var(--preview-share)); }
     [data-preview-panel] { grid-column: 1; grid-row: 2; }
     .editor-columns[data-view=split] > [data-preview-panel] { border-inline-start: 0; border-block-start: 1px solid var(--outline-variant); }
     .editor-columns[data-view=split] [data-edit-panel] { border-radius: var(--field-radius) var(--field-radius) 0 0; }

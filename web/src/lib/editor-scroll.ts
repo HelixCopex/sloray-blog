@@ -1,3 +1,6 @@
+import { bindEditorIndicator } from './editor-indicator';
+import { scrollWithMotion, stopScroll } from './scroll-motion.js';
+
 interface Interval { start: number; end: number }
 interface PreviewBlock extends Interval { element: HTMLElement }
 interface BlockPosition { block: PreviewBlock; source: Interval; preview: Interval }
@@ -48,6 +51,7 @@ export function bindEditorScroll(body: HTMLTextAreaElement, preview: HTMLElement
   let driver: Driver | undefined;
   let frame = 0;
   const synchronized = new WeakMap<HTMLElement, number>();
+  const mark = bindEditorIndicator(preview, signal);
   const matching = () => columns.dataset.view === 'split' && !columns.hasAttribute('data-view-moving')
     && body.clientHeight > 0 && preview.clientHeight > 0 && rendered === body.value;
 
@@ -70,7 +74,7 @@ export function bindEditorScroll(body: HTMLTextAreaElement, preview: HTMLElement
   function follow() {
     frame = 0;
     if (!driver || !matching() || !blocks.length) {
-      if (!blocks.length) active?.removeAttribute('data-editor-active');
+      if (!blocks.length) { active?.removeAttribute('data-editor-active'); mark(); }
       return;
     }
     const from = driver === 'preview' ? 'preview' : 'source';
@@ -93,14 +97,13 @@ export function bindEditorScroll(body: HTMLTextAreaElement, preview: HTMLElement
       active = match.block.element;
       active.setAttribute('data-editor-active', '');
     }
+    mark(active);
     // Project the same local pixel offset, clamped to the corresponding block.
     const anchor = clamp(editing ? caret : midpoint, match[from]);
     const reading = clamp(match[to].start + anchor - match[from].start, match[to]);
     const top = reading - (anchor - viewport.start);
     if (Math.abs(target.scrollTop - top) < 1) return;
-    const before = target.scrollTop;
-    target.scrollTop = top;
-    if (target.scrollTop !== before) synchronized.set(target, target.scrollTop);
+    scrollWithMotion(target, top, editing ? 'linked' : 'direct', painted => synchronized.set(target, painted));
   }
 
   function schedule(next = driver) {
@@ -136,6 +139,7 @@ export function bindEditorScroll(body: HTMLTextAreaElement, preview: HTMLElement
   signal.addEventListener('abort', () => {
     observer.disconnect(); sourceObserver.disconnect();
     cancelAnimationFrame(frame);
+    stopScroll(body); stopScroll(preview);
     mirror.remove();
   }, { once: true });
 
@@ -155,10 +159,12 @@ export function bindEditorScroll(body: HTMLTextAreaElement, preview: HTMLElement
         return start < end && end <= rendered.length ? [{ element, start, end }] : [];
       }).sort((a, b) => a.start - b.start);
       for (const { element } of blocks) observer.observe(element);
+      if (!blocks.length) mark();
       invalidateSource();
       alignSource();
     },
     viewChanged() {
+      if (columns.dataset.view !== 'split') mark();
       invalidateSource();
       alignSource();
     },

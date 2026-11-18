@@ -42,7 +42,7 @@ export function bindEditor() {
     if (save.disabled) return;
     const data = new FormData(form);
     const id = form.dataset.id;
-    const common = { slug: value(data, 'slug'), title: value(data, 'title'), summary: value(data, 'summary'), body_md: String(data.get('body_md') ?? ''), status: value(data, 'status'), version: form.dataset.version ? Number(form.dataset.version) : null };
+    const common = { slug: value(data, 'slug'), title: value(data, 'title'), summary: value(data, 'summary'), body_md: String(data.get('body_md') ?? ''), editor_note: String(data.get('editor_note') ?? ''), status: value(data, 'status'), version: form.dataset.version ? Number(form.dataset.version) : null };
     let body: WritePost | WritePage;
     try {
       const date = value(data, 'published_at');
@@ -65,14 +65,18 @@ export function bindEditor() {
         publishedValue = published.value = result.published_at ? new Date(new Date(result.published_at).getTime() + 8 * 3600 * 1000).toISOString().slice(0, 16) : '';
       }
       controls.forEach(control => { control.disabled = false; });
-      baseline = JSON.stringify([...new FormData(form)]);
+      const savedFields = new FormData(form);
+      const noteSaved = (result.editor_note ?? '') === body.editor_note;
+      if (!noteSaved) savedFields.set('editor_note', result.editor_note ?? '');
+      baseline = JSON.stringify([...savedFields]);
       form.dispatchEvent(new Event('editor:saved'));
-      notify(unchanged ? `内容未变更，仍为版本 ${result.version}。` : `已保存（版本 ${result.version}）。`, 'success');
+      if (!noteSaved) notify('正文已保存，当前服务未确认保存备注。备注仍在此编辑区。', 'warning');
+      else notify(unchanged ? `内容未变更，仍为版本 ${result.version}。` : `已保存（版本 ${result.version}）。`, 'success');
       if (prepared.unresolved) notify(`已保存正文；${prepared.unresolved} 张图片暂时无法读取尺寸。恢复图片连接后重新保存即可补全，或手动填写宽高。`, 'warning');
       const link = document.querySelector<HTMLAnchorElement>('[data-public-link]');
       if (link) { link.href = `${kind === 'pages' ? '/' : '/posts/'}${encodeURIComponent(result.slug)}`; link.hidden = result.status !== 'published'; }
       syncDock();
-      if (id === 'new') await navigate(`/admin/${kind}/${result.id}`, { history: 'replace' });
+      if (id === 'new' && noteSaved) await navigate(`/admin/${kind}/${result.id}`, { history: 'replace' });
     } catch (error) {
       notify(error instanceof ApiRequestError && error.status === 409 ? `${label}版本已变化或地址已被占用。当前内容已保留，请更换地址或复制内容后重新加载。` : error instanceof Error ? error.message : '保存失败，请重试。', 'error');
     } finally { controls.forEach(control => { control.disabled = false; }); delete form.dataset.busy; syncDock(); }

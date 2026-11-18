@@ -40,6 +40,9 @@ pub struct Post {
     pub title: String,
     pub summary: String,
     pub body_md: String,
+    /// Private editorial note. Returned only by authenticated editing endpoints.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub editor_note: Option<String>,
     pub status: String,
     pub published_at: Option<DateTime<Utc>>,
     pub author_id: Uuid,
@@ -60,6 +63,8 @@ pub struct WritePost {
     #[serde(default)]
     pub summary: String,
     pub body_md: String,
+    /// Omit to preserve the current note, or send an empty string to clear it.
+    pub editor_note: Option<String>,
     pub status: String,
     pub published_at: Option<DateTime<Utc>>,
     pub cover_media_id: Option<Uuid>,

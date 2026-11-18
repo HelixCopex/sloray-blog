@@ -2,6 +2,7 @@ import './image-loader';
 import './toast-runtime.js';
 import './page-motion';
 import './markdown-disclosure';
+import './fragment-scroll';
 
 // One delegated listener survives ClientRouter navigation. Dock controls use shared press feedback.
 document.addEventListener('pointerdown', event => {

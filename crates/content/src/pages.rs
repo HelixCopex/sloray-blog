@@ -18,6 +18,13 @@ fn administrator(actor: Actor) -> Result<()> {
 }
 
 fn validate(input: &WritePage) -> Result<()> {
+    if input
+        .editor_note
+        .as_ref()
+        .is_some_and(|note| note.chars().count() > 4000)
+    {
+        return Err(Error::Validation("备注不能超过 4000 字".into()));
+    }
     // 独立页面位于根路径；预留应用路由和静态资源前缀，避免发布后无法访问。
     let reserved = [
         "admin",
@@ -120,7 +127,7 @@ pub async fn by_slug(db: &DatabaseConnection, slug: &str) -> Result<Page> {
     query::one(
         db,
         &format!(
-            "SELECT {DETAIL} FROM pages WHERE slug=$1 AND status='published' AND deleted_at IS NULL"
+            "SELECT {DETAIL},NULL::text AS editor_note FROM pages WHERE slug=$1 AND status='published' AND deleted_at IS NULL"
         ),
         vec![slug.to_owned().into()],
     )
@@ -132,7 +139,7 @@ pub async fn get(db: &DatabaseConnection, actor: Actor, id: Uuid) -> Result<Page
     administrator(actor)?;
     query::one(
         db,
-        &format!("SELECT {DETAIL} FROM pages WHERE id=$1 AND deleted_at IS NULL"),
+        &format!("SELECT {DETAIL},editor_note FROM pages WHERE id=$1 AND deleted_at IS NULL"),
         vec![id.into()],
     )
     .await?
@@ -156,6 +163,7 @@ pub async fn save(
         input.show_in_nav.into(),
         input.nav_order.into(),
         input.dock_icon.into(),
+        input.editor_note.into(),
     ];
     let sql = if let Some(id) = id {
         get(db, actor, id).await?;
@@ -164,12 +172,12 @@ pub async fn save(
             .ok_or_else(|| Error::Validation("更新必须提供 version".into()))?;
         values.extend([id.into(), version.into()]);
         format!(
-            "UPDATE pages SET slug=$1,title=$2,summary=$3,body_md=$4,status=$5,show_in_nav=$6,nav_order=$7,dock_icon=$8,version=version+1,updated_at=now() WHERE id=$9 AND version=$10 AND deleted_at IS NULL RETURNING {DETAIL}"
+            "UPDATE pages SET slug=$1,title=$2,summary=$3,body_md=$4,status=$5,show_in_nav=$6,nav_order=$7,dock_icon=$8,editor_note=COALESCE($9,editor_note),version=version+1,updated_at=now() WHERE id=$10 AND version=$11 AND deleted_at IS NULL RETURNING {DETAIL},editor_note"
         )
     } else {
         values.push(Uuid::now_v7().into());
         format!(
-            "INSERT INTO pages(slug,title,summary,body_md,status,show_in_nav,nav_order,dock_icon,id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING {DETAIL}"
+            "INSERT INTO pages(slug,title,summary,body_md,status,show_in_nav,nav_order,dock_icon,editor_note,id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING {DETAIL},editor_note"
         )
     };
     query::one(db, &sql, values).await?.ok_or(Error::Conflict)
@@ -195,6 +203,7 @@ mod tests {
             show_in_nav: true,
             nav_order: i32::MIN,
             dock_icon: "article".into(),
+            editor_note: None,
             version: None,
         };
         assert!(validate(&input).is_ok());
@@ -222,6 +231,7 @@ mod tests {
             show_in_nav: true,
             nav_order: 0,
             dock_icon: "article".into(),
+            editor_note: None,
             version: None,
         };
         assert!(validate(&input).is_ok());

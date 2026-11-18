@@ -1,7 +1,8 @@
 import { enhanceDisclosure } from './disclosure';
 import { enhanceTocIndicator } from './toc-indicator';
 import { enhanceChapterMotion } from './chapter-motion';
-import { navigate } from 'astro:transitions/client';
+import { navigateFragment } from './fragment-scroll';
+import { scrollWithMotion, stopScroll } from './scroll-motion.js';
 import { chapterTree, type TocBranch } from './toc-tree';
 import { enhanceTocLabel } from './toc-label';
 
@@ -70,7 +71,7 @@ class ReadingToc extends HTMLElement {
       if (!mobile.matches || details.open) {
         const top = link.getBoundingClientRect().top - nav.getBoundingClientRect().top + nav.scrollTop - nav.clientTop;
         if (top < nav.scrollTop || top + link.offsetHeight > nav.scrollTop + nav.clientHeight)
-          nav.scrollTop = Math.max(0, top - nav.clientHeight / 2);
+          scrollWithMotion(nav, top - nav.clientHeight / 2);
       }
     };
     const queue = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; update(); }); };
@@ -116,7 +117,7 @@ class ReadingToc extends HTMLElement {
         if (!heading.isConnected || !link.isConnected) return;
         heading.tabIndex = -1; heading.focus({ preventScroll: true });
         // Let ClientRouter preserve native anchor scrolling and history state.
-        await navigate(link.href, { sourceElement: link });
+        await navigateFragment(link, heading);
       });
     }, { signal });
     details.addEventListener('toggle', queueLayout, { signal });
@@ -137,7 +138,7 @@ class ReadingToc extends HTMLElement {
     // The observer schedules measurements after the first layout. SSR already supplies every link.
     if (headings.length !== links.length || headings.some((h, i) => !h.id || h.id !== links[i].dataset.headingId)) rebuild(headings);
     this.dataset.ready = 'true';
-    this.cleanup = () => { disclosure.destroy(); indicator.destroy(); chapterMotion.destroy(); labelMotion.destroy(); controller.abort(); resize.disconnect(); mutation.disconnect(); cancelAnimationFrame(frame); };
+    this.cleanup = () => { stopScroll(nav); disclosure.destroy(); indicator.destroy(); chapterMotion.destroy(); labelMotion.destroy(); controller.abort(); resize.disconnect(); mutation.disconnect(); cancelAnimationFrame(frame); };
   }
   disconnectedCallback() { this.cleanup?.(); }
 }

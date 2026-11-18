@@ -52,7 +52,7 @@ with module.Objects() as objects, App() as app:
     app.wait(lambda: "worker 已持续运行" in Path(app.logs[-1].name).read_text())
     app.wait(lambda: app.request("/about", web=True)[0] == 200)
     assert app.request("/readyz", web=True)[0] == 200
-    assert app.sql("SELECT count(*) FROM seaql_migrations") == "9"
+    assert app.sql("SELECT count(*) FROM seaql_migrations") == "10"
     assert app.sql("SELECT count(*) FROM pg_tables WHERE schemaname='public'") == "21"
     assert app.request("/posts/launch-upgrade", web=True)[0] == 200
     assert app.json(f"/api/v1/admin/posts/{post['id']}")[2]["body_md"] == "**保留正文**"
@@ -111,7 +111,7 @@ with module.Objects() as objects, App() as app:
     process = app.spawn([str(ROOT / "scripts/dev-start.sh")], env)
     app.wait(lambda: "worker 已持续运行" in Path(app.logs[-1].name).read_text())
     app.wait(lambda: app.request("/posts/launch-upgrade", web=True)[0] == 200)
-    assert app.sql("SELECT count(*) FROM seaql_migrations") == "9"
+    assert app.sql("SELECT count(*) FROM seaql_migrations") == "10"
     assert app.sql("SELECT count(*) FROM pages WHERE slug='about'") == "1"
     assert app.json("/api/v1/theme", cookie=False)[2]["package"] == package
     assert app.json(f"/api/v1/admin/posts/{post['id']}")[2]["body_md"] == "**保留正文**"

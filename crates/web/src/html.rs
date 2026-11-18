@@ -59,16 +59,25 @@ pub fn page(title: &str, body: &str) -> String {
 {forms_css}
 </style>
 </head>
-<body>{icons}<a class="skip-link" href='#content'>跳到内容</a><main id="content">
+<body>{icons}<a class="skip-link" href='#content'>跳到内容</a><main id="content" tabindex="-1">
 {body}
 <footer>sloray-blog · <code>{version}</code></footer>
 </main><script>{toast_script}</script>
 <script>const dock = document.querySelector('.settings-dock'); if (dock) {{ const compact = matchMedia('(max-width: 999px)'); const sync = () => {{ dock.open = !compact.matches; }}; sync(); compact.addEventListener('change', sync); }}</script>
+<script type="module">{scroll_script}
+document.querySelector('.skip-link').addEventListener('click', event => {{
+  if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+  event.preventDefault();
+  const target = document.getElementById('content');
+  void scrollFragment(target, () => {{ location.hash = 'content'; target.focus({{ preventScroll: true }}); }});
+}});
+</script>
 </body></html>"#,
         css = include_str!("../../../web/src/styles/material.css"),
         icons = include_str!("../../../web/src/assets/material-icons.svg"),
         toast_css = include_str!("../../../web/src/styles/toasts.css"),
         forms_css = include_str!("../../../web/src/styles/forms.css"),
+        scroll_script = include_str!("../../../web/src/lib/scroll-motion.js"),
         toast_script = include_str!("../../../web/src/lib/toast-runtime.js"),
         title = escape(title),
         body = body,

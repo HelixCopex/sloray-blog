@@ -45,6 +45,53 @@ pub fn validate(package: &ThemePackage) -> Result<()> {
         ));
     }
     validate_rows(&layout.home_rows)?;
+    for (page, buttons) in &package.mobile_dock {
+        let available: &[&str] = match page.as_str() {
+            "home" | "search" | "admin" | "other" => {
+                &["home", "search", "appearance", "up", "admin"]
+            }
+            "post" => &[
+                "home",
+                "search",
+                "appearance",
+                "up",
+                "admin",
+                "like",
+                "comment",
+                "edit-resource",
+            ],
+            "page" => &[
+                "home",
+                "search",
+                "appearance",
+                "up",
+                "admin",
+                "edit-resource",
+            ],
+            "post-editor" | "page-editor" => &[
+                "home",
+                "search",
+                "appearance",
+                "up",
+                "admin",
+                "editor-media",
+                "editor-preview",
+                "editor-delete",
+            ],
+            _ => return Err(Error::Validation("Dock 页面类型不合法".into())),
+        };
+        let maximum = if page.ends_with("-editor") { 2 } else { 4 };
+        if buttons.len() > maximum
+            || buttons
+                .iter()
+                .enumerate()
+                .any(|(i, key)| !available.contains(&key.as_str()) || buttons[..i].contains(key))
+        {
+            return Err(Error::Validation(
+                "Dock 按钮重复、超过可用位置或与页面类型不匹配".into(),
+            ));
+        }
+    }
     if let Some(background) = &package.background {
         let url = &background.image_url;
         if background.blur > 40 || background.panel_blur > 40 || background.overlay > 100 {
@@ -95,14 +142,18 @@ struct Record {
     id: Uuid,
     package: serde_json::Value,
     version: i32,
+    mobile_dock: serde_json::Value,
     updated_at: DateTime<Utc>,
 }
 impl Record {
     fn dto(self) -> Result<Theme> {
+        let mut package: ThemePackage =
+            serde_json::from_value(self.package).map_err(|e| Error::Validation(e.to_string()))?;
+        package.mobile_dock = serde_json::from_value(self.mobile_dock)
+            .map_err(|e| Error::Validation(e.to_string()))?;
         Ok(Theme {
             id: self.id,
-            package: serde_json::from_value(self.package)
-                .map_err(|e| Error::Validation(e.to_string()))?,
+            package,
             version: self.version,
             updated_at: self.updated_at,
         })
@@ -112,18 +163,31 @@ impl Record {
 struct StateRecord {
     active_theme_id: Option<Uuid>,
     package: Option<serde_json::Value>,
+    mobile_dock: serde_json::Value,
     version: i32,
 }
 impl StateRecord {
     fn dto(self) -> Result<ThemeState> {
+        let mut package: ThemePackage = self
+            .package
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|e| Error::Validation(e.to_string()))?
+            .unwrap_or_default();
+        if self.active_theme_id.is_some()
+            && self
+                .mobile_dock
+                .get("version")
+                .and_then(serde_json::Value::as_i64)
+                == Some(i64::from(self.version))
+            && let Some(rules) = self.mobile_dock.get("rules")
+        {
+            package.mobile_dock = serde_json::from_value(rules.clone())
+                .map_err(|e| Error::Validation(e.to_string()))?;
+        }
         Ok(ThemeState {
             active_theme_id: self.active_theme_id,
-            package: self
-                .package
-                .map(serde_json::from_value)
-                .transpose()
-                .map_err(|e| Error::Validation(e.to_string()))?
-                .unwrap_or_default(),
+            package,
             version: self.version,
         })
     }
@@ -132,7 +196,7 @@ impl StateRecord {
 pub async fn state(db: &DatabaseConnection) -> Result<ThemeState> {
     query::one::<StateRecord, _>(
         db,
-        "SELECT active_theme_id,package,version FROM theme_settings WHERE id=1",
+        "SELECT active_theme_id,package,mobile_dock,version FROM theme_settings WHERE id=1",
         vec![],
     )
     .await?
@@ -142,7 +206,7 @@ pub async fn state(db: &DatabaseConnection) -> Result<ThemeState> {
 
 pub async fn list(db: &DatabaseConnection, actor: Actor) -> Result<Vec<Theme>> {
     administrator(actor)?;
-    query::all::<Record, _>(db, "SELECT id,package,version,updated_at FROM themes WHERE deleted_at IS NULL ORDER BY updated_at DESC,id", vec![])
+    query::all::<Record, _>(db, "SELECT id,package,mobile_dock,version,updated_at FROM themes WHERE deleted_at IS NULL ORDER BY updated_at DESC,id", vec![])
         .await?.into_iter().map(Record::dto).collect()
 }
 
@@ -154,25 +218,28 @@ pub async fn save(
 ) -> Result<Theme> {
     administrator(actor)?;
     validate(&input.package)?;
-    let package =
-        serde_json::to_value(input.package).map_err(|e| Error::Validation(e.to_string()))?;
+    // Keep the original JSON shape readable by the previous binary after a rollback.
+    let mut package = input.package;
+    let mobile_dock = serde_json::to_value(std::mem::take(&mut package.mobile_dock))
+        .map_err(|e| Error::Validation(e.to_string()))?;
+    let package = serde_json::to_value(package).map_err(|e| Error::Validation(e.to_string()))?;
     let record: Option<Record> = if let Some(id) = id {
         let version = input
             .version
             .ok_or_else(|| Error::Validation("更新必须提供 version".into()))?;
         let exists: Option<Record> = query::one(
             db,
-            "SELECT id,package,version,updated_at FROM themes WHERE id=$1 AND deleted_at IS NULL",
+            "SELECT id,package,mobile_dock,version,updated_at FROM themes WHERE id=$1 AND deleted_at IS NULL",
             vec![id.into()],
         )
         .await?;
         exists.ok_or(Error::NotFound)?;
-        query::one(db, "UPDATE themes SET package=$1,version=version+1,updated_at=now() WHERE id=$2 AND version=$3 AND deleted_at IS NULL RETURNING id,package,version,updated_at", vec![package.into(),id.into(),version.into()]).await?
+        query::one(db, "UPDATE themes SET package=$1,mobile_dock=$4,version=version+1,updated_at=now() WHERE id=$2 AND version=$3 AND deleted_at IS NULL RETURNING id,package,mobile_dock,version,updated_at", vec![package.into(),id.into(),version.into(),mobile_dock.into()]).await?
     } else {
         query::one(
             db,
-            "INSERT INTO themes(id,package) VALUES($1,$2) RETURNING id,package,version,updated_at",
-            vec![Uuid::now_v7().into(), package.into()],
+            "INSERT INTO themes(id,package,mobile_dock) VALUES($1,$2,$3) RETURNING id,package,mobile_dock,version,updated_at",
+            vec![Uuid::now_v7().into(), package.into(), mobile_dock.into()],
         )
         .await?
     };
@@ -189,24 +256,24 @@ pub async fn activate(
     // 启用和删除采用同一锁顺序，防止启用已删除的主题或丢失并发修改。
     query::one::<StateRecord, _>(
         &txn,
-        "SELECT active_theme_id,package,version FROM theme_settings WHERE id=1 FOR UPDATE",
+        "SELECT active_theme_id,package,mobile_dock,version FROM theme_settings WHERE id=1 FOR UPDATE",
         vec![],
     )
     .await?
     .ok_or(Error::NotFound)?;
-    let package = if let Some(id) = input.theme_id {
-        let theme: Record = query::one(&txn, "SELECT id,package,version,updated_at FROM themes WHERE id=$1 AND deleted_at IS NULL FOR SHARE", vec![id.into()]).await?.ok_or(Error::NotFound)?;
+    let (package, mobile_dock) = if let Some(id) = input.theme_id {
+        let theme: Record = query::one(&txn, "SELECT id,package,mobile_dock,version,updated_at FROM themes WHERE id=$1 AND deleted_at IS NULL FOR SHARE", vec![id.into()]).await?.ok_or(Error::NotFound)?;
         let version = input
             .theme_version
             .ok_or_else(|| Error::Validation("启用必须提供 theme_version".into()))?;
         if theme.version != version {
             return Err(Error::Conflict);
         }
-        Some(theme.package)
+        (Some(theme.package), theme.mobile_dock)
     } else {
-        None
+        (None, serde_json::json!({}))
     };
-    let result: StateRecord = query::one(&txn, "UPDATE theme_settings SET active_theme_id=$1,package=$2,version=version+1 WHERE id=1 AND version=$3 RETURNING active_theme_id,package,version", vec![input.theme_id.into(),package.into(),input.version.into()]).await?.ok_or(Error::Conflict)?;
+    let result: StateRecord = query::one(&txn, "UPDATE theme_settings SET active_theme_id=$1,package=$2,mobile_dock=jsonb_build_object('version',version+1,'rules',$4::jsonb),version=version+1 WHERE id=1 AND version=$3 RETURNING active_theme_id,package,mobile_dock,version", vec![input.theme_id.into(),package.into(),input.version.into(),mobile_dock.into()]).await?.ok_or(Error::Conflict)?;
     txn.commit().await?;
     result.dto()
 }
@@ -216,7 +283,7 @@ pub async fn delete(db: &DatabaseConnection, actor: Actor, id: Uuid, version: i3
     let txn = db.begin().await?;
     let state: StateRecord = query::one(
         &txn,
-        "SELECT active_theme_id,package,version FROM theme_settings WHERE id=1 FOR UPDATE",
+        "SELECT active_theme_id,package,mobile_dock,version FROM theme_settings WHERE id=1 FOR UPDATE",
         vec![],
     )
     .await?
@@ -226,7 +293,7 @@ pub async fn delete(db: &DatabaseConnection, actor: Actor, id: Uuid, version: i3
     }
     let exists: Record = query::one(
         &txn,
-        "SELECT id,package,version,updated_at FROM themes WHERE id=$1 AND deleted_at IS NULL",
+        "SELECT id,package,mobile_dock,version,updated_at FROM themes WHERE id=$1 AND deleted_at IS NULL",
         vec![id.into()],
     )
     .await?
