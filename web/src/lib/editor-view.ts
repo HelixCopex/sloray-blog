@@ -1,4 +1,5 @@
 import { contentFocusFrames, contentFocusTiming } from './motion-tokens';
+import { editorDisclosure } from './editor-disclosure';
 
 export function bindEditorViews(editor: HTMLElement, body: HTMLTextAreaElement, columns: HTMLElement, signal: AbortSignal, align: () => void) {
   const workspace = editor.querySelector<HTMLElement>('.editor-workspace')!;
@@ -14,6 +15,7 @@ export function bindEditorViews(editor: HTMLElement, body: HTMLTextAreaElement, 
   let revision = 0;
   let leaving = false;
   let formatsOpen = false;
+  const formatDisclosure = editorDisclosure(formats, toolbar, formatToggle, signal);
   let focus: Animation[] = [];
   let layout: Animation[] = [];
 
@@ -27,13 +29,12 @@ export function bindEditorViews(editor: HTMLElement, body: HTMLTextAreaElement, 
   }
 
   function applyFormats() {
-    toolbar.hidden = edit.hidden || !formatsOpen;
-    formatToggle.setAttribute('aria-expanded', String(!toolbar.hidden));
+    formatDisclosure.set(formatsOpen && !edit.hidden);
   }
 
   formatToggle.addEventListener('click', () => {
     formatsOpen = !formatsOpen;
-    applyFormats();
+    formatDisclosure.set(formatsOpen && !edit.hidden, !columns.hasAttribute('data-view-moving'));
   }, { signal });
 
   function clear() {
@@ -60,10 +61,12 @@ export function bindEditorViews(editor: HTMLElement, body: HTMLTextAreaElement, 
       const share = editWidth / (editWidth + previewWidth) * 100;
       tracks = `${share}% ${100 - share}%`;
     }
-    return { axis, tracks, toolbar: `${formats.getBoundingClientRect().height}px auto` };
+    const bodyTrack = editor.hasAttribute('data-immersive') ? 'minmax(0,1fr)' : 'auto';
+    return { axis, tracks, toolbar: `${formats.getBoundingClientRect().height}px ${bodyTrack}` };
   }
 
   async function switchView() {
+    formatDisclosure.finish();
     const current = ++revision;
     columns.dataset.viewMoving = '';
     leaving = true;
@@ -117,6 +120,7 @@ export function bindEditorViews(editor: HTMLElement, body: HTMLTextAreaElement, 
     if (columns.hasAttribute('data-view-moving')) settle();
   }
   window.addEventListener('resize', settleIfMoving, { signal });
+  editor.addEventListener('editor:surface-change', settleIfMoving, { signal });
   reduced.addEventListener('change', settleIfMoving, { signal });
   signal.addEventListener('abort', clear, { once: true });
 }

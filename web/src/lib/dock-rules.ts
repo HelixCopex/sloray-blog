@@ -1,5 +1,5 @@
 const common = [['home', '主页'], ['search', '搜索'], ['appearance', '外观'], ['up', '返回顶部'], ['admin', '管理后台']] as const;
-const editor = [...common, ['editor-media', '媒体选择器'], ['editor-preview', '查看已发布内容'], ['editor-delete', '删除']] as const;
+const editor = [...common, ['editor-media', '媒体选择器'], ['editor-preview', '查看已发布内容'], ['editor-delete', '删除'], ['editor-save', '保存'], ['editor-publish', '发布']] as const;
 
 export const dockRules = {
   home: { label: '首页', options: common },
@@ -14,5 +14,10 @@ export const dockRules = {
 
 export type DockPage = keyof typeof dockRules;
 export function defaultPinned(page: DockPage): string[] {
-  return page === 'post' ? ['home', 'search', 'like', 'comment'] : ['home', 'search'];
+  const pinned = ['home', 'search'];
+  if (page === 'post') pinned.push('like', 'comment');
+  if (page.endsWith('-editor')) pinned.push('editor-save', 'editor-publish');
+  return pinned;
 }
+
+export const pageDockKey = (slug: string) => 'page:' + slug;

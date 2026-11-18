@@ -1,22 +1,25 @@
-export function bindEditorTools(editor: HTMLElement, signal: AbortSignal) {
+import { editorDisclosure } from './editor-disclosure';
+import { motionDuration } from './motion-tokens';
+
+export function bindEditorTools(editor: HTMLElement, signal: AbortSignal, align: () => void) {
   const form = editor.closest('form')!;
+  const shell = editor.parentElement!;
   const fullscreen = editor.querySelector<HTMLButtonElement>('[data-immersive-toggle]')!;
   const notesToggle = editor.querySelector<HTMLButtonElement>('[data-notes-toggle]')!;
   const notes = editor.querySelector<HTMLElement>('#editor-notes')!;
   const note = notes.querySelector('textarea')!;
   const dot = notesToggle.querySelector<HTMLElement>('.editor-note-dot')!;
+  const disclosure = editorDisclosure(notes.parentElement!, notes, notesToggle, signal);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const background: HTMLElement[] = [];
+  let motion: Animation | undefined;
+  let immersive = false;
 
-  function setImmersive(open: boolean) {
-    if (open === editor.hasAttribute('data-immersive')) return;
-    editor.toggleAttribute('data-immersive', open);
-    fullscreen.setAttribute('aria-pressed', String(open));
-    fullscreen.title = open ? '退出沉浸编辑（Esc）' : '展开沉浸编辑';
-    if (!open) {
-      for (const element of background.splice(0)) element.inert = false;
-      return;
-    }
-    // Keep the one active Dock and local dialogs available while the form stays mounted.
+  function lock() {
+    if (shell.hasAttribute('data-immersive-lock')) return;
+    shell.style.blockSize = shell.getBoundingClientRect().height + 'px';
+    shell.dataset.immersiveLock = '';
+    // The Dock and its dialogs remain available while the same form stays mounted.
     for (let node = editor; node.parentElement && node !== document.body; node = node.parentElement) {
       for (const element of node.parentElement.children) {
         if (!(element instanceof HTMLElement) || element === node || element.inert
@@ -27,22 +30,77 @@ export function bindEditorTools(editor: HTMLElement, signal: AbortSignal) {
     }
   }
 
-  fullscreen.addEventListener('click', () => setImmersive(!editor.hasAttribute('data-immersive')), { signal });
+  function clearMotion() {
+    motion?.cancel();
+    motion = undefined;
+    delete editor.dataset.immersiveMoving;
+  }
+
+  function settle() {
+    clearMotion();
+    if (!immersive) {
+      delete shell.dataset.immersiveLock;
+      shell.style.removeProperty('block-size');
+      for (const element of background.splice(0)) element.inert = false;
+    }
+    align();
+  }
+
+  function measure(): Keyframe {
+    const { x, y, width, height } = editor.getBoundingClientRect();
+    const style = getComputedStyle(editor);
+    return {
+      left: x + 'px', top: y + 'px', width: width + 'px', height: height + 'px',
+      padding: style.padding, borderRadius: style.borderRadius,
+    };
+  }
+
+  function setImmersive(open: boolean, animate = true) {
+    const before = measure();
+    clearMotion();
+    editor.dispatchEvent(new Event('editor:surface-change'));
+    immersive = open;
+    if (open) lock();
+    editor.toggleAttribute('data-immersive', open);
+    fullscreen.setAttribute('aria-pressed', String(open));
+    fullscreen.title = open ? '退出沉浸编辑（Esc）' : '展开沉浸编辑';
+    if (!animate || reduced.matches) { settle(); return; }
+
+    const after = measure();
+    editor.dataset.immersiveMoving = '';
+    const style = getComputedStyle(editor);
+    motion = editor.animate([before, after], {
+      id: 'editor-immersive',
+      duration: motionDuration(style, '--md-duration-medium-2'),
+      easing: style.getPropertyValue('--md-easing-standard').trim(),
+      fill: 'both',
+    });
+    motion.onfinish = settle;
+  }
+
+  fullscreen.addEventListener('click', () => setImmersive(!immersive), { signal });
   document.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog:modal')
-      || !editor.hasAttribute('data-immersive') || document.querySelector('site-dock[data-expanded="true"], #dock-search-form:popover-open')) return;
+      || !immersive || document.querySelector('site-dock[data-expanded="true"], #dock-search-form:popover-open')) return;
     event.preventDefault();
     setImmersive(false);
     fullscreen.focus({ preventScroll: true });
   }, { signal });
   form.addEventListener('invalid', event => {
-    if (!(event.target instanceof Node) || !editor.contains(event.target)) setImmersive(false);
+    if ((immersive || motion) && (!(event.target instanceof Node) || !editor.contains(event.target))) setImmersive(false, false);
   }, { capture: true, signal });
   notesToggle.addEventListener('click', () => {
-    notes.hidden = !notes.hidden;
-    notesToggle.setAttribute('aria-expanded', String(!notes.hidden));
-    if (!notes.hidden) note.focus();
+    const open = notesToggle.getAttribute('aria-expanded') === 'false';
+    disclosure.set(open, true);
+    if (open) note.focus({ preventScroll: true });
+    else notesToggle.focus({ preventScroll: true });
   }, { signal });
   note.addEventListener('input', () => { dot.hidden = !note.value.trim(); }, { signal });
-  signal.addEventListener('abort', () => setImmersive(false), { once: true });
+  reduced.addEventListener('change', () => { if (motion) settle(); }, { signal });
+  window.addEventListener('resize', () => { if (motion) settle(); }, { signal });
+  signal.addEventListener('abort', () => {
+    immersive = false;
+    editor.removeAttribute('data-immersive');
+    settle();
+  }, { once: true });
 }

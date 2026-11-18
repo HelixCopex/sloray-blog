@@ -30,11 +30,11 @@ export class DockMotion {
     const scrollports = new Map<HTMLElement, { left: number; top: number; right: number; bottom: number }>();
     for (const node of panel.querySelectorAll<HTMLElement>(controls)) {
       if (!node.checkVisibility()) continue;
-      let scroller = node.closest<HTMLElement>('.dock-items, .dock-overflow-items')!;
-      if (getComputedStyle(scroller).display === 'contents') scroller = panel.querySelector<HTMLElement>('.dock-items')!;
+      let scroller = node.closest<HTMLElement>('.dock-kept-items, .dock-overflow-items, .dock-items')!;
+      if (getComputedStyle(scroller).overflow === 'visible') scroller = panel.querySelector<HTMLElement>('.dock-items')!;
       let scrollport = scrollports.get(scroller);
       if (!scrollport) {
-        const scrollRect = scroller.getBoundingClientRect(), clipped = getComputedStyle(scroller).overflowY !== 'visible';
+        const scrollRect = scroller.getBoundingClientRect(), clipped = getComputedStyle(scroller).overflow !== 'visible';
         scrollport = { left: Math.max(0, clipped ? scrollRect.left : 0), top: Math.max(0, clipped ? scrollRect.top : 0), right: Math.min(innerWidth, clipped ? scrollRect.right : innerWidth), bottom: Math.min(innerHeight, clipped ? scrollRect.bottom : innerHeight) };
         scrollports.set(scroller, scrollport);
       }

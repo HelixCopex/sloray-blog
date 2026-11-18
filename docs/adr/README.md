@@ -47,6 +47,7 @@
 | [0038](0038-article-source-copy.md) | 正文源码复制按钮替代 Mermaid 源码折叠区 | 已接受 |
 | [0039](0039-dock-search-and-comment-transform.md) | Dock 轻量搜索、评论形变与 Standard 收回动效 | 已接受 |
 | [0040](0040-scroll-and-editor-controls.md) | 平滑滚动、编辑区沉浸模式与手机 Dock 分组 | 已接受 |
+| [0041](0041-configurable-dock-and-immersive-motion.md) | 每个 Dock 按钮可配置、桌面胶囊分组与沉浸编辑过渡 | 已接受 |
 
 配套文档：[deployment.md](../deployment.md)（部署手册）、
 [search.md](../search.md)（检索设计）、[media.md](../media.md)（媒体设计）。

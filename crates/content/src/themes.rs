@@ -77,19 +77,19 @@ pub fn validate(package: &ThemePackage) -> Result<()> {
                 "editor-media",
                 "editor-preview",
                 "editor-delete",
+                "editor-save",
+                "editor-publish",
             ],
             _ => return Err(Error::Validation("Dock 页面类型不合法".into())),
         };
-        let maximum = if page.ends_with("-editor") { 2 } else { 4 };
-        if buttons.len() > maximum
-            || buttons
-                .iter()
-                .enumerate()
-                .any(|(i, key)| !available.contains(&key.as_str()) || buttons[..i].contains(key))
-        {
-            return Err(Error::Validation(
-                "Dock 按钮重复、超过可用位置或与页面类型不匹配".into(),
-            ));
+        let mut unique = std::collections::HashSet::new();
+        if buttons.iter().any(|key| {
+            let page_link = key
+                .strip_prefix("page:")
+                .is_some_and(crate::posts::valid_slug);
+            !(available.contains(&key.as_str()) || page_link) || !unique.insert(key)
+        }) {
+            return Err(Error::Validation("Dock 按钮重复或与页面类型不匹配".into()));
         }
     }
     if let Some(background) = &package.background {

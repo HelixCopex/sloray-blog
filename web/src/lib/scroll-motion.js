@@ -84,7 +84,7 @@ document.addEventListener('wheel', event => {
     const max = node.scrollHeight - node.clientHeight;
     const style = max > 0 ? getComputedStyle(node) : undefined;
     if (style && (node === root ? !/hidden|clip/.test(style.overflowY) : /auto|scroll/.test(style.overflowY))
-      && !(node === root && document.querySelector('dialog:modal, [data-immersive]'))) {
+      && !(node === root && document.querySelector('dialog:modal, [data-immersive-lock]'))) {
       const current = moving.get(node);
       const base = current?.kind === 'wheel' && Math.sign(current.end - node.scrollTop) === Math.sign(event.deltaY)
         ? current.end : node.scrollTop;

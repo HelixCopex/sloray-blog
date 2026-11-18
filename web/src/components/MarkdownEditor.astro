@@ -13,6 +13,7 @@ const tools = [
   [['link', 'link', '链接'], ['image', 'image', '图片'], ['code', 'code', '行内代码'], ['fence', 'code_xml', '代码块'], ['table', 'table_chart', '表格'], ['math', 'functions', '公式'], ['rule', 'horizontal_rule', '分隔线']],
 ];
 ---
+<div class="editor-shell">
 <div class="markdown-editor" data-markdown-editor>
   <div class="editor-controls">
     <div class="editor-mode-controls">
@@ -28,9 +29,11 @@ const tools = [
       <button type="button" class="icon-button text editor-circle" data-immersive-toggle aria-pressed="false" aria-label="沉浸编辑" title="展开沉浸编辑"><Icon name="fullscreen" /><Icon name="fullscreen_exit" /></button>
     </div>
   </div>
-  <div id="editor-notes" class="editor-notes" hidden>
-    <label for="editor-note">编辑备注（仅后台可见）</label>
-    <textarea id="editor-note" name="editor_note" rows="3" maxlength="4000">{'\n' + (note ?? '')}</textarea>
+  <div class="editor-notes-slot">
+    <div id="editor-notes" class="editor-notes" hidden>
+      <label for="editor-note">编辑备注（仅后台可见）</label>
+      <textarea id="editor-note" name="editor_note" rows="3" maxlength="4000">{'\n' + (note ?? '')}</textarea>
+    </div>
   </div>
   <div class="editor-workspace">
     <div class="editor-formats">
@@ -61,6 +64,7 @@ const tools = [
     </div>
   </div>
 </div>
+</div>
 <script>
   import { clientGet, type Session } from '../lib/api';
   import { notify } from '../lib/toast';
@@ -78,9 +82,9 @@ const tools = [
     const panel = editor.querySelector<HTMLElement>('[data-preview-panel]')!;
     const columns = editor.querySelector<HTMLElement>('[data-editor-columns]')!;
     const lifecycle = new AbortController();
-    bindEditorTools(editor, lifecycle.signal);
-    bindEditorHighlight(body, lifecycle.signal);
     let sync: ReturnType<typeof bindEditorScroll> | undefined;
+    bindEditorTools(editor, lifecycle.signal, () => sync?.viewChanged());
+    bindEditorHighlight(body, lifecycle.signal);
     const reveal = new IntersectionObserver(entries => {
       if (entries.some(entry => entry.isIntersecting)) {
         panel.removeAttribute('data-defer-preview');

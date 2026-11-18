@@ -84,6 +84,7 @@ class SiteDock extends HTMLElement {
         }
         this.syncEditor(false);
         this.querySelector<HTMLElement>('.dock-items')!.scrollTop = 0;
+        this.querySelector<HTMLElement>('.dock-kept-items')!.scrollLeft = 0;
         this.motion.play(before);
       };
     }, { signal });
@@ -94,36 +95,33 @@ class SiteDock extends HTMLElement {
     const open = this.dataset.expanded === 'true', mobile = matchMedia('(max-width: 999px)').matches;
     const toggle = this.querySelector<HTMLElement>('[data-dock-toggle]')!;
     toggle.setAttribute('aria-expanded', String(open)); toggle.setAttribute('aria-label', open ? '收起导航' : '展开导航'); toggle.title = open ? '收起导航' : '展开导航';
-    this.placeButtons(mobile);
-    const extras = this.querySelector<HTMLElement>('.dock-overflow-items')!;
-    extras.hidden = mobile && this.dataset.disclosure !== 'open'; extras.inert = extras.hidden;
+    this.placeButtons();
     this.querySelectorAll<HTMLElement>('nav a, .dock-tools > *, .dock-context > :not([data-editor-preview])').forEach(node => { node.hidden = false; });
-    toggle.hidden = !mobile;
     this.syncEditor(false);
+    this.syncGroups(mobile);
     this.restoreFocus();
   }
 
   private placements = new Map<HTMLElement, Comment>();
-  private mobileLayout?: boolean;
+  private buttonsPlaced = false;
   private restorePlacement() {
     for (const [node, marker] of this.placements) marker.replaceWith(node);
     this.placements.clear();
-    this.mobileLayout = undefined;
+    this.buttonsPlaced = false;
   }
 
-  private placeButtons(mobile: boolean) {
-    if (this.mobileLayout === mobile) return;
+  private placeButtons() {
+    if (this.buttonsPlaced) return;
     const focused = this.contains(document.activeElement) ? document.activeElement as HTMLElement : undefined;
     this.restorePlacement();
     const primary = this.querySelector<HTMLElement>('[data-dock-section=primary-actions]')!;
-    const anchor = this.querySelector<HTMLElement>(mobile ? '.dock-toggle-slot' : '[data-dock-section=page-actions]')!;
+    const anchor = this.querySelector<HTMLElement>('[data-dock-section=editor-essential]')!;
     if (primary.nextElementSibling !== anchor) anchor.before(primary);
     const pinned = new Set<string>(JSON.parse(this.dataset.mobilePinned ?? '[]'));
     for (const node of this.querySelectorAll<HTMLElement>('.dock-items [data-dock-key]:not([data-dock-toggle])')) {
-      const keep = pinned.has(node.dataset.dockChoice ?? node.dataset.dockKey!)
-        || node.closest('[data-dock-section=editor-essential]') !== null;
+      const keep = pinned.has(node.dataset.dockChoice ?? node.dataset.dockKey!);
       node.toggleAttribute('data-mobile-overflow', !keep);
-      if (!mobile || keep === !node.closest('.dock-overflow-items')) continue;
+      if (keep === !node.closest('.dock-overflow-items')) continue;
       const slot = this.querySelector<HTMLElement>(`[data-dock-${keep ? 'kept' : 'extra'}-${node instanceof HTMLAnchorElement ? 'links' : 'actions'}]`)!;
       const marker = document.createComment('');
       node.before(marker);
@@ -133,12 +131,25 @@ class SiteDock extends HTMLElement {
     for (const slot of this.querySelectorAll<HTMLElement>('[data-dock-kept-links],[data-dock-kept-actions],[data-dock-extra-links],[data-dock-extra-actions]')) {
       slot.hidden = !slot.childElementCount;
     }
-    this.mobileLayout = mobile;
+    this.buttonsPlaced = true;
     if (focused?.checkVisibility()) focused.focus({ preventScroll: true });
+  }
+  private syncGroups(mobile = matchMedia('(max-width: 999px)').matches) {
+    const kept = this.querySelector<HTMLElement>('.dock-kept-items')!;
+    const extras = this.querySelector<HTMLElement>('.dock-overflow-items')!;
+    const toggle = this.querySelector<HTMLElement>('[data-dock-toggle]')!;
+    const hasButtons = (group: Element) => Boolean(group.querySelector('[data-dock-key]:not([hidden])'));
+    kept.hidden = !hasButtons(kept);
+    const overflow = hasButtons(extras);
+    toggle.hidden = !mobile || !overflow;
+    this.toggleAttribute('data-has-overflow', overflow);
+    extras.hidden = !overflow || mobile && this.dataset.disclosure !== 'open';
+    extras.inert = extras.hidden;
   }
   private restoreFocus() {
     if (this.contains(document.activeElement) && !(document.activeElement as HTMLElement).checkVisibility()) {
-      const target = this.querySelector<HTMLElement>('[data-dock-toggle]:not([hidden])') ?? this.querySelector<HTMLElement>('[data-dock-key=home]');
+      const target = this.querySelector<HTMLElement>('[data-dock-toggle]:not([hidden])')
+        ?? [...this.querySelectorAll<HTMLElement>('a[data-dock-key], button[data-dock-key]')].find(node => node.checkVisibility());
       target?.focus({ preventScroll: true });
     }
   }
@@ -180,10 +191,11 @@ class SiteDock extends HTMLElement {
     const original = form.querySelector<HTMLAnchorElement>('[data-public-link]'), preview = this.querySelector<HTMLAnchorElement>('[data-editor-preview]');
     if (preview && original) {
       preview.href = original.href;
-      const hidden = original.hidden || Boolean(preview.closest('.dock-overflow-items')?.hasAttribute('hidden'));
+      const hidden = original.hidden;
       if (preview.hidden !== hidden) {
         const before = animate ? this.motion.capture() : undefined;
         preview.hidden = hidden;
+        this.syncGroups();
         this.restoreFocus();
         if (before) this.motion.play(before);
       }

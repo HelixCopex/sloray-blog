@@ -7,7 +7,7 @@ import { serverSession } from '../lib/server-session';
 import { allPublicPages } from '../lib/pages';
 import Appearance from './islands/Appearance.astro';
 import type { DockContext } from '../lib/dock-context';
-import { defaultPinned, type DockPage } from '../lib/dock-rules';
+import { defaultPinned, pageDockKey, type DockPage } from '../lib/dock-rules';
 interface Props { context: DockContext }
 const { context } = Astro.props;
 let pages: PageSummary[] = [], user: Session['user'];
@@ -26,14 +26,15 @@ const editHref = canEdit && context.id && (context.kind === 'post' ? `/admin/pos
 const favicon = Astro.locals.siteIdentity?.favicon_url ?? '/favicon.svg';
 const siteName = Astro.locals.siteIdentity?.site_name ?? '静线数据库';
 const links = [
-  ...pages.map(page => ({ href: `/${encodeURIComponent(page.slug)}`, label: page.title, icon: page.dock_icon ?? 'article' })),
-  ...(user ? [{ href: '/admin/posts', label: '管理后台', icon: 'server' }] : []),
+  ...pages.map(page => ({ href: `/${encodeURIComponent(page.slug)}`, label: page.title, icon: page.dock_icon ?? 'article', choice: pageDockKey(page.slug) })),
+  ...(user ? [{ href: '/admin/posts', label: '管理后台', icon: 'server', choice: 'admin' }] : []),
 ];
 ---
 <site-dock class="site-dock" data-expanded="false" data-disclosure="closed" data-context={JSON.stringify(context)} data-mobile-pinned={JSON.stringify(pinned)} transition:persist="site-dock" transition:animate="none">
 <div class="dock-panel">
 <div class="dock-surface dock-base-surface" aria-hidden="true"></div>
 <div class="dock-items" id="dock-items">
+<div class="dock-kept-items">
 <nav data-dock-section="primary" aria-label="快捷导航">
   <a href="/" data-dock-key="home" aria-label="主页" title={`${siteName} · 主页`} aria-current={current === '/' ? 'page' : undefined}><span class="dock-symbol"><LoadingImage frameClass="dock-favicon-frame" class="dock-favicon" src={favicon} alt="" width={28} height={28} referrerpolicy="no-referrer" /><Icon name="home" class="favicon-fallback" /></span></a>
   <a href="/search" data-dock-key="search" data-search-open aria-label="搜索" title="搜索" aria-expanded="false" aria-controls="dock-search-form" aria-current={current === '/search' ? 'page' : undefined}><span class="dock-symbol"><Icon name="search" /></span></a>
@@ -43,14 +44,16 @@ const links = [
 <div class="dock-context" data-dock-section="editor-essential" role="group" aria-label="保存与发布">
   {editor && user && <><button type="button" class="dock-tool text" data-dock-key="editor-save" data-editor-action="save" aria-label="保存草稿" title="保存草稿"><Icon name="save" /></button><button type="button" class="dock-tool text" data-dock-key="editor-publish" data-editor-action="publish" aria-label={editor[1] === 'posts' ? '发布文章' : '发布页面'} title={editor[1] === 'posts' ? '发布文章' : '发布页面'}><Icon name="check" /></button></>}
 </div>
+</div>
 <div class="dock-toggle-slot">
 <div class="dock-disclosure">
 <div class="dock-surface dock-rail-surface" aria-hidden="true"></div>
 <div class="dock-overflow-items" id="dock-overflow">
+<div class="dock-surface dock-overflow-surface" aria-hidden="true"></div>
 <nav data-dock-extra-links hidden aria-label="已收起的页面链接"></nav>
 <div class="dock-context" data-dock-extra-actions hidden role="group" aria-label="已收起的页面操作"></div>
 <nav id="site-navigation" data-dock-section="navigation" aria-label="站点导航">
-  {links.map(({ href, label, icon }) => <a href={href} data-dock-key={href} data-dock-choice={href === "/admin/posts" ? "admin" : undefined} aria-label={label} title={label} data-astro-prefetch={href.startsWith('/admin/') ? 'false' : undefined} aria-current={(current === href || href === '/admin/posts' && current.startsWith('/admin/')) ? 'page' : undefined}><span class="dock-symbol"><Icon name={icon} /></span></a>)}
+  {links.map(({ href, label, icon, choice }) => <a href={href} data-dock-key={href} data-dock-choice={choice} aria-label={label} title={label} data-astro-prefetch={href.startsWith('/admin/') ? 'false' : undefined} aria-current={(current === href || href === '/admin/posts' && current.startsWith('/admin/')) ? 'page' : undefined}><span class="dock-symbol"><Icon name={icon} /></span></a>)}
 </nav>
 <div class="dock-context" data-dock-section="primary-actions" role="group" aria-label="常用页面操作">
   {context.kind === 'post' && <><button type="button" class="dock-tool text" data-dock-key="like" data-like disabled aria-label="点赞" title="点赞" aria-pressed="false"><Icon name="favorite" /></button><button type="button" class="dock-tool text" data-dock-key="comment" data-comment-open aria-label="评论" title="评论" aria-haspopup="dialog"><Icon name="comment" /></button></>}

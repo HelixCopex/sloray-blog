@@ -189,6 +189,17 @@ export async function testEditorPreview(page, origin) {
   assert.equal(await preview.isVisible(), true);
   await page.emulateMedia({ reducedMotion: null });
   await testImmersiveEditor(page, origin);
+  await page.setViewportSize({ width: 785, height: 605 });
+  await page.goto(origin + '/admin/posts/new');
+  await page.getByRole('button', { name: '沉浸编辑' }).click();
+  await page.waitForFunction(() => !document.querySelector('[data-immersive-moving]'));
+  await assertPaneViewport(page);
+  await page.setViewportSize({ width: 320, height: 420 });
+  await page.getByRole('button', { name: 'Markdown 格式', exact: true }).click();
+  await page.getByRole('button', { name: '编辑备注' }).click();
+  await page.waitForFunction(() => !document.querySelector('[data-disclosing]'));
+  await assertPaneViewport(page);
+  assert.ok(await page.locator('.markdown-editor').evaluate(editor => editor.scrollHeight > editor.clientHeight));
   console.log('PASS 高亮框移动、源码语法高亮、光标与视口中央按块对齐、双向滚动、格式操作/撤销、785px 与 320px 面板形变和失焦聚焦、预览间距、减少动态效果');
 }
 
@@ -206,14 +217,25 @@ async function testImmersiveEditor(page, origin) {
     await page.locator('#slug').fill('immersive-' + kind);
     const launch = page.getByRole('button', { name: '沉浸编辑' });
     await launch.click();
-    const surface = page.locator('.markdown-editor[data-immersive]');
+    const surface = page.locator('.markdown-editor');
+    await page.waitForFunction(() => document.querySelector('.markdown-editor').getAnimations().some(animation => animation.id === 'editor-immersive'));
+    const expanding = await sampleImmersive(surface);
+    assert.ok(expanding.from < expanding.midway && expanding.midway < expanding.to, JSON.stringify(expanding));
+    await surface.locator('[data-editor-columns]').waitFor();
+    await page.waitForFunction(() => !document.querySelector('[data-immersive-moving]'));
     assert.deepEqual(await surface.boundingBox(), { x: 0, y: 0, width: 320, height: 780 });
+    await assertPaneViewport(page);
     assert.equal(await page.locator('#title').evaluate(field => field.inert), true);
     await page.keyboard.press('Escape');
-    assert.equal(await surface.count(), 0);
+    const closing = await sampleImmersive(surface);
+    assert.ok(closing.from > closing.midway && closing.midway > closing.to, JSON.stringify(closing));
+    await page.waitForFunction(() => !document.querySelector('[data-immersive-moving], [data-immersive-lock]'));
+    assert.equal(await surface.getAttribute('data-immersive'), null);
     await launch.click();
+    await page.waitForFunction(() => !document.querySelector('[data-immersive-moving]'));
     await page.getByRole('textbox', { name: '正文', exact: true }).fill('# 可公开正文');
     await page.getByRole('button', { name: '编辑备注' }).click();
+    await page.waitForFunction(() => document.querySelector('.editor-notes-slot').getAnimations().some(animation => animation.id === 'editor-disclosure'));
     await page.getByLabel('编辑备注（仅后台可见）').fill('这段只有编辑者可见');
     await publish.click();
     await page.waitForURL(new RegExp('/admin/' + kind + '/(?!new$)'));
@@ -224,4 +246,32 @@ async function testImmersiveEditor(page, origin) {
     assert.equal('editor_note' in await publicResponse.json(), false);
   }
   console.log('PASS 320px 文章和页面正文沉浸编辑、Esc、手机 Dock 固定保存发布、备注持久化且公开 API 隐藏');
+}
+
+function sampleImmersive(surface) {
+  return surface.evaluate(editor => {
+    const animation = editor.getAnimations().find(animation => animation.id === 'editor-immersive');
+    const [from, to] = animation.effect.getKeyframes();
+    animation.pause();
+    animation.currentTime = animation.effect.getTiming().duration / 2;
+    const midway = editor.getBoundingClientRect().width;
+    animation.finish();
+    return { from: parseFloat(from.width), to: parseFloat(to.width), midway };
+  });
+}
+
+async function assertPaneViewport(page) {
+  const geometry = await page.locator('[data-editor-columns]').evaluate(columns => {
+    const pane = selector => {
+      const viewport = columns.querySelector(selector);
+      const bounds = viewport.getBoundingClientRect();
+      const parent = viewport.closest('.editor-pane').getBoundingClientRect();
+      return { height: bounds.height, bottom: bounds.bottom, paneBottom: parent.bottom };
+    };
+    return { edit: pane('textarea'), preview: pane('[data-markdown-preview]'), bottom: columns.getBoundingClientRect().bottom };
+  });
+  for (const pane of [geometry.edit, geometry.preview]) {
+    assert.ok(pane.height > 0 && Math.abs(pane.bottom - pane.paneBottom) < 1 && pane.bottom < geometry.bottom, JSON.stringify(geometry));
+  }
+  assert.ok(Math.abs(geometry.edit.height - geometry.preview.height) < 2, JSON.stringify(geometry));
 }

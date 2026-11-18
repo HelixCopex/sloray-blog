@@ -2,14 +2,17 @@
 import { serverGet, type Session } from '../../lib/api';
 import type { components } from '../../lib/schema';
 import Icon from '../ui/Icon.astro';
-import { dockRules } from '../../lib/dock-rules';
+import { allPublicPages } from '../../lib/pages';
+import type { PageSummary } from '../../lib/api';
+import { dockRules, pageDockKey } from '../../lib/dock-rules';
 const cookie = Astro.request.headers.get('cookie') ?? '';
 let allowed = false;
 let themes: components['schemas']['Theme'][] = [];
 let state: components['schemas']['ThemeState'] | undefined;
+let dockPages: PageSummary[] = [];
 try {
   allowed = (await serverGet<Session>('/auth/session', { headers: { cookie } })).user?.role === 'admin';
-  if (allowed) [themes, state] = await Promise.all([serverGet<components['schemas']['Theme'][]>('/admin/themes', { headers: { cookie } }), serverGet<components['schemas']['ThemeState']>('/theme')]);
+  if (allowed) [themes, state, dockPages] = await Promise.all([serverGet<components['schemas']['Theme'][]>('/admin/themes', { headers: { cookie } }), serverGet<components['schemas']['ThemeState']>('/theme'), allPublicPages().catch(() => [])]);
 } catch { allowed = false; }
 ---
 {allowed && state ? <theme-workbench data-themes={JSON.stringify(themes)} data-state={JSON.stringify(state)}>
@@ -26,9 +29,9 @@ try {
         <legend>手机 Dock</legend>
         <label for="theme-dock-page">页面类型</label>
         <select id="theme-dock-page" data-dock-rule-page>{Object.entries(dockRules).map(([key, rule]) => <option value={key}>{rule.label}</option>)}</select>
-        <p class="hint" id="theme-dock-hint">勾选直接显示的按钮，其余按钮收进展开菜单。编辑页始终显示保存和发布，可再选两项；其他页面最多选四项。</p>
+        <p class="hint" id="theme-dock-hint">勾选直接显示的按钮。其余按钮在手机上收进展开菜单，在桌面上归入下方胶囊。</p>
         {Object.entries(dockRules).map(([key, rule]) => <div data-dock-rule={key} role="group" aria-label={`${rule.label}固定按钮`} aria-describedby="theme-dock-hint" hidden={key !== 'home'}>
-          {rule.options.map(([value, label]) => <label class="checkbox-label"><input type="checkbox" value={value} data-dock-rule-choice />{label}</label>)}
+          {[...rule.options, ...dockPages.filter(page => page.show_in_nav).map(page => [pageDockKey(page.slug), page.title] as const)].map(([value, label]) => <label class="checkbox-label"><input type="checkbox" value={value} data-dock-rule-choice />{label}</label>)}
         </div>)}
         <button type="button" class="text" data-dock-rule-reset>恢复此页默认按钮</button>
       </fieldset>

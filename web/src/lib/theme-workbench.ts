@@ -92,14 +92,9 @@ class ThemeWorkbench extends HTMLElement {
       if (choice instanceof HTMLInputElement && choice.hasAttribute('data-dock-rule-choice')) {
         const group = choice.closest<HTMLElement>('[data-dock-rule]')!;
         const page = group.dataset.dockRule as DockPage;
-        const selected = dockInputs(group).filter(option => option.checked).map(option => option.value);
-        const limit = page.endsWith('-editor') ? 2 : 4;
-        if (selected.length > limit) {
-          choice.checked = false;
-          notify(`此页面最多可再固定 ${limit} 个按钮。`, 'warning');
-          return;
-        }
-        dockOptions[page] = selected;
+        const choices = dockInputs(group);
+        const unavailable = (dockOptions[page] ?? []).filter(key => !choices.some(option => option.value === key));
+        dockOptions[page] = [...choices.filter(option => option.checked).map(option => option.value), ...unavailable];
       }
       markDirty();
     });

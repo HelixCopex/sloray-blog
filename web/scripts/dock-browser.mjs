@@ -93,7 +93,7 @@ export async function testDock(browser, origin) {
     check(await page.locator('[data-like]').evaluate(el => Number(getComputedStyle(el).opacity) > 0 && Number(getComputedStyle(el).opacity) < 1), 'new action did not fade in');
     await page.screenshot({path:'/tmp/sloray-dock-growing.png'});
     await finish(page); await singleColumn(page);
-    check(await page.locator('[data-like]').evaluate(el => el.getBoundingClientRect().y > document.querySelector('[data-dock-section=navigation] a').getBoundingClientRect().y), 'desktop navigation order changed');
+    check(await page.locator('[data-like]').evaluate(el => el.getBoundingClientRect().y < document.querySelector('[data-dock-section=navigation] a').getBoundingClientRect().y), 'desktop overflow should follow all pinned actions');
     await navigate(page, origin, '/posts/toc-guide');
     check(await page.evaluate(() => !document.querySelector('site-dock').getAnimations({subtree:true}).some(a => a.id.startsWith('dock-'))), 'unchanged action set reentered or reshaped');
     await page.evaluate(() => { window.__leavingLike = document.querySelector('[data-like]').getBoundingClientRect().toJSON(); });

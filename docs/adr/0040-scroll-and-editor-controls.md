@@ -1,6 +1,7 @@
 # ADR-0040：平滑滚动、编辑区沉浸模式与手机 Dock 分组
 
 - 状态：已接受
+- 第 4 项的固定数量、必选按钮和桌面描边：Superseded by ADR-0041。
 - 日期：2026-11-18
 
 1. 普通滚轮以 Material 3 short2 配合 standard-decelerate 响应，连续滚动累计目的地。

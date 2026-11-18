@@ -53,6 +53,7 @@ export function bindEditorScroll(body: HTMLTextAreaElement, preview: HTMLElement
   const synchronized = new WeakMap<HTMLElement, number>();
   const mark = bindEditorIndicator(preview, signal);
   const matching = () => columns.dataset.view === 'split' && !columns.hasAttribute('data-view-moving')
+    && !columns.closest('[data-immersive-moving]')
     && body.clientHeight > 0 && preview.clientHeight > 0 && rendered === body.value;
 
   function getPositions() {
