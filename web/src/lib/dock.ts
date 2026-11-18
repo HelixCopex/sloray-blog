@@ -51,10 +51,15 @@ class SiteDock extends HTMLElement {
       if (button?.hasAttribute('data-dock-toggle')) void this.disclosure.set(this.dataset.expanded !== 'true');
       if (button?.hasAttribute('data-back-top')) { document.querySelector<HTMLElement>('#content')?.focus({ preventScroll: true }); if (document.scrollingElement) scrollWithMotion(document.scrollingElement, 0); }
       if (button?.hasAttribute('data-like')) void this.like(button as HTMLButtonElement);
-      if (button?.dataset.editorAction) this.editorAction(button.dataset.editorAction);
+      if (button?.dataset.editorAction) this.editorAction(button.dataset.editorAction, button);
     }, { signal });
     mobile.addEventListener('change', settle, { signal });
-    document.addEventListener('keydown', event => { if (event.key === 'Escape' && this.dataset.expanded === 'true') { void this.disclosure.set(false); this.querySelector<HTMLElement>('[data-dock-toggle]')?.focus(); } }, { signal });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && this.dataset.expanded === 'true' && !document.querySelector('dialog:modal')) {
+        void this.disclosure.set(false);
+        this.querySelector<HTMLElement>('[data-dock-toggle]')?.focus();
+      }
+    }, { signal });
     document.addEventListener('pointerdown', event => {
       if (document.querySelector('dialog:modal')) return;
       if (!this.contains(event.target as Node) && this.dataset.expanded === 'true' && !(event.target as Element).closest('a[href]')) void this.disclosure.set(false);
@@ -174,12 +179,13 @@ class SiteDock extends HTMLElement {
     catch (error) { if (epoch === this.epoch) notify(error instanceof ApiRequestError && error.status === 401 ? '请登录后点赞。' : String(error), error instanceof ApiRequestError && error.status === 401 ? 'warning' : 'error'); }
     finally { if (epoch === this.epoch) button.disabled = false; }
   }
-  private editorAction(action: string) {
+  private editorAction(action: string, trigger: HTMLElement) {
     const form = document.querySelector<HTMLFormElement>('#editor'); if (!form || form.dataset.busy === 'true') return;
     if (action === 'save' || action === 'publish') {
       if (action === 'publish') { const status = form.querySelector<HTMLSelectElement>('#status')!; status.value = 'published'; status.dispatchEvent(new Event('change')); }
       form.requestSubmit(form.querySelector<HTMLButtonElement>('button[type=submit]')!);
-    } else document.querySelector<HTMLButtonElement>(action === 'media' ? '[data-open-media]' : '[data-delete-content]')?.click();
+    } else if (action === 'media') document.querySelector('#media-picker')?.dispatchEvent(new CustomEvent('media:open', { detail: trigger }));
+    else document.querySelector<HTMLButtonElement>('[data-delete-content]')?.click();
   }
   private syncEditor(animate = true) {
     const form = document.querySelector<HTMLFormElement>('#editor');

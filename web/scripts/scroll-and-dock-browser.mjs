@@ -6,6 +6,11 @@ export async function testScrollAndDockRules(page, origin) {
   await page.goto(origin + '/posts/toc-guide');
   await page.locator('reading-toc[data-ready=true]').waitFor();
   assert.equal(await page.locator('footer.site').count(), 1);
+  const pageScrollbar = page.getByRole('scrollbar', { name: '页面滚动' });
+  await pageScrollbar.press('End');
+  await page.waitForFunction(() => document.querySelector('[data-page-scrollbar]').getAttribute('aria-valuenow') === '100');
+  await pageScrollbar.press('Home');
+  await page.waitForFunction(() => window.scrollY === 0);
 
   const wheel = () => page.evaluate(async () => {
     window.scrollTo(0, 0);

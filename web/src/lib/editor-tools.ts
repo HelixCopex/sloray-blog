@@ -7,6 +7,8 @@ export function bindEditorTools(editor: HTMLElement, signal: AbortSignal, align:
   const fullscreen = editor.querySelector<HTMLButtonElement>('[data-immersive-toggle]')!;
   const fullscreenIcon = fullscreen.querySelector('svg')!;
   const fullscreenSymbol = fullscreenIcon.querySelector('use')!;
+  const rail = document.querySelector<HTMLElement>('header.site');
+  const desktop = matchMedia('(min-width: 1000px)');
   const notesToggle = editor.querySelector<HTMLButtonElement>('[data-notes-toggle]')!;
   const notes = editor.querySelector<HTMLElement>('#editor-notes')!;
   const note = notes.querySelector('textarea')!;
@@ -15,6 +17,7 @@ export function bindEditorTools(editor: HTMLElement, signal: AbortSignal, align:
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const background: HTMLElement[] = [];
   let motion: SpatialAnimation | undefined;
+  let railMotion: SpatialAnimation | undefined;
   let immersive = false;
 
   function lock() {
@@ -34,7 +37,8 @@ export function bindEditorTools(editor: HTMLElement, signal: AbortSignal, align:
 
   function clearMotion() {
     motion?.animation.cancel();
-    motion = undefined;
+    railMotion?.animation.cancel();
+    motion = railMotion = undefined;
     delete editor.dataset.immersiveMoving;
   }
 
@@ -63,6 +67,9 @@ export function bindEditorTools(editor: HTMLElement, signal: AbortSignal, align:
   function setImmersive(open: boolean, animate = true) {
     const before = measure();
     const velocity = motion?.velocity();
+    const sidebar = desktop.matches ? rail : null;
+    const railStart = sidebar?.getBoundingClientRect();
+    const railVelocity = railMotion?.velocity();
     clearMotion();
     editor.dispatchEvent(new Event('editor:surface-change'));
     immersive = open;
@@ -79,6 +86,15 @@ export function bindEditorTools(editor: HTMLElement, signal: AbortSignal, align:
     editor.dataset.immersiveMoving = '';
     const displacement = after.bounds.map((value, index) => value - before.bounds[index]);
     motion = animateSpatial(editor, [before.frame, after.frame], displacement, 'editor-immersive', 'slow', velocity);
+    if (sidebar && railStart) {
+      const { x, y } = sidebar.getBoundingClientRect();
+      const dx = x - railStart.x, dy = y - railStart.y;
+      if (dx || dy) {
+        railMotion = animateSpatial(sidebar, [{ translate: `${-dx}px ${-dy}px` }, { translate: '0px 0px' }],
+          [dx, dy], 'editor-immersive-rail', 'default', railVelocity);
+        railMotion.animation.startTime = motion.animation.startTime = document.timeline.currentTime;
+      }
+    }
     motion.animation.onfinish = settle;
   }
 

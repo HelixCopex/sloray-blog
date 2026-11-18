@@ -5,7 +5,7 @@ import '../styles/source-copy.css';
 interface Props { html: string; preview?: boolean }
 const { html, preview } = Astro.props;
 ---
-<div class="prose" data-markdown-preview={preview ? '' : undefined} tabindex={preview ? 0 : undefined} role={preview ? 'region' : undefined} aria-label={preview ? '预览内容' : undefined} set:html={html} />
+<div class="prose" id={preview ? 'editor-preview-scrollport' : undefined} data-scrollbar-viewport={preview ? '正文预览滚动' : undefined} data-markdown-preview={preview ? '' : undefined} tabindex={preview ? 0 : undefined} role={preview ? 'region' : undefined} aria-label={preview ? '预览内容' : undefined} set:html={html} />
 <script>
   import '../lib/source-copy';
   import '../lib/mermaid-diagram';

@@ -2,7 +2,8 @@
 @layer components {
   #editor, #editor[data-kind="posts"] ~ #media-picker { --field-radius: var(--shape-medium); }
   .editor-shell { margin-block: 1rem; }
-  .markdown-editor { display: flex; flex-direction: column; border: 0; border-radius: var(--shape-large); padding: 1rem; background: var(--surface-container); }
+  .markdown-editor { position: relative; display: flex; flex-direction: column; border: 0; border-radius: var(--shape-large); padding: 1rem; background: var(--surface-container); }
+  .editor-viewport { display: flex; flex-direction: column; min-width: 0; }
   .editor-controls, .editor-mode-controls, .editor-utility-controls { display: flex; align-items: center; gap: .5rem; }
   .editor-controls { flex-wrap: wrap; margin-block-end: .75rem; }
   .editor-mode-controls { flex: 0 1 31.5rem; min-width: 0; }
@@ -55,16 +56,18 @@
   .editor-block-indicator { position: absolute; outline: 2px solid var(--primary); outline-offset: 3px; border-radius: var(--shape-small); }
   @media (forced-colors: active) { .editor-block-indicator { outline-color: Highlight; } }
   .editor-source-measure { position: fixed; inset: 0 auto auto 0; visibility: hidden; pointer-events: none; }
-  body:has([data-immersive-lock]) { overflow: hidden; }
+  html:has([data-immersive-lock]) { overflow: hidden; }
   body:has([data-immersive-lock]) .site-dock { z-index: 40; }
-  .markdown-editor[data-immersive] { position: fixed; inset: 0; z-index: 35; margin: 0; border-radius: 0; padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); overflow-y: auto; overscroll-behavior: contain; }
+  .markdown-editor[data-immersive] { position: fixed; inset: 0; z-index: 35; margin: 0; border-radius: 0; padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); overflow: clip; }
   .markdown-editor[data-immersive-moving] { position: fixed; inset: auto; z-index: 35; overflow: clip; }
+  :is([data-immersive], [data-immersive-moving]) .editor-viewport { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
   :is([data-immersive], [data-immersive-moving]) .editor-workspace { flex: 1; min-height: 0; grid-template-rows: auto minmax(0,1fr); }
   :is([data-immersive], [data-immersive-moving]) .editor-columns { min-height: 7rem; grid-template-rows: minmax(0, 1fr); }
   :is([data-immersive], [data-immersive-moving]) .editor-pane-content { height: 100%; grid-template-rows: auto minmax(0,1fr); }
   @media (min-width: 1000px) {
     .markdown-editor[data-immersive] { padding-inline-start: 7rem; }
-    body:has([data-immersive-lock]) header.site { left: 1rem; }
+    body:has([data-immersive-lock]) header.site { z-index: 40; }
+    body:has(.markdown-editor[data-immersive]) header.site { inset: 1rem auto auto 1rem; }
   }
   @media (max-width: 999px) {
     .markdown-editor[data-immersive] { padding-block-end: calc(5.5rem + env(safe-area-inset-bottom)); }

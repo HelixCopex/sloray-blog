@@ -207,6 +207,7 @@ export async function testEditorPreview(page, origin) {
   assert.equal(await body.isVisible(), false);
   assert.equal(await preview.isVisible(), true);
   await page.emulateMedia({ reducedMotion: null });
+  await testDesktopImmersive(page, origin);
   await testImmersiveEditor(page, origin);
   await page.setViewportSize({ width: 785, height: 605 });
   await page.goto(origin + '/admin/posts/new');
@@ -218,8 +219,88 @@ export async function testEditorPreview(page, origin) {
   await page.getByRole('button', { name: '编辑备注' }).click();
   await page.waitForFunction(() => !document.querySelector('[data-disclosing]'));
   await assertPaneViewport(page);
-  assert.ok(await page.locator('.markdown-editor').evaluate(editor => editor.scrollHeight > editor.clientHeight));
+  assert.ok(await page.locator('.editor-viewport').evaluate(editor => editor.scrollHeight > editor.clientHeight));
   console.log('PASS 785px 与 1339px 分栏宽表格局部滚动、预览完整贴合面板、Markdown 图标；语法高亮、预览对齐、面板弹簧与失焦聚焦');
+}
+
+async function testDesktopImmersive(page, origin) {
+  await page.setViewportSize({ width: 1339, height: 849 });
+  await page.goto(origin + '/admin/posts/new');
+  const launch = page.getByRole('button', { name: '沉浸编辑' });
+  const rail = page.locator('header.site');
+  const source = page.locator('#body');
+  const sourceTrack = page.getByRole('scrollbar', { name: '正文滚动', exact: true });
+  await page.locator('#editor[data-bound=true]').waitFor();
+  const sourceWidth = await source.evaluate(el => el.clientWidth);
+  await source.fill(Array.from({ length: 100 }, (_, index) => `第 ${index + 1} 行\n`).join('\n'));
+  await sourceTrack.waitFor();
+  assert.equal(await source.evaluate(el => el.clientWidth), sourceWidth);
+  await sourceTrack.press('End');
+  await page.waitForFunction(() => document.querySelector('.editor-source [role=scrollbar]').getAttribute('aria-valuenow') === '100');
+  const thumb = await sourceTrack.locator('.overlay-scrollbar-thumb').boundingBox();
+  const track = await sourceTrack.boundingBox();
+  await page.mouse.move(thumb.x + thumb.width / 2, thumb.y + thumb.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(thumb.x + thumb.width / 2, track.y + 1, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForFunction(() => document.querySelector('#body').scrollTop === 0);
+  await page.emulateMedia({ forcedColors: 'active' });
+  assert.equal(await sourceTrack.isVisible(), false);
+  assert.equal(await source.evaluate(el => getComputedStyle(el).scrollbarWidth), 'auto');
+  await page.emulateMedia({ forcedColors: null });
+
+  const initial = await rail.boundingBox();
+  const pageWidth = await page.evaluate(() => document.documentElement.clientWidth);
+  await launch.click();
+  const motion = await rail.evaluate(header => {
+    const spring = header.getAnimations().find(animation => animation.id === 'editor-immersive-rail');
+    spring.pause();
+    spring.currentTime = 0;
+    const start = header.getBoundingClientRect().y;
+    spring.currentTime = 80;
+    const middle = header.getBoundingClientRect().y;
+    return { start, middle, easing: spring.effect.getTiming().easing };
+  });
+  assert.match(motion.easing, /^linear\(/);
+  assert.ok(Math.abs(motion.start - initial.y) < 1 && motion.middle < initial.y && motion.middle > 16, JSON.stringify(motion));
+  await page.waitForFunction(() => !document.querySelector('[data-immersive-moving]'));
+  assert.equal((await rail.boundingBox()).y, 16);
+  assert.equal(await page.evaluate(() => document.documentElement.clientWidth), pageWidth);
+  const media = rail.getByRole('button', { name: '打开媒体选择器' });
+  const picker = page.getByRole('dialog', { name: '媒体选择器' });
+  await media.click();
+  const sample = await picker.evaluate(dialog => {
+    const animations = dialog.getAnimations({ subtree: true });
+    const motion = animations.find(animation => animation.id === 'media-dialog-enter');
+    const focus = animations.find(animation => animation.id === 'media-focus-enter');
+    const scrim = animations.find(animation => animation.id === 'media-scrim-enter');
+    focus.currentTime = 80;
+    const style = getComputedStyle(dialog);
+    return { modal: dialog.matches(':modal'), focus: style.filter, opacity: Number(style.opacity), scrim: scrim.effect.pseudoElement, spatial: motion.effect.getTiming().easing };
+  });
+  assert.ok(sample.modal && sample.opacity > 0 && sample.opacity < 1 && /^blur\(/.test(sample.focus), JSON.stringify(sample));
+  assert.equal(sample.scrim, '::backdrop');
+  assert.match(sample.spatial, /^linear\(/);
+  await picker.evaluate(el => { el.style.maxHeight = '18rem'; });
+  await picker.getByRole('scrollbar', { name: '媒体选择器滚动' }).waitFor();
+  await page.keyboard.press('Escape');
+  const closing = await picker.evaluate(dialog => dialog.matches(':modal') && dialog.getAnimations().some(animation => animation.id === 'media-focus-exit'));
+  assert.equal(closing, true);
+  await picker.waitFor({ state: 'hidden' });
+  assert.equal(await media.evaluate(button => button === document.activeElement), true);
+  assert.equal(await launch.getAttribute('aria-pressed'), 'true');
+  await launch.evaluate(button => button.click());
+  assert.ok(await rail.evaluate(header => header.getAnimations().some(animation => animation.id === 'editor-immersive-rail')));
+  await page.waitForFunction(() => !document.querySelector('[data-immersive-lock]'));
+  assert.deepEqual(await rail.boundingBox(), initial);
+  assert.equal(await page.evaluate(() => document.documentElement.clientWidth), pageWidth);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await media.click();
+  assert.equal(await picker.evaluate(dialog => dialog.getAnimations().length), 0);
+  await picker.getByRole('button', { name: '关闭', exact: true }).click();
+  assert.equal(await picker.isVisible(), false);
+  await page.emulateMedia({ reducedMotion: null });
+  console.log('PASS 1339px 沉浸侧栏双向弹簧与可点击性、图片选择器弹出/失焦/Esc/焦点恢复、滚动条拖动与键盘、强制颜色回退及宽度稳定');
 }
 
 async function testImmersiveEditor(page, origin) {

@@ -5,6 +5,17 @@ const standardSpatial = {
   slow: { stiffness: 300, damping: .9 },
 };
 
+// md.sys.motion.spring.default.effects is critically damped (1.0, stiffness 1600).
+const effectsDecay = Math.sqrt(1600);
+const effectsDuration = 10 / effectsDecay * 1000;
+const effectsCurve = Array.from({ length: 31 }, (_, index) => {
+  const scaledTime = index / 3;
+  return index === 30 ? 1 : Number((1 - (1 + scaledTime) * Math.exp(-scaledTime)).toFixed(6));
+});
+export const defaultEffectsTiming = {
+  duration: effectsDuration, easing: `linear(${effectsCurve.join(',')})`, fill: 'both' as const,
+};
+
 export interface SpatialAnimation {
   animation: Animation;
   velocity: () => number[];

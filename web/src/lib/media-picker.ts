@@ -4,6 +4,7 @@ import type { UploadContext } from './media-upload';
 import type { UploadEntry } from './media-upload-batch';
 import type { components } from './schema';
 import { notify } from './toast';
+import { mediaDialogMotion } from './media-dialog';
 type Media = components['schemas']['Media'];
 type Presigned = components['schemas']['Presigned'];
 
@@ -12,6 +13,7 @@ export function bindMediaPicker() {
   if (!root || root.dataset.bound) return;
   root.dataset.bound = 'true';
   const dialog = root.closest<HTMLDialogElement>('dialog');
+  const popup = dialog && mediaDialogMotion(dialog);
   const list = root.querySelector<HTMLElement>('[data-media-list]')!;
   const input = root.querySelector<HTMLInputElement>('#image-file')!;
   const upload = root.querySelector<HTMLButtonElement>('[data-upload]')!;
@@ -123,8 +125,11 @@ export function bindMediaPicker() {
     } catch (error) { notify(error instanceof Error ? error.message : '加载失败，请刷新重试。', 'error'); }
     finally { if (version === loadVersion) { refresh.disabled = false; list.removeAttribute('aria-busy'); } }
   }
-  document.querySelectorAll<HTMLButtonElement>('[data-open-media]').forEach(open => open.addEventListener('click', () => { dialog?.showModal(); void load(); }));
-  dialog?.querySelector<HTMLButtonElement>('[data-close-media]')?.addEventListener('click', () => dialog.close());
+  if (dialog && popup) {
+    const open = (origin: HTMLElement) => { popup.open(origin); void load(); };
+    document.querySelectorAll<HTMLButtonElement>('[data-open-media]').forEach(button => button.addEventListener('click', () => open(button)));
+    dialog.addEventListener('media:open', event => open((event as CustomEvent<HTMLElement>).detail));
+  }
   refresh.addEventListener('click', () => void load());
   if (!dialog) void load();
   list.addEventListener('click', async event => {
@@ -151,7 +156,7 @@ export function bindMediaPicker() {
       document.querySelector<HTMLElement>('[data-cover-status]')!.textContent = '已选择封面。';
       notify('封面已选择，保存文章后生效。', 'success');
       document.querySelector<HTMLButtonElement>('[data-clear-cover]')!.hidden = false;
-      dialog?.close();
+      popup?.close();
     } else if (target.dataset.action === 'delete') {
       if (!confirm('删除图片并移除使用它的文章封面？正文中的旧链接需要手动移除。')) return;
       target.disabled = true;

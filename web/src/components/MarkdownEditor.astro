@@ -14,7 +14,8 @@ const tools = [
 ];
 ---
 <div class="editor-shell">
-<div class="markdown-editor" data-markdown-editor>
+<div class="markdown-editor" data-markdown-editor data-scrollbar-host>
+<div class="editor-viewport" id="editor-viewport" data-scrollbar-viewport="编辑器滚动">
   <div class="editor-controls">
     <div class="editor-mode-controls">
       <div class="editor-toolbar connected-buttons" role="group" aria-label="编辑器视图">
@@ -49,20 +50,21 @@ const tools = [
       <div class="editor-pane" data-edit-panel>
         <div class="editor-pane-content" data-editor-focus>
           <div class="editor-pane-header"><label for="body">正文</label><span class="editor-word-count" data-word-count>{count} 字</span></div>
-          <div class="editor-source">
+          <div class="editor-source" data-scrollbar-host>
             <div class="editor-source-highlight" aria-hidden="true"></div>
-            <textarea id="body" name="body_md" rows="22">{'\n' + value}</textarea>
+            <textarea id="body" name="body_md" rows="22" data-scrollbar-viewport="正文滚动">{'\n' + value}</textarea>
           </div>
         </div>
       </div>
       <section class="editor-pane" data-preview-panel data-defer-preview aria-labelledby="editor-preview-heading">
         <div class="editor-pane-content" data-editor-focus>
           <div class="editor-pane-header"><h2 id="editor-preview-heading">正文预览</h2></div>
-          <div class="editor-preview-scroll"><MarkdownBody html={code} preview /></div>
+          <div class="editor-preview-scroll" data-scrollbar-host><MarkdownBody html={code} preview /></div>
         </div>
       </section>
     </div>
   </div>
+</div>
 </div>
 </div>
 <script>
