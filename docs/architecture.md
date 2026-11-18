@@ -239,4 +239,5 @@ Astro 和 Rust 页面共享原生 Toast，完整导航后的反馈只使用一�
 时长读取 CSS token，并兼容秒与毫秒单位；取消导航时同时清理等待帧及动画，恢复正文原有滤镜。
 before-swap 跳过浏览器快照，动态群岛按实际布局绘制；动画以 both 保持交接端点。
 中止导航和减少动态效果会恢复可见样式，旧导航回调不能取消新导航的动画。
-按 [ADR-0040](adr/0040-scroll-and-editor-controls.md)，滚轮步进、锚点、返回顶部与编辑器高亮使用共享 Material 3 Motion Token。
+按 [ADR-0040](adr/0040-scroll-and-editor-controls.md)，滚轮步进、正文锚点、返回顶部与编辑器高亮使用共享 Material 3 Motion Token。
+按 [ADR-0044](adr/0044-instant-chapter-navigation.md)，点击目录后在正文失焦与聚焦之间直接定位标题。

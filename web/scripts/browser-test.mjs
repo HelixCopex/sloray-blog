@@ -8,6 +8,7 @@ import { testNavigationMotion } from './navigation-motion.mjs';
 import { testSurface } from './surface-browser.mjs';
 import { testAdminChrome } from './admin-experience.mjs';
 import { testRichMarkdown } from './markdown-browser.mjs';
+import { testChapterMotion } from './chapter-motion-browser.mjs';
 import { testEditorPreview } from './editor-preview-browser.mjs';
 import { testScrollAndDockRules } from './scroll-and-dock-browser.mjs';
 import { testRevisions } from './revisions-browser.mjs';
@@ -54,6 +55,7 @@ try {
     await page.getByRole('button',{name:'登录',exact:true}).click();
     await page.waitForURL('**/admin/posts');
     await testRichMarkdown(page, origin, audit);
+    await testChapterMotion(browser, origin);
     await testEditorPreview(page, origin);
     await testScrollAndDockRules(page, origin);
   } else if (process.env.SLORAY_TEST_MOTION === 'only') {

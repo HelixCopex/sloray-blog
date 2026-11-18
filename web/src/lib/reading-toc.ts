@@ -109,15 +109,22 @@ class ReadingToc extends HTMLElement {
     list.addEventListener('click', event => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const link = (event.target as Element).closest<HTMLAnchorElement>('a');
-      const heading = link && document.getElementById(link.dataset.headingId!);
-      if (!heading || !link) return;
+      const id = link?.dataset.headingId;
+      if (!link || !id || !headings.some(heading => heading.id === id)) return;
+      const destination = link.href;
       event.preventDefault();
       if (mobile.matches) setOpen(false);
-      void chapterMotion.run(link.href, async () => {
-        if (!heading.isConnected || !link.isConnected) return;
+      void chapterMotion.run(destination, async () => {
+        // The menu can rebuild during defocus. Resolve the heading in the current article.
+        const heading = headings.find(heading => heading.id === id && prose.contains(heading));
+        if (!heading) return;
+        const scroller = document.scrollingElement;
+        if (scroller) stopScroll(scroller);
+        await navigateFragment(destination, link);
+        if (location.href !== destination || !heading.isConnected) return;
+        // Repeat clicks on the current hash must also land at the heading.
+        heading.scrollIntoView({ behavior: 'instant', block: 'start', inline: 'nearest' });
         heading.tabIndex = -1; heading.focus({ preventScroll: true });
-        // Let ClientRouter preserve native anchor scrolling and history state.
-        await navigateFragment(link, heading);
       });
     }, { signal });
     details.addEventListener('toggle', queueLayout, { signal });

@@ -17,6 +17,15 @@ export async function testChapterMotion(browser, origin) {
   const page = await context.newPage();
   const phase = id => page.waitForFunction(id => window.__chapterAnimations.at(-1)?.animation.id === id, id);
   const finish = () => page.evaluate(() => window.__chapterAnimations.at(-1).animation.finish());
+  const landed = href => page.waitForFunction(hash => {
+    const heading = document.getElementById(decodeURIComponent(hash.slice(1)));
+    if (!heading || location.hash !== hash) return false;
+    const root = document.scrollingElement;
+    const margin = parseFloat(getComputedStyle(heading).scrollMarginTop) || 0;
+    const padding = parseFloat(getComputedStyle(root).scrollPaddingTop) || 0;
+    const destination = scrollY + heading.getBoundingClientRect().top - margin - padding;
+    return Math.abs(scrollY - Math.max(0, Math.min(root.scrollHeight - root.clientHeight, destination))) <= 1;
+  }, href);
   const clean = () => page.waitForFunction(() => {
     const prose = document.querySelector('.reading-content > .prose');
     return prose && !prose.dataset.chapterMotion && !prose.getAnimations().length && getComputedStyle(prose).filter === 'brightness(0.97)' && getComputedStyle(prose).opacity === '1' && getComputedStyle(prose).willChange === 'auto';
@@ -48,7 +57,7 @@ export async function testChapterMotion(browser, origin) {
     assert.ok(out.every(frame => frame.top === out[0].top && frame.height === out[0].height), 'defocus changed article geometry');
     assert.equal(await page.evaluate(() => window.__chapterAnimations.at(-1).animation.effect.getTiming().duration), 80);
     await finish(); await phase('chapter-arrive');
-    assert.equal(await page.evaluate(() => location.hash), href);
+    await landed(href);
     assert.equal(await page.evaluate(() => document.activeElement.id), decodeURIComponent(href.slice(1)));
     const incoming = await sample();
     assert.ok(incoming.every((frame, i) => !i || frame.blur <= incoming[i - 1].blur && frame.opacity >= incoming[i - 1].opacity));
@@ -58,8 +67,31 @@ export async function testChapterMotion(browser, origin) {
     await page.evaluate(() => { window.__chapterAnimations.at(-1).animation.currentTime = 70; });
     await page.screenshot({ path: '/tmp/sloray-chapter-focusing.png' });
     await finish(); await clean();
-    await page.goBack(); await page.waitForFunction(() => location.hash === '');
-    await page.goForward(); await page.waitForFunction(hash => location.hash === hash, href);
+    await page.goBack(); await page.waitForFunction(scroll => location.hash === '' && scrollY === scroll, before.scroll);
+    await page.goForward(); await landed(href);
+
+    // Re-clicking the current hash returns to the heading without another history entry.
+    const entries = await page.evaluate(() => history.length);
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+    await target.click(); await phase('chapter-away');
+    await finish(); await phase('chapter-arrive'); await landed(href);
+    await finish(); await clean();
+    assert.equal(await page.evaluate(() => history.length), entries);
+
+    // A dynamic heading can rebuild the list while the original link is defocusing.
+    const rebuilt = page.locator('reading-toc a').last();
+    const linked = await rebuilt.getAttribute('href');
+    await rebuilt.evaluate(link => {
+      link.click();
+      window.__chapterLink = link;
+      const heading = document.createElement('h2');
+      heading.textContent = '动态附录';
+      document.querySelector('.reading-content > .prose').append(heading);
+    });
+    await page.waitForFunction(() => !window.__chapterLink.isConnected);
+    await finish(); await phase('chapter-arrive'); await landed(linked);
+    assert.equal(await page.evaluate(() => document.activeElement.id), decodeURIComponent(linked.slice(1)));
+    await finish(); await clean();
 
     // A second click replaces a pending chapter without committing its old URL.
     await page.locator('reading-toc a').first().click(); await phase('chapter-away');
@@ -80,7 +112,7 @@ export async function testChapterMotion(browser, origin) {
     await page.locator('reading-toc summary').click();
     assert.equal(await page.locator('reading-toc summary svg').first().getAttribute('data-icon'), 'segment');
     await target.click();
-    await page.waitForFunction(hash => location.hash === hash, href); await clean();
+    await landed(href); await clean();
     assert.equal(await page.evaluate(() => window.__chapterAnimations.length), count);
     assert.equal(await page.locator('reading-toc details').getAttribute('open'), null);
     await page.screenshot({ path: '/tmp/sloray-chapter-mobile.png' });
@@ -92,6 +124,6 @@ export async function testChapterMotion(browser, origin) {
     await page.getByRole('link', { name: '主页', exact: true }).click();
     await page.waitForURL(origin + '/');
     assert.equal(await page.evaluate(() => window.__chapterAnimations.at(-1).animation.playState), 'idle');
-    console.log('PASS 章节文案/Segment 图标、80ms 失焦/140ms 聚焦逐帧单调与零布局偏移、锚点历史/焦点、连续跳转、减少动态效果和离页取消');
+    console.log('PASS 目录 80ms 失焦/140ms 聚焦、直接定位、历史与焦点、重复点击、目录重建、连续跳转、减少动态效果和离页取消');
   } finally { await context.close(); }
 }

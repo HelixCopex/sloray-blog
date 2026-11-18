@@ -65,15 +65,23 @@ export async function testScrollAndDockRules(page, origin) {
   const chapter = page.getByRole('navigation', { name: '章节', exact: true }).getByRole('link', { name: '第三章', exact: true });
   const samples = await chapter.evaluate(async link => {
     const values = [];
+    const before = scrollY;
+    let interrupted = false;
     link.click();
     for (let i = 0; i < 40; i++) {
       await new Promise(requestAnimationFrame);
       values.push(scrollY);
+      if (!interrupted && location.hash === link.hash) {
+        interrupted = true;
+        document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+      }
     }
-    return { values, hash: location.hash, focus: document.activeElement.id };
+    const heading = document.getElementById(link.dataset.headingId);
+    return { before, values, hash: location.hash, focus: document.activeElement.id, top: heading.getBoundingClientRect().top };
   });
   const end = samples.values.at(-1);
-  assert.ok(samples.values.some(y => y > 100 && y < end - 100), JSON.stringify(samples));
+  assert.ok(end > samples.before + 1000 && samples.values.every(y => Math.abs(y - samples.before) <= 1 || Math.abs(y - end) <= 1), JSON.stringify(samples));
+  assert.ok(samples.top >= -1 && samples.top <= 64, JSON.stringify(samples));
   assert.equal(samples.hash, await chapter.getAttribute('href'));
   assert.equal(samples.focus, decodeURIComponent(samples.hash.slice(1)));
   await page.goBack();
@@ -141,5 +149,5 @@ export async function testScrollAndDockRules(page, origin) {
   await page.goto(origin + '/admin/themes');
   await page.getByRole('button', { name: '恢复默认', exact: true }).click();
   await page.getByText('已恢复默认主题，主题库仍保留。', { exact: true }).waitFor();
-  console.log('PASS 滚轮与锚点平滑滚动、公开页页脚、手机 Dock 按页面分组、桌面标准胶囊完整圆角');
+  console.log('PASS 滚轮仍有平滑中间帧、目录直接定位且鼠标按下后不丢失落点、公开页页脚与 Dock 分组');
 }

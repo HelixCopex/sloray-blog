@@ -1,11 +1,11 @@
 import { navigate } from 'astro:transitions/client';
 import { scrollFragment } from './scroll-motion.js';
 
-export function navigateFragment(link: HTMLAnchorElement, target: Element) {
-  return scrollFragment(target, () => navigate(link.href, {
-    sourceElement: link,
+export function navigateFragment(href: string, link: HTMLAnchorElement) {
+  return navigate(href, {
+    sourceElement: link.isConnected ? link : undefined,
     history: link.dataset.astroHistory === 'replace' ? 'replace' : 'auto',
-  }));
+  });
 }
 
 document.addEventListener('click', event => {
@@ -20,5 +20,5 @@ document.addEventListener('click', event => {
   const target = document.getElementById(id);
   if (!target) return;
   event.preventDefault();
-  void navigateFragment(link, target);
+  void scrollFragment(target, () => navigateFragment(url.href, link));
 }, { capture: true });
