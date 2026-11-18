@@ -5,6 +5,7 @@ export async function testScrollAndDockRules(page, origin) {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto(origin + '/posts/toc-guide');
   await page.locator('reading-toc[data-ready=true]').waitFor();
+  assert.equal(await page.locator('footer.site').count(), 1);
 
   const wheel = () => page.evaluate(async () => {
     window.scrollTo(0, 0);
@@ -83,12 +84,24 @@ export async function testScrollAndDockRules(page, origin) {
   const kept = await dock.locator('.dock-kept-items').boundingBox();
   const extra = await dock.locator('.dock-overflow-items').boundingBox();
   assert.ok(extra.y > kept.y + kept.height);
-  assert.equal(await dock.locator('.dock-overflow-surface').evaluate(el => getComputedStyle(el, '::before').content), '""');
+  const capsule = await dock.locator('.dock-overflow-surface').evaluate(el => {
+    const scrollport = el.closest('.dock-items');
+    scrollport.scrollTop = scrollport.scrollHeight;
+    const bounds = el.getBoundingClientRect();
+    const last = [...el.parentElement.querySelectorAll('[data-dock-key]')].filter(item => item.checkVisibility()).at(-1);
+    return {
+      connector: getComputedStyle(el, '::before').content, bottom: bounds.bottom, clip: scrollport.getBoundingClientRect().bottom,
+      last: last.getBoundingClientRect().bottom,
+      radius: parseFloat(getComputedStyle(el).borderBottomLeftRadius), width: bounds.width,
+    };
+  });
+  assert.equal(capsule.connector, 'none');
+  assert.ok(capsule.bottom <= capsule.clip + 1 && Math.abs(capsule.bottom - capsule.last - 4) < 1 && capsule.radius >= capsule.width / 2, JSON.stringify(capsule));
   assert.equal(await up.getAttribute('data-mobile-overflow'), null);
   await page.goto(origin);
   assert.equal(await dock.locator('[data-dock-key=search]').getAttribute('data-mobile-overflow'), null);
   await page.goto(origin + '/admin/themes');
   await page.getByRole('button', { name: '恢复默认', exact: true }).click();
   await page.getByText('已恢复默认主题，主题库仍保留。', { exact: true }).waitFor();
-  console.log('PASS 普通滚轮和目录锚点的平滑中间帧、减少动态效果、锚点焦点与历史，以及主题按页面分组手机 Dock、桌面下方连线胶囊');
+  console.log('PASS 滚轮与锚点平滑滚动、公开页页脚、手机 Dock 按页面分组、桌面标准胶囊完整圆角');
 }

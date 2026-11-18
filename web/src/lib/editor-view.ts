@@ -1,5 +1,6 @@
 import { contentFocusFrames, contentFocusTiming } from './motion-tokens';
 import { editorDisclosure } from './editor-disclosure';
+import { animateSpatial, type SpatialAnimation } from './material-spring';
 
 export function bindEditorViews(editor: HTMLElement, body: HTMLTextAreaElement, columns: HTMLElement, signal: AbortSignal, align: () => void) {
   const workspace = editor.querySelector<HTMLElement>('.editor-workspace')!;
@@ -17,7 +18,8 @@ export function bindEditorViews(editor: HTMLElement, body: HTMLTextAreaElement, 
   let formatsOpen = false;
   const formatDisclosure = editorDisclosure(formats, toolbar, formatToggle, signal);
   let focus: Animation[] = [];
-  let layout: Animation[] = [];
+  let panesMotion: SpatialAnimation | undefined;
+  let toolbarMotion: SpatialAnimation | undefined;
 
   function applyView() {
     columns.dataset.view = requested;
@@ -40,9 +42,16 @@ export function bindEditorViews(editor: HTMLElement, body: HTMLTextAreaElement, 
   function clear() {
     revision++;
     leaving = false;
-    for (const animation of [...focus, ...layout]) animation.cancel();
-    focus = []; layout = [];
+    cancelAnimations();
+    focus = [];
+    panesMotion = toolbarMotion = undefined;
     delete columns.dataset.viewMoving;
+  }
+
+  function cancelAnimations() {
+    for (const animation of focus) animation.cancel();
+    panesMotion?.animation.cancel();
+    toolbarMotion?.animation.cancel();
   }
 
   function settle() {
@@ -56,13 +65,15 @@ export function bindEditorViews(editor: HTMLElement, body: HTMLTextAreaElement, 
     const stacked = style.gridTemplateColumns.split(' ').length === 1;
     const axis = stacked ? 'gridTemplateRows' : 'gridTemplateColumns';
     let tracks = style[axis];
+    const trackSizes = tracks.split(' ').map(parseFloat);
     if (!stacked) {
-      const [editWidth, previewWidth] = tracks.split(' ').map(parseFloat);
+      const [editWidth, previewWidth] = trackSizes;
       const share = editWidth / (editWidth + previewWidth) * 100;
       tracks = `${share}% ${100 - share}%`;
     }
     const bodyTrack = editor.hasAttribute('data-immersive') ? 'minmax(0,1fr)' : 'auto';
-    return { axis, tracks, toolbar: `${formats.getBoundingClientRect().height}px ${bodyTrack}` };
+    const toolbarHeight = formats.getBoundingClientRect().height;
+    return { axis, tracks, trackSizes, toolbarHeight, toolbar: `${toolbarHeight}px ${bodyTrack}` };
   }
 
   async function switchView() {
@@ -85,20 +96,23 @@ export function bindEditorViews(editor: HTMLElement, body: HTMLTextAreaElement, 
       await Promise.all(focus.map(animation => animation.finished));
       if (current !== revision) return;
       const before = measure();
-      for (const animation of [...focus, ...layout]) animation.cancel();
+      const paneVelocity = panesMotion?.velocity();
+      const toolbarVelocity = toolbarMotion?.velocity();
+      cancelAnimations();
       applyView();
       const after = measure();
       const arrival = contentFocusTiming(true);
       const start = document.timeline.currentTime;
       focus = visible().map(element =>
         element.animate(contentFocusFrames(element, true), { ...arrival, id: 'editor-arrive' }));
-      layout = [
-        columns.animate([{ [after.axis]: before.tracks }, { [after.axis]: after.tracks }], { ...arrival, id: 'editor-panes' }),
-        workspace.animate([{ gridTemplateRows: before.toolbar }, { gridTemplateRows: after.toolbar }], { ...arrival, id: 'editor-toolbar' }),
-      ];
-      for (const animation of [...focus, ...layout]) animation.startTime = start;
+      panesMotion = animateSpatial(columns, [{ [after.axis]: before.tracks }, { [after.axis]: after.tracks }],
+        after.trackSizes.map((size, index) => size - before.trackSizes[index]), 'editor-panes', 'default', paneVelocity);
+      toolbarMotion = animateSpatial(workspace, [{ gridTemplateRows: before.toolbar }, { gridTemplateRows: after.toolbar }],
+        [after.toolbarHeight - before.toolbarHeight], 'editor-toolbar', 'default', toolbarVelocity);
+      const incoming = [...focus, panesMotion.animation, toolbarMotion.animation];
+      for (const animation of incoming) animation.startTime = start;
       leaving = false;
-      await Promise.all([...focus, ...layout].map(animation => animation.finished));
+      await Promise.all(incoming.map(animation => animation.finished));
       if (current === revision) { clear(); align(); }
     } catch (error) {
       if (current === revision) { settle(); throw error; }

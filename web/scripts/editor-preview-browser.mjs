@@ -47,10 +47,12 @@ export async function testEditorPreview(page, origin) {
   const preview = page.locator('[data-markdown-preview]');
   const tools = page.getByRole('group', { name: 'Markdown 格式' });
   await page.locator('#editor[data-bound=true]').waitFor();
+  assert.equal(await page.locator('footer.site').count(), 0);
   assert.equal(await page.getByText('返回文章列表', { exact: true }).count(), 0);
   assert.equal(await page.getByText('支持标题、列表', { exact: false }).count(), 0);
   assert.equal(await body.inputValue(), '');
   const formats = page.getByRole('button', { name: 'Markdown 格式', exact: true });
+  assert.equal(await formats.locator('use').getAttribute('href'), '#mi-markdown');
   assert.equal(await tools.count(), 0);
   await formats.click();
   assert.equal(await tools.getByRole('button').count(), 16);
@@ -107,6 +109,21 @@ export async function testEditorPreview(page, origin) {
   await panes.first().scrollIntoViewIfNeeded();
   await page.screenshot({path: '.dev-cache/editor-preview-785.png'});
 
+  const cells = Array.from({ length: 16 }, (_, index) => `记录 ${index + 1}`);
+  const tableRow = values => `| ${values.join(' | ')} |`;
+  await body.fill(['> 河岸观测记录。'.repeat(20), '', tableRow(cells), tableRow(cells.map(() => '---')), tableRow(cells)].join('\n'));
+  await preview.getByRole('table').waitFor();
+  for (const width of [785, 1339]) {
+    await page.setViewportSize({ width, height: 849 });
+    await assertPaneViewport(page);
+    const table = await preview.locator('.markdown-table').evaluate(el => ({
+      inner: el.clientWidth, scroll: el.scrollWidth, right: el.getBoundingClientRect().right,
+      previewRight: el.closest('[data-markdown-preview]').getBoundingClientRect().right,
+    }));
+    assert.ok(table.scroll > table.inner && table.right < table.previewRight, JSON.stringify(table));
+  }
+  await page.setViewportSize({ width: 785, height: 849 });
+
   await body.fill('第一项\n第二项');
   await body.selectText();
   await tools.getByRole('button', { name: '编号列表' }).click();
@@ -143,12 +160,13 @@ export async function testEditorPreview(page, origin) {
     await Promise.all(animated.map(animation => animation.finished));
     const incoming = editor.getAnimations({ subtree: true }).filter(animation => ['editor-arrive','editor-panes','editor-toolbar'].includes(animation.id));
     const arrival = incoming.find(animation => animation.id === 'editor-arrive').effect.getTiming();
+    const spatial = incoming.find(animation => animation.id === 'editor-panes').effect.getTiming();
     const oneTimeline = incoming.every(animation => animation.startTime === incoming[0].startTime);
-    incoming.forEach(animation => { animation.currentTime = arrival.duration / 2; });
+    incoming.forEach(animation => { animation.currentTime = 80; });
     const middle = tracks();
     incoming.forEach(animation => animation.finish());
     await Promise.all(incoming.map(animation => animation.finished));
-    return { before, middle, after: tracks(), blur, departure, arrival, oneTimeline };
+    return { before, middle, after: tracks(), blur, departure, arrival, spatial, oneTimeline };
   });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   for (const width of [785, 320]) {
@@ -160,6 +178,7 @@ export async function testEditorPreview(page, origin) {
       assert.equal(motion.blur, 'blur(8px)');
       assert.equal(motion.departure.duration, 100);
       assert.equal(motion.arrival.duration, 200);
+      assert.match(motion.spatial.easing, /^linear\(/);
       assert.equal(motion.oneTimeline, true);
       assert.ok(motion.before.some((start, index) => {
         const end = motion.after[index], mid = motion.middle[index];
@@ -200,7 +219,7 @@ export async function testEditorPreview(page, origin) {
   await page.waitForFunction(() => !document.querySelector('[data-disclosing]'));
   await assertPaneViewport(page);
   assert.ok(await page.locator('.markdown-editor').evaluate(editor => editor.scrollHeight > editor.clientHeight));
-  console.log('PASS 高亮框移动、源码语法高亮、光标与视口中央按块对齐、双向滚动、格式操作/撤销、785px 与 320px 面板形变和失焦聚焦、预览间距、减少动态效果');
+  console.log('PASS 785px 与 1339px 分栏宽表格局部滚动、预览完整贴合面板、Markdown 图标；语法高亮、预览对齐、面板弹簧与失焦聚焦');
 }
 
 async function testImmersiveEditor(page, origin) {
@@ -221,6 +240,8 @@ async function testImmersiveEditor(page, origin) {
     await page.waitForFunction(() => document.querySelector('.markdown-editor').getAnimations().some(animation => animation.id === 'editor-immersive'));
     const expanding = await sampleImmersive(surface);
     assert.ok(expanding.from < expanding.midway && expanding.midway < expanding.to, JSON.stringify(expanding));
+    assert.match(expanding.easing, /^linear\(/);
+    assert.equal(expanding.icon, '#mi-fullscreen_exit');
     await surface.locator('[data-editor-columns]').waitFor();
     await page.waitForFunction(() => !document.querySelector('[data-immersive-moving]'));
     assert.deepEqual(await surface.boundingBox(), { x: 0, y: 0, width: 320, height: 780 });
@@ -229,8 +250,30 @@ async function testImmersiveEditor(page, origin) {
     await page.keyboard.press('Escape');
     const closing = await sampleImmersive(surface);
     assert.ok(closing.from > closing.midway && closing.midway > closing.to, JSON.stringify(closing));
+    assert.equal(closing.icon, '#mi-fullscreen');
     await page.waitForFunction(() => !document.querySelector('[data-immersive-moving], [data-immersive-lock]'));
     assert.equal(await surface.getAttribute('data-immersive'), null);
+    const reversal = await launch.evaluate(button => {
+      const editor = button.closest('.markdown-editor');
+      const getMotion = () => editor.getAnimations().find(animation => animation.id === 'editor-immersive');
+      const width = () => editor.getBoundingClientRect().width;
+      button.click();
+      const opening = getMotion();
+      opening.pause();
+      opening.currentTime = 75;
+      const before = width();
+      button.click();
+      const closing = getMotion();
+      closing.pause();
+      closing.currentTime = 0;
+      const start = width();
+      closing.currentTime = 12;
+      const next = width();
+      closing.finish();
+      return { before, start, next };
+    });
+    assert.ok(Math.abs(reversal.before - reversal.start) < 1 && reversal.next > reversal.start, JSON.stringify(reversal));
+    await page.waitForFunction(() => !document.querySelector('[data-immersive-moving]'));
     await launch.click();
     await page.waitForFunction(() => !document.querySelector('[data-immersive-moving]'));
     await page.getByRole('textbox', { name: '正文', exact: true }).fill('# 可公开正文');
@@ -245,18 +288,20 @@ async function testImmersiveEditor(page, origin) {
     assert.ok(publicResponse.ok(), await publicResponse.text());
     assert.equal('editor_note' in await publicResponse.json(), false);
   }
-  console.log('PASS 320px 文章和页面正文沉浸编辑、Esc、手机 Dock 固定保存发布、备注持久化且公开 API 隐藏');
+  console.log('PASS 320px 文章与页面沉浸弹簧、反转动量、单一图标、Esc、手机 Dock 保存发布与私有备注');
 }
 
 function sampleImmersive(surface) {
   return surface.evaluate(editor => {
     const animation = editor.getAnimations().find(animation => animation.id === 'editor-immersive');
     const [from, to] = animation.effect.getKeyframes();
+    const timing = animation.effect.getTiming();
     animation.pause();
-    animation.currentTime = animation.effect.getTiming().duration / 2;
+    animation.currentTime = timing.duration / 3;
     const midway = editor.getBoundingClientRect().width;
+    const icons = [...editor.querySelectorAll('[data-immersive-toggle] svg use')].map(use => use.getAttribute('href'));
     animation.finish();
-    return { from: parseFloat(from.width), to: parseFloat(to.width), midway };
+    return { from: parseFloat(from.width), to: parseFloat(to.width), midway, easing: timing.easing, icon: icons.join(',') };
   });
 }
 
@@ -265,13 +310,20 @@ async function assertPaneViewport(page) {
     const pane = selector => {
       const viewport = columns.querySelector(selector);
       const bounds = viewport.getBoundingClientRect();
-      const parent = viewport.closest('.editor-pane').getBoundingClientRect();
-      return { height: bounds.height, bottom: bounds.bottom, paneBottom: parent.bottom };
+      const pane = viewport.closest('.editor-pane');
+      const parent = pane.getBoundingClientRect(), style = getComputedStyle(pane);
+      return {
+        height: bounds.height, bottom: bounds.bottom, paneBottom: parent.bottom,
+        left: bounds.left, right: bounds.right, scroll: viewport.scrollWidth, client: viewport.clientWidth,
+        paneLeft: parent.left + parseFloat(style.borderLeftWidth), paneRight: parent.right - parseFloat(style.borderRightWidth),
+      };
     };
     return { edit: pane('textarea'), preview: pane('[data-markdown-preview]'), bottom: columns.getBoundingClientRect().bottom };
   });
   for (const pane of [geometry.edit, geometry.preview]) {
     assert.ok(pane.height > 0 && Math.abs(pane.bottom - pane.paneBottom) < 1 && pane.bottom < geometry.bottom, JSON.stringify(geometry));
+    assert.ok(Math.abs(pane.left - pane.paneLeft) < 1 && Math.abs(pane.right - pane.paneRight) < 1, JSON.stringify(geometry));
+    assert.ok(pane.scroll <= pane.client + 1, JSON.stringify(geometry));
   }
   assert.ok(Math.abs(geometry.edit.height - geometry.preview.height) < 2, JSON.stringify(geometry));
 }

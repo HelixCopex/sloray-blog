@@ -1,10 +1,12 @@
 import { editorDisclosure } from './editor-disclosure';
-import { motionDuration } from './motion-tokens';
+import { animateSpatial, type SpatialAnimation } from './material-spring';
 
 export function bindEditorTools(editor: HTMLElement, signal: AbortSignal, align: () => void) {
   const form = editor.closest('form')!;
   const shell = editor.parentElement!;
   const fullscreen = editor.querySelector<HTMLButtonElement>('[data-immersive-toggle]')!;
+  const fullscreenIcon = fullscreen.querySelector('svg')!;
+  const fullscreenSymbol = fullscreenIcon.querySelector('use')!;
   const notesToggle = editor.querySelector<HTMLButtonElement>('[data-notes-toggle]')!;
   const notes = editor.querySelector<HTMLElement>('#editor-notes')!;
   const note = notes.querySelector('textarea')!;
@@ -12,7 +14,7 @@ export function bindEditorTools(editor: HTMLElement, signal: AbortSignal, align:
   const disclosure = editorDisclosure(notes.parentElement!, notes, notesToggle, signal);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const background: HTMLElement[] = [];
-  let motion: Animation | undefined;
+  let motion: SpatialAnimation | undefined;
   let immersive = false;
 
   function lock() {
@@ -31,7 +33,7 @@ export function bindEditorTools(editor: HTMLElement, signal: AbortSignal, align:
   }
 
   function clearMotion() {
-    motion?.cancel();
+    motion?.animation.cancel();
     motion = undefined;
     delete editor.dataset.immersiveMoving;
   }
@@ -46,36 +48,38 @@ export function bindEditorTools(editor: HTMLElement, signal: AbortSignal, align:
     align();
   }
 
-  function measure(): Keyframe {
+  function measure() {
     const { x, y, width, height } = editor.getBoundingClientRect();
     const style = getComputedStyle(editor);
     return {
-      left: x + 'px', top: y + 'px', width: width + 'px', height: height + 'px',
-      padding: style.padding, borderRadius: style.borderRadius,
+      bounds: [x, y, width, height],
+      frame: {
+        left: x + 'px', top: y + 'px', width: width + 'px', height: height + 'px',
+        padding: style.padding, borderRadius: style.borderRadius,
+      },
     };
   }
 
   function setImmersive(open: boolean, animate = true) {
     const before = measure();
+    const velocity = motion?.velocity();
     clearMotion();
     editor.dispatchEvent(new Event('editor:surface-change'));
     immersive = open;
     if (open) lock();
     editor.toggleAttribute('data-immersive', open);
+    const icon = open ? 'fullscreen_exit' : 'fullscreen';
+    fullscreenIcon.dataset.icon = icon;
+    fullscreenSymbol.setAttribute('href', '#mi-' + icon);
     fullscreen.setAttribute('aria-pressed', String(open));
     fullscreen.title = open ? '退出沉浸编辑（Esc）' : '展开沉浸编辑';
     if (!animate || reduced.matches) { settle(); return; }
 
     const after = measure();
     editor.dataset.immersiveMoving = '';
-    const style = getComputedStyle(editor);
-    motion = editor.animate([before, after], {
-      id: 'editor-immersive',
-      duration: motionDuration(style, '--md-duration-medium-2'),
-      easing: style.getPropertyValue('--md-easing-standard').trim(),
-      fill: 'both',
-    });
-    motion.onfinish = settle;
+    const displacement = after.bounds.map((value, index) => value - before.bounds[index]);
+    motion = animateSpatial(editor, [before.frame, after.frame], displacement, 'editor-immersive', 'slow', velocity);
+    motion.animation.onfinish = settle;
   }
 
   fullscreen.addEventListener('click', () => setImmersive(!immersive), { signal });

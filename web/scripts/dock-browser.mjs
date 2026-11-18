@@ -52,9 +52,11 @@ async function unchangedPrimary(page, before) {
   check(before.length === after.length && before.every((item, i) => item.key === after[i].key && ['x','y','width','height'].every(key => Math.abs(item.rect[key] - after[i].rect[key]) < .1)), 'expansion moved an existing bottom icon');
 }
 async function singleColumn(page) {
-  const boxes = await page.locator(selector).evaluateAll(nodes => nodes.filter(node => node.checkVisibility()).map(node => node.getBoundingClientRect().toJSON()));
+  const boxes = await page.locator(selector).evaluateAll(nodes => nodes.filter(node => node.checkVisibility()).map(node => ({
+    ...node.getBoundingClientRect().toJSON(), overflow: Boolean(node.closest('.dock-overflow-items')),
+  })));
   check(boxes.every(box => Math.abs(box.x - boxes[0].x) < 1 && box.width >= 48 && box.height >= 48), 'Dock is not one column with 48px targets');
-  check(boxes.every((box, i) => !i || Math.abs(box.y - boxes[i-1].bottom - 8) < 1), 'Dock still has separate sections or uneven gaps');
+  check(boxes.every((box, i) => !i || Math.abs(box.y - boxes[i-1].bottom - (box.overflow === boxes[i-1].overflow ? 8 : 12)) < 1), 'Dock has uneven gaps within a group');
 }
 
 export async function testDock(browser, origin) {
