@@ -1,4 +1,4 @@
-import fs from 'node:fs';
+import { testImageMotion } from './image-motion-browser.mjs';
 function check(value, message) { if (!value) throw new Error(message); }
 
 async function verifyFocus(page, entering) {
@@ -103,58 +103,7 @@ export async function testMotion(page, origin, audit) {
   await page.evaluate(() => window.__motionAnimations.at(-1).animation.finish());
   await page.getByRole('link',{name:'浏览器测试文章',exact:true}).waitFor();
 
-  const imageBytes = fs.readFileSync(process.env.SLORAY_BROWSER_IMAGE);
-  let release;
-  const delayed = new Promise(resolve => { release = resolve; });
-  await page.route('**/test-focus.png', async route => { await delayed; await route.fulfill({contentType:'image/png',body:imageBytes}); });
-  await page.route('**/test-portrait.png', route => route.abort('failed'));
-  await page.goto(origin + '/posts/image-focus', {waitUntil:'domcontentloaded'});
-  const frame = page.locator('.prose focus-image').first();
-  await frame.waitFor();
-  await frame.scrollIntoViewIfNeeded();
-  const before = await frame.boundingBox();
-  check(Math.abs(before.width / before.height - 2) < .01, 'placeholder does not match stored aspect ratio');
-  check(await frame.evaluate(el => getComputedStyle(el.querySelector('img')).opacity === '0' && getComputedStyle(el,'::after').opacity === '1'), 'loaded image is visible before decode');
-  const paragraph = page.getByText('占位之后的正文。',{exact:true});
-  const paragraphBefore = await paragraph.boundingBox();
-  await page.screenshot({path:'/tmp/sloray-image-placeholder.png'});
-  release();
-  await frame.locator('img').evaluate(img => img.decode());
-  await page.waitForFunction(() => document.querySelector('.prose focus-image')?.dataset.state === 'ready');
-  const focus = await frame.evaluate(el => {
-    const img = el.querySelector('img');
-    const transition = img.getAnimations().find(a => a.transitionProperty === 'filter');
-    if (!transition) return null;
-    el.getAnimations({subtree:true}).forEach(a => { a.pause(); a.currentTime = 100; });
-    return {filter:getComputedStyle(img).filter,easing:getComputedStyle(img).transitionTimingFunction.match(/^cubic-bezier\([^)]+\)/)?.[0]};
-  });
-  check(focus?.filter.startsWith('blur(') && focus.filter !== 'blur(24px)' && focus.filter !== 'blur(0px)', 'image did not progressively focus');
-  check(focus.easing === 'cubic-bezier(0.05, 0.7, 0.1, 1)', 'image focus easing is not MD3');
-  await page.screenshot({path:'/tmp/sloray-image-focusing.png'});
-  await frame.evaluate(el => el.getAnimations({subtree:true}).forEach(a => a.finish()));
-  const after = await frame.boundingBox(), paragraphAfter = await paragraph.boundingBox();
-  check(Math.abs(after.height-before.height) < .1 && Math.abs(paragraphAfter.y-paragraphBefore.y) < .1, 'image loading shifted document layout');
-  check(await frame.evaluate(el => getComputedStyle(el.querySelector('img')).filter === 'none' && getComputedStyle(el.querySelector('img')).opacity === '1' && getComputedStyle(el,'::after').opacity === '0'), 'image remains blurred or covered');
-  await page.screenshot({path:'/tmp/sloray-image-loaded.png'});
-  const portrait = page.locator('.prose focus-image').nth(1);
-  await portrait.scrollIntoViewIfNeeded();
-  await page.waitForFunction(() => document.querySelectorAll('.prose focus-image')[1]?.dataset.state === 'error');
-  const portraitBox = await portrait.boundingBox();
-  check(Math.abs(portraitBox.width / portraitBox.height - .5) < .01, 'failed portrait lost reserved original ratio');
-  await audit();
-  await page.emulateMedia({reducedMotion:'reduce'});
-  await page.goto(origin + '/posts/image-focus');
-  await page.waitForFunction(() => document.querySelector('.prose focus-image')?.dataset.state === 'ready');
-  check(await frame.evaluate(el => getComputedStyle(el.querySelector('img')).filter === 'none' && getComputedStyle(el.querySelector('img')).transitionDuration === '0s'), 'reduced motion retains focus animation');
-  await page.emulateMedia({reducedMotion:'no-preference'});
-  await page.unroute('**/test-focus.png'); await page.unroute('**/test-portrait.png');
-  const fallbackContext = await page.context().browser().newContext({javaScriptEnabled:false});
-  try {
-    const fallback = await fallbackContext.newPage();
-    await fallback.route('**/test-focus.png', route => route.fulfill({contentType:'image/png',body:imageBytes}));
-    await fallback.goto(origin + '/posts/image-focus');
-    check(await fallback.locator('.prose focus-image img').first().evaluate(img => getComputedStyle(img).opacity === '1' && img.naturalWidth === 400), 'no-JavaScript content image invisible');
-  } finally { await fallbackContext.close(); }
+  await testImageMotion(page, origin, audit);
   await page.goto(origin);
-  console.log('PASS 正文缓起步/8px 聚焦逐帧单调/原有滤镜恢复、串行交接无叠画、跳过快照、MD3 前进/返回、Dock 入场、图片聚焦/零漂移/减少动态效果/无 JS');
+  console.log('PASS 正文缓起步/8px 聚焦逐帧单调/原有滤镜恢复、串行交接无叠画、跳过快照、MD3 前进/返回、Dock 入场');
 }

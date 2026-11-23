@@ -1,43 +1,116 @@
-/** A frame has its final geometry before the image loads; decoding only changes its paint. */
+type ImageError = 'IMG_LOAD_FAILED' | 'IMG_DECODE_FAILED';
+
+/** The frame reserves space while the browser paints whatever image data it can decode. */
 class FocusImage extends HTMLElement {
   private controller?: AbortController;
   private observer?: MutationObserver;
   private generation = 0;
   private frame = 0;
-  private source = '';
-  private identity(img: HTMLImageElement) { return `${img.src}|${img.srcset}|${img.sizes}`; }
+  private source?: string;
+  private notice?: HTMLElement;
+
   connectedMoveCallback() {}
+
   connectedCallback() {
-    this.controller?.abort(); this.observer?.disconnect();
+    const img = this.querySelector('img');
+    if (!img) return;
     this.controller = new AbortController();
-    const img = this.querySelector('img'); if (!img) return;
     const { signal } = this.controller;
-    img.addEventListener('load', () => void this.reveal(img, this.generation), { signal });
-    img.addEventListener('error', () => { this.generation++; cancelAnimationFrame(this.frame); this.dataset.state = 'error'; }, { signal });
-    this.observer = new MutationObserver(() => this.reset(img));
+    img.addEventListener('load', () => void this.reveal(img), { signal });
+    img.addEventListener('error', () => this.fail(img, 'IMG_LOAD_FAILED'), { signal });
+    this.observer = new MutationObserver(() => this.sync(img));
     this.observer.observe(img, { attributes: true, attributeFilter: ['src', 'srcset', 'sizes', 'width', 'height'] });
-    if (this.dataset.state !== 'ready' || this.source !== this.identity(img) || !img.complete || !img.naturalWidth) this.reset(img);
+    this.sync(img, true);
   }
-  private reset(img: HTMLImageElement) {
-    const generation = ++this.generation;
-    this.source = this.identity(img);
-    cancelAnimationFrame(this.frame); this.dataset.state = 'loading';
-    if (img.width > 0 && img.height > 0 && img.hasAttribute('width') && img.hasAttribute('height')) {
-      this.style.setProperty('--image-aspect', `${img.getAttribute('width')}/${img.getAttribute('height')}`);
-      this.style.setProperty('--image-width', `${img.getAttribute('width')}px`);
+
+  private sync(img: HTMLImageElement, reconnect = false) {
+    const width = Number(img.getAttribute('width'));
+    const height = Number(img.getAttribute('height'));
+    if (width > 0 && height > 0) {
+      this.style.setProperty('--image-aspect', `${width}/${height}`);
+      this.style.setProperty('--image-width', `${width}px`);
+    } else {
+      this.style.removeProperty('--image-aspect');
+      this.style.removeProperty('--image-width');
     }
-    if (img.complete && img.naturalWidth > 0) void this.reveal(img, generation);
-    else if (img.complete && img.getAttribute('src')) this.dataset.state = 'error';
-  }
-  private async reveal(img: HTMLImageElement, generation: number) {
-    try { await img.decode(); } catch { if (generation === this.generation && this.isConnected) this.dataset.state = 'error'; return; }
-    if (generation !== this.generation || !this.isConnected || !img.naturalWidth) return;
-    // Give even cached images an initial painted frame before starting the focus transition.
+
+    const source = JSON.stringify([img.getAttribute('src'), img.srcset, img.sizes]);
+    const changed = source !== this.source;
+    if (!changed && (!reconnect || this.dataset.state === 'ready' && img.complete && img.naturalWidth)) return;
+    // A pending replacement can leave the previous resource painted on the same img.
+    const replacing = this.dataset.state === 'replacing' || changed && this.source !== undefined && img.naturalWidth > 0;
+    this.source = source;
+    const generation = ++this.generation;
     cancelAnimationFrame(this.frame);
-    this.frame = requestAnimationFrame(() => {
-      this.frame = requestAnimationFrame(() => { if (generation === this.generation && this.isConnected) this.dataset.state = 'ready'; });
+    this.setLoading(replacing ? 'replacing' : 'loading');
+    // Let the browser select the new request before inspecting cached results.
+    queueMicrotask(() => {
+      if (generation !== this.generation || !img.complete) return;
+      if (img.naturalWidth) void this.reveal(img);
+      else if (img.hasAttribute('src') || img.srcset) this.fail(img, 'IMG_LOAD_FAILED');
     });
   }
-  disconnectedCallback() { this.generation++; cancelAnimationFrame(this.frame); this.controller?.abort(); this.observer?.disconnect(); }
+
+  private setLoading(state: 'replacing' | 'loading') {
+    this.notice?.remove();
+    this.notice = undefined;
+    this.dataset.state = state;
+  }
+
+  private async reveal(img: HTMLImageElement) {
+    const generation = ++this.generation;
+    const source = img.currentSrc;
+    cancelAnimationFrame(this.frame);
+    if (this.dataset.state !== 'ready') this.setLoading('loading');
+    const current = () => generation === this.generation && this.isConnected && img.complete && img.currentSrc === source;
+    try {
+      await img.decode();
+    } catch {
+      if (current()) this.fail(img, 'IMG_DECODE_FAILED');
+      return;
+    }
+    if (!current() || this.dataset.state === 'ready') return;
+    // Establish the blurred image style before changing the filter, even on a cache hit.
+    this.frame = requestAnimationFrame(() => {
+      this.frame = requestAnimationFrame(() => {
+        if (current()) this.dataset.state = 'ready';
+      });
+    });
+  }
+
+  private fail(img: HTMLImageElement, code: ImageError) {
+    if (this.dataset.state === 'error' || (!img.hasAttribute('src') && !img.srcset)) return;
+    this.generation++;
+    cancelAnimationFrame(this.frame);
+    this.dataset.state = 'error';
+    if (this.classList.contains('dock-favicon-frame')) return; // The Dock already has a home icon fallback.
+
+    const notice = document.createElement('span');
+    notice.className = 'image-error';
+    notice.setAttribute('role', 'img');
+    const alt = img.alt.trim();
+    notice.setAttribute('aria-label', `图片加载失败${alt ? `：${alt}` : ''}（${code}）`);
+    const svgNamespace = 'http://www.w3.org/2000/svg';
+    const icon = document.createElementNS(svgNamespace, 'svg');
+    icon.setAttribute('class', 'icon');
+    icon.setAttribute('viewBox', '0 0 24 24');
+    icon.setAttribute('aria-hidden', 'true');
+    const symbol = document.createElementNS(svgNamespace, 'use');
+    symbol.setAttribute('href', '#mi-warning');
+    icon.append(symbol);
+    const label = document.createElement('span');
+    label.setAttribute('aria-hidden', 'true');
+    label.textContent = code;
+    notice.append(icon, label);
+    this.notice = notice;
+    this.append(notice);
+  }
+
+  disconnectedCallback() {
+    this.generation++;
+    cancelAnimationFrame(this.frame);
+    this.controller?.abort();
+    this.observer?.disconnect();
+  }
 }
 if (!customElements.get('focus-image')) customElements.define('focus-image', FocusImage);

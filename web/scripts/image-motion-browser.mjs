@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import fs from 'node:fs';
+import { createServer } from 'node:http';
+
+async function streamingImage(page) {
+  // A large JPEG with enough scan data to paint before the response completes.
+  const base64 = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1200;
+    canvas.height = 600;
+    const context = canvas.getContext('2d');
+    for (let y = 0; y < canvas.height; y += 8) {
+      for (let x = 0; x < canvas.width; x += 8) {
+        const shade = (x * y / 64) % 96;
+        context.fillStyle = `rgb(${160 + shade} 20 20)`;
+        context.fillRect(x, y, 8, 8);
+      }
+    }
+    return canvas.toDataURL('image/jpeg', .95).split(',')[1];
+  });
+  const bytes = Buffer.from(base64, 'base64');
+  const split = Math.floor(bytes.length * .65);
+  const start = Promise.withResolvers();
+  const finish = Promise.withResolvers();
+  const server = createServer(async (_request, response) => {
+    await start.promise;
+    response.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': bytes.length, 'Cache-Control': 'no-store' });
+    response.write(bytes.subarray(0, split));
+    await finish.promise;
+    response.end(bytes.subarray(split));
+  }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  return {
+    url: `http://127.0.0.1:${server.address().port}/stream.jpg`,
+    start: start.resolve,
+    finish: finish.resolve,
+    close() { start.resolve(); finish.resolve(); server.close(); server.closeAllConnections(); },
+  };
+}
+
+export async function testImageMotion(page, origin, audit) {
+  await page.goto(origin);
+  const stream = await streamingImage(page);
+  const png = fs.readFileSync(process.env.SLORAY_BROWSER_IMAGE);
+  await page.route('**/test-focus.png', route => route.fulfill({ status: 302, headers: { location: stream.url } }));
+  await page.route('**/test-portrait.png', route => route.fulfill({ status: 404 }));
+  const frame = page.locator('.prose focus-image').first();
+  const img = frame.locator('img');
+  const portrait = page.locator('.prose focus-image').nth(1);
+  const paragraph = page.getByText('占位之后的正文。', { exact: true });
+
+  try {
+    await page.evaluate(() => { window.__imageNavigation = true; });
+    await page.getByRole('link', { name: '图像加载指南', exact: true }).click();
+    await page.waitForURL('**/posts/image-focus');
+    assert.equal(await page.evaluate(() => window.__imageNavigation), true, 'image test reloaded the page');
+    await frame.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => !document.querySelector('#page-content[data-page-motion]'));
+    const before = await frame.boundingBox();
+    const paragraphBefore = await paragraph.boundingBox();
+    assert.ok(Math.abs(before.width / before.height - 2) < .01, 'loading box lost its stored ratio');
+    assert.deepEqual(await img.evaluate(node => [node.loading, node.naturalWidth, getComputedStyle(node).filter]), ['lazy', 0, 'blur(24px)']);
+
+    stream.start();
+    await page.waitForFunction(() => {
+      const node = document.querySelector('.prose focus-image img');
+      return node.naturalWidth === 1200 && !node.complete;
+    });
+    const screenshot = await page.screenshot({ clip: { x: before.x + before.width / 2, y: before.y + before.height / 4, width: 1, height: 1 } });
+    const [red, green, blue] = await page.evaluate(async base64 => {
+      const snapshot = new Image();
+      snapshot.src = 'data:image/png;base64,' + base64;
+      await snapshot.decode();
+      const context = document.createElement('canvas').getContext('2d');
+      context.drawImage(snapshot, 0, 0);
+      return [...context.getImageData(0, 0, 1, 1).data];
+    }, screenshot.toString('base64'));
+    assert.ok(red > 150 && green < 60 && blue < 60, `received JPEG pixels were covered: ${red}/${green}/${blue}`);
+    assert.deepEqual(await img.evaluate(node => [node.complete, getComputedStyle(node).filter]), [false, 'blur(24px)']);
+
+    stream.finish();
+    await frame.and(page.locator('[data-state=ready]')).waitFor();
+    const focus = await img.evaluate(node => {
+      const transition = node.getAnimations().find(animation => animation.transitionProperty === 'filter');
+      transition.pause();
+      transition.currentTime = 100;
+      const style = getComputedStyle(node);
+      return [Number.parseFloat(style.filter.slice(5)), style.transitionTimingFunction];
+    });
+    assert.ok(focus[0] > 0 && focus[0] < 24, 'image did not progressively focus');
+    assert.equal(focus[1], 'cubic-bezier(0.05, 0.7, 0.1, 1)');
+    await img.evaluate(node => node.getAnimations().forEach(animation => animation.finish()));
+    assert.equal(await img.evaluate(node => getComputedStyle(node).filter), 'none');
+    const after = await frame.boundingBox();
+    const paragraphAfter = await paragraph.boundingBox();
+    assert.ok(Math.abs(after.height - before.height) < .1 && Math.abs(paragraphAfter.y - paragraphBefore.y) < .1, 'image loading shifted content');
+
+    await portrait.scrollIntoViewIfNeeded();
+    await portrait.getByRole('img', { name: '图片加载失败：竖图（IMG_LOAD_FAILED）' }).waitFor();
+    assert.equal(await portrait.locator('.image-error').textContent(), 'IMG_LOAD_FAILED');
+    assert.equal(await portrait.locator('.image-error use').getAttribute('href'), '#mi-warning');
+    const portraitBox = await portrait.boundingBox();
+    assert.ok(Math.abs(portraitBox.width / portraitBox.height - .5) < .01, 'failed image lost its reserved ratio');
+    await audit();
+
+    await page.route('**/test-recovery.png*', route => route.fulfill({ contentType: 'image/png', body: png }));
+    await portrait.locator('img').evaluate(node => {
+      node.decode = () => Promise.reject(new DOMException('test decode failure', 'EncodingError'));
+      node.src = '/test-recovery.png';
+    });
+    await portrait.getByRole('img', { name: '图片加载失败：竖图（IMG_DECODE_FAILED）' }).waitFor();
+    await portrait.locator('img').evaluate(node => {
+      node.decode = HTMLImageElement.prototype.decode;
+      node.removeAttribute('src');
+      node.srcset = '/test-recovery.png?srcset 1x';
+    });
+    await portrait.and(page.locator('[data-state=ready]')).waitFor();
+    assert.equal(await portrait.locator('.image-error').count(), 0, 'recovered image kept its error');
+
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.reload();
+    await frame.and(page.locator('[data-state=ready]')).waitFor();
+    assert.deepEqual(await img.evaluate(node => {
+      const style = getComputedStyle(node);
+      return [style.filter, style.transitionDuration];
+    }), ['none', '0s']);
+
+    await page.goto(origin);
+    const card = page.locator('.post-card').filter({
+      has: page.getByRole('link', { name: '图像加载指南', exact: true }),
+    });
+    await card.evaluate(async node => {
+      const image = new Image();
+      const failed = new Promise(resolve => image.addEventListener('error', resolve, { once: true }));
+      image.srcset = '/test-portrait.png 1x';
+      await failed;
+      const cover = document.createElement('div');
+      cover.className = 'post-card-cover';
+      const thumbnail = document.createElement('focus-image');
+      thumbnail.className = 'image-frame post-thumbnail';
+      thumbnail.append(image);
+      cover.append(thumbnail);
+      node.querySelector('.post-card-inner').append(cover);
+    });
+    const cover = card.locator('.post-card-cover');
+    const notice = cover.getByRole('img', { name: '图片加载失败（IMG_LOAD_FAILED）' });
+    const viewport = page.viewportSize();
+    try {
+      for (const width of [390, 1280]) {
+        await page.setViewportSize({ width, height: viewport.height });
+        await notice.waitFor();
+        assert.equal(await cover.evaluate(node => getComputedStyle(node).maskImage), 'none', 'cover mask obscured the error');
+        const text = await card.locator('.post-card-text').boundingBox();
+        const error = await notice.boundingBox();
+        assert.ok(error.y >= text.y + text.height - 1 || error.x >= text.x + text.width - 1, 'cover error overlapped article text');
+      }
+    } finally {
+      await page.setViewportSize(viewport);
+    }
+  } finally {
+    stream.close();
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.unroute('**/test-focus.png');
+    await page.unroute('**/test-portrait.png');
+    await page.unroute('**/test-recovery.png*');
+  }
+
+  const fallbackContext = await page.context().browser().newContext({ javaScriptEnabled: false });
+  try {
+    const fallback = await fallbackContext.newPage();
+    await fallback.route('**/test-focus.png', route => route.fulfill({ contentType: 'image/png', body: png }));
+    await fallback.goto(origin + '/posts/image-focus');
+    const nativeImg = fallback.locator('.prose focus-image img').first();
+    await nativeImg.scrollIntoViewIfNeeded();
+    await nativeImg.evaluate(node => node.decode());
+    assert.deepEqual(await nativeImg.evaluate(node => [node.naturalWidth, getComputedStyle(node).filter]), [400, 'none']);
+  } finally {
+    await fallbackContext.close();
+  }
+  console.log('PASS image loading: visible blurred JPEG bytes before EOF, MD3 focus, stable geometry, load and decode errors, srcset recovery, cached cover failure, reduced motion and no JS');
+}

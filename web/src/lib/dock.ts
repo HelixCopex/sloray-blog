@@ -45,7 +45,6 @@ class SiteDock extends HTMLElement {
     window.addEventListener('resize', settle, { signal });
     window.addEventListener('storage', event => this.disclosure.storageChanged(event.key), { signal });
     this.dataset.ready = 'true'; this.disclosure.restore();
-    this.addEventListener('error', event => { if ((event.target as HTMLElement)?.matches('.dock-favicon')) (event.target as HTMLElement).closest<HTMLElement>('focus-image')!.hidden = true; }, { capture: true, signal });
     this.addEventListener('click', event => {
       const button = (event.target as Element).closest<HTMLElement>('[data-dock-toggle],[data-back-top],[data-like],[data-editor-action]');
       if (button?.hasAttribute('data-dock-toggle')) void this.disclosure.set(this.dataset.expanded !== 'true');
