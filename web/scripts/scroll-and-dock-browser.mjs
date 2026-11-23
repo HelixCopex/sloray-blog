@@ -38,11 +38,26 @@ async function testDockDuringSwap(page, origin) {
 }
 
 export async function testScrollAndDockRules(page, origin) {
+  const footer = page.locator('body > footer.site');
+  await page.goto(origin + '/search');
+  await page.locator('site-dock[data-ready]').waitFor();
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const bounds = await footer.evaluate(element => ({
+      bottom: element.getBoundingClientRect().bottom,
+      margin: parseFloat(getComputedStyle(element).marginBlockEnd),
+      dockTop: document.querySelector('site-dock').getBoundingClientRect().top,
+      viewport: innerHeight,
+    }));
+    assert.ok(Math.abs(bounds.bottom + bounds.margin - bounds.viewport) <= 1, `short page footer at ${width}px: ${JSON.stringify(bounds)}`);
+    if (width === 390) assert.ok(bounds.bottom <= bounds.dockTop, 'footer overlaps the mobile Dock');
+  }
+
   await page.setViewportSize({ width: 1280, height: 768 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto(origin + '/posts/toc-guide');
   await page.locator('reading-toc[data-ready=true]').waitFor();
-  assert.equal(await page.locator('footer.site').count(), 1);
+  assert.ok(await footer.evaluate(element => element.getBoundingClientRect().top >= innerHeight), 'long page footer is below the fold');
   const pageScrollbar = page.getByRole('scrollbar', { name: '页面滚动' });
   const opacity = () => pageScrollbar.evaluate(track => getComputedStyle(track).opacity);
   const idle = () => page.waitForFunction(() => getComputedStyle(document.querySelector('[data-page-scrollbar]')).opacity === '0');
@@ -71,6 +86,11 @@ export async function testScrollAndDockRules(page, origin) {
   await idle();
   await pageScrollbar.press('End');
   await page.waitForFunction(() => document.querySelector('[data-page-scrollbar]').getAttribute('aria-valuenow') === '100');
+  assert.ok(await footer.evaluate(element => {
+    const { top, bottom } = element.getBoundingClientRect();
+    return top >= 0 && bottom <= innerHeight + 1;
+  }), 'long page footer is reachable at the end');
+  console.log('PASS 短页页脚贴近视口底部、避让手机 Dock，长文页脚随正文滚动到底部');
   await pageScrollbar.press('Home');
   await page.waitForFunction(() => window.scrollY === 0 && !document.querySelector('[data-page-scrollbar]').hasAttribute('data-recent-activity'));
   assert.equal(await opacity(), '1');

@@ -61,8 +61,9 @@ pub fn page(title: &str, body: &str) -> String {
 </head>
 <body>{icons}<a class="skip-link" href='#content'>跳到内容</a><main id="content" tabindex="-1">
 {body}
+</main>
 <footer>sloray-blog · <code>{version}</code></footer>
-</main><script>{toast_script}</script>
+<script>{toast_script}</script>
 <script>const dock = document.querySelector('.settings-dock'); if (dock) {{ const compact = matchMedia('(max-width: 999px)'); const sync = () => {{ dock.open = !compact.matches; }}; sync(); compact.addEventListener('change', sync); }}</script>
 <script type="module">{scroll_script}
 document.querySelector('.skip-link').addEventListener('click', event => {{

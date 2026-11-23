@@ -228,8 +228,12 @@ export async function testDock(browser, origin) {
   } finally { await context.close(); }
   const fallback = await browser.newContext({javaScriptEnabled:false,viewport:{width:320,height:568}});
   try {
-    const page = await fallback.newPage(); await page.goto(origin);
+    const page = await fallback.newPage(); await page.goto(origin + '/search');
     check(await page.locator('site-dock nav a').evaluateAll(nodes => nodes.every(node => node.checkVisibility())), 'no-JavaScript navigation hides links');
+    const clearance = await page.locator('footer.site').evaluate(footer =>
+      document.querySelector('site-dock').getBoundingClientRect().top - footer.getBoundingClientRect().bottom);
+    check(clearance > 0, 'footer overlaps the Dock with JavaScript disabled');
+    console.log('PASS 无脚本手机 Dock 链接可用，页脚可见');
   } finally { await fallback.close(); }
   await testDockFeedback(browser, origin);
 }

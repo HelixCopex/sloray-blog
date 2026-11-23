@@ -12,12 +12,13 @@ header.site nav a[aria-current="page"],.admin-bar nav a[aria-current="page"] { c
 header.site nav a[aria-current="page"] { background: var(--primary-container); }
 nav a:hover { background: var(--surface-high); }
 main { width: min(100%, var(--content-width)); margin-inline: auto; padding: 2.5rem 1.5rem 4rem; min-width: 0; }
+main:where(:has(~ footer.site)) { margin-block-end: 1.5rem; }
 /* body isolates both background layers below every page/chrome foreground. */
 main:has(>#page-surface) { position: relative; }
 #page-surface { position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; }
 #page-content { display: flow-root; min-width: 0; }
 main:has(.admin-shell) { max-width: 1280px; }
-footer.site { width: min(calc(100% - 3rem), var(--content-width)); margin: 1.5rem auto 2rem; padding: 1.25rem 1.5rem; text-align: center; color: var(--fg-muted); border: 0; border-radius: var(--shape-extra-large); background: var(--surface-low); font-size: .875rem; overflow-wrap: anywhere; }
+footer.site { width: min(calc(100% - 3rem), var(--content-width)); margin-inline: auto; margin-block-end: 2rem; padding: 1.25rem 1.5rem; text-align: center; color: var(--fg-muted); border: 0; border-radius: var(--shape-extra-large); background: var(--surface-low); font-size: .875rem; overflow-wrap: anywhere; }
 .page-heading { display: flex; gap: 1rem; justify-content: space-between; align-items: end; margin-bottom: 2rem; flex-wrap: wrap; }
 .page-heading h1 { margin: .4rem 0; } .page-heading p { margin: .35rem 0; }
 .eyebrow { display: flex; align-items: center; gap: .5rem; color: var(--primary); font-size: .85rem; letter-spacing: .04em; }

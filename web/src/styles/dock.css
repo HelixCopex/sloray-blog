@@ -79,9 +79,9 @@
     header.site { display: contents; }
     .site-title { display: none; }
     .site-dock { position: fixed; bottom: calc(.75rem + env(safe-area-inset-bottom)); left: calc(100% - .75rem - env(safe-area-inset-right)); translate: -100% 0; width: max-content; max-width: calc(100% - 1.5rem); }
-    .dock-panel { max-width: calc(100vw - 1.5rem); max-height: calc(100dvh - 1.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+    .dock-panel { flex-direction: row; max-width: calc(100vw - 1.5rem); max-height: calc(100dvh - 1.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+    .site-dock:not([data-ready]) .dock-kept-items { flex: none; }
     .site-dock[data-ready] { left: 0; right: 0; margin-inline: auto; translate: none; }
-    .site-dock[data-ready] .dock-panel { flex-direction: row; }
     .site-dock[data-ready] .dock-items { overflow: visible; }
     .site-dock[data-ready] .dock-kept-items { overflow-x: auto; scrollbar-width: none; overscroll-behavior-inline: contain; }
     .site-dock[data-ready]:not([data-has-overflow]) .dock-toggle-slot { display: none; }

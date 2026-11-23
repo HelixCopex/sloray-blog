@@ -1,7 +1,8 @@
 /* Self-contained Rust forms share the same semantic surfaces and controls. */
 .skip-link { position: absolute; left: -10000px; z-index: 20; }
 .skip-link:focus { left: 1rem; top: 1rem; padding: .5rem 1rem; border-radius: 8px; background: var(--surface-high); }
-main { width: min(100%, 960px); margin: 2.5rem auto; padding: 0 1.5rem; }
+main, body > footer { width: min(100%, 960px); margin-inline: auto; padding-inline: 1.5rem; }
+main { margin-block: 2.5rem 2rem; }
 .page-heading { margin-bottom: 2rem; }
 .page-heading h1 { display: flex; align-items: center; gap: .75rem; margin: 0; }
 .page-heading h1 > .icon { width: 32px; height: 32px; flex-basis: 32px; color: var(--primary); }
@@ -28,7 +29,7 @@ main { width: min(100%, 960px); margin: 2.5rem auto; padding: 0 1.5rem; }
 .settings-footer form { flex-shrink: 0; }
 .settings-footer button { margin: 0; }
 .auth-layout { width: min(100%,440px); margin: 0 auto; }
-main:has(.auth-layout) { margin-top: clamp(2rem,12vh,8rem); }
+main:has(.auth-layout) { margin-block-start: clamp(2rem,12vh,8rem); }
 .auth-card { padding: 2rem; background: var(--surface-container); border-radius: 24px; }
 .auth-symbol { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 1.25rem; border-radius: 16px; background: var(--secondary-container); color: var(--on-secondary-container); }
 .auth-card h1 { margin: 0; font-size: 2rem; }
@@ -36,7 +37,7 @@ main:has(.auth-layout) { margin-top: clamp(2rem,12vh,8rem); }
 .auth-card label { margin-top: 1.25rem; }
 .auth-card .form-actions > button { width: 100%; }
 .auth-back { display: flex; justify-content: center; margin-top: .75rem; }
-main:has(.auth-layout) > footer { text-align: center; }
+body:has(.auth-layout) > footer { text-align: center; }
 .settings-dock { position: fixed; z-index: 10; left: max(24px,calc((100vw - 1440px)/2)); top: 2rem; width: 76px; padding: 9px; background: var(--surface-container); border: 0; border-radius: 40px; box-shadow: var(--elevation-2); }
 .settings-dock summary { display: none; cursor: pointer; padding: .75rem; min-height: 48px; }
 .settings-nav { display: flex; flex-direction: column; gap: 8px; }
@@ -45,7 +46,7 @@ main:has(.auth-layout) > footer { text-align: center; }
 .settings-nav a:hover { background: color-mix(in srgb,var(--on-surface) 8%,var(--surface-high)); }
 .settings-nav a[aria-current]:hover { background: color-mix(in srgb,var(--on-secondary-container) 8%,var(--secondary-container)); }
 body:has(.settings-dock) { padding-left: 112px; }
-footer { margin-top: 2rem; color: var(--fg-muted); font-size: .85rem; }
+body > footer { margin-block-end: 2.5rem; color: var(--fg-muted); font-size: .85rem; }
 @supports (backdrop-filter: blur(20px)) {
   .settings-dock { background: color-mix(in srgb,var(--surface-container) 94%,transparent); backdrop-filter: blur(24px); }
 }
@@ -58,12 +59,14 @@ footer { margin-top: 2rem; color: var(--fg-muted); font-size: .85rem; }
   .settings-nav a { width: 48px; height: 48px; min-height: 48px; }
 }
 @media (max-width: 600px) {
-  main { margin: 1.5rem auto; padding: 0 1rem; }
+  main, body > footer { padding-inline: 1rem; }
+  main { margin-block-start: 1.5rem; }
+  body > footer { margin-block-end: 1.5rem; }
   .page-heading { margin-bottom: 1.5rem; }
   .form-card,main > form > fieldset { padding: 1.25rem; }
   .form-grid { grid-template-columns: minmax(0,1fr); }
   .auth-card { padding: 1.5rem; }
-  main:has(.auth-layout) { margin-top: 2rem; }
+  main:has(.auth-layout) { margin-block-start: 2rem; }
   .settings-footer { align-items: flex-start; flex-direction: column; }
 }
 @media (forced-colors: active) {
