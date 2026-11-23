@@ -7107,6 +7107,20 @@
           "author_name": {
             "type": "string"
           },
+          "cover_media_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "cover_thumbnail_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Smallest public WebP variant, when the cover is ready."
+          },
           "id": {
             "type": "string",
             "format": "uuid"

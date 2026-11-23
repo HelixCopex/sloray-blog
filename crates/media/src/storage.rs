@@ -12,6 +12,15 @@ use std::time::Duration;
 
 pub const MAX_BYTES: i64 = 10 * 1024 * 1024;
 pub const WIDTHS: [i32; 5] = [320, 640, 960, 1280, 1920];
+
+/// Include the original width when the image is smaller than the first preset.
+pub fn variant_widths(width: i32) -> impl Iterator<Item = i32> {
+    WIDTHS
+        .into_iter()
+        .take_while(move |&preset| preset <= width)
+        .chain((width > 0 && width < WIDTHS[0]).then_some(width))
+}
+
 pub struct Storage {
     pub client: Client,
     pub bucket: String,

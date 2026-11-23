@@ -9,6 +9,7 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use chrono::{DateTime, Utc};
 use sea_orm::{ConnectionTrait, DatabaseConnection, FromQueryResult, TransactionTrait};
 use sloray_config::Config;
+use std::collections::HashMap;
 use uuid::Uuid;
 
 #[derive(FromQueryResult)]
@@ -28,18 +29,10 @@ pub(crate) struct Row {
 impl Row {
     pub fn dto(self, config: &Config) -> Media {
         let ready = self.verified && self.variants_generated_at.is_some();
-        let mut widths = storage::WIDTHS
-            .into_iter()
-            .filter(|w| self.width.is_some_and(|width| *w <= width))
-            .collect::<Vec<_>>();
-        if widths.is_empty()
-            && let Some(width) = self.width
-        {
-            widths.push(width);
-        }
         let variants = if ready {
-            widths
+            self.width
                 .into_iter()
+                .flat_map(storage::variant_widths)
                 .filter_map(|width| {
                     storage::url(config, &storage::variant_key(self.id, width))
                         .map(|url| Variant { width, url })
@@ -59,6 +52,36 @@ impl Row {
             created_at: self.created_at,
         }
     }
+}
+
+pub async fn thumbnails(
+    db: &DatabaseConnection,
+    config: &Config,
+    ids: Vec<Uuid>,
+) -> Result<HashMap<Uuid, String>> {
+    if ids.is_empty() || config.media_public_base_url.is_none() {
+        return Ok(HashMap::new());
+    }
+    #[derive(FromQueryResult)]
+    struct Image {
+        id: Uuid,
+        width: i32,
+    }
+    let images: Vec<Image> = query::all(
+        db,
+        "SELECT id, width FROM media WHERE id = ANY($1) AND deleted_at IS NULL
+         AND verified AND variants_generated_at IS NOT NULL AND width > 0",
+        vec![ids.into()],
+    )
+    .await?;
+    Ok(images
+        .into_iter()
+        .filter_map(|image| {
+            let width = storage::variant_widths(image.width).next()?;
+            let url = storage::url(config, &storage::variant_key(image.id, width))?;
+            Some((image.id, url))
+        })
+        .collect())
 }
 
 pub async fn get<C: ConnectionTrait>(db: &C, config: &Config, id: Uuid) -> Result<Media> {

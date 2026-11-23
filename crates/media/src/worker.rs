@@ -101,17 +101,7 @@ async fn generate<C: ConnectionTrait>(
             return Err(Error::Validation("图片像素过大".into()));
         }
         let mut variants = vec![];
-        // 小于 320px 的原图仍生成一个原尺寸 WebP，保证可公开展示。
-        let widths = storage::WIDTHS
-            .into_iter()
-            .filter(|w| *w <= width as i32)
-            .collect::<Vec<_>>();
-        let widths = if widths.is_empty() {
-            vec![width as i32]
-        } else {
-            widths
-        };
-        for size in widths {
+        for size in storage::variant_widths(width as i32) {
             let resized =
                 image.resize(size as u32, u32::MAX, image::imageops::FilterType::Lanczos3);
             let mut output = std::io::Cursor::new(Vec::new());

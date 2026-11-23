@@ -1,0 +1,7 @@
+---
+interface Props { value?: string | null }
+const { value } = Astro.props;
+---
+{value && <time datetime={value}>{new Date(value).toLocaleDateString('zh-CN', {
+  timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+})}</time>}

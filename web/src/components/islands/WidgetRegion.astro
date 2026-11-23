@@ -1,6 +1,7 @@
 ---
 import HomeWidget from './HomeWidget.astro';
 import Icon from '../ui/Icon.astro';
+import { widgetLabels } from '../../lib/theme.mjs';
 import type { components } from '../../lib/schema';
 interface Props { row: components['schemas']['HomeRow']; index: number }
 const { row, index } = Astro.props;
@@ -10,7 +11,7 @@ const { row, index } = Astro.props;
   <div class="widget-grid">
     {(row.widgets ?? []).map((widget, i) => <widget-card class="home-widget card-filled" data-source={`/fragments/widgets?row=${index}&widget=${i}`}>
       <div data-widget-content><HomeWidget server:defer widget={widget} heading={row.title ? 'h3' : 'h2'}><HomeWidget slot="fallback" widget={widget} heading={row.title ? 'h3' : 'h2'} loading /></HomeWidget></div>
-      <button type="button" class="icon-button text widget-refresh" disabled aria-label={`刷新${widget.title || '小组件'}`} data-widget-refresh><Icon name="refresh" /></button>
+      <button type="button" class="icon-button text widget-refresh" disabled aria-label={`刷新${widget.title || widgetLabels[widget.kind]}`} data-widget-refresh><Icon name="refresh" /></button>
     </widget-card>)}
   </div>
 </section>

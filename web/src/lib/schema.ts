@@ -638,6 +638,10 @@ export interface components {
             author_id: string;
             author_name: string;
             /** Format: uuid */
+            cover_media_id?: string | null;
+            /** @description Smallest public WebP variant, when the cover is ready. */
+            cover_thumbnail_url?: string | null;
+            /** Format: uuid */
             id: string;
             /** Format: int64 */
             like_count: number;

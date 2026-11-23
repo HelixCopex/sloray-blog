@@ -40,15 +40,29 @@ pub async fn list_posts(
     State(state): State<AppState>,
     Query(query): Query<ListQuery>,
 ) -> Result<Json<PostPage>> {
-    Ok(Json(
-        posts::list(
-            &state.db().await?,
-            query.cursor.as_deref(),
-            query.tag.as_deref(),
-            query.limit,
-        )
-        .await?,
-    ))
+    let db = state.db().await?;
+    let mut page = posts::list(
+        &db,
+        query.cursor.as_deref(),
+        query.tag.as_deref(),
+        query.limit,
+    )
+    .await?;
+    let covers = page
+        .items
+        .iter()
+        .filter_map(|post| post.cover_media_id)
+        .collect();
+    match sloray_media::uploads::thumbnails(&db, &state.config().await, covers).await {
+        Ok(urls) => {
+            for post in &mut page.items {
+                post.cover_thumbnail_url =
+                    post.cover_media_id.and_then(|id| urls.get(&id).cloned());
+            }
+        }
+        Err(error) => tracing::warn!(%error, "读取文章封面缩略图失败"),
+    }
+    Ok(Json(page))
 }
 
 #[utoipa::path(operation_id="content_get_post", get, path="/api/v1/posts/{slug}", params(("slug"=String, Path)), responses((status=200, body=Post), (status=304), (status=404)))]

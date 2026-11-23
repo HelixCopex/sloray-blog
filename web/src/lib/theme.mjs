@@ -3,8 +3,7 @@ export const defaultTheme = {
   schema_version: 1, name: '静线 · Material', description: '默认 Material 3 主题',
   palette: 'blue', font: 'sans', css: '',
   layout: { width: 1120, navigation: 'side', posts: 'list', columns: 1,
-    home_blocks: ['hero', 'widgets', 'posts'], hero_title: '记录当下，连接想法。',
-    hero_description: '写作、分享，以及值得留下的讨论。', footer: '记录、分享与讨论' },
+    home_blocks: ['posts', 'widgets'], hero_title: '', hero_description: '', footer: '' },
 };
 const palettes = {
   violet: ['#6750a4','#eaddff','#21005d','#d0bcff','#4f378b','#381e72'],
@@ -59,19 +58,35 @@ export function previewHtml(theme, styles, appearance = 'light', icons = '', ori
     const image = safeImageUrl(theme.background?.image_url);
     if (image) imageSource = new URL(image, origin || 'https://preview.invalid').href.replaceAll("'", '%27');
   } catch {}
-  const blocks = {
-    hero: `<section class="hero"><p>静线数据库</p><h1>${esc(l.hero_title || '文章')}</h1><p>${esc(l.hero_description)}</p></section>`,
-    posts: `<section><${hasHero ? 'h2' : 'h1'}>文章</${hasHero ? 'h2' : 'h1'}><ul class="post-list">${['一次安静的阅读','把想法写下来','分享一段旅程'].map(title => `<li><article class="post-card card-filled"><h2>${title}</h2><p>这是预览示例。文章、页面正文由服务器渲染，主题可以调整字体、宽度和布局。</p><p class="meta">作者 · 2026/10/09</p></article></li>`).join('')}</ul></section>`,
-    pages: '<section><h2>页面</h2><ul class="page-directory"><li><a href="#">关于</a></li><li><a href="#">项目</a></li></ul></section>',
-  };
-  return `<!doctype html><html lang="zh-CN" data-appearance="${appearance === 'dark' ? 'dark' : 'light'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: ${esc(imageSource)}; font-src 'none'; form-action 'none'"><title>主题预览</title><style>${cssForStyle(styles)}</style><style>${themeCss({ ...theme, css: '' })}</style><style>${cssForStyle(theme.css ?? '')}</style></head><body data-navigation="side" data-background="${safeImageUrl(theme.background?.image_url) ? 'image' : ''}" data-post-style="${l.posts === 'list' ? 'list' : 'cards'}">${icons}<div class="site-background" aria-hidden="true"></div><header class="site"><span class="site-title">静线数据库</span><div class="site-dock" data-ready="true" data-expanded="false" data-disclosure="closed"><div class="dock-panel"><div class="dock-surface dock-base-surface" aria-hidden="true"></div><div class="dock-items"><nav aria-label="快捷导航"><a href="#" aria-label="主页" title="主页" aria-current="page"><span class="dock-symbol"><svg class="icon" aria-hidden="true"><use href="#mi-home"/></svg></span></a><a href="#" aria-label="搜索" title="搜索"><span class="dock-symbol"><svg class="icon" aria-hidden="true"><use href="#mi-search"/></svg></span></a></nav><div class="dock-toggle-slot"><div class="dock-disclosure"><div class="dock-surface dock-rail-surface" aria-hidden="true"></div><div class="dock-overflow-items"><nav aria-label="站点导航"><a href="#" aria-label="关于" title="关于"><span class="dock-symbol"><svg class="icon" aria-hidden="true"><use href="#mi-article"/></svg></span></a></nav><div class="dock-tools"><button class="dock-tool text" aria-label="外观"><svg class="icon" aria-hidden="true"><use href="#mi-dark"/></svg></button><button class="dock-tool text" aria-label="返回顶部"><svg class="icon" aria-hidden="true"><use href="#mi-up"/></svg></button></div></div><button class="dock-tool text dock-toggle" aria-label="展开导航"><svg class="icon" aria-hidden="true"><use href="#mi-expand"/></svg></button></div></div></div></div></div></header><main><div id="page-surface" aria-hidden="true"></div><div id="page-content">${rows.map(row => row.kind === 'widgets' ? `<section class="widget-region"><h2>${esc(row.title || '随手探索')}</h2><div class="widget-grid">${row.widgets.map(widget => `<article class="home-widget card-filled"><h3>${esc(widget.title || widgetLabels[widget.kind])}</h3><p>${esc(widget.text || '独立加载的首页小组件')}</p></article>`).join('')}</div></section>` : row.kind === 'hero' ? blocks.hero.replace(/<h1>.*?<\/h1>/, () => `<h1>${esc(row.title || l.hero_title || '文章')}</h1>`) : row.kind === 'posts' ? blocks.posts.replace(/>文章<\//, () => `>${esc(row.title || '文章')}</`) : blocks[row.kind] ?? '').join('')}</div></main><footer class="site">${esc(l.footer)}</footer></body></html>`;
+  const postsHeading = hasHero ? 'h2' : 'h1', cardHeading = hasHero ? 'h3' : 'h2';
+  const samplePosts = [
+    ['2026-10-09', '一次安静的阅读', '记下重读一本书时，在页边留下的几行笔记。'],
+    ['2026-10-05', '把想法写下来', '从第一份草稿到定稿的写作记录。'],
+    ['2026-09-28', '分享一段旅程', '沿途的停靠点和步行路线。'],
+  ];
+  function previewRow(row) {
+    if (row.kind === 'hero') return `<section class="hero"><h1>${esc(row.title || l.hero_title || '静线数据库')}</h1>${l.hero_description ? `<p>${esc(l.hero_description)}</p>` : ''}</section>`;
+    if (row.kind === 'pages') return '<section><h2>页面</h2><ul class="page-directory"><li><a href="#">关于</a></li></ul></section>';
+    if (row.kind === 'posts') {
+      const entries = samplePosts.map(([date, title, summary]) => `<li><time datetime="${date}">${date.replaceAll('-', '/')}</time><article class="post-card card-filled"><div class="post-card-inner"><div class="post-card-text"><${cardHeading} class="post-card-title"><a href="#">${title}</a></${cardHeading}><p class="post-card-summary">${summary}</p><p class="post-card-meta">作者</p></div></div></article></li>`);
+      return `<section id="posts"><${postsHeading}>${esc(row.title || '文章')}</${postsHeading}><ol class="post-list post-timeline">${entries.join('')}</ol></section>`;
+    }
+    const heading = row.title ? 'h3' : 'h2';
+    const widgets = row.widgets.map(widget => {
+      const body = widget.kind === 'tags' ? '<ul class="tag-list"><li><a href="#">随笔</a></li></ul>'
+        : widget.kind === 'pages' ? '<ul class="page-directory"><li><a href="#">关于</a></li></ul>'
+        : (widget.text ? `<p>${esc(widget.text)}</p>` : '') + (widget.kind === 'subscribe' ? '<a class="button-link tonal" href="#">订阅 RSS</a>' : '');
+      return `<article class="home-widget card-filled"><div class="widget-heading"><${heading}>${esc(widget.title || widgetLabels[widget.kind])}</${heading}></div><div class="widget-body" data-kind="${esc(widget.kind)}">${body}</div></article>`;
+    });
+    return `<section class="widget-region">${row.title ? `<h2>${esc(row.title)}</h2>` : ''}<div class="widget-grid">${widgets.join('')}</div></section>`;
+  }
+  return `<!doctype html><html lang="zh-CN" data-appearance="${appearance === 'dark' ? 'dark' : 'light'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: ${esc(imageSource)}; font-src 'none'; form-action 'none'"><title>主题预览</title><style>${cssForStyle(styles)}</style><style>${themeCss({ ...theme, css: '' })}</style><style>${cssForStyle(theme.css ?? '')}</style></head><body data-navigation="side" data-background="${safeImageUrl(theme.background?.image_url) ? 'image' : ''}" data-post-style="${l.posts === 'list' ? 'list' : 'cards'}">${icons}<div class="site-background" aria-hidden="true"></div><header class="site"><span class="site-title">静线数据库</span><div class="site-dock" data-ready="true" data-expanded="false" data-disclosure="closed"><div class="dock-panel"><div class="dock-surface dock-base-surface" aria-hidden="true"></div><div class="dock-items"><nav aria-label="快捷导航"><a href="#" aria-label="主页" title="主页" aria-current="page"><span class="dock-symbol"><svg class="icon" aria-hidden="true"><use href="#mi-home"/></svg></span></a><a href="#" aria-label="搜索" title="搜索"><span class="dock-symbol"><svg class="icon" aria-hidden="true"><use href="#mi-search"/></svg></span></a></nav><div class="dock-toggle-slot"><div class="dock-disclosure"><div class="dock-surface dock-rail-surface" aria-hidden="true"></div><div class="dock-overflow-items"><nav aria-label="站点导航"><a href="#" aria-label="关于" title="关于"><span class="dock-symbol"><svg class="icon" aria-hidden="true"><use href="#mi-article"/></svg></span></a></nav><div class="dock-tools"><button class="dock-tool text" aria-label="外观"><svg class="icon" aria-hidden="true"><use href="#mi-dark"/></svg></button><button class="dock-tool text" aria-label="返回顶部"><svg class="icon" aria-hidden="true"><use href="#mi-up"/></svg></button></div></div><button class="dock-tool text dock-toggle" aria-label="展开导航"><svg class="icon" aria-hidden="true"><use href="#mi-expand"/></svg></button></div></div></div></div></div></header><main><div id="page-surface" aria-hidden="true"></div><div id="page-content"><ol class="home-stream">${rows.map(row => `<li class="home-row">${previewRow(row)}</li>`).join('')}</ol></div></main><footer class="site">${esc(l.footer || '静线数据库')}</footer></body></html>`;
 }
 
-export const widgetLabels = { note: '一则便笺', pages: '站点导览', tags: '循着标签', subscribe: '保持联络' };
+export const widgetLabels = { note: '留言', pages: '页面', tags: '标签', subscribe: '订阅' };
 export function homeRows(theme) {
   if (theme.layout.home_rows?.length) return theme.layout.home_rows.map(row => ({ ...row, widgets: row.widgets ?? [] }));
   return theme.layout.home_blocks.map(kind => ({ kind, title: '', widgets: kind === 'widgets' ? [
-    { kind: 'note', title: '留一刻给想法', text: '不赶时间，慢慢阅读。让文字成为日常的一部分。' },
-    { kind: 'tags', title: '', text: '' }, { kind: 'subscribe', title: '', text: '' },
+    { kind: 'note', title: '', text: '' }, { kind: 'tags', title: '', text: '' }, { kind: 'subscribe', title: '', text: '' },
   ] : [] }));
 }

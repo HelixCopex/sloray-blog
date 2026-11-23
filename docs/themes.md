@@ -18,7 +18,7 @@
 ## 页面布局与 CSS
 
 颜色提供 violet / teal / blue / rose 四个 Material 配色，字体提供 sans / serif / mono 系统字体族。
-内容宽度 640–1600px，文章卡片 1–3 列或单列列表。导航统一为桌面侧边栏与手机底部可展开 Dock；旧 navigation 选项兼容保留，均遵守该规则。
+内容宽度 640–1600px。首页按发布时间倒序显示单列时间线，标签页可选 1–3 列卡片或单列列表。导航统一为桌面侧边栏与手机底部可展开 Dock；旧 navigation 选项兼容保留，均遵守该规则。
 首页区块用逗号分隔：hero（引言）、posts（文章，必需）、pages（已发布独立页面目录）、widgets（默认小组件域）。
 顺序可以调整，可移除引言或目录；区块不能重复。
 
@@ -52,7 +52,8 @@ CSS 可使用 `.hero`、`.post-list`、`.post-card`、`.prose`、`header.site`�
 
 卡片只组织单一主题的信息。默认 `card card-filled` 使用填充表面与 12px 圆角；
 需要边界时用 `card-outlined`，需要抬升时用 `card-elevated`，避免同时叠加边框和阴影。
-文章与首页小组件使用填充卡片；媒体库通过间距组织图片与操作，不再嵌套多层卡片。
+首页的引言、文章、小组件共用 `--shape-extra-large`（默认 24px）。文章标题完整换行，摘要最多显示三行。卡片右侧空间充足时展示懒加载的公开封面缩略图。
+媒体库通过间距组织图片与操作。
 自定义主题仍可覆盖 `--radius`、`--secondary-container`、`--on-secondary-container` 和 elevation 变量。
 
 依据 Google 官方 [按钮规范](https://m3.material.io/components/buttons/guidelines)、

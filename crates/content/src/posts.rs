@@ -5,7 +5,7 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-const SUMMARY: &str = "p.id,p.slug,p.title,p.summary,p.published_at,p.author_id,u.display_name AS author_name,p.version,p.updated_at,p.status,coalesce(s.view_count,0)::bigint AS view_count,coalesce(s.like_count,0)::bigint AS like_count";
+const SUMMARY: &str = "p.id,p.slug,p.title,p.summary,p.cover_media_id,p.published_at,p.author_id,u.display_name AS author_name,p.version,p.updated_at,p.status,coalesce(s.view_count,0)::bigint AS view_count,coalesce(s.like_count,0)::bigint AS like_count";
 const DETAIL: &str = "p.id,p.slug,p.title,p.summary,p.body_md,p.status,p.published_at,p.author_id,u.display_name AS author_name,p.cover_media_id,p.lang,p.version,p.created_at,p.updated_at";
 const PUBLIC: &str = "p.status='published' AND p.deleted_at IS NULL AND p.published_at <= now()";
 

@@ -49,6 +49,12 @@ with module.Objects() as objects, App() as app:
             try: urllib.request.urlopen(url); raise AssertionError('original publicly readable')
             except urllib.error.HTTPError as error: assert error.code in (403,404)
     assert result['ready'] and result['width']==400 and len(result['variants'])==1,result
+    post = {'slug': 'cover-test', 'title': '带封面的文章', 'body_md': '正文',
+            'status': 'published', 'cover_media_id': media['id'], 'tags': ['covers']}
+    assert app.json('/api/v1/admin/posts', 'POST', post)[0] == 201
+    def listed_post():
+        return app.json('/api/v1/posts?tag=covers', cookie=False)[2]['items'][0]
+    assert listed_post()['cover_thumbnail_url'] == result['variants'][0]['url']
     variants=[obj for key,obj in objects.objects.items() if key.startswith('public/media/')]
     assert variants and all(obj[0][:4]==b'RIFF' and obj[0][8:12]==b'WEBP' and b'PRIVATE-METADATA' not in obj[0] for obj in variants)
     assert app.json('/api/v1/admin/media/presign','POST',input)[2]['media']['id']==media['id']
@@ -60,6 +66,8 @@ with module.Objects() as objects, App() as app:
     assert app.json('/api/v1/admin/media','POST',{'upload_id':signed['upload_id']})[0]==422
     objects.fail_purge=True
     assert app.json(f"/api/v1/admin/media/{media['id']}",'DELETE',{})[0]==204
+    assert 'cover_thumbnail_url' not in listed_post()
+    print('PASS 公开列表返回头图缩略图，删除头图后仍可列出文章')
     subprocess.check_call([str(ROOT/'target/debug/sloray'),'worker','--once'],env=app.env)
     assert app.sql("SELECT attempts FROM outbox WHERE topic='media.delete'")=='1'
     assert app.json(f"/api/v1/media/{media['id']}",cookie=False)[0]==404

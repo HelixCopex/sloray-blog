@@ -1,7 +1,23 @@
 ---
 import type { PostSummary } from '../lib/api';
 import Icon from './ui/Icon.astro';
-interface Props { post: PostSummary }
-const { post } = Astro.props;
+import LoadingImage from './ui/LoadingImage.astro';
+import PostDate from './ui/PostDate.astro';
+
+interface Props { post: PostSummary; heading?: 'h2' | 'h3'; showDate?: boolean }
+const { post, heading: Heading = 'h2', showDate = true } = Astro.props;
+const summary = post.summary.trim();
 ---
-<article class="post-card card-filled"><h2><a href={`/posts/${encodeURIComponent(post.slug)}`}>{post.title}</a></h2><p>{post.summary}</p><p class="meta"><Icon name="person" /> {post.author_name} · {post.published_at && <time datetime={post.published_at}>{new Date(post.published_at).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai' })}</time>}</p></article>
+<article class="post-card card-filled">
+  <div class="post-card-inner">
+    <div class="post-card-text">
+      <Heading class="post-card-title"><a href={`/posts/${encodeURIComponent(post.slug)}`}>{post.title}</a></Heading>
+      {summary && <p class="post-card-summary">{summary}</p>}
+      <p class="post-card-meta">
+        <span><Icon name="person" />{post.author_name}</span>
+        {showDate && <PostDate value={post.published_at} />}
+      </p>
+    </div>
+    {post.cover_thumbnail_url && <LoadingImage frameClass="post-thumbnail" src={post.cover_thumbnail_url} alt="" loading="lazy" />}
+  </div>
+</article>

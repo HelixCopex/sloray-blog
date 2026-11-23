@@ -17,6 +17,12 @@ pub struct PostSummary {
     pub slug: String,
     pub title: String,
     pub summary: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cover_media_id: Option<Uuid>,
+    /// Smallest public WebP variant, when the cover is ready.
+    #[sea_orm(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cover_thumbnail_url: Option<String>,
     pub published_at: Option<DateTime<Utc>>,
     pub author_id: Uuid,
     pub author_name: String,
