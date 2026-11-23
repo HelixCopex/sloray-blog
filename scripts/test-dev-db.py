@@ -16,8 +16,10 @@ with tempfile.TemporaryDirectory(prefix="sloray-dev-db-") as directory:
                               check=check, capture_output=True, text=True, timeout=45)
 
     try:
-        assert control("status", check=False).returncode != 0
-        control("start")
+        status = control("status", check=False)
+        assert status.returncode != 0 and "尚未初始化" in status.stderr and not root.exists()
+        started = control("start")
+        assert not started.stdout and "[INFO] [dev-db.sh] 本地数据库 sloray 就绪" in started.stderr
         first = control("url").stdout.strip()
         parts = urllib.parse.urlsplit(first)
         assert parts.hostname == "127.0.0.1" and parts.path == "/sloray"
@@ -30,12 +32,32 @@ with tempfile.TemporaryDirectory(prefix="sloray-dev-db-") as directory:
         sql_env = env | {"PGHOST": "127.0.0.1", "PGPORT": str(parts.port),
                          "PGUSER": parts.username, "PGPASSWORD": parts.password, "PGDATABASE": "sloray"}
 
-        def sql(statement):
-            return subprocess.run(["psql", "-v", "ON_ERROR_STOP=1", "-tAc", statement],
+        def sql(statement, database="sloray"):
+            return subprocess.run(["psql", "-X", "-d", database, "-v", "ON_ERROR_STOP=1", "-tAc", statement],
                                   env=sql_env, check=True, capture_output=True, text=True).stdout.strip()
 
+        status = control("status")
+        assert "PostgreSQL" in status.stdout and "sloray 就绪" in status.stderr
+        assert parts.password not in started.stderr + status.stdout + status.stderr
+        sql("ALTER DATABASE sloray ALLOW_CONNECTIONS false", "postgres")
+        for action in ("status", "start"):
+            unavailable = control(action, check=False)
+            assert unavailable.returncode != 0
+            assert "[ERROR] [dev-db.sh] PostgreSQL 已运行，但无法连接应用库 sloray" in unavailable.stderr
+            assert "就绪" not in unavailable.stderr and parts.password not in unavailable.stderr
+        sql("ALTER DATABASE sloray ALLOW_CONNECTIONS true", "postgres")
+        assert "sloray 就绪" in control("status").stderr
+        print("PASS 未初始化、应用库拒绝连接及恢复状态正确，日志级别和输出流可区分且不含密码")
+        sql("ALTER DATABASE postgres ALLOW_CONNECTIONS false")
+        failed = control("start", check=False)
+        assert failed.returncode != 0 and "无法通过维护库 postgres 检查应用库" in failed.stderr
+        assert "创建应用库" not in failed.stderr
+        sql("ALTER DATABASE postgres ALLOW_CONNECTIONS true")
+        print("PASS 维护库查询失败时终止启动检查，保留已有应用库")
         sql("CREATE TABLE dev_marker(value text); INSERT INTO dev_marker VALUES('keep')")
         control("stop")
+        status = control("status", check=False)
+        assert status.returncode != 0 and "已停止" in status.stderr
         assert control("url", check=False).returncode != 0
         del env["SLORAY_DEV_DB_PORT"]
         control("start")

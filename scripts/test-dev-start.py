@@ -4,6 +4,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import socket
@@ -68,7 +69,14 @@ else:
     port = int(sys.argv[sys.argv.index('--port') + 1])
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        self.send_response(503 if self.path == '/readyz' and not (root / 'ready').exists() else 200)
+        code = 200
+        if self.path == '/readyz':
+            code = 200 if (root / 'ready').exists() else 503
+            if (root / 'redirect').exists(): code = 302
+            if mode == 'serve':
+                with (root / 'probes').open('a') as probes:
+                    print(code, file=probes)
+        self.send_response(code)
         self.end_headers()
     def log_message(self, *args): pass
 http.server.HTTPServer.allow_reuse_address = True
@@ -83,6 +91,7 @@ with tempfile.TemporaryDirectory(prefix="sloray dev start ") as directory:
     (fixture / "tools").mkdir()
     launcher = fixture / "scripts/dev-start.sh"
     shutil.copyfile(ROOT / "scripts/dev-start.sh", launcher)
+    shutil.copyfile(ROOT / "scripts/dev-log.sh", fixture / "scripts/dev-log.sh")
     launcher.chmod(0o755)
     mock = fixture / "tools/mock"
     mock.write_text(MOCK)
@@ -137,22 +146,41 @@ cp "$DEV_TEST_ROOT/tools/mock" "$DEV_TEST_ROOT/target/debug/sloray"
         return response.status
 
     with open(fixture / "output.log", "w+") as output:
+        def logs():
+            return (fixture / "output.log").read_text()
+
         process = run({"DEV_TEST_BLOCK_MIGRATION": "1"})
         try:
             wait(lambda: (fixture / "serve.json").exists() and (fixture / "web.json").exists()
                  and (fixture / "grandchild.json").exists())
-            time.sleep(1.5)
+            wait(lambda: "HTTP 503" in logs())
             assert not (fixture / "worker.json").exists(), "未就绪不能启动 worker"
             assert not (fixture / "migrate.json").exists(), "数据库不可用时不尝试迁移"
             assert response_status("/setup") == 200 and response_status("/readyz") == 503
             assert (fixture / "web/node_modules").is_dir(), "首次启动自动安装依赖"
             assert record("install")["args"] == ["--dir", str(fixture / "web"), "install", "--frozen-lockfile"]
+            (fixture / "redirect").touch()
+            wait(lambda: "HTTP 302" in logs())
+            assert not (fixture / "migrate.json").exists(), "重定向不能触发迁移"
             (fixture / "ready").touch()
+            (fixture / "redirect").unlink()
             wait(lambda: (fixture / "migrate.json").exists())
             time.sleep(1.5)
             assert not (fixture / "worker.json").exists(), "迁移尚未完成不能启动 worker"
             (fixture / "finish-migration").touch()
             wait(lambda: (fixture / "worker.json").exists())
+            worker_pid = record("worker")["pid"]
+            (fixture / "ready").unlink()
+            wait(lambda: logs().count("HTTP 503") == 2)
+            probe_log = fixture / "probes"
+            previous_count = probe_log.read_text().count("503")
+            wait(lambda: probe_log.read_text().count("503") > previous_count)
+            (fixture / "ready").touch()
+            wait(lambda: logs().count("HTTP 200") == 2)
+            assert logs().count("HTTP 503") == 2
+            assert logs().count("已启动 migrate，") == 1
+            assert record("worker")["pid"] == worker_pid
+            print("PASS 重定向阻止迁移，运行期数据库掉线及恢复只记录状态变化，恢复后复用 worker")
             for name in ("install", "serve", "migrate", "worker"):
                 assert record(name)["config"] == str(legacy)
             process.send_signal(signal.SIGINT)
@@ -176,6 +204,9 @@ cp "$DEV_TEST_ROOT/tools/mock" "$DEV_TEST_ROOT/target/debug/sloray"
             text = (fixture / "output.log").read_text()
             assert "worker 意外退出（状态 7）" in text
             assert "must-not-be-printed" not in text
+            assert all(re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d{4} "
+                                    r"\[(INFO|WARN|ERROR)\] \[dev-start.sh\] .+", line)
+                       for line in text.splitlines())
             print("PASS 相对路径共用配置、worker 失败停止全部服务、未输出配置密钥")
         finally:
             stop(process)

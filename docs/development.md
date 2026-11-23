@@ -50,7 +50,9 @@ sudo apt install build-essential pkg-config cmake python3 ripgrep postgresql-18 
 ```
 
 成功时显示 `本地数据库 sloray 就绪：127.0.0.1:55432`。
-`url` 输出真实随机密码的连接串，将其粘贴到安装向导，勿提交或公开它。
+`status` 先检查项目集群进程，再用开发角色通过 TCP 登录应用库 `sloray` 并执行查询。
+就绪时退出码为 0，标准输出保留 PostgreSQL 版本。尚未初始化、已停止或应用库连接失败时，
+返回非零并在标准错误说明原因。`url` 的标准输出只有含随机密码的连接串，将其粘贴到安装向导，勿提交或公开它。
 脚本自动创建 UTF8 数据库；无需再执行 `createdb sloray`。
 
 | 项目 | 默认值 |
@@ -97,7 +99,7 @@ Debian 的服务端命令可能不在 PATH；脚本会查找 `/usr/lib/postgresq
 
 脚本确认 Node ≥22.12，每次按锁文件同步前端依赖（`pnpm install --frozen-lockfile`），
 构建 Rust 二进制并启动独立 API 和 Astro。首次安装依赖需要可用的软件源，已缓存时复用缓存。
-API 的 `/readyz` 成功后，用同一配置执行 `sloray migrate up`，应用全部待执行迁移；
+API 的 `/readyz` 首次返回 HTTP 200 后，用同一配置执行 `sloray migrate up`，应用全部待执行迁移；
 迁移成功后再启动持续运行的 worker。已有开发库因此会自动补上页面与主题所需的表，
 重复启动不重建表或覆盖文章、页面与已启用的主题。
 
@@ -115,7 +117,14 @@ SLORAY_CONFIG_FILE='<启动脚本显示的绝对配置路径>' cargo run --locke
 时的目录为准。API 和 worker 共用这个绝对路径，Rust 命令在仓库根目录运行，
 因此也共用根目录 `.env` 的覆盖规则。
 
-日志追加到 `.dev-cache/dev/{api,web,migrate,worker}.log`，新日志权限为 0600。
+启动器通过 `/readyz` 持续探测 API 实际使用的数据库，也适用于外部数据库。
+启动阶段约每秒检查一次，首次就绪后约每五秒检查一次。终端只记录探测状态的变化。
+HTTP 503 提示检查数据库或完成安装，连接超时和意外 HTTP 状态单独提示。
+数据库恢复到 200 时会再次记录就绪。每次启动最多执行一次迁移和启动一个 worker。
+
+`dev-start.sh` 和 `dev-db.sh` 自身的日志写入标准错误，每行包含带时区的时间、级别
+（`INFO`、`WARN`、`ERROR`）、脚本名和消息。依赖安装和构建工具的原始输出也在终端显示。
+API、前端、迁移和 worker 的原始输出分别追加到 `.dev-cache/dev/{api,web,migrate,worker}.log`，新日志权限为 0600。
 锁定依赖安装或 Rust 构建失败时不启动业务服务；迁移失败时不启动 worker，并停止本次 API/前端。
 Ctrl+C 停止本次启动的全部进程及子进程，包括正在执行的迁移；服务意外退出也会停止其余进程并提示日志路径。
 端口占用时拒绝启动，不终止旧开发终端；先停止之前手动启动的 API / Astro 再执行脚本。
