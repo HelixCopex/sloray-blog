@@ -52,6 +52,16 @@ async function checkExpansion(page, surface, trigger, id) {
   if (id === 'toc-expand') console.log('PASS 手机目录展开/收起的中间帧与终态：页面总高和正文起点保持不变');
 }
 
+async function checkTableRows(table) {
+  const rows = await table.locator('tbody > tr').evaluateAll(nodes => nodes.map(row => {
+    const style = getComputedStyle(row);
+    return { fill: style.backgroundColor, divider: style.borderBlockStartWidth };
+  }));
+  assert.equal(rows.length, 3);
+  assert.equal(new Set(rows.map(row => row.fill)).size, 1, 'table body rows have different fills');
+  assert.ok(rows.every(row => row.divider === '1px'), 'a table row is missing its divider');
+}
+
 async function checkHorizontalScrollbars(page, prose) {
   const prior = page.viewportSize();
   await page.setViewportSize({ width: 320, height: 823 });
@@ -203,11 +213,14 @@ export async function testRichMarkdown(page, origin, audit) {
   const viewport = page.viewportSize();
   await page.setViewportSize({ width: 320, height: 800 });
   await page.emulateMedia({ colorScheme: 'dark' });
+  await checkTableRows(prose.locator('.markdown-table'));
   await checkDiagram(diagrams.first());
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await audit();
   await page.setViewportSize(viewport);
   await page.emulateMedia({ colorScheme: 'light' });
+  await checkTableRows(prose.locator('.markdown-table'));
+  console.log('PASS 浅色与深色正文表格的数据行底色一致，细线分隔');
   await checkHorizontalScrollbars(page, prose);
 
   // A live preview replaces its HTML after each edit. New diagrams must also connect.

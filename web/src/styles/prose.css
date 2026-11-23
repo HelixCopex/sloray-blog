@@ -185,10 +185,11 @@
 
   .prose markdown-scroll { position: relative; display: block; min-inline-size: 0; }
   .prose .markdown-table {
+    --table-divider: color-mix(in srgb, var(--outline-variant) 55%, transparent);
     overflow-x: auto;
-    border: 0;
+    border: 1px solid var(--table-divider);
     border-radius: 12px;
-    background: var(--surface-high);
+    background: var(--surface-low);
   }
   .prose table { width: 100%; border-collapse: collapse; font-size: .875rem; line-height: 1.25rem; }
   .prose :is(th, td) {
@@ -198,7 +199,9 @@
   }
   .prose th { background: var(--surface-container); font-weight: 600; }
   .prose th:not([align]) { text-align: start; }
-  .prose tbody > tr:nth-child(even) { background: var(--surface-low); }
+  .prose .markdown-table :is(thead + tbody > tr:first-child, tbody > tr + tr) {
+    border-block-start: 1px solid var(--table-divider);
+  }
 
   .prose details { padding: 0 1rem; border: 0; border-radius: 16px; background: var(--surface-container); }
   .prose details[open] { padding-block-end: 1rem; }
@@ -217,7 +220,8 @@
     .prose :is(h2, h3, h4, h5, h6) { scroll-margin-top: 3rem; }
   }
   @media (forced-colors: active) {
-    .prose :is(blockquote, pre, .math-display, .markdown-table, details, .footnotes) { border: 1px solid CanvasText; }
+    .prose :is(blockquote, pre, .math-display, details, .footnotes) { border: 1px solid CanvasText; }
+    .prose .markdown-table { --table-divider: CanvasText; }
     .prose blockquote blockquote { border: 0; border-inline-start: 2px solid CanvasText; }
     .prose .task-list-item input[type=checkbox] { appearance: auto; }
     .prose .task-list-item input:checked::after { content: none; }
