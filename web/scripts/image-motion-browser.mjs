@@ -118,6 +118,35 @@ export async function testImageMotion(page, origin, audit) {
     const paragraphAfter = await paragraph.boundingBox();
     assert.ok(Math.abs(after.height - before.height) < .1 && Math.abs(paragraphAfter.y - paragraphBefore.y) < .1, 'image loading shifted content');
 
+    const zoom = frame.getByRole('button', { name: '放大图片：横图' });
+    const lightbox = page.getByRole('dialog', { name: '图片灯箱' });
+    await zoom.focus();
+    await zoom.press('Enter');
+    await lightbox.waitFor();
+    const enlarged = lightbox.getByRole('img', { name: '横图' });
+    const spring = await enlarged.evaluate(node => {
+      const animation = node.getAnimations().find(item => item.id === 'article-lightbox');
+      const { duration, easing } = animation.effect.getTiming();
+      animation.finish();
+      return { duration, easing };
+    });
+    assert.match(spring.easing, /^linear\(/);
+    assert.ok(spring.duration > 400, 'lightbox did not use the slow spatial spring');
+    assert.ok((await enlarged.boundingBox()).width > after.width, 'lightbox did not enlarge the image');
+    assert.equal(await lightbox.locator('img').count(), 1);
+    await audit();
+    await page.keyboard.press('Escape');
+    await lightbox.waitFor({ state: 'hidden' });
+    assert.ok(await zoom.evaluate(node => node === document.activeElement), 'lightbox did not return keyboard focus');
+
+    const linkedZoom = page.getByRole('button', { name: '放大图片：带链接的图' });
+    await page.getByRole('link', { name: '带链接的图', exact: true }).scrollIntoViewIfNeeded();
+    assert.equal(await linkedZoom.evaluate(node => node.previousElementSibling.getAttribute('href')), '/about');
+    await linkedZoom.click();
+    await lightbox.getByRole('img', { name: '带链接的图' }).waitFor();
+    await lightbox.getByRole('button', { name: '关闭大图' }).click();
+    await lightbox.waitFor({ state: 'hidden' });
+
     await portrait.scrollIntoViewIfNeeded();
     await portrait.getByRole('img', { name: '图片加载失败：竖图（IMG_LOAD_FAILED）' }).waitFor();
     assert.equal(await portrait.evaluate(node => getComputedStyle(node, '::after').animationName), 'none');
@@ -149,6 +178,11 @@ export async function testImageMotion(page, origin, audit) {
       const style = getComputedStyle(node);
       return [style.filter, style.transitionDuration];
     }), ['none', '0s']);
+    await zoom.click();
+    await lightbox.waitFor();
+    assert.equal(await lightbox.locator('img').evaluate(node => node.getAnimations().length), 0);
+    await page.mouse.click(2, 2);
+    await lightbox.waitFor({ state: 'hidden' });
 
     await page.goto(origin);
     const card = page.locator('.post-card').filter({
@@ -203,5 +237,5 @@ export async function testImageMotion(page, origin, audit) {
   } finally {
     await fallbackContext.close();
   }
-  console.log('PASS image loading: wide dark-mode wave, opaque stored palette before EOF, synchronized fade and MD3 focus, stable geometry, errors and recovery, reduced motion and no JS');
+  console.log('PASS image loading and lightbox: opaque palette before EOF, synchronized focus, image enlargement with the slow spring, keyboard focus return, linked images, reduced motion and no JS');
 }

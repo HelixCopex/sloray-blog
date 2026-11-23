@@ -1,0 +1,40 @@
+.article-image-trigger {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  cursor: zoom-in;
+}
+.article-image-trigger:focus-visible { outline-offset: -4px; }
+.article-image-trigger::before, .article-image-trigger > .touch-ripple { display: none; }
+.article-lightbox-dialog {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  inline-size: 100%;
+  block-size: 100dvh;
+  max-inline-size: none;
+  max-block-size: none;
+  padding: 0;
+  overflow: clip;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.article-lightbox-dialog::backdrop { background: rgb(0 0 0 / .85); }
+.article-lightbox-picture {
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-start: calc(50% + 1.5rem);
+  translate: -50% -50%;
+  inline-size: min(calc(100% - 2rem), calc((100dvh - 5rem) * var(--lightbox-ratio)));
+  block-size: auto;
+  aspect-ratio: var(--lightbox-ratio);
+  object-fit: contain;
+  border-radius: var(--shape-medium);
+}
+.article-lightbox-close { position: absolute; inset-block-start: .75rem; inset-inline-end: .75rem; }
+:root:has(.article-lightbox-dialog:modal) { overflow: hidden; }
+:root:has(.article-lightbox-dialog:modal) [data-page-scrollbar] { visibility: hidden; }

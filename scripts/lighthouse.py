@@ -165,6 +165,7 @@ def seed(app, objects, theme_file=None):
         ("search-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
         ("find-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
         ("comment-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
+        ("image-lightbox-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
         ("about", "/about", "关于", False, 200),
         ("page", "/reading", "阅读指南", False, 200),
         ("tag", "/tags/观测", "标签：观测", False, 200),
@@ -261,7 +262,7 @@ def main():
                                 "--chrome-flags=--headless --disable-dev-shm-usage", "--quiet",
                                 "--only-categories=performance,accessibility,best-practices,seo",
                                 "--output=json", "--output=html", f"--output-path={prefix}"]
-                            ui_state = name.removesuffix("-open") if name in ("search-open", "find-open", "comment-open") else None
+                            ui_state = name.removesuffix("-open") if name in ("search-open", "find-open", "comment-open", "image-lightbox-open") else None
                             if ui_state:
                                 command.append(f"--config-path={ROOT / 'scripts/lighthouse-ui-state.mjs'}")
                             if profile == "desktop":
@@ -291,7 +292,7 @@ def main():
                             if ui_state:
                                 state = json.loads(prefix.with_suffix(".state.json").read_text())
                                 expected = {"kind": ui_state, "phase": "open", "visible": True,
-                                            "modal": ui_state == "comment"}
+                                            "modal": ui_state in ("comment", "image-lightbox")}
                                 if ui_state == "find":
                                     assert state.get("matches", 0) > 0, state
                                     expected["matches"] = state["matches"]

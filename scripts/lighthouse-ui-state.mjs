@@ -8,6 +8,15 @@ class UiAccessibility extends Accessibility {
   async startInstrumentation({driver}) {
     await driver.executionContext.evaluateOnNewDocument(kind => {
       document.addEventListener('DOMContentLoaded', async () => {
+        if (kind === 'image-lightbox') {
+          await customElements.whenDefined('article-lightbox');
+          for (let attempt = 0; attempt < 100; attempt++) {
+            const button = document.querySelector('.reading-header [data-lightbox-trigger]:not([hidden])');
+            if (button?.checkVisibility()) { button.click(); return; }
+            await new Promise(resolve => setTimeout(resolve, 50));
+          }
+          return;
+        }
         const search = kind !== 'comment';
         await Promise.all([customElements.whenDefined('site-dock'), customElements.whenDefined(search ? 'dock-search' : 'action-dialogs')]);
         document.querySelector(search ? '[data-search-open]' : '[data-comment-open]')?.click();
@@ -23,6 +32,13 @@ class UiAccessibility extends Accessibility {
   async getArtifact(context) {
     const state = await context.driver.executionContext.evaluate(async kind => {
       for (let attempt=0;attempt<100;attempt++) {
+        if (kind === 'image-lightbox') {
+          const modal = document.querySelector('.article-lightbox-dialog:modal');
+          const picture = modal?.querySelector('img');
+          if (picture?.complete && picture.naturalWidth && !picture.getAnimations().length) return {kind,phase:'open',visible:true,modal:true};
+          await new Promise(resolve => setTimeout(resolve, 50));
+          continue;
+        }
         const node=document.querySelector(kind !== 'comment' ? '#dock-search-form' : '[data-comment-dialog]');
         const phase=kind !== 'comment' ? node?.dataset.searchPhase : node?.dataset.dialogPhase;
         const matches = kind === 'find' ? CSS.highlights?.get('dock-search-match')?.size : undefined;
@@ -32,7 +48,7 @@ class UiAccessibility extends Accessibility {
       }
       throw new Error(`Lighthouse 未能打开 ${kind}，不得使用普通正文评分替代展开状态`);
     }, {args:[process.env.SLORAY_LIGHTHOUSE_UI_STATE],useIsolation:false});
-    if (state.modal !== (state.kind === 'comment')) throw new Error('UI 模态状态与预期不符');
+    if (state.modal !== ['comment', 'image-lightbox'].includes(state.kind)) throw new Error('UI 模态状态与预期不符');
     await fs.writeFile(process.env.SLORAY_LIGHTHOUSE_UI_STATE_OUTPUT, JSON.stringify(state,null,2)+'\n');
     return super.getArtifact(context);
   }

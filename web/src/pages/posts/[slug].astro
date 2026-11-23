@@ -2,6 +2,7 @@
 import MarkdownBody from '../../components/MarkdownBody.astro';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import LoadingImage from '../../components/ui/LoadingImage.astro';
+import ArticleLightbox from '../../components/ArticleLightbox.astro';
 import { serverGet, ApiRequestError, type Post } from '../../lib/api';
 import { renderArticle } from '../../lib/render-markdown';
 import type { components } from '../../lib/schema';
@@ -45,5 +46,6 @@ const jsonLd = post && JSON.stringify({ '@context': 'https://schema.org', '@type
     <Discussion id={post.id} slug={post.slug} />
     </div>
     </div>
+    <ArticleLightbox />
   </article> : <><h1>{Astro.response.status === 404 ? '文章不存在' : '文章暂时不可用'}</h1><p><a href="/">返回首页</a></p></>}
 </BaseLayout>

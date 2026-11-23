@@ -19,6 +19,7 @@ import { testDockSearch } from './dock-search-browser.mjs';
 import { testSearchScopes } from './search-scopes-browser.mjs';
 import { testDialogMotion } from './dialog-motion-browser.mjs';
 import { testMermaidPreload } from './mermaid-preload-browser.mjs';
+import { testPostImageBackfill } from './post-image-backfill-browser.mjs';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const axeSource = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
@@ -63,6 +64,7 @@ try {
     await testChapterMotion(browser, origin);
     await testEditorPreview(page, origin);
     await testScrollAndDockRules(page, origin);
+    await testPostImageBackfill(page, origin);
   } else if (process.env.SLORAY_TEST_MOTION === 'only') {
     await testMotion(page, origin, audit);
     await testNavigationMotion(page, origin);
@@ -305,6 +307,7 @@ try {
   check(await page.locator('.content-list').getByRole('link', {name:'浏览器自定义页面',exact:true}).count() === 0, 'deleted page remains in admin list');
   await testThemes(page, context, origin, audit);
   await testMediaBatch(page, origin, audit);
+  await testPostImageBackfill(page, origin);
   await page.getByRole('button', {name:'退出登录',exact:true}).click();
   await page.waitForURL('**/login');
   await page.goto(origin);

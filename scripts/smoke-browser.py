@@ -52,7 +52,9 @@ with objects_module.Objects() as objects, App() as app:
         '### 细节甲', '### 细节乙', '### 细节丙', '# 第二章', '### 跳级细节与较长的章节标题：检查标题换行后编号是否保持对齐',
     ])
     assert app.json('/api/v1/admin/posts','POST',{'slug':'toc-numbering','title':'章节编号指南','body_md':numbered,'status':'published'})[0]==201
-    images = '# 图片聚焦\n\n![横图](/test-focus.png){width=400 height=200 placeholder=#206090,#102030}\n\n占位之后的正文。\n\n![竖图](/test-portrait.png){width=200 height=400}'
+    images = ('# 图片聚焦\n\n![横图](/test-focus.png){width=400 height=200 placeholder=#206090,#102030}\n\n'
+              '占位之后的正文。\n\n![竖图](/test-portrait.png){width=200 height=400}\n\n'
+              '[![带链接的图](/test-focus.png){width=400 height=200}](/about)')
     assert app.json('/api/v1/admin/posts','POST',{'slug':'image-focus','title':'图像加载指南','body_md':images,'status':'published'})[0]==201
     app.start_web()
     class Proxy(http.server.BaseHTTPRequestHandler):

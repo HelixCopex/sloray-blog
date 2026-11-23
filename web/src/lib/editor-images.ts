@@ -25,15 +25,19 @@ function sampleGradient(image: HTMLImageElement): string | undefined {
   } catch { /* Some external images may display without granting canvas access. */ }
 }
 
-function loadImage(url: string, timeoutMs: number, sample: boolean): Promise<HTMLImageElement | undefined> {
+function loadImage(url: string, timeoutMs: number, sample: boolean, signal?: AbortSignal): Promise<HTMLImageElement | undefined> {
   return new Promise(resolve => {
+    signal?.throwIfAborted();
     const image = new Image();
-    const timer = setTimeout(() => { finish(); image.removeAttribute('src'); }, timeoutMs);
+    function cancel() { finish(); image.removeAttribute('src'); }
+    const timer = setTimeout(cancel, timeoutMs);
     function finish(loaded?: HTMLImageElement) {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', cancel);
       image.onload = image.onerror = null;
       resolve(loaded);
     }
+    signal?.addEventListener('abort', cancel, { once: true });
     image.onload = () => finish(image);
     image.onerror = () => finish();
     if (sample) image.crossOrigin = 'anonymous';
@@ -46,10 +50,10 @@ function dimensionsOf(image?: HTMLImageElement): ImageDimensions | undefined {
 }
 
 /** AST offsets from the shared renderer keep fenced code, escaped images and references intact. */
-export async function prepareImageMetadata(markdown: string): Promise<{ markdown: string; unresolved: number }> {
-  if (!markdown.includes('!')) return { markdown, unresolved: 0 };
-  const session = await clientGet<Session>('/auth/session');
-  const response = await fetch('/admin/preview', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': session.csrf_token }, body: JSON.stringify({ body_md: markdown }) });
+export async function prepareImageMetadata(markdown: string, { placeholdersOnly = false, signal }: { placeholdersOnly?: boolean; signal?: AbortSignal } = {}) {
+  if (!markdown.includes('!')) return { markdown, unresolved: 0, added: 0, fallback: 0 };
+  const session = await clientGet<Session>('/auth/session', { signal });
+  const response = await fetch('/admin/preview', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': session.csrf_token }, body: JSON.stringify({ body_md: markdown }), signal });
   const result = await response.json();
   if (!response.ok) throw new Error(result.error?.message ?? '读取正文图片失败，请重试。');
   function absolute(url: string) {
@@ -58,7 +62,7 @@ export async function prepareImageMetadata(markdown: string): Promise<{ markdown
   const images = (result.images as ContentImage[]).filter(image => !image.placeholder).map(image => ({
     image, url: absolute(image.url), sized: validDimensions(image.width, image.height),
   }));
-  const missingDimensions = new Set(images.flatMap(({ url, sized }) => url && !sized ? [url] : []));
+  const missingDimensions = new Set(images.flatMap(({ url, sized }) => !placeholdersOnly && url && !sized ? [url] : []));
   const known = new Map<string, ImageDimensions>();
   if (missingDimensions.size) {
     // Metadata remains usable even if storage is temporarily unavailable or blocks a new request.
@@ -83,9 +87,9 @@ export async function prepareImageMetadata(markdown: string): Promise<{ markdown
     const preview = previews.get(url);
     let dimensions = known.get(url) ?? dimensionsOf(preview);
     let placeholder = preview && sampleGradient(preview);
-    const remaining = paletteDeadline - performance.now();
+    const remaining = placeholdersOnly ? 8000 : paletteDeadline - performance.now();
     if (!placeholder && remaining > 0) {
-      const readable = await loadImage(url, remaining, true);
+      const readable = await loadImage(url, remaining, true, signal);
       dimensions ??= dimensionsOf(readable);
       if (readable) placeholder = sampleGradient(readable);
     }
@@ -93,10 +97,11 @@ export async function prepareImageMetadata(markdown: string): Promise<{ markdown
     return { dimensions, placeholder };
   }
   const details = new Map<string, ReturnType<typeof inspect>>();
-  let cursor = 0, unresolved = 0;
+  let cursor = 0, unresolved = 0, added = 0;
   const insertions: { offset: number; text: string }[] = [];
   await Promise.all(Array.from({ length: Math.min(4, images.length) }, async () => {
     while (cursor < images.length) {
+      signal?.throwIfAborted();
       const { image, url, sized } = images[cursor++];
       if (!url) {
         if (!sized) unresolved++;
@@ -105,6 +110,7 @@ export async function prepareImageMetadata(markdown: string): Promise<{ markdown
       let promise = details.get(url);
       if (!promise) { promise = inspect(url); details.set(url, promise); }
       const { dimensions, placeholder } = await promise;
+      if (placeholdersOnly && !placeholder) continue;
       const suffix = placeholder ? ` placeholder=${placeholder}` : '';
       if (sized) {
         if (placeholder) insertions.push({ offset: image.end - 1, text: suffix });
@@ -113,9 +119,11 @@ export async function prepareImageMetadata(markdown: string): Promise<{ markdown
         insertions.push({ offset: image.end, text: `{width=${width} height=${height}${suffix}}` });
       } else {
         unresolved++;
+        continue;
       }
+      if (placeholder) added++;
     }
   }));
   for (const { offset, text } of insertions.sort((a, b) => b.offset - a.offset)) markdown = `${markdown.slice(0, offset)}${text}${markdown.slice(offset)}`;
-  return { markdown, unresolved };
+  return { markdown, unresolved, added, fallback: images.length - added };
 }
