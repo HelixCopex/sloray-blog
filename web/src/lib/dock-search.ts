@@ -23,7 +23,7 @@ class DockSearch extends HTMLElement {
   connectedCallback() {
     this.controller?.abort(); this.controller = new AbortController(); const { signal } = this.controller;
     this.form = this.querySelector('form')!; this.input = this.form.querySelector('input')!;
-    const scopeGroup = this.form.querySelector('[data-search-scope]')!;
+    const scopeGroup = this.form.querySelector<HTMLElement>('[data-search-scope]')!;
     this.scope = {
       site: scopeGroup.querySelector<HTMLInputElement>('input[value="site"]')!,
       page: scopeGroup.querySelector<HTMLInputElement>('input[value="page"]')!,
@@ -45,6 +45,10 @@ class DockSearch extends HTMLElement {
       if (!document.dispatchEvent(new CustomEvent('sloray:before-editor-navigation', {cancelable:true}))) { this.restoreOpen(); return; }
       await this.close(false); void navigate(`/search?q=${encodeURIComponent(query)}`);
     }, { signal });
+    scopeGroup.addEventListener('pointerdown', event => {
+      // Keep the input focused so the soft keyboard and popover stay in place until the click.
+      if (event.button === 0 && document.activeElement === this.input) event.preventDefault();
+    }, { signal });
     scopeGroup.addEventListener('change', () => {
       this.preferredScope = this.scope.page.checked ? 'page' : 'site';
       this.syncScope(); this.position();
@@ -61,14 +65,19 @@ class DockSearch extends HTMLElement {
       button.addEventListener('click', () => this.finder?.step(Number(button.dataset.findStep)), { signal });
     }
     this.querySelector('[data-search-close]')!.addEventListener('click', () => void this.close(true), { signal });
+    let pointerInsideForm = false;
     document.addEventListener('pointerdown', event => {
-      if (this.open && !this.form.contains(event.target as Node) && !this.origin?.contains(event.target as Node)) void this.close(false);
-    }, { signal });
+      pointerInsideForm = this.form.contains(event.target as Node);
+      if (this.open && !pointerInsideForm && !this.origin?.contains(event.target as Node)) void this.close(false);
+    }, { capture: true, signal });
     document.addEventListener('keydown', event => {
+      pointerInsideForm = false;
       if (this.open && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); void this.close(true); }
     }, { capture: true, signal });
     this.form.addEventListener('focusout', event => {
       if (event.relatedTarget && (this.form.contains(event.relatedTarget as Node) || event.relatedTarget === this.origin)) return;
+      // Clicking non-focusable content inside the panel can leave no related focus target.
+      if (!event.relatedTarget && pointerInsideForm) return;
       requestAnimationFrame(() => {
         if (this.open && !this.form.contains(document.activeElement) && document.activeElement !== this.origin) void this.close(false);
       });

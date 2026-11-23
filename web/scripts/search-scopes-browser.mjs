@@ -42,14 +42,25 @@ export async function testSearchScopes(browser, origin, axeSource) {
     assert.equal(await inPage.isChecked(), true);
     assert.equal(await inPage.evaluate(node => node === document.activeElement), true);
     const scopeElement = await scope.elementHandle();
-    await page.waitForFunction(node => parseFloat(getComputedStyle(node, '::after').translate) === 100, scopeElement);
+    await page.waitForFunction(node => parseFloat(getComputedStyle(node, '::after').translate) === node.firstElementChild.getBoundingClientRect().width, scopeElement);
     await inPage.press('ArrowLeft');
     assert.equal(await site.isChecked(), true);
     await page.waitForFunction(node => getComputedStyle(node, '::after').translate === 'none', scopeElement);
     await scopeElement.dispose();
-    await site.press('ArrowRight');
+    await input.focus();
+    const scopeBox = await scope.boundingBox();
+    await page.mouse.move(scopeBox.x + scopeBox.width - 1, scopeBox.y + scopeBox.height / 2);
+    await page.mouse.down();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await form.getAttribute('data-search-phase'), 'open', 'pressing the search switch closed the panel before click');
+    await page.mouse.up();
+    assert.equal(await inPage.isChecked(), true);
+    assert.equal(await input.evaluate(node => node === document.activeElement), true);
     await input.fill('回声');
     assert.equal(await status.textContent(), '共 3 处匹配');
+    await status.click();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await form.getAttribute('data-search-phase'), 'open', 'clicking inside the search panel closed it');
     assert.equal(await page.evaluate(() => CSS.highlights.get('dock-search-match').size), 3);
     assert.equal(await details.evaluate(node => node.open), false);
     const before = await page.evaluate(() => ({ scroll: scrollY, entries: history.length, hash: location.hash }));
@@ -86,7 +97,7 @@ export async function testSearchScopes(browser, origin, axeSource) {
     await page.keyboard.press('Escape');
     await form.waitFor({ state: 'hidden' });
     assert.equal(await page.evaluate(() => CSS.highlights.has('dock-search-match')), false);
-    console.log('PASS 文内查找跨行内格式计数和高亮、上一处/下一处环绕、折叠区揭开、80ms/140ms 目录转场及焦点保持');
+    console.log('PASS 鼠标按住开关边缘时保持展开，切换后焦点仍在输入框；文内查找、高亮与目录转场');
 
     await page.setViewportSize({ width: 320, height: 740 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -128,11 +139,17 @@ export async function testSearchScopes(browser, origin, axeSource) {
     await trigger.click();
     assert.equal(await inPage.isDisabled(), true);
     assert.equal(await site.isChecked(), true);
+    const disabledBox = await inPage.boundingBox();
+    await page.mouse.click(disabledBox.x + disabledBox.width / 2, disabledBox.y + disabledBox.height / 2);
+    assert.equal(await form.getAttribute('data-search-phase'), 'open');
+    assert.equal(await site.isChecked(), true);
+    await form.getByRole('button', { name: '收起搜索' }).press('Tab');
+    await form.waitFor({ state: 'hidden' });
     console.log('PASS 320px 独立页面文内查找、减少动态效果及 axe，全站结果标记正文片段和页面链接');
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 
-  const fallback = await browser.newContext({ viewport: { width: 320, height: 740 }, reducedMotion: 'reduce' });
+  const fallback = await browser.newContext({ viewport: { width: 320, height: 740 }, reducedMotion: 'reduce', hasTouch: true, isMobile: true });
   try {
     await fallback.addInitScript(() => { Object.defineProperty(CSS, 'highlights', { value: undefined }); });
     const reader = await fallback.newPage();
@@ -141,8 +158,14 @@ export async function testSearchScopes(browser, origin, axeSource) {
     const field = find.locator('#dock-search-q');
     const body = reader.locator('.prose');
     const original = await body.textContent();
-    await reader.locator('[data-search-open]').click();
-    await find.getByRole('radio', { name: '文内' }).check();
+    await reader.locator('[data-search-open]').tap();
+    const touchScope = find.getByRole('radiogroup', { name: '搜索范围' });
+    for (const [name, right] of [['文内', true], ['全站', false], ['文内', true]]) {
+      const box = await touchScope.boundingBox();
+      await reader.touchscreen.tap(box.x + (right ? box.width - 1 : 1), box.y + box.height / 2);
+      assert.equal(await touchScope.getByRole('radio', { name }).isChecked(), true);
+      assert.equal(await find.getAttribute('data-search-phase'), 'open');
+    }
     await field.fill('回声');
     assert.equal(await find.getByRole('status').textContent(), '共 3 处匹配');
     assert.equal(await body.locator('mark.dock-search-match').count(), 4);
@@ -157,6 +180,6 @@ export async function testSearchScopes(browser, origin, axeSource) {
     await find.waitFor({ state: 'hidden' });
     assert.equal(await body.locator('mark.dock-search-match').count(), 0);
     assert.equal(await body.textContent(), original);
-    console.log('PASS 320px 长正文跳转、HTML 高亮回退和原文恢复');
+    console.log('PASS 模拟触屏点按开关两侧并保持展开、320px 长正文跳转、HTML 高亮回退和原文恢复');
   } finally { await fallback.close(); }
 }
