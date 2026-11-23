@@ -12,9 +12,7 @@ class UiAccessibility extends Accessibility {
         await Promise.all([customElements.whenDefined('site-dock'), customElements.whenDefined(search ? 'dock-search' : 'action-dialogs')]);
         document.querySelector(search ? '[data-search-open]' : '[data-comment-open]')?.click();
         if (kind === 'find') {
-          const scope = document.querySelector('#dock-search-form select');
-          scope.value = 'page';
-          scope.dispatchEvent(new Event('change', { bubbles: true }));
+          document.querySelector('#dock-search-form [data-search-scope] input[value="page"]')?.click();
           const input = document.querySelector('#dock-search-q');
           input.value = '观测';
           input.dispatchEvent(new Event('input', { bubbles: true }));

@@ -7,11 +7,11 @@ class DockSearch extends HTMLElement {
   private controller?: AbortController;
   private form!: HTMLFormElement;
   private input!: HTMLInputElement;
-  private scope!: HTMLSelectElement;
+  private scope!: Record<'site' | 'page', HTMLInputElement>;
   private findControls!: HTMLElement;
   private findStatus!: HTMLElement;
   private findButtons!: HTMLButtonElement[];
-  private preferredScope = 'site';
+  private preferredScope: 'site' | 'page' = 'site';
   private finder?: ReturnType<typeof bindInPageSearch>;
   private origin?: HTMLElement;
   private animations: Animation[] = [];
@@ -23,7 +23,11 @@ class DockSearch extends HTMLElement {
   connectedCallback() {
     this.controller?.abort(); this.controller = new AbortController(); const { signal } = this.controller;
     this.form = this.querySelector('form')!; this.input = this.form.querySelector('input')!;
-    this.scope = this.form.querySelector('[data-search-scope]')!;
+    const scopeGroup = this.form.querySelector('[data-search-scope]')!;
+    this.scope = {
+      site: scopeGroup.querySelector<HTMLInputElement>('input[value="site"]')!,
+      page: scopeGroup.querySelector<HTMLInputElement>('input[value="page"]')!,
+    };
     this.findControls = this.form.querySelector('[data-find-controls]')!;
     this.findStatus = this.findControls.querySelector('[data-find-status]')!;
     this.findButtons = [...this.findControls.querySelectorAll('button')];
@@ -41,8 +45,8 @@ class DockSearch extends HTMLElement {
       if (!document.dispatchEvent(new CustomEvent('sloray:before-editor-navigation', {cancelable:true}))) { this.restoreOpen(); return; }
       await this.close(false); void navigate(`/search?q=${encodeURIComponent(query)}`);
     }, { signal });
-    this.scope.addEventListener('change', () => {
-      this.preferredScope = this.scope.value;
+    scopeGroup.addEventListener('change', () => {
+      this.preferredScope = this.scope.page.checked ? 'page' : 'site';
       this.syncScope(); this.position();
     }, { signal });
     this.input.addEventListener('input', () => this.finder?.search(this.input.value), { signal });
@@ -79,13 +83,13 @@ class DockSearch extends HTMLElement {
 
   private syncScope() {
     const prose = document.querySelector<HTMLElement>('.reading-page .reading-content > .prose');
-    this.scope.options[1].disabled = !prose;
-    this.scope.value = prose ? this.preferredScope : 'site';
-    const inPage = this.scope.value === 'page';
-    this.form.dataset.scope = this.scope.value;
-    const label = inPage ? '在当前内容中查找' : '搜索文章和页面';
-    this.input.placeholder = label;
-    this.input.setAttribute('aria-label', label);
+    this.scope.page.disabled = !prose;
+    const scope = prose ? this.preferredScope : 'site';
+    this.scope[scope].checked = true;
+    this.form.dataset.scope = scope;
+    const inPage = scope === 'page';
+    this.input.placeholder = inPage ? '文内查找' : '全站搜索';
+    this.input.setAttribute('aria-label', inPage ? '在当前内容中查找' : '搜索文章和页面');
     this.findControls.hidden = !inPage;
     this.finder?.destroy();
     this.finder = undefined;
@@ -144,7 +148,7 @@ class DockSearch extends HTMLElement {
     const targetWidth = this.form.style.width;
     const animation = this.form.animate(mobile ? [{opacity:previous?.opacity ?? 0,translate:previous?.translate ?? '0 8px'},{opacity:1,translate:'0 0'}] : [{width:`${previous?.width ?? origin.offsetWidth}px`},{width:targetWidth}], {duration,easing,fill:'both'});
     animation.id = 'dock-search-enter'; this.animations = [animation];
-    if (!mobile) for (const element of this.form.querySelectorAll<HTMLElement>('input,select,[data-search-close],[data-find-controls]:not([hidden])')) {
+    if (!mobile) for (const element of this.form.querySelectorAll<HTMLElement>('#dock-search-q,[data-search-scope],[data-search-close],[data-find-controls]:not([hidden])')) {
       const fade = element.animate([{opacity:0},{opacity:1}], {
         duration:motionDuration(style,'--md-duration-short-4'), delay:motionDuration(style,'--md-duration-short-2'), easing,fill:'both',
       });

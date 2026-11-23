@@ -74,10 +74,10 @@ const links = [
     <div class="dock-search-row">
       <button type="submit" class="icon-button text" aria-label="执行搜索"><Icon name="search" /></button>
       <input id="dock-search-q" type="search" name="q" required maxlength="300" autocomplete="off" aria-label="搜索文章和页面" placeholder="搜索文章和页面" />
-      <select data-search-scope aria-label="搜索范围">
-        <option value="site">全站</option>
-        <option value="page">文内</option>
-      </select>
+      <div class="dock-search-scope" data-search-scope role="radiogroup" aria-label="搜索范围">
+        <label><input type="radio" name="dock-search-scope" value="site" checked /><span>全站</span></label>
+        <label><input type="radio" name="dock-search-scope" value="page" /><span>文内</span></label>
+      </div>
       <button type="button" class="icon-button text" data-search-close aria-label="收起搜索"><Icon name="close" /></button>
     </div>
     <div class="dock-find-controls" data-find-controls hidden>

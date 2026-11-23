@@ -15,8 +15,10 @@ export async function testSearchScopes(browser, origin, axeSource) {
   page.on('pageerror', error => errors.push(error.message));
   const trigger = page.locator('[data-search-open]');
   const form = page.locator('#dock-search-form');
-  const input = form.locator('input');
-  const scope = form.getByRole('combobox', { name: '搜索范围' });
+  const input = form.locator('#dock-search-q');
+  const scope = form.getByRole('radiogroup', { name: '搜索范围' });
+  const site = scope.getByRole('radio', { name: '全站' });
+  const inPage = scope.getByRole('radio', { name: '文内' });
   const status = form.getByRole('status');
   const details = page.locator('.prose details');
   const prose = page.locator('.reading-content > .prose');
@@ -33,8 +35,19 @@ export async function testSearchScopes(browser, origin, axeSource) {
   try {
     await page.goto(origin + '/posts/search-acoustics');
     await trigger.click();
-    assert.equal(await scope.inputValue(), 'site');
-    await scope.selectOption('page');
+    assert.equal(await site.isChecked(), true);
+    await input.press('Tab');
+    assert.equal(await site.evaluate(node => node === document.activeElement), true);
+    await site.press('ArrowRight');
+    assert.equal(await inPage.isChecked(), true);
+    assert.equal(await inPage.evaluate(node => node === document.activeElement), true);
+    const scopeElement = await scope.elementHandle();
+    await page.waitForFunction(node => parseFloat(getComputedStyle(node, '::after').translate) === 100, scopeElement);
+    await inPage.press('ArrowLeft');
+    assert.equal(await site.isChecked(), true);
+    await page.waitForFunction(node => getComputedStyle(node, '::after').translate === 'none', scopeElement);
+    await scopeElement.dispose();
+    await site.press('ArrowRight');
     await input.fill('回声');
     assert.equal(await status.textContent(), '共 3 处匹配');
     assert.equal(await page.evaluate(() => CSS.highlights.get('dock-search-match').size), 3);
@@ -79,7 +92,11 @@ export async function testSearchScopes(browser, origin, axeSource) {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto(origin + '/search-tide-handbook');
     await trigger.click();
-    await scope.selectOption('page');
+    await inPage.check();
+    assert.equal(await scope.evaluate(node => getComputedStyle(node, '::after').transitionDuration), '0s');
+    const siteBox = await site.boundingBox();
+    const inPageBox = await inPage.boundingBox();
+    assert.ok(siteBox.width >= 48 && inPageBox.width >= 48 && siteBox.x < inPageBox.x);
     await input.fill('tokio::spawn');
     assert.equal(await status.textContent(), '共 1 处匹配');
     await input.press('Enter');
@@ -98,7 +115,7 @@ export async function testSearchScopes(browser, origin, axeSource) {
     await page.addScriptTag({ content: axeSource });
     const audit = await page.evaluate(() => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] } }));
     assert.deepEqual(audit.violations.map(item => ({ id: item.id, targets: item.nodes.map(node => node.target) })), []);
-    await scope.selectOption('site');
+    await site.check();
     await input.fill('Rust 潮汐');
     await input.press('Enter');
     await page.waitForURL('**/search?q=*');
@@ -109,7 +126,8 @@ export async function testSearchScopes(browser, origin, axeSource) {
     assert.equal(await results.filter({ hasText: '页面 · 部分匹配' }).getByRole('link', { name: '潮汐观测手册' }).getAttribute('href'), '/search-tide-handbook');
     assert.equal(await page.evaluate(() => CSS.highlights.has('dock-search-current')), false);
     await trigger.click();
-    assert.equal(await scope.locator('option[value=page]').isDisabled(), true);
+    assert.equal(await inPage.isDisabled(), true);
+    assert.equal(await site.isChecked(), true);
     console.log('PASS 320px 独立页面文内查找、减少动态效果及 axe，全站结果标记正文片段和页面链接');
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
@@ -120,11 +138,11 @@ export async function testSearchScopes(browser, origin, axeSource) {
     const reader = await fallback.newPage();
     await reader.goto(origin + '/posts/search-acoustics');
     const find = reader.locator('#dock-search-form');
-    const field = find.locator('input');
+    const field = find.locator('#dock-search-q');
     const body = reader.locator('.prose');
     const original = await body.textContent();
     await reader.locator('[data-search-open]').click();
-    await find.locator('select').selectOption('page');
+    await find.getByRole('radio', { name: '文内' }).check();
     await field.fill('回声');
     assert.equal(await find.getByRole('status').textContent(), '共 3 处匹配');
     assert.equal(await body.locator('mark.dock-search-match').count(), 4);
