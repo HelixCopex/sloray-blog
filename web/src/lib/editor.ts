@@ -53,7 +53,7 @@ export function bindEditor() {
     form.dataset.busy = 'true'; syncDock();
     try {
       const { prepareImageMetadata } = await import('./editor-images');
-      const prepared = await prepareImageMetadata(body.body_md);
+      const prepared = await prepareImageMetadata(body.body_md, { thumbnails: kind === 'posts' });
       body.body_md = prepared.markdown;
       const textarea = form.querySelector<HTMLTextAreaElement>('[name=body_md]')!;
       if (textarea.value !== body.body_md) { textarea.value = body.body_md; textarea.dispatchEvent(new Event('input', { bubbles: true })); }

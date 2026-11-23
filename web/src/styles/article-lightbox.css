@@ -45,5 +45,14 @@
 .article-lightbox-stage[data-moving] > img {
   will-change: transform;
 }
+.article-lightbox-stage > .image-error {
+  inset: auto auto max(1rem, env(safe-area-inset-bottom)) 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  padding: .5rem .75rem;
+  border-radius: var(--shape-small);
+  background: var(--surface-high);
+}
 :root:has(.article-lightbox-dialog:modal) { overflow: hidden; }
 :root:has(.article-lightbox-dialog:modal) [data-page-scrollbar] { visibility: hidden; }

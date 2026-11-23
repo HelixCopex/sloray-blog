@@ -336,6 +336,10 @@ async function testImmersiveEditor(page, origin) {
     headers: { 'access-control-allow-origin': 'https://unrelated.invalid' },
     body: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><path fill="#206090" d="M0 0h32v16H0z"/><path fill="#102030" d="M0 16h32v16H0z"/></svg>',
   }));
+  await page.route('**/test-editor-large.svg', route => route.fulfill({
+    contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="5000" height="2813"><rect width="100%" height="100%" fill="#206090"/></svg>',
+  }));
   for (const [kind, label] of [['posts', '文章'], ['pages', '页面']]) {
     await page.goto(`${origin}/admin/${kind}/new`);
     await page.locator('#editor[data-bound=true]').waitFor();
@@ -390,7 +394,8 @@ async function testImmersiveEditor(page, origin) {
     await page.waitForFunction(() => !document.querySelector('[data-immersive-moving]'));
     const attributes = kind === 'posts' ? '{width=64 height=64}' : '';
     const external = '![外链](https://palette-test.invalid/test-editor-palette.svg){width=32 height=32}';
-    await page.getByRole('textbox', { name: '正文', exact: true }).fill('# 可公开正文\n\n![占位测试](/test-editor-palette.svg)' + attributes + '\n\n' + external);
+    const large = kind === 'posts' ? '\n\n![超大图](/test-editor-large.svg){width=5000 height=2813}' : '';
+    await page.getByRole('textbox', { name: '正文', exact: true }).fill('# 可公开正文\n\n![占位测试](/test-editor-palette.svg)' + attributes + '\n\n' + external + large);
     await page.getByRole('button', { name: '编辑备注' }).click();
     await page.waitForFunction(() => document.querySelector('.editor-notes-slot').getAnimations().some(animation => animation.id === 'editor-disclosure'));
     await page.getByLabel('编辑备注（仅后台可见）').fill('这段只有编辑者可见');
@@ -405,9 +410,16 @@ async function testImmersiveEditor(page, origin) {
     const size = kind === 'posts' ? 64 : 32;
     assert.ok(published.body_md.includes(`{width=${size} height=${size} placeholder=#206090,#102030}`), published.body_md);
     assert.ok(published.body_md.includes(external), `external image without canvas access changed during save: ${published.body_md}`);
+    if (kind === 'posts') {
+      assert.match(published.body_md, /width=5000 height=2813 placeholder=#206090,#206090 thumbnail=webp:[A-Za-z0-9+/]+=*}/);
+      await page.goto(origin + '/posts/immersive-posts');
+      await page.getByRole('button', { name: '放大图片：超大图' }).waitFor();
+      assert.equal(await page.locator('img[data-full-image-src="/test-editor-large.svg"]').evaluate(img => img.naturalWidth), 640);
+    }
   }
   await page.unroute('**/test-editor-palette.svg');
-  console.log('PASS 320px 文章与页面沉浸弹簧、反转动量、单一图标、Esc、手机 Dock 保存发布、私有备注与图片占位渐变');
+  await page.unroute('**/test-editor-large.svg');
+  console.log('PASS 320px 文章与页面沉浸弹簧、反转动量、单一图标、Esc、手机 Dock 保存发布、私有备注、图片占位渐变与超大图缩略图');
 }
 
 function sampleImmersive(surface) {

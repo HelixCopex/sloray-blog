@@ -1,6 +1,8 @@
+import { exceeds4k, gradientThumbnail, thumbnailSource } from './image-thumbnails';
+
 /** Image attributes belong to body_md and travel with articles, pages and revisions. */
 export interface ImageDimensions { width: number; height: number }
-export interface ContentImage { url: string; start: number; end: number; width?: number; height?: number; placeholder?: string }
+export interface ContentImage { url: string; start: number; end: number; width?: number; height?: number; placeholder?: string; thumbnail?: string }
 interface Node {
   type: string; tagName?: string; value?: string; url?: string; identifier?: string;
   position?: { start: { offset?: number }; end: { offset?: number } };
@@ -27,10 +29,11 @@ export function imageDimensions() {
         if (url && start !== undefined && end !== undefined) {
           const image: ContentImage = { url, start, end };
           const next = parent.children![index + 1];
-          const suffix = next?.type === 'text' && /^\{width=(\d+) height=(\d+)(?: placeholder=(#[\da-f]{6},#[\da-f]{6}))?\}/i.exec(source.slice(end));
-          if (suffix && validDimensions(Number(suffix[1]), Number(suffix[2]))) {
+          const suffix = next?.type === 'text' && /^\{width=(\d+) height=(\d+)(?: placeholder=(#[\da-f]{6},#[\da-f]{6}))?(?: thumbnail=([^\s}]+))?\}/i.exec(source.slice(end));
+          if (suffix && next.value?.startsWith(suffix[0]) && validDimensions(Number(suffix[1]), Number(suffix[2]))) {
             image.width = Number(suffix[1]); image.height = Number(suffix[2]); image.end += suffix[0].length;
             if (suffix[3]) image.placeholder = suffix[3].toLowerCase();
+            if (suffix[4]) image.thumbnail = suffix[4];
             node.data = { ...node.data, hProperties: { ...node.data?.hProperties, width: image.width, height: image.height } };
             next.value = next.value!.slice(suffix[0].length);
           }
@@ -50,7 +53,8 @@ export function imageFrames() {
   return (tree: Node, file: File) => {
     const allowed = new Map<number, string>();
     const images = file.data.astro?.frontmatter?.contentImages as ContentImage[] | undefined;
-    const placeholders = new Map(images?.map(image => [image.start, image.placeholder]));
+    const attributes = new Map(images?.map(image => [image.start, image]));
+    const defer = file.data.astro?.frontmatter?.deferLargeImages;
     function visit(parent: Node) {
       parent.children?.forEach((node, index) => {
         if (node.type === 'element' && node.tagName === 'img' && typeof node.properties?.src === 'string') {
@@ -59,16 +63,31 @@ export function imageFrames() {
           const width = Number(node.properties.width), height = Number(node.properties.height);
           const sized = validDimensions(width, height);
           const styles = sized ? [`--image-aspect:${width}/${height}`, `--image-width:${width}px`] : [];
-          const placeholder = offset === undefined ? undefined : placeholders.get(offset);
+          const metadata = offset === undefined ? undefined : attributes.get(offset);
+          const placeholder = metadata?.placeholder;
           if (placeholder) {
             const [top, bottom] = placeholder.split(',');
             styles.push(`--image-placeholder-top:${top}`, `--image-placeholder-bottom:${bottom}`);
           }
           node.properties = { ...node.properties, decoding: 'async', loading: 'lazy', ...(sized ? { width, height } : {}) };
+          const children: Node[] = [node];
+          if (defer && sized && exceeds4k(width, height) && typeof node.properties.src === 'string' && node.properties.src) {
+            const original = { ...node, properties: { ...node.properties } };
+            const candidate = metadata?.thumbnail && thumbnailSource(metadata.thumbnail);
+            const thumb = candidate === original.properties.src ? undefined : candidate;
+            const fallback = gradientThumbnail(width, height);
+            node.properties.dataFullImageSrc = node.properties.src;
+            node.properties.src = thumb || fallback;
+            delete node.properties.srcSet;
+            delete node.properties.sizes;
+            if (thumb) node.properties.dataFallbackPreview = fallback;
+            else node.properties.dataImagePreview = '';
+            children.push({ type: 'element', tagName: 'noscript', children: [original] });
+          }
           parent.children![index] = {
             type: 'element', tagName: 'focus-image', position: node.position,
             properties: { className: ['image-frame'], ...(sized ? {} : { 'data-unsized': '' }), ...(styles.length ? { style: styles.join(';') } : {}) },
-            children: [node],
+            children,
           };
         } else visit(node);
       });

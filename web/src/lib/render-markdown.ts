@@ -48,11 +48,11 @@ export async function renderMarkdown(markdown: string): Promise<string> {
 }
 export function renderEditorPreview(markdown: string) {
   // A native textarea exposes LF offsets even when the stored source uses CRLF.
-  return renderArticle(markdown.replace(/\r\n?/g, '\n'), false, true);
+  return renderArticle(markdown.replace(/\r\n?/g, '\n'), false, { editorPreview: true });
 }
 /** SSR 目录使用同一次清洗后的渲染结果，标题与锚点始终一致。 */
-export async function renderArticle(markdown: string, groupSections = false, editorPreview = false) {
-  const result = await (await processor).render(markdown, editorPreview ? { frontmatter: { editorPreview } } : undefined);
+export async function renderArticle(markdown: string, groupSections = false, frontmatter: { editorPreview?: boolean; deferLargeImages?: boolean } = {}) {
+  const result = await (await processor).render(markdown, { frontmatter });
   const rendered = insertFormulas(result.code, result.metadata.frontmatter.formulas as string[] | undefined);
   const marker = `<!--${readingBreak}-->`;
   const group = '<div class="reading-section">';

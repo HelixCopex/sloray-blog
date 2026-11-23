@@ -39,6 +39,73 @@ async function streamingImage(page) {
   };
 }
 
+async function testDeferredOriginal(page, origin, png) {
+  const response = Promise.withResolvers();
+  let originalRequests = 0, failedRequests = 0;
+  await page.route('**/lightbox-preview.png', route => route.fulfill({ contentType: 'image/png', body: png }));
+  await page.route('**/lightbox-original.svg', async route => {
+    originalRequests++;
+    await response.promise;
+    await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="19200" height="10800"><rect width="100%" height="100%" fill="royalblue"/></svg>' });
+  });
+  await page.route('**/lightbox-failed.svg', route => { failedRequests++; return route.fulfill({ status: 404 }); });
+  const dialog = page.getByRole('dialog', { name: '图片灯箱' });
+  const stage = dialog.locator('.article-lightbox-stage');
+  const zoom = page.getByRole('button', { name: '放大图片：超大图' });
+  const preview = '.prose img[data-full-image-src="/lightbox-original.svg"]';
+  const holdOpening = () => zoom.evaluate(button => {
+    button.click();
+    const animation = document.querySelector('dialog:modal img').getAnimations().find(item => item.id === 'article-lightbox');
+    animation.pause();
+    animation.currentTime = 100;
+  });
+
+  try {
+    await page.goto(origin + '/posts/image-deferred');
+    await zoom.waitFor();
+    assert.equal(await page.locator(preview).getAttribute('src'), '/lightbox-preview.png');
+    assert.deepEqual([originalRequests, failedRequests], [0, 0]);
+    await holdOpening();
+    assert.equal(await dialog.locator('img').getAttribute('src'), '/lightbox-preview.png');
+    // Hold the animation beyond its usual duration to catch a time-based request.
+    await page.waitForTimeout(300);
+    assert.equal(originalRequests, 0);
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(originalRequests, 0, 'closing during the entrance loaded the original');
+
+    await holdOpening();
+    const request = page.waitForRequest('**/lightbox-original.svg');
+    await dialog.locator('img').evaluate(node => node.getAnimations().find(item => item.id === 'article-lightbox').finish());
+    await request;
+    assert.equal(await dialog.locator('img').getAttribute('src'), '/lightbox-preview.png');
+    response.resolve();
+    await dialog.locator('img[src$="/lightbox-original.svg"]').waitFor();
+    assert.equal(await dialog.locator('img').evaluate(node => node.complete && node.naturalWidth === 19200), true);
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(await page.locator(preview).getAttribute('src'), '/lightbox-preview.png');
+    assert.equal(originalRequests, 1);
+
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const failure = page.waitForResponse('**/lightbox-failed.svg');
+    await page.getByRole('button', { name: '放大图片：没有缩略图' }).click();
+    await failure;
+    await stage.getByRole('img', { name: '图片加载失败：没有缩略图（IMG_LOAD_FAILED）' }).waitFor();
+    assert.equal(await dialog.locator('img[data-image-preview]').count(), 1);
+    assert.equal(await stage.getAttribute('aria-busy'), null);
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    console.log('PASS oversized image: thumbnail-only reading, deferred original request, decoded swap, early close, and gradient fallback with error code');
+  } finally {
+    response.resolve();
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.unroute('**/lightbox-preview.png');
+    await page.unroute('**/lightbox-original.svg');
+    await page.unroute('**/lightbox-failed.svg');
+  }
+}
+
 export async function testImageMotion(page, origin, audit) {
   await page.goto(origin);
   const stream = await streamingImage(page);
@@ -277,8 +344,17 @@ export async function testImageMotion(page, origin, audit) {
     await nativeImg.evaluate(node => node.decode());
     assert.deepEqual(await nativeImg.evaluate(node => [node.naturalWidth, getComputedStyle(node).filter]), [400, 'none']);
     assert.equal(await nativeImg.evaluate(node => getComputedStyle(node.parentElement, '::before').content), 'none');
+
+    await fallback.route('**/lightbox-original.svg', route => route.fulfill({ contentType: 'image/png', body: png }));
+    await fallback.goto(origin + '/posts/image-deferred');
+    const nativeOriginal = fallback.locator('noscript img[src="/lightbox-original.svg"]');
+    await nativeOriginal.scrollIntoViewIfNeeded();
+    await nativeOriginal.evaluate(node => node.decode());
+    assert.equal(await nativeOriginal.evaluate(node => node.naturalWidth), 400);
+    assert.equal(await fallback.locator('img[data-full-image-src="/lightbox-original.svg"]').isVisible(), false);
   } finally {
     await fallbackContext.close();
   }
   console.log('PASS image loading and lightbox: opaque palette before EOF, original image reused, fixed layout size, emphasized geometry and corner morph, keyboard focus, reduced motion and no JS');
+  await testDeferredOriginal(page, origin, png);
 }

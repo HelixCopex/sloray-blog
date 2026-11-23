@@ -1,6 +1,26 @@
 import { clientGet, type Session } from './api';
+import { exceeds4k, thumbnailSize, thumbnailTokenLimit } from './image-thumbnails';
 import { validDimensions, type ContentImage, type ImageDimensions } from './markdown-images';
 import type { components } from './schema';
+
+async function makeThumbnail(image: HTMLImageElement) {
+  const canvas = document.createElement('canvas');
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  try {
+    for (const edge of [undefined, 448]) {
+      const { width, height } = thumbnailSize(image.naturalWidth, image.naturalHeight, edge);
+      canvas.width = width;
+      canvas.height = height;
+      context.drawImage(image, 0, 0, width, height);
+      const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/webp', .7));
+      if (!blob || blob.type !== 'image/webp') return;
+      if (5 + Math.ceil(blob.size / 3) * 4 <= thumbnailTokenLimit) {
+        return 'webp:' + btoa(String.fromCharCode(...new Uint8Array(await blob.arrayBuffer())));
+      }
+    }
+  } catch { /* Canvas may be unreadable for third-party images. */ }
+}
 
 function sampleGradient(image: HTMLImageElement): string | undefined {
   const canvas = document.createElement('canvas');
@@ -50,8 +70,8 @@ function dimensionsOf(image?: HTMLImageElement): ImageDimensions | undefined {
 }
 
 /** AST offsets from the shared renderer keep fenced code, escaped images and references intact. */
-export async function prepareImageMetadata(markdown: string, { placeholdersOnly = false, signal }: { placeholdersOnly?: boolean; signal?: AbortSignal } = {}) {
-  if (!markdown.includes('!')) return { markdown, unresolved: 0, added: 0, fallback: 0 };
+export async function prepareImageMetadata(markdown: string, { backfill = false, thumbnails = false, signal }: { backfill?: boolean; thumbnails?: boolean; signal?: AbortSignal } = {}) {
+  if (!markdown.includes('!')) return { markdown, unresolved: 0, added: 0, thumbnailsAdded: 0, fallback: 0 };
   const session = await clientGet<Session>('/auth/session', { signal });
   const response = await fetch('/admin/preview', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': session.csrf_token }, body: JSON.stringify({ body_md: markdown }), signal });
   const result = await response.json();
@@ -59,10 +79,14 @@ export async function prepareImageMetadata(markdown: string, { placeholdersOnly 
   function absolute(url: string) {
     try { return new URL(url, location.href).href; } catch { return undefined; }
   }
-  const images = (result.images as ContentImage[]).filter(image => !image.placeholder).map(image => ({
-    image, url: absolute(image.url), sized: validDimensions(image.width, image.height),
-  }));
-  const missingDimensions = new Set(images.flatMap(({ url, sized }) => !placeholdersOnly && url && !sized ? [url] : []));
+  const images = (result.images as ContentImage[]).map(image => {
+    const sized = validDimensions(image.width, image.height);
+    const needsThumbnail = thumbnails && !image.thumbnail && (!sized || exceeds4k(image.width!, image.height!));
+    return { image, url: absolute(image.url), sized, needsThumbnail };
+  }).filter(({ image, needsThumbnail }) => !image.placeholder || needsThumbnail);
+  const missingDimensions = new Set(images.flatMap(({ url, sized }) => !backfill && url && !sized ? [url] : []));
+  const thumbnailUrls = new Set(images.flatMap(({ url, needsThumbnail }) => url && needsThumbnail ? [url] : []));
+  const declaredLargeUrls = new Set(images.flatMap(({ url, sized, needsThumbnail }) => url && sized && needsThumbnail ? [url] : []));
   const known = new Map<string, ImageDimensions>();
   if (missingDimensions.size) {
     // Metadata remains usable even if storage is temporarily unavailable or blocks a new request.
@@ -84,46 +108,64 @@ export async function prepareImageMetadata(markdown: string, { placeholdersOnly 
   // Palette extraction is optional. Bound the total wait for already sized images.
   const paletteDeadline = performance.now() + 2500;
   async function inspect(url: string) {
+    function needsThumbnail(image: HTMLImageElement) {
+      return thumbnailUrls.has(url) && (declaredLargeUrls.has(url) || exceeds4k(image.naturalWidth, image.naturalHeight));
+    }
     const preview = previews.get(url);
     let dimensions = known.get(url) ?? dimensionsOf(preview);
     let placeholder = preview && sampleGradient(preview);
-    const remaining = placeholdersOnly ? 8000 : paletteDeadline - performance.now();
+    let thumbnail = preview && needsThumbnail(preview) ? await makeThumbnail(preview) : undefined;
+    const remaining = backfill ? 8000 : paletteDeadline - performance.now();
     if (!placeholder && remaining > 0) {
       const readable = await loadImage(url, remaining, true, signal);
       dimensions ??= dimensionsOf(readable);
-      if (readable) placeholder = sampleGradient(readable);
+      if (readable) {
+        placeholder ??= sampleGradient(readable);
+        if (needsThumbnail(readable)) thumbnail ??= await makeThumbnail(readable);
+      }
     }
     if (!dimensions && missingDimensions.has(url)) dimensions = dimensionsOf(await loadImage(url, 8000, false));
-    return { dimensions, placeholder };
+    return { dimensions, placeholder, thumbnail };
   }
   const details = new Map<string, ReturnType<typeof inspect>>();
   let cursor = 0, unresolved = 0, added = 0;
-  const insertions: { offset: number; text: string }[] = [];
+  const insertions: { offset: number; text: string; trailing: string; thumbnail: string }[] = [];
   await Promise.all(Array.from({ length: Math.min(4, images.length) }, async () => {
     while (cursor < images.length) {
       signal?.throwIfAborted();
-      const { image, url, sized } = images[cursor++];
+      const { image, url, sized, needsThumbnail } = images[cursor++];
       if (!url) {
         if (!sized) unresolved++;
         continue;
       }
       let promise = details.get(url);
       if (!promise) { promise = inspect(url); details.set(url, promise); }
-      const { dimensions, placeholder } = await promise;
-      if (placeholdersOnly && !placeholder) continue;
-      const suffix = placeholder ? ` placeholder=${placeholder}` : '';
+      const { dimensions, placeholder, thumbnail } = await promise;
+      const addPalette = !image.placeholder && placeholder;
+      const addThumbnail = needsThumbnail && thumbnail ? ` thumbnail=${thumbnail}` : '';
+      if (backfill && !addPalette && !addThumbnail) continue;
+      const suffix = addPalette ? ` placeholder=${placeholder}` : '';
       if (sized) {
-        if (placeholder) insertions.push({ offset: image.end - 1, text: suffix });
+        const thumbnailLength = image.thumbnail ? ` thumbnail=${image.thumbnail}`.length : 0;
+        if (suffix || addThumbnail) insertions.push({ offset: image.end - 1 - thumbnailLength, text: suffix, trailing: '', thumbnail: addThumbnail });
       } else if (dimensions) {
         const { width, height } = dimensions;
-        insertions.push({ offset: image.end, text: `{width=${width} height=${height}${suffix}}` });
+        insertions.push({ offset: image.end, text: `{width=${width} height=${height}${suffix}`, trailing: '}', thumbnail: addThumbnail });
       } else {
         unresolved++;
         continue;
       }
-      if (placeholder) added++;
+      if (addPalette) added++;
     }
   }));
-  for (const { offset, text } of insertions.sort((a, b) => b.offset - a.offset)) markdown = `${markdown.slice(0, offset)}${text}${markdown.slice(offset)}`;
-  return { markdown, unresolved, added, fallback: images.length - added };
+  const encoder = new TextEncoder();
+  let thumbnailBudget = 512_000 - encoder.encode(markdown).length - insertions.reduce((sum, item) => sum + item.text.length + item.trailing.length, 0);
+  let thumbnailsAdded = 0;
+  for (const { offset, text, trailing, thumbnail } of insertions.sort((a, b) => b.offset - a.offset)) {
+    const optional = thumbnail.length <= thumbnailBudget ? thumbnail : '';
+    if (optional) thumbnailsAdded++;
+    thumbnailBudget -= optional.length;
+    markdown = `${markdown.slice(0, offset)}${text}${optional}${trailing}${markdown.slice(offset)}`;
+  }
+  return { markdown, unresolved, added, thumbnailsAdded, fallback: images.filter(({ image }) => !image.placeholder).length - added };
 }

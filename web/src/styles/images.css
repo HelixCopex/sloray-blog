@@ -1,6 +1,17 @@
 @layer components {
   .image-frame { --image-surface: var(--surface-high); display: block; position: relative; overflow: hidden; isolation: isolate; width: min(100%, var(--image-width, 100%)); aspect-ratio: var(--image-aspect, 16 / 9); border-radius: var(--shape-large); background: var(--image-surface); }
   .image-frame > img { display: block; position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; object-fit: contain; border-radius: inherit; margin: 0; }
+  :is(.image-frame, .article-lightbox-stage) {
+    --image-preview-gradient: linear-gradient(180deg,
+      color-mix(in oklab, var(--image-placeholder-top, var(--surface-container)) 46%, var(--image-surface, var(--surface-high))),
+      color-mix(in oklab, var(--image-placeholder-bottom, var(--surface)) 46%, var(--image-surface, var(--surface-high))));
+  }
+  img[data-image-preview] { background-image: var(--image-preview-gradient); }
+  @media (scripting: none) {
+    .image-frame > img[data-full-image-src] { display: none; }
+    .image-frame > noscript { position: absolute; inset: 0; }
+    .image-frame > noscript > img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: inherit; margin: 0; }
+  }
   .image-frame[data-state=loading] > img { color: transparent; }
   .image-frame:is([data-state=replacing], [data-state=error]) > img { visibility: hidden; }
   .image-error {
@@ -37,9 +48,7 @@
       z-index: 1;
       pointer-events: none;
       background-color: var(--image-surface);
-      background-image: linear-gradient(180deg,
-        color-mix(in oklab, var(--image-placeholder-top, var(--surface-container)) 46%, var(--image-surface)),
-        color-mix(in oklab, var(--image-placeholder-bottom, var(--surface)) 46%, var(--image-surface)));
+      background-image: var(--image-preview-gradient);
     }
     .image-frame[data-state=ready]::before { opacity: 0; visibility: hidden; }
   }

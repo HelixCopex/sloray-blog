@@ -75,7 +75,8 @@ test('SSR writes use the selected upstream once and preserve the submitted CSRF 
   } finally { globalThis.fetch = original; }
 });
 const headingsUrl = await compile('markdown');
-const imagesUrl = await compile('markdown-images');
+const thumbnailsUrl = await compile('image-thumbnails');
+const imagesUrl = await compile('markdown-images', { "'./image-thumbnails'": JSON.stringify(thumbnailsUrl) });
 const markdown = await import(await compile('render-markdown', {
   "'./markdown-math'": JSON.stringify(await compile('markdown-math', {
     "'katex'": JSON.stringify(import.meta.resolve('katex')),
@@ -331,6 +332,20 @@ test('image attributes reject invalid dimensions and executable destinations', a
   const untrusted = await markdown.renderArticle('![图](/a.webp){width=400 height=200 placeholder=#555555,url(https://example.com/a.png)}');
   assert.equal(untrusted.images[0].placeholder, undefined);
   assert.doesNotMatch(untrusted.code, /--image-placeholder-/);
+});
+test('only oversized article images use the thumbnail and defer the original', async () => {
+  const source = '![大图](/large.png){width=19200 height=10800 thumbnail=/preview.png}\n\n'
+    + '![普通](/standard.png){width=3840 height=2160 thumbnail=/unused.png}\n\n'
+    + '![旧图](/old.png){width=19200 height=10800 thumbnail=javascript%3Aalert%281%29}';
+  const preview = await markdown.renderArticle(source);
+  assert.match(preview.code, /<img [^>]*src="\/large.png"/);
+  assert.doesNotMatch(preview.code, /data-full-image-src/);
+  const article = await markdown.renderArticle(source, false, { deferLargeImages: true });
+  assert.match(article.code, /<img [^>]*src="\/preview.png"[^>]*data-full-image-src="\/large.png"/);
+  assert.match(article.code, /<noscript><img [^>]*src="\/large.png"/);
+  assert.match(article.code, /<img [^>]*src="\/standard.png"/);
+  assert.match(article.code, /<img [^>]*src="data:image\/svg\+xml,[^"]+"[^>]*data-full-image-src="\/old.png"[^>]*data-image-preview/);
+  assert.doesNotMatch(article.code, /javascript|\/unused.png/);
 });
 test('upload diagnostics omit signatures, credentials and raw unknown failures', () => {
   const result = upload.describeUploadFailure(new Error('secret-token'), {stage:'原图',origin:'https://blog.example',contentType:'image/png',sizeBytes:10,uploadUrl:'https://objects.example/key?X-Amz-Credential=SECRET&X-Amz-Signature=PRIVATE',headers:{Authorization:'PRIVATE'}});

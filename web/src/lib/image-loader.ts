@@ -1,4 +1,4 @@
-type ImageError = 'IMG_LOAD_FAILED' | 'IMG_DECODE_FAILED';
+import { createImageError, type ImageError } from './image-error';
 
 /** Keep the placeholder until the current image is fully decoded. */
 class FocusImage extends HTMLElement {
@@ -80,30 +80,18 @@ class FocusImage extends HTMLElement {
 
   private fail(img: HTMLImageElement, code: ImageError) {
     if (this.dataset.state === 'error' || (!img.hasAttribute('src') && !img.srcset)) return;
+    if (img.dataset.fallbackPreview && !img.hasAttribute('data-image-preview')) {
+      img.dataset.imagePreview = '';
+      img.src = img.dataset.fallbackPreview;
+      return;
+    }
     this.generation++;
     cancelAnimationFrame(this.frame);
     this.dataset.state = 'error';
     if (this.classList.contains('dock-favicon-frame')) return; // The Dock already has a home icon fallback.
 
-    const notice = document.createElement('span');
-    notice.className = 'image-error';
-    notice.setAttribute('role', 'img');
-    const alt = img.alt.trim();
-    notice.setAttribute('aria-label', `图片加载失败${alt ? `：${alt}` : ''}（${code}）`);
-    const svgNamespace = 'http://www.w3.org/2000/svg';
-    const icon = document.createElementNS(svgNamespace, 'svg');
-    icon.setAttribute('class', 'icon');
-    icon.setAttribute('viewBox', '0 0 24 24');
-    icon.setAttribute('aria-hidden', 'true');
-    const symbol = document.createElementNS(svgNamespace, 'use');
-    symbol.setAttribute('href', '#mi-warning');
-    icon.append(symbol);
-    const label = document.createElement('span');
-    label.setAttribute('aria-hidden', 'true');
-    label.textContent = code;
-    notice.append(icon, label);
-    this.notice = notice;
-    this.append(notice);
+    this.notice = createImageError(img, code);
+    this.append(this.notice);
   }
 
   disconnectedCallback() {

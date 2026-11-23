@@ -1,3 +1,4 @@
+import { createImageError } from './image-error';
 import { motionDuration } from './motion-tokens';
 
 interface SourcePicture {
@@ -58,8 +59,11 @@ class ArticleLightbox extends HTMLElement {
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const triggers = new Map<HTMLElement, HTMLButtonElement>();
     let source: SourcePicture | undefined, opener: HTMLButtonElement | undefined;
+    let original: HTMLImageElement | undefined;
+    let error: HTMLElement | undefined;
     let motion: Animation | undefined, mask: Animation | undefined, scrim: Animation | undefined;
     let closing = false;
+    let ratio = 1;
 
     function clearMotion() {
       motion?.cancel();
@@ -69,9 +73,44 @@ class ArticleLightbox extends HTMLElement {
       delete stage.dataset.moving;
     }
 
+    async function showOriginal() {
+      const current = source;
+      const src = current?.image.dataset.fullImageSrc;
+      if (!src || original || !dialog.open || closing) return;
+      const full = original = new Image();
+      full.alt = current.image.alt;
+      full.decoding = 'async';
+      full.referrerPolicy = current.image.referrerPolicy;
+      stage.setAttribute('aria-busy', 'true');
+      full.src = src;
+      try {
+        await full.decode();
+        if (original === full) current.image.replaceWith(full);
+      } catch {
+        if (original === full) {
+          error = createImageError(full, full.naturalWidth ? 'IMG_DECODE_FAILED' : 'IMG_LOAD_FAILED');
+          stage.append(error);
+        }
+      } finally {
+        if (original === full) stage.removeAttribute('aria-busy');
+      }
+    }
+
+    function restoreThumbnail() {
+      if (!original) return;
+      if (original.parentElement === stage && source) moveImage(source.image, stage, original);
+      original.remove();
+      original.removeAttribute('src');
+      original = undefined;
+      error?.remove();
+      error = undefined;
+      stage.removeAttribute('aria-busy');
+    }
+
     function settle(restoreFocus = true) {
       clearMotion();
-      if (!closing) return;
+      if (!closing) { void showOriginal(); return; }
+      restoreThumbnail();
       if (source) {
         const { image, home } = source;
         if (home.parentElement) moveImage(image, home.parentElement, home);
@@ -113,13 +152,21 @@ class ArticleLightbox extends HTMLElement {
       source = rememberSource(image, parent);
       opener = trigger;
       const thumbnail = source.thumbnail();
-      const ratio = image.naturalWidth / image.naturalHeight;
+      ratio = image.dataset.fullImageSrc
+        ? Number(image.getAttribute('width')) / Number(image.getAttribute('height'))
+        : image.naturalWidth / image.naturalHeight;
       stage.style.setProperty('--lightbox-ratio', String(ratio));
+      if (image.hasAttribute('data-image-preview')) {
+        const originalStyle = getComputedStyle(parent);
+        for (const property of ['--image-placeholder-top', '--image-placeholder-bottom', '--image-surface']) {
+          stage.style.setProperty(property, originalStyle.getPropertyValue(property));
+        }
+      }
       moveImage(image, stage);
       dialog.showModal();
       const viewport = stage.getBoundingClientRect();
       const fullscreen = image.getBoundingClientRect();
-      if (reduced.matches) return;
+      if (reduced.matches) { void showOriginal(); return; }
       animate(image, { bounds: containedPicture(thumbnail, ratio), clip: clipPicture(thumbnail, viewport, source.radius) },
         { bounds: fullscreen, clip: clipPicture(fullscreen, viewport) }, 0);
     }
@@ -127,6 +174,7 @@ class ArticleLightbox extends HTMLElement {
     function dismiss() {
       if (closing || !dialog.open || !source) return;
       closing = true;
+      restoreThumbnail();
       if (reduced.matches || !source.home.parentElement?.checkVisibility()) { settle(); return; }
       const { image, radius } = source;
       const thumbnail = source.thumbnail();
@@ -135,7 +183,7 @@ class ArticleLightbox extends HTMLElement {
       const clip = getComputedStyle(stage).clipPath;
       const opacity = Number(getComputedStyle(dialog, '::backdrop').opacity);
       animate(image, { bounds, clip: clip === 'none' ? clipPicture(bounds, viewport) : clip }, {
-        bounds: containedPicture(thumbnail, image.naturalWidth / image.naturalHeight),
+        bounds: containedPicture(thumbnail, ratio),
         clip: clipPicture(thumbnail, viewport, radius),
       }, opacity);
     }

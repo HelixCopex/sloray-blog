@@ -76,6 +76,17 @@ CDN zone/token 成对可选；未配置时公开图使用 no-cache，避免无�
 灯箱使用 250ms 的 `md.sys.motion.easing.emphasized`，借用正文中的图片节点，以固定布局尺寸
 和变换铺满视口可容纳的最大范围。独立裁剪层将圆角同步过渡为直角。
 再次点击图片、点击空白区域或按 Esc 可返回，焦点回到原触发位置。
+
+公开文章的正文图片长边超过 3840px 时，正文只加载缩略图。编辑器在保存文章时尝试生成
+长边不超过 640px 的 WebP，随正文保存。旧文章可在文章管理页批量补全。例如可手动指定
+`![说明](/photo.jpg){width=19200 height=10800 thumbnail=/photo-small.webp}`。
+外部缩略图地址使用 `encodeURIComponent` 编码后填入 `thumbnail`。读取不到图像像素、
+正文没有缩略图属性或缩略图失效时，显示图片占位渐变，同样可以放大查看。
+
+灯箱用缩略图播放展开动画，结束后才请求 Markdown 中的原图地址。原图完整解码后替换缩略图。
+加载失败时保留预览并显示错误码，再次打开可重试。禁用 JavaScript 时，正文由浏览器原生加载原图。
+没有宽高属性的旧图片需要补全尺寸后才会进入此流程。
+
 查看 worker journal 与 outbox 的任务 ID、次数、available_at 排查。
 若原图已在私有桶、公开桶无 WebP 且任务 attempts=0，先检查 worker 是否运行：
 `serve` 仅提供 API，不消费 outbox。本地推荐 `./scripts/dev-start.sh` 一起启动 API、
