@@ -13,6 +13,7 @@ class DockSearch extends HTMLElement {
   private findStatus!: HTMLElement;
   private findButtons!: HTMLButtonElement[];
   private preferredScope: 'site' | 'page' = 'site';
+  private pageQuery?: string;
   private finder?: ReturnType<typeof bindInPageSearch>;
   private origin?: HTMLElement;
   private animations: Animation[] = [];
@@ -25,6 +26,7 @@ class DockSearch extends HTMLElement {
     this.controller?.abort(); this.controller = new AbortController(); const { signal } = this.controller;
     this.form = this.querySelector('form')!; this.input = this.form.querySelector('input')!;
     const scopeGroup = this.form.querySelector<HTMLElement>('[data-search-scope]')!;
+    const clear = this.form.querySelector<HTMLButtonElement>('[data-search-clear]')!;
     this.scope = {
       site: scopeGroup.querySelector<HTMLInputElement>('input[value="site"]')!,
       page: scopeGroup.querySelector<HTMLInputElement>('input[value="page"]')!,
@@ -47,9 +49,16 @@ class DockSearch extends HTMLElement {
       if (!document.dispatchEvent(new CustomEvent('sloray:before-editor-navigation', {cancelable:true}))) { this.restoreOpen(); return; }
       await this.close(false); void navigate(`/search?q=${encodeURIComponent(query)}`);
     }, { signal });
-    scopeGroup.addEventListener('pointerdown', event => {
-      // Keep the input focused so the soft keyboard and popover stay in place until the click.
-      if (event.button === 0 && document.activeElement === this.input) event.preventDefault();
+    for (const control of [scopeGroup, clear]) {
+      control.addEventListener('pointerdown', event => {
+        // Keep the input and soft keyboard active while clicking an inline control.
+        if (event.button === 0 && document.activeElement === this.input) event.preventDefault();
+      }, { signal });
+    }
+    clear.addEventListener('click', () => {
+      this.input.focus({ preventScroll: true });
+      this.input.value = '';
+      this.input.dispatchEvent(new Event('input', { bubbles: true }));
     }, { signal });
     scopeGroup.addEventListener('change', () => {
       this.preferredScope = this.scope.page.checked ? 'page' : 'site';
@@ -66,7 +75,6 @@ class DockSearch extends HTMLElement {
     for (const button of this.findButtons) {
       button.addEventListener('click', () => this.finder?.step(Number(button.dataset.findStep)), { signal });
     }
-    this.querySelector('[data-search-close]')!.addEventListener('click', () => void this.close(true), { signal });
     let pointerInsideForm = false;
     document.addEventListener('pointerdown', event => {
       pointerInsideForm = this.form.contains(event.target as Node);
@@ -150,7 +158,9 @@ class DockSearch extends HTMLElement {
     this.cancel(); this.origin?.removeAttribute('data-search-origin-hidden'); this.origin = origin;
     this.open = true; this.form.hidden = false; this.form.inert = false;
     if (this.form.hasAttribute('popover') && !this.form.matches(':popover-open')) this.form.showPopover();
-    if (!this.input.value) this.input.value = new URL(location.href).searchParams.get('q') ?? '';
+    const query = new URL(location.href).searchParams.get('q') ?? '';
+    if (!this.input.value && query !== this.pageQuery) this.input.value = query;
+    this.pageQuery = query;
     this.syncScope();
     this.position(); this.form.dataset.searchPhase = 'opening';
     origin.dataset.searchOriginHidden = ''; origin.setAttribute('aria-expanded', 'true');
@@ -161,7 +171,7 @@ class DockSearch extends HTMLElement {
     const targetWidth = this.form.style.width;
     const animation = this.form.animate(mobile ? [{opacity:previous?.opacity ?? 0,translate:previous?.translate ?? '0 8px'},{opacity:1,translate:'0 0'}] : [{width:`${previous?.width ?? origin.offsetWidth}px`},{width:targetWidth}], {duration,easing,fill:'both'});
     animation.id = 'dock-search-enter'; this.animations = [animation];
-    if (!mobile) for (const element of this.form.querySelectorAll<HTMLElement>('#dock-search-q,[data-search-scope],[data-search-close],[data-find-controls]:not([hidden])')) {
+    if (!mobile) for (const element of this.form.querySelectorAll<HTMLElement>('#dock-search-q,[data-search-scope],[data-search-clear],[data-find-controls]:not([hidden])')) {
       const fade = element.animate([{opacity:0},{opacity:1}], {
         duration:motionDuration(style,'--md-duration-short-4'), delay:motionDuration(style,'--md-duration-short-2'), easing,fill:'both',
       });

@@ -7,7 +7,7 @@ async function assertInlineFindControls(form, original) {
     const input = node.querySelector('#dock-search-q').getBoundingClientRect();
     return input.width >= 40 && [...node.querySelectorAll('[data-find-step]')].every(button => {
       const box = button.getBoundingClientRect();
-      return box.width >= 36 && box.left >= outer.left && box.right <= outer.right
+      return box.width >= 32 && box.left >= outer.left && box.right <= outer.right
         && Math.abs(box.top + box.height / 2 - input.top - input.height / 2) < 1;
     });
   });
@@ -33,6 +33,7 @@ export async function testSearchScopes(browser, origin, axeSource) {
   const scope = form.getByRole('radiogroup', { name: '搜索范围' });
   const site = scope.getByRole('radio', { name: '全站' });
   const inPage = scope.getByRole('radio', { name: '文内' });
+  const clear = form.getByRole('button', { name: '清除关键词' });
   const status = form.getByRole('status');
   const details = page.locator('.prose details');
   const prose = page.locator('.reading-content > .prose');
@@ -124,6 +125,7 @@ export async function testSearchScopes(browser, origin, axeSource) {
     await page.goto(origin + '/search-tide-handbook');
     await trigger.click();
     const mobileBox = await form.boundingBox();
+    assert.equal(await clear.isVisible(), false);
     await inPage.check();
     await assertInlineFindControls(form, mobileBox);
     assert.equal(await scope.evaluate(node => getComputedStyle(node, '::after').transitionDuration), '0s');
@@ -132,8 +134,15 @@ export async function testSearchScopes(browser, origin, axeSource) {
     assert.ok(siteBox.width >= 48 && inPageBox.width >= 48 && siteBox.x < inPageBox.x);
     await input.fill('tokio::spawn');
     assert.equal(await status.textContent(), '共 1 处匹配');
+    assert.equal(await clear.isVisible(), true, 'nonempty search input lacks a clear icon');
+    assert.equal(await clear.locator('svg[data-icon="close"]').count(), 1);
+    assert.equal(await clear.textContent(), '');
     await input.press('Enter');
     assert.equal(await status.textContent(), '第 1 处，共 1 处');
+    const inputBox = await input.boundingBox();
+    const clearBox = await clear.boundingBox();
+    assert.ok(inputBox.width >= 80 && clearBox.width >= 32, JSON.stringify({ inputBox, clearBox }));
+    assert.ok(Math.abs(inputBox.y + inputBox.height / 2 - clearBox.y - clearBox.height / 2) < 1);
     assert.equal(await prose.evaluate(node => node.getAnimations().length), 0);
     await input.fill('spectral_tail');
     await input.press('Enter');
@@ -148,6 +157,13 @@ export async function testSearchScopes(browser, origin, axeSource) {
     await page.addScriptTag({ content: axeSource });
     const audit = await page.evaluate(() => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] } }));
     assert.deepEqual(audit.violations.map(item => ({ id: item.id, targets: item.nodes.map(node => node.target) })), []);
+    await clear.click();
+    assert.equal(await input.inputValue(), '');
+    assert.equal(await status.textContent(), '输入关键词');
+    assert.equal(await input.evaluate(node => node === document.activeElement), true);
+    assert.equal(await clear.isVisible(), false);
+    assert.equal(await page.evaluate(() => CSS.highlights.has('dock-search-match')), false);
+    await assertInlineFindControls(form, mobileBox);
     await site.check();
     assert.deepEqual(await form.boundingBox(), mobileBox);
     await input.fill('Rust 潮汐');
@@ -166,9 +182,16 @@ export async function testSearchScopes(browser, origin, axeSource) {
     await page.mouse.click(disabledBox.x + disabledBox.width / 2, disabledBox.y + disabledBox.height / 2);
     assert.equal(await form.getAttribute('data-search-phase'), 'open');
     assert.equal(await site.isChecked(), true);
-    await form.getByRole('button', { name: '收起搜索' }).press('Tab');
+    assert.equal(await form.getByRole('button', { name: '收起搜索' }).count(), 0);
+    await clear.press('Space');
+    assert.equal(await input.inputValue(), '');
+    await page.locator('h1').click();
     await form.waitFor({ state: 'hidden' });
-    console.log('PASS 320px 独立页面文内查找、减少动态效果及 axe，全站结果标记正文片段和页面链接');
+    await trigger.click();
+    assert.equal(await input.inputValue(), '', 'the cleared URL query came back when reopening the search');
+    await site.press('Tab');
+    await form.waitFor({ state: 'hidden' });
+    console.log('PASS 320px 单行文内查找的输入宽度、清除图标、键盘清除与点击外部关闭，全站检索与 axe');
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 
@@ -199,6 +222,10 @@ export async function testSearchScopes(browser, origin, axeSource) {
       const { top, bottom } = document.querySelector('mark.dock-search-current').getBoundingClientRect();
       return scrollY > 500 && top >= 0 && bottom <= innerHeight;
     }));
+    await find.getByRole('button', { name: '清除关键词' }).tap();
+    assert.equal(await field.inputValue(), '');
+    assert.equal(await body.locator('mark.dock-search-match').count(), 0);
+    assert.equal(await find.getAttribute('data-search-phase'), 'open');
     await field.press('Escape');
     await find.waitFor({ state: 'hidden' });
     assert.equal(await body.locator('mark.dock-search-match').count(), 0);

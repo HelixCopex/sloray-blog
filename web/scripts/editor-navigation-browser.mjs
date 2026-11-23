@@ -52,7 +52,8 @@ export async function testEditorNavigation(page, origin, post) {
   page.once('dialog', dialog => dialog.dismiss());
   await page.getByRole('button',{name:'执行搜索',exact:true}).click(); await retained();
   assert.ok(await page.locator('#dock-search-form').evaluate(node => node.matches(':popover-open') && node.contains(document.activeElement)), 'cancelled search navigation lost its popover or focus');
-  await page.locator('[data-search-close]').click();
+  await page.locator('#dock-search-q').press('Escape');
+  await page.locator('#dock-search-form').waitFor({ state: 'hidden' });
   page.once('dialog', dialog => dialog.accept());
   await moved(() => page.getByRole('navigation', {name:'后台导航'}).getByRole('link', {name:'文章',exact:true}).click(), '/admin/posts');
   await moved(() => page.getByRole('link',{name:post.title,exact:true}).click(), `/admin/posts/${post.id}`);

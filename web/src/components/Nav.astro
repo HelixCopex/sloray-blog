@@ -74,6 +74,7 @@ const links = [
     <div class="dock-search-row">
       <button type="submit" class="icon-button text" aria-label="执行搜索"><Icon name="search" /></button>
       <input id="dock-search-q" type="search" name="q" required maxlength="300" autocomplete="off" aria-label="搜索文章和页面" placeholder="搜索文章和页面" />
+      <button type="button" class="icon-button text" data-search-clear aria-label="清除关键词" title="清除关键词"><Icon name="close" /></button>
       <div class="dock-find-controls" data-find-controls hidden>
         <span data-find-count aria-hidden="true"></span>
         <span role="status" data-find-status></span>
@@ -84,7 +85,6 @@ const links = [
         <label><input type="radio" name="dock-search-scope" value="site" checked /><span>全站</span></label>
         <label><input type="radio" name="dock-search-scope" value="page" /><span>文内</span></label>
       </div>
-      <button type="button" class="icon-button text" data-search-close aria-label="收起搜索"><Icon name="close" /></button>
     </div>
   </form>
 </dock-search>
