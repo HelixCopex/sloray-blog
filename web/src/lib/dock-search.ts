@@ -9,6 +9,7 @@ class DockSearch extends HTMLElement {
   private input!: HTMLInputElement;
   private scope!: Record<'site' | 'page', HTMLInputElement>;
   private findControls!: HTMLElement;
+  private findCount!: HTMLElement;
   private findStatus!: HTMLElement;
   private findButtons!: HTMLButtonElement[];
   private preferredScope: 'site' | 'page' = 'site';
@@ -29,6 +30,7 @@ class DockSearch extends HTMLElement {
       page: scopeGroup.querySelector<HTMLInputElement>('input[value="page"]')!,
     };
     this.findControls = this.form.querySelector('[data-find-controls]')!;
+    this.findCount = this.findControls.querySelector('[data-find-count]')!;
     this.findStatus = this.findControls.querySelector('[data-find-status]')!;
     this.findButtons = [...this.findControls.querySelectorAll('button')];
     if (!this.form.showPopover) this.form.removeAttribute('popover');
@@ -51,7 +53,7 @@ class DockSearch extends HTMLElement {
     }, { signal });
     scopeGroup.addEventListener('change', () => {
       this.preferredScope = this.scope.page.checked ? 'page' : 'site';
-      this.syncScope(); this.position();
+      this.syncScope();
     }, { signal });
     this.input.addEventListener('input', () => this.finder?.search(this.input.value), { signal });
     this.input.addEventListener('keydown', event => {
@@ -97,15 +99,18 @@ class DockSearch extends HTMLElement {
     this.scope[scope].checked = true;
     this.form.dataset.scope = scope;
     const inPage = scope === 'page';
-    this.input.placeholder = inPage ? '文内查找' : '全站搜索';
+    this.input.placeholder = inPage ? '查找' : '全站搜索';
     this.input.setAttribute('aria-label', inPage ? '在当前内容中查找' : '搜索文章和页面');
     this.findControls.hidden = !inPage;
     this.finder?.destroy();
     this.finder = undefined;
     if (!prose || !inPage) return;
     this.finder = bindInPageSearch(prose, (count, current) => {
+      const hasQuery = Boolean(this.input.value.trim());
       const message = current >= 0 ? `第 ${current + 1} 处，共 ${count} 处`
-        : this.input.value.trim() ? `共 ${count} 处匹配` : '输入关键词';
+        : hasQuery ? `共 ${count} 处匹配` : '输入关键词';
+      this.findCount.textContent = current >= 0 ? `${current + 1}/${count}` : hasQuery ? String(count) : '';
+      this.findCount.title = hasQuery ? message : '';
       if (this.findStatus.textContent !== message) this.findStatus.textContent = message;
       for (const button of this.findButtons) button.disabled = count === 0;
     });
@@ -130,15 +135,14 @@ class DockSearch extends HTMLElement {
     const anchorLeft = rect.left + (rect.width - origin.offsetWidth) / 2;
     const anchorTop = rect.top + (rect.height - origin.offsetHeight) / 2;
     const boxWidth = mobile ? Math.min(448, width - 24) : Math.min(384, left + width - anchorLeft - 12);
-    const rowHeight = mobile ? 56 : origin.offsetHeight;
-    const boxHeight = rowHeight + this.findControls.offsetHeight;
+    const boxHeight = mobile ? 56 : origin.offsetHeight;
     const dockTop = this.closest('site-dock')!.querySelector('.dock-panel')!.getBoundingClientRect().top;
     Object.assign(this.form.style, {
       left: `${mobile ? left + (width - boxWidth) / 2 : anchorLeft}px`,
       top: `${mobile ? Math.max(top + 12, Math.min(dockTop - boxHeight - 12, top + height - boxHeight - 12)) : anchorTop}px`,
       width: `${boxWidth}px`, height: `${boxHeight}px`,
     });
-    this.form.style.setProperty('--search-row-height', `${rowHeight}px`);
+    this.form.style.setProperty('--search-row-height', `${boxHeight}px`);
   }
 
   private show(origin: HTMLElement) {

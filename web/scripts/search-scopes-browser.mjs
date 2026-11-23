@@ -1,5 +1,19 @@
 import assert from 'node:assert/strict';
 
+async function assertInlineFindControls(form, original) {
+  assert.deepEqual(await form.boundingBox(), original, 'switching scope resized or moved the search panel');
+  const aligned = await form.evaluate(node => {
+    const outer = node.getBoundingClientRect();
+    const input = node.querySelector('#dock-search-q').getBoundingClientRect();
+    return input.width >= 40 && [...node.querySelectorAll('[data-find-step]')].every(button => {
+      const box = button.getBoundingClientRect();
+      return box.width >= 36 && box.left >= outer.left && box.right <= outer.right
+        && Math.abs(box.top + box.height / 2 - input.top - input.height / 2) < 1;
+    });
+  });
+  assert.equal(aligned, true, 'find controls are outside the input row');
+}
+
 export async function testSearchScopes(browser, origin, axeSource) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'no-preference' });
   await context.addInitScript(() => {
@@ -35,11 +49,14 @@ export async function testSearchScopes(browser, origin, axeSource) {
   try {
     await page.goto(origin + '/posts/search-acoustics');
     await trigger.click();
+    await page.locator('#dock-search-form[data-search-phase=open]').waitFor();
+    const desktopBox = await form.boundingBox();
     assert.equal(await site.isChecked(), true);
     await input.press('Tab');
     assert.equal(await site.evaluate(node => node === document.activeElement), true);
     await site.press('ArrowRight');
     assert.equal(await inPage.isChecked(), true);
+    await assertInlineFindControls(form, desktopBox);
     assert.equal(await inPage.evaluate(node => node === document.activeElement), true);
     const scopeElement = await scope.elementHandle();
     await page.waitForFunction(node => parseFloat(getComputedStyle(node, '::after').translate) === node.firstElementChild.getBoundingClientRect().width, scopeElement);
@@ -58,7 +75,9 @@ export async function testSearchScopes(browser, origin, axeSource) {
     assert.equal(await input.evaluate(node => node === document.activeElement), true);
     await input.fill('回声');
     assert.equal(await status.textContent(), '共 3 处匹配');
-    await status.click();
+    const count = form.locator('[data-find-count]');
+    assert.equal(await count.textContent(), '3');
+    await count.click();
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert.equal(await form.getAttribute('data-search-phase'), 'open', 'clicking inside the search panel closed it');
     assert.equal(await page.evaluate(() => CSS.highlights.get('dock-search-match').size), 3);
@@ -70,6 +89,7 @@ export async function testSearchScopes(browser, origin, axeSource) {
     assert.equal(await prose.evaluate(node => node.getAnimations().find(animation => animation.id === 'chapter-away').effect.getTiming().duration), 80);
     await settleJump();
     assert.equal(await status.textContent(), '第 1 处，共 3 处');
+    assert.equal(await count.textContent(), '1/3');
     assert.equal(await page.evaluate(() => [...CSS.highlights.get('dock-search-current')][0].toString()), '回声');
     assert.equal(await input.evaluate(node => document.activeElement === node), true);
 
@@ -103,7 +123,9 @@ export async function testSearchScopes(browser, origin, axeSource) {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto(origin + '/search-tide-handbook');
     await trigger.click();
+    const mobileBox = await form.boundingBox();
     await inPage.check();
+    await assertInlineFindControls(form, mobileBox);
     assert.equal(await scope.evaluate(node => getComputedStyle(node, '::after').transitionDuration), '0s');
     const siteBox = await site.boundingBox();
     const inPageBox = await inPage.boundingBox();
@@ -127,6 +149,7 @@ export async function testSearchScopes(browser, origin, axeSource) {
     const audit = await page.evaluate(() => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] } }));
     assert.deepEqual(audit.violations.map(item => ({ id: item.id, targets: item.nodes.map(node => node.target) })), []);
     await site.check();
+    assert.deepEqual(await form.boundingBox(), mobileBox);
     await input.fill('Rust 潮汐');
     await input.press('Enter');
     await page.waitForURL('**/search?q=*');
