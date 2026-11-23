@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
 import { defaultTheme, themeCss, previewHtml, backgroundCss } from '../src/lib/theme.mjs';
 import { mediaMarkdown } from '../src/lib/media-markdown.mjs';
+import { timelineEntries } from '../src/lib/post-dates.mjs';
 import './media-upload-batch.test.mjs';
 const require = createRequire(import.meta.url);
 const codeUrl = code => 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
@@ -15,6 +16,19 @@ async function compile(name, replacements = {}) {
   for (const [from,to] of Object.entries(replacements)) source = source.replaceAll(from,to);
   return codeUrl(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText);
 }
+test('timeline dates show month and day and mark only Shanghai year changes, including across pages', () => {
+  const posts = [
+    '2025-01-02T00:00:00Z', '2024-12-31T16:00:00Z', '2024-12-31T15:59:59Z', '2024-02-29T00:00:00Z', '2022-06-09T00:00:00Z',
+  ].map(published_at => ({ published_at }));
+  const entries = timelineEntries(posts);
+  assert.deepEqual(entries.map(({ date }) => date.monthDay), ['01/02', '01/01', '12/31', '02/29', '06/09']);
+  assert.deepEqual(entries.filter(entry => entry.startsYear).map(entry => entry.date.year), ['2024', '2022']);
+  assert.equal(entries[1].date.full, '2025/01/01');
+  for (let split = 1; split < entries.length; split++) {
+    assert.deepEqual(timelineEntries(posts.slice(split), entries[split - 1].date.year), entries.slice(split));
+  }
+  assert.deepEqual(timelineEntries([]), []);
+});
 test('timeline cover masks share the same cubic across each gap and follow the visible text', async () => {
   const { timelineMasks } = await import(await compile('timeline-curve'));
   const card = (top, height, inkRight) => ({

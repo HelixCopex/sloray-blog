@@ -1,7 +1,7 @@
 ---
+import { postDate } from '../../lib/post-dates.mjs';
 interface Props { value?: string | null }
 const { value } = Astro.props;
+const date = postDate(value);
 ---
-{value && <time datetime={value}>{new Date(value).toLocaleDateString('zh-CN', {
-  timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
-})}</time>}
+{date && <time datetime={value}>{date.full}</time>}

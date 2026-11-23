@@ -1,6 +1,6 @@
 ---
 import PostCard from '../components/PostCard.astro';
-import PostDate from '../components/ui/PostDate.astro';
+import { timelineEntries } from '../lib/post-dates.mjs';
 import PageDirectory from '../components/PageDirectory.astro';
 import WidgetRegion from '../components/islands/WidgetRegion.astro';
 import { defaultTheme, homeRows } from '../lib/theme.mjs';
@@ -16,6 +16,13 @@ let page: PostPage = { items: [], next_cursor: null };
 let unavailable = false;
 try { page = await serverGet<PostPage>(`/posts?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`); }
 catch { unavailable = true; }
+const entries = timelineEntries(page.items, cursor && Astro.url.searchParams.get('previous_year'));
+const nextPage = new URLSearchParams();
+if (page.next_cursor) {
+  nextPage.set('cursor', page.next_cursor);
+  const year = entries.at(-1)?.date?.year;
+  if (year) nextPage.set('previous_year', year);
+}
 Astro.response.headers.set('Cache-Control', 'no-store');
 ---
 <BaseLayout title="静线数据库">
@@ -33,13 +40,16 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             : page.items.length === 0 ? <p class="muted">还没有已发布的文章。</p>
             : <cover-timeline>
               <ol class="post-list post-timeline" role="list">
-                {page.items.map(post => <li>
-                  <PostDate value={post.published_at} />
-                  <PostCard post={post} heading={hasHero ? 'h3' : 'h2'} showDate={false} />
-                </li>)}
+                {entries.map(({ post, date, startsYear }) => <>
+                  {startsYear && date && <li class="timeline-year"><time datetime={date.year}>{date.year}</time></li>}
+                  <li>
+                    {date && <time datetime={post.published_at} title={date.full} aria-label={date.full}>{date.monthDay}</time>}
+                    <PostCard post={post} heading={hasHero ? 'h3' : 'h2'} showDate={false} />
+                  </li>
+                </>)}
               </ol>
             </cover-timeline>}
-          {page.next_cursor && <a class="button-link tonal" href={`/?cursor=${encodeURIComponent(page.next_cursor)}#posts`}>下一页</a>}
+          {page.next_cursor && <a class="button-link tonal" href={`/?${nextPage}#posts`}>下一页</a>}
         </section>}
     </li>)}
   </ol>

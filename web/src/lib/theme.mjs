@@ -1,4 +1,6 @@
 /** Pure theme presentation helpers shared by SSR, preview and tests. */
+import { timelineEntries } from './post-dates.mjs';
+
 export const defaultTheme = {
   schema_version: 1, name: '静线 · Material', description: '默认 Material 3 主题',
   palette: 'blue', font: 'sans', css: '',
@@ -60,15 +62,18 @@ export function previewHtml(theme, styles, appearance = 'light', icons = '', ori
   } catch {}
   const postsHeading = hasHero ? 'h2' : 'h1', cardHeading = hasHero ? 'h3' : 'h2';
   const samplePosts = [
-    ['2026-10-09', '一次安静的阅读', '记下重读一本书时，在页边留下的几行笔记。'],
-    ['2026-10-05', '把想法写下来', '从第一份草稿到定稿的写作记录。'],
-    ['2026-09-28', '分享一段旅程', '沿途的停靠点和步行路线。'],
+    { published_at: '2026-10-09', title: '一次安静的阅读', summary: '记下重读一本书时，在页边留下的几行笔记。' },
+    { published_at: '2026-10-05', title: '把想法写下来', summary: '从第一份草稿到定稿的写作记录。' },
+    { published_at: '2025-12-28', title: '分享一段旅程', summary: '沿途的停靠点和步行路线。' },
   ];
   function previewRow(row) {
     if (row.kind === 'hero') return `<section class="hero"><h1>${esc(row.title || l.hero_title || '静线数据库')}</h1>${l.hero_description ? `<p>${esc(l.hero_description)}</p>` : ''}</section>`;
     if (row.kind === 'pages') return '<section><h2>页面</h2><ul class="page-directory"><li><a href="#">关于</a></li></ul></section>';
     if (row.kind === 'posts') {
-      const entries = samplePosts.map(([date, title, summary]) => `<li><time datetime="${date}">${date.replaceAll('-', '/')}</time><article class="post-card card-filled"><div class="post-card-inner"><div class="post-card-text"><${cardHeading} class="post-card-title"><a href="#">${title}</a></${cardHeading}><p class="post-card-summary">${summary}</p><p class="post-card-meta">作者</p></div></div></article></li>`);
+      const entries = timelineEntries(samplePosts).map(({ post, date, startsYear }) => {
+        const marker = startsYear ? `<li class="timeline-year"><time datetime="${date.year}">${date.year}</time></li>` : '';
+        return `${marker}<li><time datetime="${post.published_at}" title="${date.full}" aria-label="${date.full}">${date.monthDay}</time><article class="post-card card-filled"><div class="post-card-inner"><div class="post-card-text"><${cardHeading} class="post-card-title"><a href="#">${post.title}</a></${cardHeading}><p class="post-card-summary">${post.summary}</p><p class="post-card-meta">作者</p></div></div></article></li>`;
+      });
       return `<section id="posts"><${postsHeading}>${esc(row.title || '文章')}</${postsHeading}><ol class="post-list post-timeline">${entries.join('')}</ol></section>`;
     }
     const heading = row.title ? 'h3' : 'h2';

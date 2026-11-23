@@ -51,7 +51,7 @@ function paint(cards: HTMLElement[]) {
 class CoverTimeline extends HTMLElement {
   private cleanup?: () => void;
   connectedCallback() {
-    if (!('ResizeObserver' in window) || !this.querySelector('li:has(.post-thumbnail) + li .post-thumbnail')) return;
+    if (!('ResizeObserver' in window) || this.querySelectorAll('.post-thumbnail').length < 2) return;
     const cards = [...this.querySelectorAll<HTMLElement>('.post-card')];
     const events = new AbortController();
     let pending = 0;

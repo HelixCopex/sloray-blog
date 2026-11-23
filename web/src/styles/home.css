@@ -7,7 +7,7 @@
   .hero p { max-inline-size: 60ch; margin: .75rem 0 0; color: var(--fg-muted); }
   .home-row #posts > :is(h1, h2) { margin: 0 0 1.25rem; font-weight: 700; }
 
-  /* Each publication date anchors one stop. The last stop ends the connector. */
+  /* Both dates and year markers sit on the same continuous axis. */
   cover-timeline { display: block; }
   .post-list.post-timeline { display: block; margin: 0 0 1.5rem; }
   .post-timeline > li {
@@ -36,12 +36,22 @@
     border-radius: var(--shape-full);
     background: var(--primary);
   }
-  .post-timeline > li > time { color: var(--fg-muted); font-size: .875rem; line-height: 1.4rem; font-variant-numeric: tabular-nums; }
+  .post-timeline > li > time { color: var(--fg-muted); font-family: var(--font-mono); font-size: .875rem; line-height: 1.4rem; font-variant-numeric: tabular-nums; }
+  .post-timeline > .timeline-year > time { color: var(--fg); font-size: 1rem; font-weight: 700; }
+  .post-timeline > .timeline-year::after {
+    box-sizing: border-box;
+    width: .75rem;
+    height: .75rem;
+    inset-inline-start: calc(var(--axis) - .375rem);
+    inset-block-start: calc(var(--stop) - .375rem);
+    border: 2px solid var(--primary);
+    background: var(--surface);
+  }
   @media (min-width: 48rem) {
     .post-timeline > li {
-      --axis: 6.5rem;
+      --axis: 4.5rem;
       --stop: 2rem;
-      grid-template-columns: 5.5rem minmax(0, 1fr);
+      grid-template-columns: 3.5rem minmax(0, 1fr);
       gap: 2rem;
       padding-inline-start: 0;
     }
