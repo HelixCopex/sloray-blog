@@ -33,5 +33,23 @@
     .image-frame[data-state=loading] > img { filter: blur(24px); }
     .image-frame[data-state=ready] > img { transition: filter var(--md-duration-long-2) var(--md-easing-emphasized-decelerate); }
   }
+  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+    .image-frame:not(.dock-favicon-frame):is([data-state=loading], [data-state=replacing])::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: linear-gradient(110deg,
+        transparent 24%,
+        color-mix(in srgb, var(--surface) 15%, transparent) 40%,
+        color-mix(in srgb, var(--primary) 20%, transparent) 53%,
+        transparent 76%);
+      animation: image-loading-wave 1.6s ease-in-out 120ms infinite backwards;
+    }
+  }
+  @keyframes image-loading-wave {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(100%); }
+  }
   @media (forced-colors: active) { .image-frame { border: 1px solid CanvasText; } }
 }

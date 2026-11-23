@@ -62,10 +62,11 @@ CDN zone/token 成对可选；未配置时公开图使用 no-cache，避免无�
 
 公开正文、封面、编辑预览、媒体缩略图和 favicon 使用同一个加载控件。图片按预留尺寸
 显示，浏览器能渐进解码时，已收到的图像内容会以高斯模糊显示，完整解码后再按 MD3 曲线
-变清晰。没有可绘制内容时显示底色。图片失败时在原位置显示警告图标和错误码，
+变清晰。没有可绘制内容时显示底色。加载期间，除 Dock favicon 外，主题色光带扫过图框。
+图片失败时在原位置显示警告图标和错误码，
 `IMG_LOAD_FAILED` 表示浏览器报告加载失败，`IMG_DECODE_FAILED` 表示加载后解码失败。
 这些是控件错误码，浏览器的图片事件不提供 HTTP 状态。Dock 的 favicon 失败时继续显示主页图标。
-系统“减少动态效果”关闭模糊和过渡，禁用 JavaScript 仍可使用浏览器原生图片显示。
+系统“减少动态效果”关闭光带、模糊和过渡，禁用 JavaScript 仍可使用浏览器原生图片显示。
 查看 worker journal 与 outbox 的任务 ID、次数、available_at 排查。
 若原图已在私有桶、公开桶无 WebP 且任务 attempts=0，先检查 worker 是否运行：
 `serve` 仅提供 API，不消费 outbox。本地推荐 `./scripts/dev-start.sh` 一起启动 API、

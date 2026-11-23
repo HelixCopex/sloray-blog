@@ -51,6 +51,7 @@ export async function testImageMotion(page, origin, audit) {
   const paragraph = page.getByText('占位之后的正文。', { exact: true });
 
   try {
+    await page.emulateMedia({ colorScheme: 'dark' });
     await page.evaluate(() => { window.__imageNavigation = true; });
     await page.getByRole('link', { name: '图像加载指南', exact: true }).click();
     await page.waitForURL('**/posts/image-focus');
@@ -61,6 +62,22 @@ export async function testImageMotion(page, origin, audit) {
     const paragraphBefore = await paragraph.boundingBox();
     assert.ok(Math.abs(before.width / before.height - 2) < .01, 'loading box lost its stored ratio');
     assert.deepEqual(await img.evaluate(node => [node.loading, node.naturalWidth, getComputedStyle(node).filter]), ['lazy', 0, 'blur(24px)']);
+
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal(await frame.evaluate(node => getComputedStyle(node, '::after').animationName), 'none');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const sweep = await frame.evaluate(node => {
+      const wave = node.getAnimations({ subtree: true }).find(animation => animation.animationName === 'image-loading-wave');
+      const { duration, delay } = wave.effect.getTiming();
+      wave.pause();
+      const offsets = [0, .5, 1].map(progress => {
+        wave.currentTime = delay + duration * progress;
+        return new DOMMatrix(getComputedStyle(node, '::after').transform).m41;
+      });
+      wave.currentTime = 0;
+      return offsets;
+    });
+    assert.deepEqual(sweep, [-before.width, 0, -before.width], 'loading wave did not sweep across the dark image frame and restart');
 
     stream.start();
     await page.waitForFunction(() => {
@@ -78,9 +95,11 @@ export async function testImageMotion(page, origin, audit) {
     }, screenshot.toString('base64'));
     assert.ok(red > 150 && green < 60 && blue < 60, `received JPEG pixels were covered: ${red}/${green}/${blue}`);
     assert.deepEqual(await img.evaluate(node => [node.complete, getComputedStyle(node).filter]), [false, 'blur(24px)']);
+    await frame.evaluate(node => node.getAnimations({ subtree: true }).find(animation => animation.animationName === 'image-loading-wave').play());
 
     stream.finish();
     await frame.and(page.locator('[data-state=ready]')).waitFor();
+    assert.equal(await frame.evaluate(node => getComputedStyle(node, '::after').animationName), 'none');
     const focus = await img.evaluate(node => {
       const transition = node.getAnimations().find(animation => animation.transitionProperty === 'filter');
       transition.pause();
@@ -98,6 +117,7 @@ export async function testImageMotion(page, origin, audit) {
 
     await portrait.scrollIntoViewIfNeeded();
     await portrait.getByRole('img', { name: '图片加载失败：竖图（IMG_LOAD_FAILED）' }).waitFor();
+    assert.equal(await portrait.evaluate(node => getComputedStyle(node, '::after').animationName), 'none');
     assert.equal(await portrait.locator('.image-error').textContent(), 'IMG_LOAD_FAILED');
     assert.equal(await portrait.locator('.image-error use').getAttribute('href'), '#mi-warning');
     const portraitBox = await portrait.boundingBox();
@@ -160,7 +180,7 @@ export async function testImageMotion(page, origin, audit) {
     }
   } finally {
     stream.close();
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.emulateMedia({ colorScheme: null, reducedMotion: 'no-preference' });
     await page.unroute('**/test-focus.png');
     await page.unroute('**/test-portrait.png');
     await page.unroute('**/test-recovery.png*');
@@ -178,5 +198,5 @@ export async function testImageMotion(page, origin, audit) {
   } finally {
     await fallbackContext.close();
   }
-  console.log('PASS image loading: visible blurred JPEG bytes before EOF, MD3 focus, stable geometry, load and decode errors, srcset recovery, cached cover failure, reduced motion and no JS');
+  console.log('PASS image loading: dark-mode wave, visible blurred JPEG bytes before EOF, MD3 focus, stable geometry, load and decode errors, srcset recovery, cached cover failure, reduced motion and no JS');
 }
