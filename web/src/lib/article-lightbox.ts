@@ -1,12 +1,50 @@
 import { motionDuration } from './motion-tokens';
 
-function measurePicture(image: HTMLImageElement): Keyframe {
-  const { x, y, width, height } = image.getBoundingClientRect();
+interface SourcePicture {
+  image: HTMLImageElement;
+  home: Comment;
+  thumbnail: () => DOMRect;
+  radius: string;
+}
+
+function rememberSource(image: HTMLImageElement, parent: HTMLElement): SourcePicture {
+  const initial = parent.getBoundingClientRect();
+  const picture = image.getBoundingClientRect();
+  const home = document.createComment('article image');
+  image.before(home);
   return {
-    left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px`,
-    right: 'auto', bottom: 'auto', margin: '0px', borderRadius: getComputedStyle(image).borderRadius,
+    image, home, radius: getComputedStyle(image).borderRadius,
+    thumbnail() {
+      const { x, y, width, height } = parent.getBoundingClientRect();
+      const scaleX = width / initial.width, scaleY = height / initial.height;
+      return new DOMRect(x + (picture.x - initial.x) * scaleX, y + (picture.y - initial.y) * scaleY,
+        picture.width * scaleX, picture.height * scaleY);
+    },
   };
 }
+
+function moveImage(image: HTMLImageElement, parent: HTMLElement, before: Node | null = null) {
+  if ('moveBefore' in parent && typeof parent.moveBefore === 'function' && image.isConnected === parent.isConnected) {
+    parent.moveBefore(image, before);
+  } else {
+    parent.insertBefore(image, before);
+  }
+}
+
+function containedPicture(box: DOMRect, ratio: number) {
+  const width = Math.min(box.width, box.height * ratio), height = width / ratio;
+  return new DOMRect(box.x + (box.width - width) / 2, box.y + (box.height - height) / 2, width, height);
+}
+
+function clipPicture(box: DOMRect, stage: DOMRect, radius = '0px') {
+  return `inset(${box.y - stage.y}px ${stage.right - box.right}px ${stage.bottom - box.bottom}px ${box.x - stage.x}px round ${radius})`;
+}
+
+function transformPicture(base: DOMRect, box: DOMRect) {
+  return `translate(${box.x - base.x}px, ${box.y - base.y}px) scale(${box.width / base.width}, ${box.height / base.height})`;
+}
+
+interface MotionFrame { bounds: DOMRect; clip: string }
 
 class ArticleLightbox extends HTMLElement {
   private unbind?: () => void;
@@ -14,72 +52,92 @@ class ArticleLightbox extends HTMLElement {
   connectedCallback() {
     const article = this.closest('article')!;
     const dialog = this.querySelector('dialog')!;
-    const picture = dialog.querySelector('img')!;
+    const stage = dialog.querySelector<HTMLElement>('.article-lightbox-stage')!;
     const controller = new AbortController();
     const { signal } = controller;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const triggers = new Map<HTMLElement, HTMLButtonElement>();
-    let source: HTMLImageElement | undefined, opener: HTMLButtonElement | undefined;
-    let motion: Animation | undefined, scrim: Animation | undefined;
+    let source: SourcePicture | undefined, opener: HTMLButtonElement | undefined;
+    let motion: Animation | undefined, mask: Animation | undefined, scrim: Animation | undefined;
     let closing = false;
 
     function clearMotion() {
       motion?.cancel();
+      mask?.cancel();
       scrim?.cancel();
-      motion = scrim = undefined;
+      motion = mask = scrim = undefined;
+      delete stage.dataset.moving;
     }
 
     function settle(restoreFocus = true) {
       clearMotion();
       if (!closing) return;
+      if (source) {
+        const { image, home } = source;
+        if (home.parentElement) moveImage(image, home.parentElement, home);
+        else image.remove();
+        home.remove();
+      }
       if (dialog.open) dialog.close();
-      picture.removeAttribute('src');
       source = undefined;
       closing = false;
       if (restoreFocus && opener?.checkVisibility()) opener.focus({ preventScroll: true });
       opener = undefined;
     }
 
-    function animate(from: Keyframe, to: Keyframe, opacity: number) {
+    function animate(image: HTMLImageElement, from: MotionFrame, to: MotionFrame, opacity: number) {
       clearMotion();
+      stage.dataset.moving = '';
+      const base = image.getBoundingClientRect();
       const style = getComputedStyle(dialog);
       const timing: KeyframeAnimationOptions = {
         duration: motionDuration(style, '--md-duration-medium-1'),
-        easing: style.getPropertyValue('--md-easing-standard').trim(),
+        easing: style.getPropertyValue('--md-easing-emphasized').trim(),
         fill: 'both',
       };
-      const transition = picture.animate([from, to], { ...timing, id: 'article-lightbox' });
+      // Rasterize the picture at its final CSS size. Animate its position and the mask independently.
+      const transition = image.animate([{ transform: transformPicture(base, from.bounds) }, { transform: transformPicture(base, to.bounds) }],
+        { ...timing, id: 'article-lightbox' });
       motion = transition;
+      mask = stage.animate([{ clipPath: from.clip }, { clipPath: to.clip }], { ...timing, id: 'article-lightbox-clip' });
       scrim = dialog.animate([{ opacity }, { opacity: closing ? 0 : 1 }], {
         ...timing, pseudoElement: '::backdrop',
       });
-      scrim.startTime = transition.startTime = document.timeline.currentTime;
+      scrim.startTime = mask.startTime = transition.startTime = document.timeline.currentTime;
       transition.onfinish = () => { if (motion === transition) settle(); };
     }
 
     function show(image: HTMLImageElement, trigger: HTMLButtonElement) {
-      if (dialog.open || !image.naturalWidth || document.querySelector('dialog:modal')) return;
-      source = image;
+      const parent = image.parentElement;
+      if (!parent || dialog.open || !image.naturalWidth || !image.naturalHeight || document.querySelector('dialog:modal')) return;
+      source = rememberSource(image, parent);
       opener = trigger;
-      picture.alt = image.alt;
-      picture.width = image.naturalWidth;
-      picture.height = image.naturalHeight;
-      picture.referrerPolicy = image.referrerPolicy;
-      picture.style.setProperty('--lightbox-ratio', String(image.naturalWidth / image.naturalHeight));
-      picture.src = image.currentSrc || image.src;
-      const from = measurePicture(image);
+      const thumbnail = source.thumbnail();
+      const ratio = image.naturalWidth / image.naturalHeight;
+      stage.style.setProperty('--lightbox-ratio', String(ratio));
+      moveImage(image, stage);
       dialog.showModal();
-      if (!reduced.matches) animate(from, measurePicture(picture), 0);
+      const viewport = stage.getBoundingClientRect();
+      const fullscreen = image.getBoundingClientRect();
+      if (reduced.matches) return;
+      animate(image, { bounds: containedPicture(thumbnail, ratio), clip: clipPicture(thumbnail, viewport, source.radius) },
+        { bounds: fullscreen, clip: clipPicture(fullscreen, viewport) }, 0);
     }
 
     function dismiss() {
       if (closing || !dialog.open || !source) return;
       closing = true;
-      if (reduced.matches || !source.checkVisibility()) { settle(); return; }
-      const from = measurePicture(picture);
-      const to = measurePicture(source);
+      if (reduced.matches || !source.home.parentElement?.checkVisibility()) { settle(); return; }
+      const { image, radius } = source;
+      const thumbnail = source.thumbnail();
+      const viewport = stage.getBoundingClientRect();
+      const bounds = image.getBoundingClientRect();
+      const clip = getComputedStyle(stage).clipPath;
       const opacity = Number(getComputedStyle(dialog, '::backdrop').opacity);
-      animate(from, to, opacity);
+      animate(image, { bounds, clip: clip === 'none' ? clipPicture(bounds, viewport) : clip }, {
+        bounds: containedPicture(thumbnail, image.naturalWidth / image.naturalHeight),
+        clip: clipPicture(thumbnail, viewport, radius),
+      }, opacity);
     }
 
     for (const frame of article.querySelectorAll<HTMLElement>('.reading-header > focus-image, .prose focus-image')) {
@@ -109,6 +167,7 @@ class ArticleLightbox extends HTMLElement {
     observer.observe(article, { attributes: true, subtree: true, attributeFilter: ['data-state'] });
     dialog.addEventListener('click', dismiss, { signal });
     dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(); }, { signal });
+    dialog.addEventListener('dragstart', event => event.preventDefault(), { signal });
     reduced.addEventListener('change', () => { if (reduced.matches) settle(); }, { signal });
     window.addEventListener('resize', () => settle(), { signal });
     this.unbind = () => {

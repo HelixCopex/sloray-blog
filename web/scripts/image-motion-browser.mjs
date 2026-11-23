@@ -120,6 +120,7 @@ export async function testImageMotion(page, origin, audit) {
 
     const zoom = frame.getByRole('button', { name: '放大图片：横图' });
     const lightbox = page.getByRole('dialog', { name: '图片灯箱' });
+    const original = await img.elementHandle();
     await zoom.focus();
     const thumbnail = await img.evaluate(node => {
       const { x, y, width, height } = node.getBoundingClientRect();
@@ -128,23 +129,35 @@ export async function testImageMotion(page, origin, audit) {
     await zoom.press('Enter');
     await lightbox.waitFor();
     const enlarged = lightbox.getByRole('img', { name: '横图' });
+    assert.ok(await enlarged.evaluate((node, original) => node === original, original), 'lightbox created another image');
     const motion = await enlarged.evaluate(node => {
       const animation = node.getAnimations().find(item => item.id === 'article-lightbox');
+      const stage = node.parentElement;
+      const clip = stage.getAnimations().find(item => item.id === 'article-lightbox-clip');
       const { duration, easing } = animation.effect.getTiming();
       animation.pause();
+      clip.pause();
       function sample(time) {
-        animation.currentTime = time;
+        animation.currentTime = clip.currentTime = time;
         const { x, y, width, height } = node.getBoundingClientRect();
-        return { x, y, width, height, radius: parseFloat(getComputedStyle(node).borderRadius) };
+        const radius = Number(getComputedStyle(stage).clipPath.match(/round ([\d.]+)px/)?.[1] ?? 0);
+        return { x, y, width, height, radius, rasterWidth: node.offsetWidth };
       }
       const frames = Array.from({ length: 6 }, (_, index) => sample(duration * index / 5));
+      const segmentJoin = sample(duration * .166666);
+      const joinProgress = animation.effect.getComputedTiming().progress;
       animation.finish();
-      return { duration, easing, frames };
+      clip.finish();
+      return { duration, easing, frames, segmentJoin, joinProgress };
     });
-    assert.deepEqual([motion.duration, motion.easing], [250, 'cubic-bezier(0.2, 0, 0, 1)']);
+    assert.equal(motion.duration, 250);
+    assert.match(motion.easing, /^linear\(/);
+    assert.ok(Math.abs(motion.joinProgress - .4) < .001, 'lightbox did not follow the emphasized path');
+    assert.ok(motion.segmentJoin.width > thumbnail.width);
     const [start, expanding] = motion.frames;
     assert.ok(Object.keys(thumbnail).every(key => Math.abs(start[key] - thumbnail[key]) < .1), 'lightbox did not start at the actual thumbnail geometry');
     assert.ok(expanding.width > thumbnail.width && expanding.radius > 0 && expanding.radius < thumbnail.radius, 'picture corners did not square off as the image expanded');
+    assert.ok(motion.frames.every(frame => frame.rasterWidth === page.viewportSize().width), 'image layout resized during animation');
     assert.ok(motion.frames.slice(1).every((frame, index) => frame.width >= motion.frames[index].width
       && frame.radius <= motion.frames[index].radius), 'lightbox overshot its final shape');
     const view = page.viewportSize();
@@ -159,10 +172,12 @@ export async function testImageMotion(page, origin, audit) {
     assert.ok(await lightbox.evaluate(node => node === document.activeElement), 'lightbox did not take keyboard focus');
     await audit();
     await page.keyboard.press('Escape');
-    const returning = await enlarged.evaluate(node => node.getAnimations().find(item => item.id === 'article-lightbox').effect.getKeyframes());
-    assert.equal(returning[0].borderRadius, '0px');
-    assert.equal(returning.at(-1).borderRadius, `${thumbnail.radius}px`);
+    const returning = await enlarged.evaluate(node => node.parentElement.getAnimations().find(item => item.id === 'article-lightbox-clip').effect.getKeyframes());
+    assert.doesNotMatch(returning[0].clipPath, /round [1-9]/);
+    assert.ok(returning.at(-1).clipPath.includes(`round ${thumbnail.radius}px`));
     await lightbox.waitFor({ state: 'hidden' });
+    assert.ok(await img.evaluate((node, original) => node === original, original), 'lightbox did not return the original image');
+    await original.dispose();
     assert.ok(await zoom.evaluate(node => node === document.activeElement), 'lightbox did not return keyboard focus');
 
     const linkedZoom = page.getByRole('button', { name: '放大图片：带链接的图' });
@@ -265,5 +280,5 @@ export async function testImageMotion(page, origin, audit) {
   } finally {
     await fallbackContext.close();
   }
-  console.log('PASS image loading and lightbox: opaque palette before EOF, full viewport, non-overshooting size and corner morph, click dismissal, keyboard focus return, reduced motion and no JS');
+  console.log('PASS image loading and lightbox: opaque palette before EOF, original image reused, fixed layout size, emphasized geometry and corner morph, keyboard focus, reduced motion and no JS');
 }

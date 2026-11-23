@@ -25,15 +25,25 @@
   cursor: zoom-out;
 }
 .article-lightbox-dialog::backdrop { background: rgb(0 0 0 / .85); }
-.article-lightbox-picture {
+.article-lightbox-stage {
+  position: absolute;
+  inset: 0;
+}
+.article-lightbox-stage > img {
   position: absolute;
   inset: 0;
   margin: auto;
   inline-size: min(100%, calc(100dvh * var(--lightbox-ratio)));
+  max-inline-size: none;
+  max-block-size: none;
   block-size: auto;
   aspect-ratio: var(--lightbox-ratio);
   object-fit: contain;
   border-radius: 0;
+  transform-origin: 0 0;
+}
+.article-lightbox-stage[data-moving] > img {
+  will-change: transform;
 }
 :root:has(.article-lightbox-dialog:modal) { overflow: hidden; }
 :root:has(.article-lightbox-dialog:modal) [data-page-scrollbar] { visibility: hidden; }
