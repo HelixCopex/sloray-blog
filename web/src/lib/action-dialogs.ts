@@ -1,19 +1,22 @@
 import { clientWrite } from './api';
 import type { DockContext } from './dock-context';
 import { notify } from './toast';
-import { DialogMotion } from './dialog-motion';
+import { bindDialogMotion } from './dialog-motion';
 class ActionDialogs extends HTMLElement {
   private controller?: AbortController;
-  private motion?: DialogMotion;
+  private disposeMotion?: () => void;
   connectedCallback() {
     this.controller = new AbortController(); const { signal } = this.controller;
-    const motion = this.motion = new DialogMotion(this, signal);
     const comment = this.querySelector<HTMLDialogElement>('[data-comment-dialog]')!;
+    const motion = bindDialogMotion(comment, comment.querySelector<HTMLElement>('.action-dialog-content')!);
+    this.disposeMotion = motion.destroy;
+    const openComment = (origin = document.querySelector<HTMLElement>('[data-comment-open]') ?? undefined) => motion.open(origin);
     const form = comment.querySelector<HTMLFormElement>('form')!;
     const text = form.elements.namedItem('body_md') as HTMLTextAreaElement;
     const parent = form.elements.namedItem('parent_id') as HTMLSelectElement;
     const nickname = form.elements.namedItem('guest_name') as HTMLInputElement;
     let baseline = JSON.stringify([...new FormData(form)]), submitting = false;
+    const closeComment = () => { if (!submitting) motion.close(); };
     const dirty = () => JSON.stringify([...new FormData(form)]) !== baseline;
     const dockContext = (): DockContext => JSON.parse(document.querySelector<HTMLElement>('site-dock')?.dataset.context ?? '{"kind":"other"}');
     const approve = () => !submitting && (!dirty() || confirm('有尚未提交的评论，确定放弃并离开？'));
@@ -26,18 +29,19 @@ class ActionDialogs extends HTMLElement {
           const entries = JSON.parse(document.querySelector('[data-comment-parents]')?.textContent ?? '[]') as { id: string; label: string }[];
           entries.forEach(entry => parent.add(new Option(entry.label, entry.id)));
         }
-        motion.open(comment, button); (nickname.value ? text : nickname).focus();
+        openComment(button); (nickname.value ? text : nickname).focus();
       }
     }, { capture: true, signal });
     this.addEventListener('click', event => {
       const close = (event.target as Element).closest('[data-close-dialog]');
-      if (close) { if (submitting && close.closest('dialog') === comment) return; const dialog = close.closest<HTMLDialogElement>('dialog'); if (dialog) void motion.close(dialog); }
-      if (event.target instanceof HTMLDialogElement && !submitting) {
-        const rect = event.target.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) void motion.close(event.target);
+      if (close) closeComment();
+      if (event.target === comment) {
+        const rect = comment.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) closeComment();
       }
     }, { signal });
-    this.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (comment.open && !submitting) void motion.close(comment); } }, { signal });
-    comment.addEventListener('cancel', event => { event.preventDefault(); if (!submitting) void motion.close(comment); }, { signal });
+    this.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closeComment(); } }, { signal });
+    comment.addEventListener('cancel', event => { event.preventDefault(); closeComment(); }, { signal });
     // Astro treats preventDefault on preparation as a full navigation, not cancellation.
     // Intercept history before the router, then restore the entry without replacing the page.
     let historyIndex = history.state?.index ?? 0, restoring = false;
@@ -50,19 +54,19 @@ class ActionDialogs extends HTMLElement {
       if (next === undefined || pagePath === location.pathname + location.search) return;
       if (!approve()) {
         event.preventDefault(); restoring = true; history.go(historyIndex - next);
-        motion.open(comment);
+        openComment();
       } else { historyIndex = next; baseline = JSON.stringify([...new FormData(form)]); }
     }, { signal });
     document.addEventListener('click', event => {
       const link = (event.target as Element).closest<HTMLAnchorElement>('a[href]');
       if (!link || link.hasAttribute('data-search-open') || link.target === '_blank' || link.hasAttribute('download') || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       if (new URL(link.href).pathname === location.pathname && new URL(link.href).search === location.search) return;
-      if (!approve()) { event.preventDefault(); event.stopImmediatePropagation(); motion.open(comment); }
+      if (!approve()) { event.preventDefault(); event.stopImmediatePropagation(); openComment(); }
       else baseline = JSON.stringify([...new FormData(form)]);
     }, { capture: true, signal });
-    window.addEventListener('beforeunload', event => { if (dirty() || submitting) { motion.open(comment); event.preventDefault(); } }, { signal });
+    window.addEventListener('beforeunload', event => { if (dirty() || submitting) { openComment(); event.preventDefault(); } }, { signal });
     document.addEventListener('sloray:before-search-navigation', event => {
-      if (!approve()) { event.preventDefault(); motion.open(comment); return; }
+      if (!approve()) { event.preventDefault(); openComment(); return; }
       baseline = JSON.stringify([...new FormData(form)]);
     }, { signal });
     form.addEventListener('submit', async event => {
@@ -77,6 +81,6 @@ class ActionDialogs extends HTMLElement {
       finally { submitting = false; submit.disabled = false; controls.forEach(control => control.disabled = false); }
     }, { signal });
   }
-  disconnectedCallback() { this.controller?.abort(); this.motion?.destroy(); }
+  disconnectedCallback() { this.controller?.abort(); this.disposeMotion?.(); }
 }
 if (!customElements.get('action-dialogs')) customElements.define('action-dialogs', ActionDialogs);

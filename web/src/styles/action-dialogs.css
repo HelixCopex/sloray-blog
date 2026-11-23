@@ -1,23 +1,4 @@
 .action-dialog { width: min(36rem, calc(100% - 2rem)); }
-.action-dialog-content { position: relative; z-index: 2; }
 .action-dialog-title { display: inline-flex; align-items: center; gap: .75rem; }
 .action-dialog-title > .icon { flex: 0 0 24px; width: 24px; height: 24px; color: var(--primary); }
-.action-dialog::backdrop { background: rgb(0 0 0 / .4); backdrop-filter: blur(8px); }
-.action-dialog[data-morphing] { background: transparent; box-shadow: none; overflow: visible; }
-.action-dialog[data-morphing] .action-dialog-title > .icon { visibility: hidden; }
-[data-dialog-origin-hidden] { visibility: hidden !important; }
-.dialog-morph-layer { position: fixed; inset: 0; pointer-events: none; z-index: 1; }
-.dialog-morph-surface { position: fixed; box-shadow: var(--elevation-3); }
-.dialog-morph-icon { position: fixed; margin: 0; padding: 0; }
-@media (prefers-reduced-motion: no-preference) {
-  .action-dialog::backdrop {
-    transition: background-color var(--md-duration-medium-4) var(--md-easing-emphasized-decelerate), backdrop-filter var(--md-duration-medium-4) var(--md-easing-emphasized-decelerate);
-  }
-  .action-dialog[data-dialog-phase=closing]::backdrop {
-    background: rgb(0 0 0 / 0); backdrop-filter: blur(0);
-    transition-duration: var(--md-duration-short-4);
-    transition-timing-function: var(--md-easing-standard);
-  }
-  @starting-style { .action-dialog[open]::backdrop { background: rgb(0 0 0 / 0); backdrop-filter: blur(0); } }
-}
-@media (forced-colors: active) { .dialog-morph-surface { outline: 1px solid CanvasText; } }
+.action-dialog::backdrop { backdrop-filter: blur(8px); }

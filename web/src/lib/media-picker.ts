@@ -4,7 +4,7 @@ import type { UploadContext } from './media-upload';
 import type { UploadEntry } from './media-upload-batch';
 import type { components } from './schema';
 import { notify } from './toast';
-import { mediaDialogMotion } from './media-dialog';
+import { bindDialogMotion } from './dialog-motion';
 type Media = components['schemas']['Media'];
 type Presigned = components['schemas']['Presigned'];
 
@@ -13,7 +13,7 @@ export function bindMediaPicker() {
   if (!root || root.dataset.bound) return;
   root.dataset.bound = 'true';
   const dialog = root.closest<HTMLDialogElement>('dialog');
-  const popup = dialog && mediaDialogMotion(dialog);
+  const popup = dialog && bindDialogMotion(dialog);
   const list = root.querySelector<HTMLElement>('[data-media-list]')!;
   const input = root.querySelector<HTMLInputElement>('#image-file')!;
   const upload = root.querySelector<HTMLButtonElement>('[data-upload]')!;
@@ -127,6 +127,8 @@ export function bindMediaPicker() {
   }
   if (dialog && popup) {
     const open = (origin: HTMLElement) => { popup.open(origin); void load(); };
+    dialog.querySelector('[data-close-media]')!.addEventListener('click', popup.close);
+    dialog.addEventListener('cancel', event => { event.preventDefault(); popup.close(); });
     document.querySelectorAll<HTMLButtonElement>('[data-open-media]').forEach(button => button.addEventListener('click', () => open(button)));
     dialog.addEventListener('media:open', event => open((event as CustomEvent<HTMLElement>).detail));
   }

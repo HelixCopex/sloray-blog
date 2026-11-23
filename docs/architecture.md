@@ -211,7 +211,8 @@ CI 使用 PostgreSQL 18 与匹配版本客户端，另有隔离 PITR job；
 
 页面上下文 Dock 与弹窗架构见 [ADR-0023](adr/0023-contextual-dock-and-action-dialogs.md)。
 SSR 负责提供资源身份与可见操作，持久 Dock 以稳定动作键同步新页面，保留原有按钮节点与动画。
-搜索在 Dock 展开非模态输入框（桌面横向胶囊、手机位于主栏上方），评论使用原生 dialog 与入口形变、模糊遮罩；文章主要操作与后台编辑主要操作集中于 Dock。
+搜索在 Dock 展开非模态输入框（桌面横向胶囊、手机位于主栏上方），桌面图标以 Dock 按钮未缩放的中心对齐。
+评论使用原生 dialog，与媒体选择器共用上移、聚焦和遮罩淡入动效，见 [ADR-0046](adr/0046-shared-modal-motion.md)。文章主要操作与后台编辑主要操作集中于 Dock。
 异步统计/点赞通过页面代次隔离，旧文章结果不能覆盖新文章状态；业务权限、审核、CSRF 与版本锁继续由 Rust 执行。
 Dock 连续排列与操作集增减形变见 [ADR-0031](adr/0031-continuous-dock-and-mobile-side-rail.md)，
 手机固定底栏、分阶段额外侧栏及快速模糊退出见 [ADR-0032](adr/0032-anchored-mobile-dock-and-blur-dissolve.md)。

@@ -60,16 +60,19 @@ class DockSearch extends HTMLElement {
   }
 
   private position() {
-    const rect = this.origin!.getBoundingClientRect(), viewport = window.visualViewport;
+    const origin = this.origin!, rect = origin.getBoundingClientRect(), viewport = window.visualViewport;
     const left = viewport?.offsetLeft ?? 0, top = viewport?.offsetTop ?? 0;
     const width = viewport?.width ?? innerWidth, height = viewport?.height ?? innerHeight;
     const mobile = this.mobile.matches;
-    const boxWidth = mobile ? Math.min(448, width - 24) : Math.min(384, left + width - rect.left - 12);
-    const boxHeight = mobile ? 56 : 52;
+    // The Dock scales the trigger around its center while pressed.
+    const anchorLeft = rect.left + (rect.width - origin.offsetWidth) / 2;
+    const anchorTop = rect.top + (rect.height - origin.offsetHeight) / 2;
+    const boxWidth = mobile ? Math.min(448, width - 24) : Math.min(384, left + width - anchorLeft - 12);
+    const boxHeight = mobile ? 56 : origin.offsetHeight;
     const dockTop = this.closest('site-dock')!.querySelector('.dock-panel')!.getBoundingClientRect().top;
     Object.assign(this.form.style, {
-      left: `${mobile ? left + (width - boxWidth) / 2 : rect.left}px`,
-      top: `${mobile ? Math.max(top + 12, Math.min(dockTop - boxHeight - 12, top + height - boxHeight - 12)) : rect.top}px`,
+      left: `${mobile ? left + (width - boxWidth) / 2 : anchorLeft}px`,
+      top: `${mobile ? Math.max(top + 12, Math.min(dockTop - boxHeight - 12, top + height - boxHeight - 12)) : anchorTop}px`,
       width: `${boxWidth}px`, height: `${boxHeight}px`,
     });
   }
@@ -77,7 +80,6 @@ class DockSearch extends HTMLElement {
   private show(origin: HTMLElement) {
     const previous = this.form.hidden ? undefined : { width:this.form.getBoundingClientRect().width, opacity:getComputedStyle(this.form).opacity, translate:getComputedStyle(this.form).translate };
     this.cancel(); this.origin?.removeAttribute('data-search-origin-hidden'); this.origin = origin;
-    const source = origin.getBoundingClientRect();
     this.open = true; this.form.hidden = false; this.form.inert = false;
     if (this.form.hasAttribute('popover') && !this.form.matches(':popover-open')) this.form.showPopover();
     this.position(); this.form.dataset.searchPhase = 'opening';
@@ -88,7 +90,7 @@ class DockSearch extends HTMLElement {
     const duration = motionDuration(style, mobile ? '--md-duration-medium-1' : '--md-duration-medium-2');
     const easing = style.getPropertyValue(mobile ? '--md-easing-standard-decelerate' : '--md-easing-standard').trim();
     const targetWidth = this.form.style.width;
-    const animation = this.form.animate(mobile ? [{opacity:previous?.opacity ?? 0,translate:previous?.translate ?? '0 8px'},{opacity:1,translate:'0 0'}] : [{width:`${previous?.width ?? source.width}px`},{width:targetWidth}], {duration,easing,fill:'both'});
+    const animation = this.form.animate(mobile ? [{opacity:previous?.opacity ?? 0,translate:previous?.translate ?? '0 8px'},{opacity:1,translate:'0 0'}] : [{width:`${previous?.width ?? origin.offsetWidth}px`},{width:targetWidth}], {duration,easing,fill:'both'});
     animation.id = 'dock-search-enter'; this.animations = [animation];
     if (!mobile) for (const element of this.form.querySelectorAll<HTMLElement>('input,[data-search-close]')) {
       const fade = element.animate([{opacity:0},{opacity:1}], {
@@ -113,7 +115,7 @@ class DockSearch extends HTMLElement {
     if (!immediate && !this.reduced.matches && this.origin?.isConnected) {
       const style = getComputedStyle(this.form), mobile = this.mobile.matches;
       const animation = this.form.animate(mobile ? [{opacity:currentOpacity,translate:currentTranslate},{opacity:0,translate:'0 8px'}]
-        : [{width:`${currentWidth}px`},{width:`${this.origin.getBoundingClientRect().width}px`}], {
+        : [{width:`${currentWidth}px`},{width:`${this.origin.offsetWidth}px`}], {
         duration:motionDuration(style,mobile ? '--md-duration-short-3' : '--md-duration-short-4'),
         easing:style.getPropertyValue('--md-easing-standard').trim(),fill:'both',
       });

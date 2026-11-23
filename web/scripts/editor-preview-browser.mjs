@@ -277,9 +277,9 @@ async function testDesktopImmersive(page, origin) {
   await media.click();
   const sample = await picker.evaluate(dialog => {
     const animations = dialog.getAnimations({ subtree: true });
-    const motion = animations.find(animation => animation.id === 'media-dialog-enter');
-    const focus = animations.find(animation => animation.id === 'media-focus-enter');
-    const scrim = animations.find(animation => animation.id === 'media-scrim-enter');
+    const motion = animations.find(animation => animation.id === 'dialog-enter');
+    const focus = animations.find(animation => animation.id === 'dialog-focus-enter');
+    const scrim = animations.find(animation => animation.id === 'dialog-scrim-enter');
     focus.currentTime = 80;
     const style = getComputedStyle(dialog);
     return { modal: dialog.matches(':modal'), focus: style.filter, opacity: Number(style.opacity), scrim: scrim.effect.pseudoElement, spatial: motion.effect.getTiming().easing };
@@ -290,7 +290,7 @@ async function testDesktopImmersive(page, origin) {
   await picker.evaluate(el => { el.style.maxHeight = '18rem'; });
   await assertScrollbarIdleCycle(page, picker.getByRole('scrollbar', { name: '媒体选择器滚动' }));
   await page.keyboard.press('Escape');
-  const closing = await picker.evaluate(dialog => dialog.matches(':modal') && dialog.getAnimations().some(animation => animation.id === 'media-focus-exit'));
+  const closing = await picker.evaluate(dialog => dialog.matches(':modal') && dialog.getAnimations().some(animation => animation.id === 'dialog-focus-exit'));
   assert.equal(closing, true);
   await picker.waitFor({ state: 'hidden' });
   assert.equal(await media.evaluate(button => button === document.activeElement), true);
