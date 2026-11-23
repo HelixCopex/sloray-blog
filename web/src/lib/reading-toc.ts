@@ -1,6 +1,6 @@
 import { enhanceDisclosure } from './disclosure';
 import { enhanceTocIndicator } from './toc-indicator';
-import { enhanceChapterMotion } from './chapter-motion';
+import { chapterMotionFor } from './chapter-motion';
 import { navigateFragment } from './fragment-scroll';
 import { scrollWithMotion, stopScroll } from './scroll-motion.js';
 import { chapterTree, type TocBranch } from './toc-tree';
@@ -32,7 +32,7 @@ class ReadingToc extends HTMLElement {
     const mobile = matchMedia('(max-width: 999px)');
     const nav = list.parentElement!;
     const indicator = enhanceTocIndicator(nav);
-    const chapterMotion = enhanceChapterMotion(prose);
+    const chapterMotion = chapterMotionFor(prose);
     const labelMotion = enhanceTocLabel(current, () => mobile.matches);
     const disclosure = enhanceDisclosure(details, nav, 'toc-expand', () => mobile.matches);
     const { setOpen } = disclosure;

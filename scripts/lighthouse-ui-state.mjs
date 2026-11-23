@@ -8,17 +8,28 @@ class UiAccessibility extends Accessibility {
   async startInstrumentation({driver}) {
     await driver.executionContext.evaluateOnNewDocument(kind => {
       document.addEventListener('DOMContentLoaded', async () => {
-        await Promise.all([customElements.whenDefined('site-dock'), customElements.whenDefined(kind === 'search' ? 'dock-search' : 'action-dialogs')]);
-        document.querySelector(`[data-${kind}-open]`)?.click();
+        const search = kind !== 'comment';
+        await Promise.all([customElements.whenDefined('site-dock'), customElements.whenDefined(search ? 'dock-search' : 'action-dialogs')]);
+        document.querySelector(search ? '[data-search-open]' : '[data-comment-open]')?.click();
+        if (kind === 'find') {
+          const scope = document.querySelector('#dock-search-form select');
+          scope.value = 'page';
+          scope.dispatchEvent(new Event('change', { bubbles: true }));
+          const input = document.querySelector('#dock-search-q');
+          input.value = '观测';
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        }
       }, {once:true});
     }, {args:[process.env.SLORAY_LIGHTHOUSE_UI_STATE]});
   }
   async getArtifact(context) {
     const state = await context.driver.executionContext.evaluate(async kind => {
       for (let attempt=0;attempt<100;attempt++) {
-        const node=document.querySelector(kind === 'search' ? '#dock-search-form' : '[data-comment-dialog]');
-        const phase=kind === 'search' ? node?.dataset.searchPhase : node?.dataset.dialogPhase;
-        if (node?.checkVisibility() && phase === 'open') return {kind,phase,visible:true,modal:!!document.querySelector('dialog:modal')};
+        const node=document.querySelector(kind !== 'comment' ? '#dock-search-form' : '[data-comment-dialog]');
+        const phase=kind !== 'comment' ? node?.dataset.searchPhase : node?.dataset.dialogPhase;
+        const matches = kind === 'find' ? CSS.highlights?.get('dock-search-match')?.size : undefined;
+        const ready = kind !== 'find' || (node?.dataset.scope === 'page' && Number(matches) > 0);
+        if (node?.checkVisibility() && phase === 'open' && ready) return {kind,phase,visible:true,modal:!!document.querySelector('dialog:modal'),matches};
         await new Promise(resolve=>setTimeout(resolve,50));
       }
       throw new Error(`Lighthouse 未能打开 ${kind}，不得使用普通正文评分替代展开状态`);

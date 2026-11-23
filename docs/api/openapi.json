@@ -7344,12 +7344,25 @@
           "title",
           "summary",
           "published_at",
-          "rank"
+          "rank",
+          "kind",
+          "exact_match",
+          "excerpt"
         ],
         "properties": {
+          "exact_match": {
+            "type": "boolean"
+          },
+          "excerpt": {
+            "type": "string"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`post` links to /posts/{slug}; `page` links to /{slug}."
           },
           "published_at": {
             "type": "string",
@@ -7374,9 +7387,16 @@
         "type": "object",
         "required": [
           "items",
-          "relaxed"
+          "relaxed",
+          "highlight_terms"
         ],
         "properties": {
+          "highlight_terms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "items": {
             "type": "array",
             "items": {

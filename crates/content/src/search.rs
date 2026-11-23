@@ -13,12 +13,17 @@ pub struct SearchHit {
     pub summary: String,
     pub published_at: DateTime<Utc>,
     pub rank: f32,
+    /// `post` links to /posts/{slug}; `page` links to /{slug}.
+    pub kind: String,
+    pub exact_match: bool,
+    pub excerpt: String,
 }
 #[derive(Debug, Serialize, ToSchema)]
 pub struct SearchPage {
     pub items: Vec<SearchHit>,
     pub next_cursor: Option<String>,
     pub relaxed: bool,
+    pub highlight_terms: Vec<String>,
 }
 #[derive(Serialize, Deserialize)]
 struct Cursor {
@@ -29,6 +34,8 @@ struct Cursor {
     rank: f32,
     time: DateTime<Utc>,
     id: Uuid,
+    kind: String,
+    exact_match: bool,
 }
 
 pub trait SearchIndex {
@@ -44,8 +51,10 @@ pub struct PostgresSearch<'a> {
 }
 
 fn flush_text(text: &str, result: &mut String) {
-    if text == "OR" {
+    if text.eq_ignore_ascii_case("OR") {
         result.push_str("OR");
+    } else if text == "-" {
+        result.push('-');
     } else if let Some(word) = text.strip_prefix('-') {
         result.push_str(
             &search_index::segment(word, false)
@@ -57,6 +66,31 @@ fn flush_text(text: &str, result: &mut String) {
     } else {
         result.push_str(&search_index::segment(text, false));
     }
+}
+
+fn highlight_terms(q: &str) -> Vec<String> {
+    let mut terms = Vec::new();
+    let mut excluded_phrase = false;
+    for (index, part) in q.split('"').enumerate() {
+        let segment = if index % 2 == 0 {
+            excluded_phrase = part.ends_with('-');
+            part.split_whitespace()
+                .filter(|word| !word.starts_with('-') && !word.eq_ignore_ascii_case("OR"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        } else if excluded_phrase {
+            continue;
+        } else {
+            part.to_owned()
+        };
+        for token in search_index::segment(&segment, false).split_whitespace() {
+            let token = token.to_lowercase();
+            if !terms.contains(&token) {
+                terms.push(token);
+            }
+        }
+    }
+    terms
 }
 
 /// 保留 websearch 操作符与引号；分词文本片段，查询仍交给数据库安全解析。
@@ -110,6 +144,7 @@ impl SearchIndex for PostgresSearch<'_> {
         } else {
             q.to_owned()
         };
+        let highlight_terms = highlight_terms(q);
         let mut relaxed = cursor.as_ref().is_some_and(|c| c.relaxed);
         let mut items = fetch(
             self.db,
@@ -118,14 +153,24 @@ impl SearchIndex for PostgresSearch<'_> {
             relaxed,
             cursor.as_ref(),
             limit,
+            &highlight_terms,
         )
         .await?;
         if cursor.is_none()
             && items.len() < limit
             && !q.contains(['"', '-'])
-            && !q.split_whitespace().any(|w| w == "OR")
+            && !q.split_whitespace().any(|w| w.eq_ignore_ascii_case("OR"))
         {
-            let loose = fetch(self.db, &config.config, &text, true, None, limit).await?;
+            let loose = fetch(
+                self.db,
+                &config.config,
+                &text,
+                true,
+                None,
+                limit,
+                &highlight_terms,
+            )
+            .await?;
             if loose.len() > items.len() {
                 items = loose;
                 relaxed = true;
@@ -143,6 +188,8 @@ impl SearchIndex for PostgresSearch<'_> {
                     rank: last.rank,
                     time: last.published_at,
                     id: last.id,
+                    kind: last.kind.clone(),
+                    exact_match: last.exact_match,
                 })
                 .map_err(|e| Error::Validation(e.to_string()))?,
             ))
@@ -153,6 +200,7 @@ impl SearchIndex for PostgresSearch<'_> {
             items,
             next_cursor,
             relaxed,
+            highlight_terms,
         })
     }
 }
@@ -164,8 +212,25 @@ async fn fetch(
     relaxed: bool,
     cursor: Option<&Cursor>,
     limit: usize,
+    terms: &[String],
 ) -> Result<Vec<SearchHit>> {
-    query::all(db,"WITH q AS (SELECT CASE WHEN $3::boolean THEN replace(plainto_tsquery($1::regconfig,$2)::text,' & ',' | ')::tsquery ELSE websearch_to_tsquery($1::regconfig,$2) END AS query), ranked AS (SELECT p.id,p.slug,p.title,p.summary,p.published_at,ts_rank_cd(p.search_vector,q.query) AS rank FROM posts p,q WHERE p.status='published' AND p.deleted_at IS NULL AND p.published_at<=now() AND p.search_vector @@ q.query) SELECT * FROM ranked WHERE ($4::real IS NULL OR (rank,published_at,id)<($4,$5::timestamptz,$6::uuid)) ORDER BY rank DESC,published_at DESC,id DESC LIMIT $7",vec![config.to_owned().into(),text.to_owned().into(),relaxed.into(),cursor.map(|c|c.rank).into(),cursor.map(|c|c.time).into(),cursor.map(|c|c.id).into(),((limit+1) as i64).into()]).await
+    query::all(
+        db,
+        include_str!("search.sql"),
+        vec![
+            config.to_owned().into(),
+            text.to_owned().into(),
+            relaxed.into(),
+            cursor.map(|c| c.exact_match).into(),
+            cursor.map(|c| c.rank).into(),
+            cursor.map(|c| c.time).into(),
+            cursor.map(|c| c.id).into(),
+            cursor.map(|c| c.kind.clone()).into(),
+            ((limit + 1) as i64).into(),
+            serde_json::json!(terms).into(),
+        ],
+    )
+    .await
 }
 
 #[cfg(test)]
@@ -175,5 +240,15 @@ mod tests {
     fn preserves_websearch_syntax() {
         let text = query_text("\"分布式 博客\" OR rust -设计");
         assert!(text.contains("\"分布式 博客\" OR rust -设计"), "{text}");
+    }
+
+    #[test]
+    fn highlights_positive_terms_and_preserves_negated_phrases() {
+        let query = "Rust or \"青鹭 手记\" -草稿 -\"训练 样例\"";
+        assert_eq!(
+            query_text(query),
+            "Rust OR \"青鹭 手记\" -草稿 -\"训练 样例\""
+        );
+        assert_eq!(highlight_terms(query), ["rust", "青鹭", "手记"]);
     }
 }

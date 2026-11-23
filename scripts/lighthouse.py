@@ -163,12 +163,13 @@ def seed(app, objects, theme_file=None):
         ("home", "/", "河岸观测手记", False, 200),
         ("article", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
         ("search-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
+        ("find-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
         ("comment-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
         ("about", "/about", "关于", False, 200),
         ("page", "/reading", "阅读指南", False, 200),
         ("tag", "/tags/观测", "标签：观测", False, 200),
-        ("search", "/search", "搜索文章", False, 200),
-        ("search-results", "/search?q=观测", "河岸观测手记", False, 200),
+        ("search", "/search", "全站搜索", False, 200),
+        ("search-results", "/search?q=观测", 'href="/posts/lighthouse-sample"', False, 200),
         ("search-empty", "/search?q=zznomatchzz", "没有找到", False, 200),
         ("not-found", "/missing-page", "页面不存在", False, 404),
         ("not-found-template", "/missing/path", "404", False, 404),
@@ -260,7 +261,7 @@ def main():
                                 "--chrome-flags=--headless --disable-dev-shm-usage", "--quiet",
                                 "--only-categories=performance,accessibility,best-practices,seo",
                                 "--output=json", "--output=html", f"--output-path={prefix}"]
-                            ui_state = name.removesuffix("-open") if name in ("search-open", "comment-open") else None
+                            ui_state = name.removesuffix("-open") if name in ("search-open", "find-open", "comment-open") else None
                             if ui_state:
                                 command.append(f"--config-path={ROOT / 'scripts/lighthouse-ui-state.mjs'}")
                             if profile == "desktop":
@@ -289,8 +290,12 @@ def main():
                             state = None
                             if ui_state:
                                 state = json.loads(prefix.with_suffix(".state.json").read_text())
-                                assert state == {"kind": ui_state, "phase": "open", "visible": True,
-                                                 "modal": ui_state == "comment"}, state
+                                expected = {"kind": ui_state, "phase": "open", "visible": True,
+                                            "modal": ui_state == "comment"}
+                                if ui_state == "find":
+                                    assert state.get("matches", 0) > 0, state
+                                    expected["matches"] = state["matches"]
+                                assert state == expected, state
                             audits = report["audits"]
                             excluded = {}
                             if name in ("login", "setup"):

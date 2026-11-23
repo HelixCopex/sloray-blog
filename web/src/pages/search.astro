@@ -2,27 +2,50 @@
 import PageHeader from '../components/ui/PageHeader.astro';
 import Icon from '../components/ui/Icon.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { serverGet } from '../lib/api';
+import { ApiRequestError, serverGet } from '../lib/api';
+import { highlightSearchTerms } from '../lib/search-text';
 import type { components } from '../lib/schema';
 type SearchPage = components['schemas']['SearchPage'];
 Astro.response.headers.set('Cache-Control', 'no-store');
 const q = Astro.url.searchParams.get('q') ?? '';
 const cursor = Astro.url.searchParams.get('cursor');
 let results: SearchPage | undefined;
-let failed = false;
+let errorMessage: string | undefined;
 if (q.trim()) {
   try { results = await serverGet<SearchPage>(`/search?q=${encodeURIComponent(q)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`); }
-  catch { failed = true; Astro.response.status = 503; }
+  catch (error) {
+    const invalid = error instanceof ApiRequestError && error.status === 422;
+    Astro.response.status = invalid ? 422 : 503;
+    errorMessage = invalid ? error.message : '搜索暂时不可用。';
+  }
 }
+const highlight = (text: string) => highlightSearchTerms(text, results?.highlight_terms ?? []);
 ---
-<BaseLayout title="搜索文章">
-  <PageHeader title="搜索文章" />
-  <form method="get" action="/search" role="search">
+<BaseLayout title="全站搜索">
+  <PageHeader title="全站搜索" />
+  <form method="get" action="/search" role="search" aria-label="全站搜索">
     <label for="search-q">关键词</label><input id="search-q" type="search" name="q" value={q} required maxlength="300" />
     <button type="submit" class="filled"><Icon name="search" />搜索</button><p class="hint">支持引号短语、OR 和 -排除词。</p>
   </form>
-  {failed && <p role="alert">搜索暂时不可用。</p>}
-  {results?.relaxed && <p>精确结果较少，以下也包括部分关键词匹配。</p>}
-  {results && (results.items.length ? <ul class="post-list">{results.items.map(post => <li><article class="post-card card-filled"><h2><a href={`/posts/${encodeURIComponent(post.slug)}`}>{post.title}</a></h2><p>{post.summary}</p></article></li>)}</ul> : <p>没有找到相关的文章。</p>)}
+  {errorMessage && <p role="alert">{errorMessage}</p>}
+  {results && (results.items.length ? <ul class="search-results">{results.items.map(hit => (
+    <li><article class="post-card card-filled">
+      <p class="search-result-type">{hit.kind === 'page' ? '页面' : '文章'}{hit.exact_match === false && ' · 部分匹配'}</p>
+      <h2><a href={hit.kind === 'page' ? `/${encodeURIComponent(hit.slug)}` : `/posts/${encodeURIComponent(hit.slug)}`}>
+        {highlight(hit.title).map(part => part.match ? <mark>{part.text}</mark> : part.text)}
+      </a></h2>
+      {(hit.excerpt ?? hit.summary) && <p class="search-excerpt">
+        {highlight(hit.excerpt ?? hit.summary).map(part => part.match ? <mark>{part.text}</mark> : part.text)}
+      </p>}
+    </article></li>
+  ))}</ul> : <p>没有找到相关的文章或页面。</p>)}
   {results?.next_cursor && <a href={`?q=${encodeURIComponent(q)}&cursor=${encodeURIComponent(results.next_cursor)}`}>下一页</a>}
 </BaseLayout>
+<style>
+  .search-results { display: grid; gap: .75rem; padding: 0; list-style: none; }
+  .search-result-type { margin: 0 0 .25rem; color: var(--on-surface-variant); font-size: .875rem; }
+  .search-results h2 { margin: 0; overflow-wrap: anywhere; }
+  .search-excerpt { margin: .5rem 0 0; overflow-wrap: anywhere; }
+  .search-results mark { color: var(--on-primary-container); background: var(--primary-container); }
+  @media (forced-colors: active) { .search-results mark { color: MarkText; background: Mark; } }
+</style>

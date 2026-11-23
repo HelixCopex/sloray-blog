@@ -1,6 +1,6 @@
 //! 独立页面业务；只有管理员可维护，草稿与删除页面不对外提供。
-use crate::{Actor, Error, Result, page_dto::*, query};
-use sea_orm::DatabaseConnection;
+use crate::{Actor, Error, Result, page_dto::*, query, search_index};
+use sea_orm::{DatabaseConnection, TransactionTrait};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -180,7 +180,13 @@ pub async fn save(
             "INSERT INTO pages(slug,title,summary,body_md,status,show_in_nav,nav_order,dock_icon,editor_note,id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING {DETAIL},editor_note"
         )
     };
-    query::one(db, &sql, values).await?.ok_or(Error::Conflict)
+    let txn = db.begin().await?;
+    let page: Page = query::one(&txn, &sql, values)
+        .await?
+        .ok_or(Error::Conflict)?;
+    search_index::index(&txn, search_index::Document::Page, page.id).await?;
+    txn.commit().await?;
+    Ok(page)
 }
 
 pub async fn delete(db: &DatabaseConnection, actor: Actor, id: Uuid, version: i32) -> Result<()> {

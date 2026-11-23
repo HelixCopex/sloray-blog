@@ -283,7 +283,7 @@ pub async fn save(
         .await?;
         query::exec(&txn, "INSERT INTO post_tags(post_id,tag_id) SELECT $1,id FROM tags WHERE slug=$2 ON CONFLICT DO NOTHING", vec![id.into(), tag.into()]).await?;
     }
-    crate::search_index::index(&txn, id).await?;
+    crate::search_index::index(&txn, crate::search_index::Document::Post, id).await?;
     let post = owned(&txn, id, actor).await?;
     txn.commit().await?;
     Ok(post)

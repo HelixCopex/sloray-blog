@@ -7,6 +7,23 @@ use uuid::Uuid;
 
 static JIEBA: OnceLock<Jieba> = OnceLock::new();
 
+#[derive(Clone, Copy)]
+pub(crate) enum Document {
+    Post,
+    Page,
+}
+
+impl Document {
+    fn table(self) -> &'static str {
+        match self {
+            Self::Post => "posts",
+            Self::Page => "pages",
+        }
+    }
+}
+
+const DOCUMENTS: [Document; 2] = [Document::Post, Document::Page];
+
 pub fn segment(text: &str, search: bool) -> String {
     let jieba = JIEBA.get_or_init(Jieba::new);
     let tokens = if search {
@@ -34,7 +51,7 @@ pub(crate) async fn settings<C: ConnectionTrait>(db: &C) -> Result<Settings> {
         .ok_or(Error::NotFound)
 }
 
-pub async fn index<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<()> {
+pub(crate) async fn index<C: ConnectionTrait>(db: &C, document: Document, id: Uuid) -> Result<()> {
     if settings(db).await?.engine == "database" {
         return Ok(());
     }
@@ -44,14 +61,15 @@ pub async fn index<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<()> {
         summary: String,
         body_md: String,
     }
+    let table = document.table();
     let source: Source = query::one(
         db,
-        "SELECT title,summary,body_md FROM posts WHERE id=$1 FOR UPDATE",
+        &format!("SELECT title,summary,body_md FROM {table} WHERE id=$1 FOR UPDATE"),
         vec![id.into()],
     )
     .await?
     .ok_or(Error::NotFound)?;
-    query::exec(db,"UPDATE posts SET search_title=$1,search_summary=$2,search_body=$3,search_source=md5(jsonb_build_array(title,summary,body_md)::text) WHERE id=$4",vec![segment(&source.title,true).into(),segment(&source.summary,true).into(),segment(&source.body_md,true).into(),id.into()]).await?;
+    query::exec(db,&format!("UPDATE {table} SET search_title=$1,search_summary=$2,search_body=$3,search_source=md5(jsonb_build_array(title,summary,body_md)::text) WHERE id=$4"),vec![segment(&source.title,true).into(),segment(&source.summary,true).into(),segment(&source.body_md,true).into(),id.into()]).await?;
     Ok(())
 }
 
@@ -61,12 +79,17 @@ pub async fn pending(db: &DatabaseConnection) -> Result<u64> {
     struct Id {
         id: Uuid,
     }
-    let ids:Vec<Id>=query::all(&txn,"SELECT id FROM posts WHERE search_vector IS NULL AND deleted_at IS NULL ORDER BY id LIMIT 50 FOR UPDATE SKIP LOCKED",vec![]).await?;
-    for id in &ids {
-        index(&txn, id.id).await?;
+    let mut count = 0;
+    for document in DOCUMENTS {
+        let table = document.table();
+        let ids: Vec<Id> = query::all(&txn, &format!("SELECT id FROM {table} WHERE search_vector IS NULL AND deleted_at IS NULL ORDER BY id LIMIT 50 FOR UPDATE SKIP LOCKED"), vec![]).await?;
+        for id in &ids {
+            index(&txn, document, id.id).await?;
+        }
+        count += ids.len() as u64;
     }
     txn.commit().await?;
-    Ok(ids.len() as u64)
+    Ok(count)
 }
 
 pub async fn rebuild(db: &DatabaseConnection) -> Result<u64> {
@@ -78,14 +101,25 @@ pub async fn rebuild(db: &DatabaseConnection) -> Result<u64> {
         let result: Count = query::one(db, "SELECT rebuild_posts_search_vector() AS count", vec![])
             .await?
             .ok_or(Error::NotFound)?;
-        return Ok(result.count as u64);
+        let pages = query::exec(
+            db,
+            "UPDATE pages SET title=title WHERE deleted_at IS NULL",
+            vec![],
+        )
+        .await?;
+        return Ok(result.count as u64 + pages);
     }
-    query::exec(
-        db,
-        "UPDATE posts SET search_vector=NULL WHERE deleted_at IS NULL",
-        vec![],
-    )
-    .await?;
+    for document in DOCUMENTS {
+        query::exec(
+            db,
+            &format!(
+                "UPDATE {} SET search_vector=NULL WHERE deleted_at IS NULL",
+                document.table()
+            ),
+            vec![],
+        )
+        .await?;
+    }
     let mut total = 0;
     loop {
         let count = pending(db).await?;

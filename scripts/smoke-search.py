@@ -6,6 +6,7 @@ import subprocess
 import time
 import urllib.parse
 from smoke_support import App, ROOT
+from search_fixtures import seed_search_content
 
 with App() as app:
     for i in range(7):
@@ -45,3 +46,52 @@ with App() as app:
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
         timings=list(pool.map(measure,range(100)))
     print(f"PASS 1007 篇文章 / 8 并发 / 100 请求：搜索 P95={statistics.quantiles(timings,n=100)[94]:.2f}ms，中位数={statistics.median(timings):.2f}ms（本机临时 PG）")
+
+    seed_search_content(app)
+    def hits(term):
+        status, _, result = query(term)
+        assert status == 200, result
+        return result['items']
+
+    mixed = query('Rust 潮汐')[2]
+    assert mixed['relaxed'] and mixed['items'][0]['slug'] == 'search-acoustics', mixed
+    assert [hit['exact_match'] for hit in mixed['items']] == [True, False]
+    combined = list(mixed['items'])
+    cursor = mixed['next_cursor']
+    while cursor:
+        status, _, result = query('Rust 潮汐', cursor)
+        assert status == 200, result
+        combined.extend(result['items'])
+        cursor = result['next_cursor']
+    slugs = [hit['slug'] for hit in combined]
+    assert len(slugs) == len(set(slugs)), slugs
+    assert {'search-acoustics', 'search-runtime', 'search-tide-handbook'} <= set(slugs), slugs
+    assert not {'search-unlisted-draft', 'search-obsolete', 'search-scheduled'} & set(slugs), slugs
+    assert all(not hit['exact_match'] for hit in combined[1:])
+    assert 'Rust 工具记录潮汐' in mixed['items'][0]['excerpt'], mixed
+    assert mixed['items'][0]['excerpt'].startswith('…')
+    for term, slug in [
+        ('"signal processing"', 'search-acoustics'), ('poll_ready', 'search-runtime'),
+        ('opentelemetry', 'search-tide-handbook'), ('tokio::spawn', 'search-tide-handbook'),
+        ('2026', 'search-tide-handbook'), ('光谱', 'search-glossary'), ('waveform', 'search-glossary'),
+    ]:
+        assert [hit['slug'] for hit in hits(term)] == [slug], term
+    assert [hit['kind'] for hit in hits('OpenTelemetry')] == ['page']
+    assert [hit['slug'] for hit in hits('潮汐 -rust')] == ['search-tide-handbook']
+    assert {hit['slug'] for hit in hits('waveform or poll_ready')} == {'search-glossary', 'search-runtime'}
+    print('PASS 文章和页面混合分页、完整匹配优先、正文片段、中文、英文、数字、短语、代码词及发布权限')
+
+    app.sql("UPDATE pages SET body_md='盐度复核 bioluminescence' WHERE slug='search-glossary'")
+    assert app.sql("SELECT search_vector IS NULL FROM pages WHERE slug='search-glossary'") == 't'
+    assert not hits('waveform')
+    subprocess.check_call([str(ROOT/'target/debug/sloray'), 'worker', '--once'], env=app.env)
+    assert [hit['slug'] for hit in hits('bioluminescence')] == ['search-glossary']
+    print('PASS 独立页面原文变更使旧索引失效，worker 可重建')
+
+    app.sql("UPDATE search_settings SET engine='database',config='pg_catalog.simple'")
+    subprocess.check_call([str(ROOT/'target/debug/sloray'), 'rebuild-search'], env=app.env)
+    assert [hit['slug'] for hit in hits('opentelemetry')] == ['search-tide-handbook']
+    app.sql("UPDATE pages SET body_md='oscillogram' WHERE slug='search-glossary'")
+    assert not hits('bioluminescence')
+    assert [hit['slug'] for hit in hits('oscillogram')] == ['search-glossary']
+    print('PASS 数据库分词模式可重建页面索引，触发器同步页面原文修改')

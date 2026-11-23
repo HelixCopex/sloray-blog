@@ -706,8 +706,12 @@ export interface components {
             site_url: string;
         };
         SearchHit: {
+            exact_match: boolean;
+            excerpt: string;
             /** Format: uuid */
             id: string;
+            /** @description `post` links to /posts/{slug}; `page` links to /{slug}. */
+            kind: string;
             /** Format: date-time */
             published_at: string;
             /** Format: float */
@@ -717,6 +721,7 @@ export interface components {
             title: string;
         };
         SearchPage: {
+            highlight_terms: string[];
             items: components["schemas"]["SearchHit"][];
             next_cursor?: string | null;
             relaxed: boolean;

@@ -70,10 +70,21 @@ const links = [
 </div>
 </div>
 <dock-search>
-  <form id="dock-search-form" class="dock-search-form" action="/search" method="get" role="search" aria-label="站内搜索" popover="manual" hidden>
-    <button type="submit" class="icon-button text" aria-label="执行搜索"><Icon name="search" /></button>
-    <input id="dock-search-q" type="search" name="q" required maxlength="200" autocomplete="off" aria-label="搜索文章" placeholder="搜索文章，回车查询" />
-    <button type="button" class="icon-button text" data-search-close aria-label="收起搜索"><Icon name="close" /></button>
+  <form id="dock-search-form" class="dock-search-form" action="/search" method="get" role="search" aria-label="搜索" popover="manual" hidden>
+    <div class="dock-search-row">
+      <button type="submit" class="icon-button text" aria-label="执行搜索"><Icon name="search" /></button>
+      <input id="dock-search-q" type="search" name="q" required maxlength="300" autocomplete="off" aria-label="搜索文章和页面" placeholder="搜索文章和页面" />
+      <select data-search-scope aria-label="搜索范围">
+        <option value="site">全站</option>
+        <option value="page">文内</option>
+      </select>
+      <button type="button" class="icon-button text" data-search-close aria-label="收起搜索"><Icon name="close" /></button>
+    </div>
+    <div class="dock-find-controls" data-find-controls hidden>
+      <span role="status" data-find-status></span>
+      <button type="button" class="icon-button text" data-find-step="-1" aria-label="上一处匹配" title="上一处匹配（Shift+Enter）" disabled><Icon name="expand" /></button>
+      <button type="button" class="icon-button text" data-find-step="1" aria-label="下一处匹配" title="下一处匹配（Enter）" disabled><Icon name="expand" /></button>
+    </div>
   </form>
 </dock-search>
 </site-dock>

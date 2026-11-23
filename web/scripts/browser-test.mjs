@@ -16,6 +16,7 @@ import { testMediaBatch } from './media-browser.mjs';
 import { testLoginDesign, testSettingsDesign } from './forms-browser.mjs';
 import { testWidgetReservations } from './widget-reservation-browser.mjs';
 import { testDockSearch } from './dock-search-browser.mjs';
+import { testSearchScopes } from './search-scopes-browser.mjs';
 import { testDialogMotion } from './dialog-motion-browser.mjs';
 import { testMermaidPreload } from './mermaid-preload-browser.mjs';
 import { createRequire } from 'node:module';
@@ -42,7 +43,11 @@ async function audit() {
   check(await page.locator('h1').count() === 1, 'single h1 required');
 }
 try {
-  if (process.env.SLORAY_TEST_DIALOGS === 'only') {
+  if (process.env.SLORAY_TEST_SEARCH === 'only') {
+    await testDockSearch(browser, origin, axeSource);
+    await testSearchScopes(browser, origin, axeSource);
+    await testChapterMotion(browser, origin);
+  } else if (process.env.SLORAY_TEST_DIALOGS === 'only') {
     await testDockSearch(browser, origin, axeSource);
     await testDialogMotion(browser, origin, axeSource);
   } else if (process.env.SLORAY_TEST_PERFORMANCE === 'only') {
@@ -90,6 +95,7 @@ try {
   await page.emulateMedia({colorScheme:'dark'}); await audit();
   await page.emulateMedia({colorScheme:'light'});
   await testDockSearch(browser, origin, axeSource);
+  await testSearchScopes(browser, origin, axeSource);
   await testDialogMotion(browser, origin, axeSource);
   await testExperience(page, origin, audit);
   await testDock(browser, origin);

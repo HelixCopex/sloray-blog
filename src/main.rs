@@ -114,7 +114,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
             )
             .await?;
             println!(
-                "已重建 {} 篇文章的检索索引",
+                "已重建 {} 条文章和页面的检索索引",
                 sloray_content::search_index::rebuild(&db).await?
             );
             Ok(())

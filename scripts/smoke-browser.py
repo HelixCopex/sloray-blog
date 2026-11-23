@@ -10,6 +10,7 @@ import subprocess
 import threading
 import time
 from smoke_support import App, ROOT
+from search_fixtures import seed_search_content
 
 def load(name, file):
     spec = importlib.util.spec_from_file_location(name, file)
@@ -31,6 +32,7 @@ with objects_module.Objects() as objects, App() as app:
     config |= {'s3':{'endpoint':objects.url,'bucket':'test','region':'auto','access_key_id':'test-key','secret_access_key':'test-secret'},'media_public_bucket':'test-public','media_public_base_url':objects.url+'/test-public'}
     (app.root/'config.json').write_text(json.dumps(config))
     time.sleep(2.2)
+    seed_search_content(app)
     assert app.json('/api/v1/admin/posts','POST',{'slug':'browser-seed','title':'浏览器测试文章','summary':'在文字与交互之间，留出阅读的空间。','body_md':'# 中文浏览器导航测试\n\n文字留在这里。\n\n```js\nconst reading = true;\n```','status':'published'})[0]==201
     sample = (ROOT / 'docs/markdown-sample.md').read_text()
     assert app.json('/api/v1/admin/posts', 'POST', {
@@ -90,6 +92,7 @@ with objects_module.Objects() as objects, App() as app:
         env['SLORAY_TEST_DIALOGS'] = os.environ.get('SLORAY_TEST_DIALOGS', '')
         env['SLORAY_TEST_MARKDOWN'] = os.environ.get('SLORAY_TEST_MARKDOWN', '')
         env['SLORAY_TEST_PERFORMANCE'] = os.environ.get('SLORAY_TEST_PERFORMANCE', '')
+        env['SLORAY_TEST_SEARCH'] = os.environ.get('SLORAY_TEST_SEARCH', '')
         if os.environ.get('SLORAY_TEST_ZEN') != 'only':
             subprocess.run([os.environ.get('NODE_BIN','node'),str(ROOT/'web/scripts/browser-test.mjs')],env=env,check=True)
         if os.environ.get('SLORAY_TEST_ZEN') in ('1', 'only'):
