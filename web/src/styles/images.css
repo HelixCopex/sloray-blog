@@ -1,5 +1,5 @@
 @layer components {
-  .image-frame { display: block; position: relative; overflow: hidden; isolation: isolate; width: min(100%, var(--image-width, 100%)); aspect-ratio: var(--image-aspect, 16 / 9); border-radius: var(--shape-large); background: var(--surface-high); }
+  .image-frame { --image-surface: var(--surface-high); display: block; position: relative; overflow: hidden; isolation: isolate; width: min(100%, var(--image-width, 100%)); aspect-ratio: var(--image-aspect, 16 / 9); border-radius: var(--shape-large); background: var(--image-surface); }
   .image-frame > img { display: block; position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; object-fit: contain; border-radius: inherit; margin: 0; }
   .image-frame[data-state=loading] > img { color: transparent; }
   .image-frame:is([data-state=replacing], [data-state=error]) > img { visibility: hidden; }
@@ -17,7 +17,7 @@
     overflow-wrap: anywhere;
   }
   .image-error > .icon { width: 1rem; height: 1rem; flex: none; }
-  .post-thumbnail { height: clamp(6.5rem, 34cqi, 10rem); aspect-ratio: auto; border-radius: 0; background: var(--surface-container); }
+  .post-thumbnail { --image-surface: var(--surface-container); height: clamp(6.5rem, 34cqi, 10rem); aspect-ratio: auto; border-radius: 0; }
   @media (min-width: 48rem) {
     .post-thumbnail { position: absolute; inset: 0 0 0 auto; width: 50cqi; height: auto; }
     /* Keep the notice in the space beyond the text, which can fill 78% of the card. */
@@ -27,29 +27,54 @@
   .post-thumbnail > img { object-fit: cover; }
   .cover-picker .image-frame { width: min(240px, 100%); margin-block: 1rem; }
   .cover-picker .image-frame > img { width: 100%; height: 100%; margin: 0; max-height: none; }
-  .media-grid .image-frame { width: 100%; height: auto; aspect-ratio: 1; border-radius: var(--shape-medium); background: var(--media-thumbnail-bg); }
+  .media-grid .image-frame { --image-surface: var(--media-thumbnail-bg); width: 100%; height: auto; aspect-ratio: 1; border-radius: var(--shape-medium); }
   .dock-favicon-frame { width: 28px; height: 28px; border-radius: 8px; background: transparent; }
-  @media (prefers-reduced-motion: no-preference) {
-    .image-frame[data-state=loading] > img { filter: blur(24px); }
-    .image-frame[data-state=ready] > img { transition: filter var(--md-duration-long-2) var(--md-easing-emphasized-decelerate); }
-  }
-  @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-    .image-frame:not(.dock-favicon-frame):is([data-state=loading], [data-state=replacing])::after {
+  @media (scripting: enabled) {
+    .image-frame:not(.dock-favicon-frame, [data-state=error])::before {
       content: '';
       position: absolute;
       inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background-color: var(--image-surface);
+      background-image: linear-gradient(180deg,
+        color-mix(in oklab, var(--image-placeholder-top, var(--surface-container)) 46%, var(--image-surface)),
+        color-mix(in oklab, var(--image-placeholder-bottom, var(--surface)) 46%, var(--image-surface)));
+    }
+    .image-frame[data-state=ready]::before { opacity: 0; visibility: hidden; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .image-frame[data-state=loading] > img { filter: blur(24px); }
+    .image-frame[data-state=ready] > img { transition: filter var(--md-duration-long-2) var(--md-easing-emphasized-decelerate); }
+    .image-frame[data-state=ready]::before, .image-frame[data-state=ready]::after {
+      transition: opacity var(--md-duration-long-2) var(--md-easing-standard), visibility var(--md-duration-long-2) step-end;
+    }
+  }
+  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+    .image-frame:not(.dock-favicon-frame, [data-state=error])::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: 2;
       pointer-events: none;
       background: linear-gradient(110deg,
-        transparent 24%,
-        color-mix(in srgb, var(--surface) 15%, transparent) 40%,
-        color-mix(in srgb, var(--primary) 20%, transparent) 53%,
-        transparent 76%);
+        transparent 32%,
+        color-mix(in srgb, var(--primary) 19%, transparent) 50%,
+        transparent 68%) 100% 0 / 320% 100% no-repeat;
       animation: image-loading-wave 1.6s ease-in-out 120ms infinite backwards;
+    }
+    .image-frame[data-state=ready]::after {
+      animation-play-state: paused;
+      opacity: 0;
+      visibility: hidden;
     }
   }
   @keyframes image-loading-wave {
-    from { transform: translateX(-100%); }
-    to { transform: translateX(100%); }
+    from { background-position-x: 100%; }
+    to { background-position-x: 0%; }
   }
-  @media (forced-colors: active) { .image-frame { border: 1px solid CanvasText; } }
+  @media (forced-colors: active) {
+    .image-frame { border: 1px solid CanvasText; }
+    .image-frame::before { background: Canvas; }
+  }
 }

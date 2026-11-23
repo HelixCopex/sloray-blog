@@ -1,6 +1,6 @@
-/** Dimensions belong to body_md, so articles, pages and revisions share the same source. */
+/** Image attributes belong to body_md and travel with articles, pages and revisions. */
 export interface ImageDimensions { width: number; height: number }
-export interface ContentImage { url: string; start: number; end: number; width?: number; height?: number }
+export interface ContentImage { url: string; start: number; end: number; width?: number; height?: number; placeholder?: string }
 interface Node {
   type: string; tagName?: string; value?: string; url?: string; identifier?: string;
   position?: { start: { offset?: number }; end: { offset?: number } };
@@ -14,6 +14,7 @@ export function imageDimensions() {
   return (tree: Node, file: File) => {
     const definitions = new Map<string, string>();
     const images: ContentImage[] = [];
+    const source = String(file);
     function collect(node: Node) {
       if (node.type === 'definition' && node.identifier && node.url) definitions.set(node.identifier, node.url);
       node.children?.forEach(collect);
@@ -26,9 +27,10 @@ export function imageDimensions() {
         if (url && start !== undefined && end !== undefined) {
           const image: ContentImage = { url, start, end };
           const next = parent.children![index + 1];
-          const suffix = next?.type === 'text' && /^\{width=(\d+) height=(\d+)\}/.exec(next.value ?? '');
+          const suffix = next?.type === 'text' && /^\{width=(\d+) height=(\d+)(?: placeholder=(#[\da-f]{6},#[\da-f]{6}))?\}/i.exec(source.slice(end));
           if (suffix && validDimensions(Number(suffix[1]), Number(suffix[2]))) {
             image.width = Number(suffix[1]); image.height = Number(suffix[2]); image.end += suffix[0].length;
+            if (suffix[3]) image.placeholder = suffix[3].toLowerCase();
             node.data = { ...node.data, hProperties: { ...node.data?.hProperties, width: image.width, height: image.height } };
             next.value = next.value!.slice(suffix[0].length);
           }
@@ -43,10 +45,12 @@ export function imageDimensions() {
     file.data.astro.frontmatter.contentImages = images;
   };
 }
-/** Runs after sanitization: only our own validated dimensions can enter a style attribute. */
+/** Runs after sanitization. Styles are generated from validated dimensions and hex colors. */
 export function imageFrames() {
   return (tree: Node, file: File) => {
     const allowed = new Map<number, string>();
+    const images = file.data.astro?.frontmatter?.contentImages as ContentImage[] | undefined;
+    const placeholders = new Map(images?.map(image => [image.start, image.placeholder]));
     function visit(parent: Node) {
       parent.children?.forEach((node, index) => {
         if (node.type === 'element' && node.tagName === 'img' && typeof node.properties?.src === 'string') {
@@ -54,13 +58,22 @@ export function imageFrames() {
           if (offset !== undefined) allowed.set(offset, node.properties.src);
           const width = Number(node.properties.width), height = Number(node.properties.height);
           const sized = validDimensions(width, height);
+          const styles = sized ? [`--image-aspect:${width}/${height}`, `--image-width:${width}px`] : [];
+          const placeholder = offset === undefined ? undefined : placeholders.get(offset);
+          if (placeholder) {
+            const [top, bottom] = placeholder.split(',');
+            styles.push(`--image-placeholder-top:${top}`, `--image-placeholder-bottom:${bottom}`);
+          }
           node.properties = { ...node.properties, decoding: 'async', loading: 'lazy', ...(sized ? { width, height } : {}) };
-          parent.children![index] = { type: 'element', tagName: 'focus-image', position: node.position, properties: { className: ['image-frame'], ...(sized ? { style: `--image-aspect:${width}/${height};--image-width:${width}px` } : { 'data-unsized': '' }) }, children: [node] };
+          parent.children![index] = {
+            type: 'element', tagName: 'focus-image', position: node.position,
+            properties: { className: ['image-frame'], ...(sized ? {} : { 'data-unsized': '' }), ...(styles.length ? { style: styles.join(';') } : {}) },
+            children: [node],
+          };
         } else visit(node);
       });
     }
     visit(tree);
-    const images = file.data.astro?.frontmatter?.contentImages as ContentImage[] | undefined;
     if (images) file.data.astro!.frontmatter!.contentImages = images.filter(image => allowed.has(image.start)).map(image => ({ ...image, url: allowed.get(image.start)! }));
   };
 }

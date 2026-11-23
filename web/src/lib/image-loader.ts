@@ -1,6 +1,6 @@
 type ImageError = 'IMG_LOAD_FAILED' | 'IMG_DECODE_FAILED';
 
-/** The frame reserves space while the browser paints whatever image data it can decode. */
+/** Keep the placeholder until the current image is fully decoded. */
 class FocusImage extends HTMLElement {
   private controller?: AbortController;
   private observer?: MutationObserver;

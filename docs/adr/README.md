@@ -53,6 +53,7 @@
 | [0044](0044-instant-chapter-navigation.md) | 目录在失焦与聚焦之间直接定位 | 已接受 |
 | [0045](0045-overlay-scrollbars-through-navigation.md) | 切页期间保持覆盖式滚动条 | 已接受 |
 | [0046](0046-shared-modal-motion.md) | 评论框和媒体选择器共用模态动效 | 已接受 |
+| [0047](0047-content-image-placeholder-colors.md) | 正文图片占位色随 Markdown 保存 | 已接受 |
 
 配套文档：[deployment.md](../deployment.md)（部署手册）、
 [search.md](../search.md)（检索设计）、[media.md](../media.md)（媒体设计）。

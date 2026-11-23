@@ -305,14 +305,17 @@ test('media clipboard links escape labels, multiline text and unsafe destination
   assert.match(await markdown.renderMarkdown(link), /alt="图\[片\]\\ 换行"/);
   assert.equal(mediaMarkdown(' ', 'https://example.com/a.webp'), '![图片](<https://example.com/a.webp>)');
 });
-test('image dimensions reserve original aspect ratios and keep per-image source offsets', async () => {
-  const source = '![横图](<https://example.com/wide.webp>){width=400 height=200}\n\n![竖图][portrait]{width=200 height=400}\n\n[portrait]: https://example.com/tall.webp\n\n```md\n![代码](fake.webp)\n```\n\n![普通](https://example.com/other.webp)';
+test('image dimensions and placeholder colors preserve per-image source offsets', async () => {
+  const source = '![横图](<https://example.com/wide.webp>){width=400 height=200}\n\n![竖图][portrait]{width=200 height=400 placeholder=#1A2b3c,#405060}\n\n[portrait]: https://example.com/tall.webp\n\n```md\n![代码](fake.webp)\n```\n\n![普通](https://example.com/other.webp)';
   const article = await markdown.renderArticle(source);
   assert.equal(article.images.length, 3);
   assert.match(article.code, /--image-aspect:400\/200/);
   assert.match(article.code, /--image-aspect:200\/400/);
   assert.match(article.code, /width="400" height="200"/);
-  assert.equal(source.slice(article.images[1].start, article.images[1].end), '![竖图][portrait]{width=200 height=400}');
+  assert.equal(source.slice(article.images[1].start, article.images[1].end), '![竖图][portrait]{width=200 height=400 placeholder=#1A2b3c,#405060}');
+  assert.equal(article.images[1].placeholder, '#1a2b3c,#405060');
+  assert.match(article.code, /--image-placeholder-top:#1a2b3c;--image-placeholder-bottom:#405060/);
+  assert.doesNotMatch(article.code, /\{width=200/);
   assert.equal(article.images[2].width, undefined);
   assert.doesNotMatch(article.code, />\{width=400 height=200\}/);
   assert.deepEqual((await markdown.renderArticle('没有图片')).images, []);
@@ -325,6 +328,9 @@ test('image attributes reject invalid dimensions and executable destinations', a
   assert.doesNotMatch(article.code, /--image-aspect:999999999|src="javascript:/);
   assert.equal(mediaMarkdown('图', '/a.webp', {width:400,height:200}), '![图](</a.webp>){width=400 height=200}');
   assert.equal(mediaMarkdown('图', '/a.webp', {width:Infinity,height:200}), '![图](</a.webp>)');
+  const untrusted = await markdown.renderArticle('![图](/a.webp){width=400 height=200 placeholder=#555555,url(https://example.com/a.png)}');
+  assert.equal(untrusted.images[0].placeholder, undefined);
+  assert.doesNotMatch(untrusted.code, /--image-placeholder-/);
 });
 test('upload diagnostics omit signatures, credentials and raw unknown failures', () => {
   const result = upload.describeUploadFailure(new Error('secret-token'), {stage:'原图',origin:'https://blog.example',contentType:'image/png',sizeBytes:10,uploadUrl:'https://objects.example/key?X-Amz-Credential=SECRET&X-Amz-Signature=PRIVATE',headers:{Authorization:'PRIVATE'}});

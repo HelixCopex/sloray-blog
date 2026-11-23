@@ -52,8 +52,8 @@ export function bindEditor() {
     controls.forEach(control => { control.disabled = true; });
     form.dataset.busy = 'true'; syncDock();
     try {
-      const { prepareImageDimensions } = await import('./editor-images');
-      const prepared = await prepareImageDimensions(body.body_md);
+      const { prepareImageMetadata } = await import('./editor-images');
+      const prepared = await prepareImageMetadata(body.body_md);
       body.body_md = prepared.markdown;
       const textarea = form.querySelector<HTMLTextAreaElement>('[name=body_md]')!;
       if (textarea.value !== body.body_md) { textarea.value = body.body_md; textarea.dispatchEvent(new Event('input', { bubbles: true })); }

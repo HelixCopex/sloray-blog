@@ -65,6 +65,7 @@ export async function testImageMotion(page, origin, audit) {
 
     await page.emulateMedia({ reducedMotion: 'reduce' });
     assert.equal(await frame.evaluate(node => getComputedStyle(node, '::after').animationName), 'none');
+    assert.equal(await frame.evaluate(node => getComputedStyle(node, '::before').opacity), '1');
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     const sweep = await frame.evaluate(node => {
       const wave = node.getAnimations({ subtree: true }).find(animation => animation.animationName === 'image-loading-wave');
@@ -72,45 +73,47 @@ export async function testImageMotion(page, origin, audit) {
       wave.pause();
       const offsets = [0, .5, 1].map(progress => {
         wave.currentTime = delay + duration * progress;
-        return new DOMMatrix(getComputedStyle(node, '::after').transform).m41;
+        return getComputedStyle(node, '::after').backgroundPositionX;
       });
       wave.currentTime = 0;
       return offsets;
     });
-    assert.deepEqual(sweep, [-before.width, 0, -before.width], 'loading wave did not sweep across the dark image frame and restart');
+    assert.deepEqual(sweep, ['100%', '50%', '100%'], 'loading wave did not sweep across the dark image frame and restart');
+    assert.equal(await frame.evaluate(node => getComputedStyle(node, '::after').backgroundSize), '320% 100%');
+    assert.deepEqual(await frame.evaluate(node => {
+      const style = getComputedStyle(node);
+      return ['--image-placeholder-top', '--image-placeholder-bottom'].map(name => style.getPropertyValue(name));
+    }), ['#206090', '#102030']);
+    const clip = { x: before.x + before.width / 2, y: before.y + before.height / 4, width: 1, height: 1 };
+    const placeholder = await page.screenshot({ clip });
 
     stream.start();
     await page.waitForFunction(() => {
       const node = document.querySelector('.prose focus-image img');
       return node.naturalWidth === 1200 && !node.complete;
     });
-    const screenshot = await page.screenshot({ clip: { x: before.x + before.width / 2, y: before.y + before.height / 4, width: 1, height: 1 } });
-    const [red, green, blue] = await page.evaluate(async base64 => {
-      const snapshot = new Image();
-      snapshot.src = 'data:image/png;base64,' + base64;
-      await snapshot.decode();
-      const context = document.createElement('canvas').getContext('2d');
-      context.drawImage(snapshot, 0, 0);
-      return [...context.getImageData(0, 0, 1, 1).data];
-    }, screenshot.toString('base64'));
-    assert.ok(red > 150 && green < 60 && blue < 60, `received JPEG pixels were covered: ${red}/${green}/${blue}`);
+    assert.deepEqual(await page.screenshot({ clip }), placeholder, 'received JPEG pixels leaked through the placeholder');
     assert.deepEqual(await img.evaluate(node => [node.complete, getComputedStyle(node).filter]), [false, 'blur(24px)']);
     await frame.evaluate(node => node.getAnimations({ subtree: true }).find(animation => animation.animationName === 'image-loading-wave').play());
 
     stream.finish();
     await frame.and(page.locator('[data-state=ready]')).waitFor();
-    assert.equal(await frame.evaluate(node => getComputedStyle(node, '::after').animationName), 'none');
-    const focus = await img.evaluate(node => {
-      const transition = node.getAnimations().find(animation => animation.transitionProperty === 'filter');
-      transition.pause();
-      transition.currentTime = 100;
-      const style = getComputedStyle(node);
-      return [Number.parseFloat(style.filter.slice(5)), style.transitionTimingFunction];
+    assert.equal(await frame.evaluate(node => getComputedStyle(node, '::after').animationPlayState), 'paused');
+    const focus = await frame.evaluate(node => {
+      const transitions = node.getAnimations({ subtree: true }).filter(animation => animation instanceof CSSTransition);
+      for (const transition of transitions) {
+        transition.pause();
+        transition.currentTime = 100;
+      }
+      const style = getComputedStyle(node.querySelector('img'));
+      return [Number.parseFloat(style.filter.slice(5)), style.transitionTimingFunction, Number(getComputedStyle(node, '::before').opacity)];
     });
     assert.ok(focus[0] > 0 && focus[0] < 24, 'image did not progressively focus');
     assert.equal(focus[1], 'cubic-bezier(0.05, 0.7, 0.1, 1)');
-    await img.evaluate(node => node.getAnimations().forEach(animation => animation.finish()));
+    assert.ok(focus[2] > 0 && focus[2] < 1, 'placeholder did not fade during focus');
+    await frame.evaluate(node => node.getAnimations({ subtree: true }).filter(animation => animation instanceof CSSTransition).forEach(animation => animation.finish()));
     assert.equal(await img.evaluate(node => getComputedStyle(node).filter), 'none');
+    assert.equal(await frame.evaluate(node => getComputedStyle(node, '::before').visibility), 'hidden');
     const after = await frame.boundingBox();
     const paragraphAfter = await paragraph.boundingBox();
     assert.ok(Math.abs(after.height - before.height) < .1 && Math.abs(paragraphAfter.y - paragraphBefore.y) < .1, 'image loading shifted content');
@@ -118,6 +121,7 @@ export async function testImageMotion(page, origin, audit) {
     await portrait.scrollIntoViewIfNeeded();
     await portrait.getByRole('img', { name: '图片加载失败：竖图（IMG_LOAD_FAILED）' }).waitFor();
     assert.equal(await portrait.evaluate(node => getComputedStyle(node, '::after').animationName), 'none');
+    assert.equal(await portrait.evaluate(node => getComputedStyle(node, '::before').content), 'none');
     assert.equal(await portrait.locator('.image-error').textContent(), 'IMG_LOAD_FAILED');
     assert.equal(await portrait.locator('.image-error use').getAttribute('href'), '#mi-warning');
     const portraitBox = await portrait.boundingBox();
@@ -195,8 +199,9 @@ export async function testImageMotion(page, origin, audit) {
     await nativeImg.scrollIntoViewIfNeeded();
     await nativeImg.evaluate(node => node.decode());
     assert.deepEqual(await nativeImg.evaluate(node => [node.naturalWidth, getComputedStyle(node).filter]), [400, 'none']);
+    assert.equal(await nativeImg.evaluate(node => getComputedStyle(node.parentElement, '::before').content), 'none');
   } finally {
     await fallbackContext.close();
   }
-  console.log('PASS image loading: dark-mode wave, visible blurred JPEG bytes before EOF, MD3 focus, stable geometry, load and decode errors, srcset recovery, cached cover failure, reduced motion and no JS');
+  console.log('PASS image loading: wide dark-mode wave, opaque stored palette before EOF, synchronized fade and MD3 focus, stable geometry, errors and recovery, reduced motion and no JS');
 }
