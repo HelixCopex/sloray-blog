@@ -13,7 +13,7 @@
   position: fixed;
   inset: 0;
   margin: 0;
-  inline-size: 100%;
+  inline-size: 100dvw;
   block-size: 100dvh;
   max-inline-size: none;
   max-block-size: none;
@@ -22,19 +22,18 @@
   border-radius: 0;
   background: transparent;
   box-shadow: none;
+  cursor: zoom-out;
 }
 .article-lightbox-dialog::backdrop { background: rgb(0 0 0 / .85); }
 .article-lightbox-picture {
   position: absolute;
-  inset-inline-start: 50%;
-  inset-block-start: calc(50% + 1.5rem);
-  translate: -50% -50%;
-  inline-size: min(calc(100% - 2rem), calc((100dvh - 5rem) * var(--lightbox-ratio)));
+  inset: 0;
+  margin: auto;
+  inline-size: min(100%, calc(100dvh * var(--lightbox-ratio)));
   block-size: auto;
   aspect-ratio: var(--lightbox-ratio);
   object-fit: contain;
-  border-radius: var(--shape-medium);
+  border-radius: 0;
 }
-.article-lightbox-close { position: absolute; inset-block-start: .75rem; inset-inline-end: .75rem; }
 :root:has(.article-lightbox-dialog:modal) { overflow: hidden; }
 :root:has(.article-lightbox-dialog:modal) [data-page-scrollbar] { visibility: hidden; }

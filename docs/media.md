@@ -73,7 +73,8 @@ CDN zone/token 成对可选；未配置时公开图使用 no-cache，避免无�
 这些是控件错误码，浏览器的图片事件不提供 HTTP 状态。Dock 的 favicon 失败时继续显示主页图标。
 系统“减少动态效果”关闭光带、模糊和过渡，禁用 JavaScript 仍可使用浏览器原生图片显示。
 在公开文章中，点击正文图片或封面可打开单图灯箱。自带链接的图片可用旁边的“放大图片”按钮。
-灯箱使用沉浸编辑同款的空间弹簧，按 Esc、点关闭按钮或空白区域可返回，焦点回到原触发位置。
+灯箱使用 250ms 的 Material 3 标准缓动，图片展开到视口可容纳的最大尺寸，圆角同步过渡为直角。
+再次点击图片、点击空白区域或按 Esc 可返回，焦点回到原触发位置。
 查看 worker journal 与 outbox 的任务 ID、次数、available_at 排查。
 若原图已在私有桶、公开桶无 WebP 且任务 attempts=0，先检查 worker 是否运行：
 `serve` 仅提供 API，不消费 outbox。本地推荐 `./scripts/dev-start.sh` 一起启动 API、

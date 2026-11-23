@@ -1,16 +1,11 @@
-import { animateSpatial, defaultEffectsTiming, type SpatialAnimation } from './material-spring';
+import { motionDuration } from './motion-tokens';
 
-function containedBounds(image: HTMLImageElement) {
-  const bounds = image.getBoundingClientRect();
-  const scale = Math.min(bounds.width / image.naturalWidth, bounds.height / image.naturalHeight);
-  const width = image.naturalWidth * scale, height = image.naturalHeight * scale;
-  return new DOMRect(bounds.x + (bounds.width - width) / 2, bounds.y + (bounds.height - height) / 2, width, height);
-}
-
-function transformBetween(bounds: DOMRect, target: DOMRect) {
-  const x = target.x - bounds.x + (target.width - bounds.width) / 2;
-  const y = target.y - bounds.y + (target.height - bounds.height) / 2;
-  return `translate(${x}px, ${y}px) scale(${target.width / bounds.width}, ${target.height / bounds.height})`;
+function measurePicture(image: HTMLImageElement): Keyframe {
+  const { x, y, width, height } = image.getBoundingClientRect();
+  return {
+    left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px`,
+    right: 'auto', bottom: 'auto', margin: '0px', borderRadius: getComputedStyle(image).borderRadius,
+  };
 }
 
 class ArticleLightbox extends HTMLElement {
@@ -20,19 +15,18 @@ class ArticleLightbox extends HTMLElement {
     const article = this.closest('article')!;
     const dialog = this.querySelector('dialog')!;
     const picture = dialog.querySelector('img')!;
-    const close = dialog.querySelector('button')!;
     const controller = new AbortController();
     const { signal } = controller;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const triggers = new Map<HTMLElement, HTMLButtonElement>();
     let source: HTMLImageElement | undefined, opener: HTMLButtonElement | undefined;
-    let spring: SpatialAnimation | undefined, scrim: Animation | undefined;
+    let motion: Animation | undefined, scrim: Animation | undefined;
     let closing = false;
 
     function clearMotion() {
-      spring?.animation.cancel();
+      motion?.cancel();
       scrim?.cancel();
-      spring = scrim = undefined;
+      motion = scrim = undefined;
     }
 
     function settle(restoreFocus = true) {
@@ -46,19 +40,21 @@ class ArticleLightbox extends HTMLElement {
       opener = undefined;
     }
 
-    function animate(bounds: DOMRect, from: DOMRect, to: DOMRect, opacity: number, velocity?: number[]) {
-      const displacement = [to.x - from.x, to.y - from.y, to.width - from.width, to.height - from.height];
+    function animate(from: Keyframe, to: Keyframe, opacity: number) {
       clearMotion();
-      const motion = animateSpatial(picture, [
-        { transform: transformBetween(bounds, from) },
-        { transform: transformBetween(bounds, to) },
-      ], displacement, 'article-lightbox', 'slow', velocity);
-      spring = motion;
+      const style = getComputedStyle(dialog);
+      const timing: KeyframeAnimationOptions = {
+        duration: motionDuration(style, '--md-duration-medium-1'),
+        easing: style.getPropertyValue('--md-easing-standard').trim(),
+        fill: 'both',
+      };
+      const transition = picture.animate([from, to], { ...timing, id: 'article-lightbox' });
+      motion = transition;
       scrim = dialog.animate([{ opacity }, { opacity: closing ? 0 : 1 }], {
-        ...defaultEffectsTiming, pseudoElement: '::backdrop',
+        ...timing, pseudoElement: '::backdrop',
       });
-      scrim.startTime = motion.animation.startTime = document.timeline.currentTime;
-      motion.animation.onfinish = () => { if (spring === motion) settle(); };
+      scrim.startTime = transition.startTime = document.timeline.currentTime;
+      transition.onfinish = () => { if (motion === transition) settle(); };
     }
 
     function show(image: HTMLImageElement, trigger: HTMLButtonElement) {
@@ -71,22 +67,19 @@ class ArticleLightbox extends HTMLElement {
       picture.referrerPolicy = image.referrerPolicy;
       picture.style.setProperty('--lightbox-ratio', String(image.naturalWidth / image.naturalHeight));
       picture.src = image.currentSrc || image.src;
-      const from = containedBounds(image);
+      const from = measurePicture(image);
       dialog.showModal();
-      const bounds = picture.getBoundingClientRect();
-      if (!reduced.matches) animate(bounds, from, bounds, 0);
+      if (!reduced.matches) animate(from, measurePicture(picture), 0);
     }
 
     function dismiss() {
       if (closing || !dialog.open || !source) return;
       closing = true;
-      const to = containedBounds(source);
-      if (reduced.matches || !to.width || !to.height) { settle(); return; }
-      const from = picture.getBoundingClientRect();
+      if (reduced.matches || !source.checkVisibility()) { settle(); return; }
+      const from = measurePicture(picture);
+      const to = measurePicture(source);
       const opacity = Number(getComputedStyle(dialog, '::backdrop').opacity);
-      const velocity = spring?.velocity();
-      clearMotion();
-      animate(picture.getBoundingClientRect(), from, to, opacity, velocity);
+      animate(from, to, opacity);
     }
 
     for (const frame of article.querySelectorAll<HTMLElement>('.reading-header > focus-image, .prose focus-image')) {
@@ -114,8 +107,7 @@ class ArticleLightbox extends HTMLElement {
       }
     });
     observer.observe(article, { attributes: true, subtree: true, attributeFilter: ['data-state'] });
-    close.addEventListener('click', dismiss, { signal });
-    dialog.addEventListener('click', event => { if (event.target === dialog) dismiss(); }, { signal });
+    dialog.addEventListener('click', dismiss, { signal });
     dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(); }, { signal });
     reduced.addEventListener('change', () => { if (reduced.matches) settle(); }, { signal });
     window.addEventListener('resize', () => settle(), { signal });

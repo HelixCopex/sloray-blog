@@ -121,21 +121,47 @@ export async function testImageMotion(page, origin, audit) {
     const zoom = frame.getByRole('button', { name: '放大图片：横图' });
     const lightbox = page.getByRole('dialog', { name: '图片灯箱' });
     await zoom.focus();
+    const thumbnail = await img.evaluate(node => {
+      const { x, y, width, height } = node.getBoundingClientRect();
+      return { x, y, width, height, radius: parseFloat(getComputedStyle(node).borderRadius) };
+    });
     await zoom.press('Enter');
     await lightbox.waitFor();
     const enlarged = lightbox.getByRole('img', { name: '横图' });
-    const spring = await enlarged.evaluate(node => {
+    const motion = await enlarged.evaluate(node => {
       const animation = node.getAnimations().find(item => item.id === 'article-lightbox');
       const { duration, easing } = animation.effect.getTiming();
+      animation.pause();
+      function sample(time) {
+        animation.currentTime = time;
+        const { x, y, width, height } = node.getBoundingClientRect();
+        return { x, y, width, height, radius: parseFloat(getComputedStyle(node).borderRadius) };
+      }
+      const frames = Array.from({ length: 6 }, (_, index) => sample(duration * index / 5));
       animation.finish();
-      return { duration, easing };
+      return { duration, easing, frames };
     });
-    assert.match(spring.easing, /^linear\(/);
-    assert.ok(spring.duration > 400, 'lightbox did not use the slow spatial spring');
-    assert.ok((await enlarged.boundingBox()).width > after.width, 'lightbox did not enlarge the image');
+    assert.deepEqual([motion.duration, motion.easing], [250, 'cubic-bezier(0.2, 0, 0, 1)']);
+    const [start, expanding] = motion.frames;
+    assert.ok(Object.keys(thumbnail).every(key => Math.abs(start[key] - thumbnail[key]) < .1), 'lightbox did not start at the actual thumbnail geometry');
+    assert.ok(expanding.width > thumbnail.width && expanding.radius > 0 && expanding.radius < thumbnail.radius, 'picture corners did not square off as the image expanded');
+    assert.ok(motion.frames.slice(1).every((frame, index) => frame.width >= motion.frames[index].width
+      && frame.radius <= motion.frames[index].radius), 'lightbox overshot its final shape');
+    const view = page.viewportSize();
+    assert.deepEqual(await lightbox.boundingBox(), { x: 0, y: 0, width: view.width, height: view.height });
+    const fullscreen = await enlarged.boundingBox();
+    assert.equal(fullscreen.width, view.width);
+    assert.equal(fullscreen.height, fullscreen.width / 2);
+    assert.equal(fullscreen.y, (view.height - fullscreen.height) / 2);
+    assert.equal(await enlarged.evaluate(node => getComputedStyle(node).borderRadius), '0px');
     assert.equal(await lightbox.locator('img').count(), 1);
+    assert.equal(await lightbox.getByRole('button').count(), 0);
+    assert.ok(await lightbox.evaluate(node => node === document.activeElement), 'lightbox did not take keyboard focus');
     await audit();
     await page.keyboard.press('Escape');
+    const returning = await enlarged.evaluate(node => node.getAnimations().find(item => item.id === 'article-lightbox').effect.getKeyframes());
+    assert.equal(returning[0].borderRadius, '0px');
+    assert.equal(returning.at(-1).borderRadius, `${thumbnail.radius}px`);
     await lightbox.waitFor({ state: 'hidden' });
     assert.ok(await zoom.evaluate(node => node === document.activeElement), 'lightbox did not return keyboard focus');
 
@@ -143,8 +169,7 @@ export async function testImageMotion(page, origin, audit) {
     await page.getByRole('link', { name: '带链接的图', exact: true }).scrollIntoViewIfNeeded();
     assert.equal(await linkedZoom.evaluate(node => node.previousElementSibling.getAttribute('href')), '/about');
     await linkedZoom.click();
-    await lightbox.getByRole('img', { name: '带链接的图' }).waitFor();
-    await lightbox.getByRole('button', { name: '关闭大图' }).click();
+    await lightbox.getByRole('img', { name: '带链接的图' }).click();
     await lightbox.waitFor({ state: 'hidden' });
 
     await portrait.scrollIntoViewIfNeeded();
@@ -178,11 +203,14 @@ export async function testImageMotion(page, origin, audit) {
       const style = getComputedStyle(node);
       return [style.filter, style.transitionDuration];
     }), ['none', '0s']);
+    await page.setViewportSize({ width: 844, height: 390 });
     await zoom.click();
     await lightbox.waitFor();
     assert.equal(await lightbox.locator('img').evaluate(node => node.getAnimations().length), 0);
+    assert.deepEqual(await enlarged.boundingBox(), { x: 32, y: 0, width: 780, height: 390 });
     await page.mouse.click(2, 2);
     await lightbox.waitFor({ state: 'hidden' });
+    await page.setViewportSize(view);
 
     await page.goto(origin);
     const card = page.locator('.post-card').filter({
@@ -237,5 +265,5 @@ export async function testImageMotion(page, origin, audit) {
   } finally {
     await fallbackContext.close();
   }
-  console.log('PASS image loading and lightbox: opaque palette before EOF, synchronized focus, image enlargement with the slow spring, keyboard focus return, linked images, reduced motion and no JS');
+  console.log('PASS image loading and lightbox: opaque palette before EOF, full viewport, non-overshooting size and corner morph, click dismissal, keyboard focus return, reduced motion and no JS');
 }
