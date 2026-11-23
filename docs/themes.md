@@ -52,7 +52,7 @@ CSS 可使用 `.hero`、`.post-list`、`.post-card`、`.prose`、`header.site`�
 
 卡片只组织单一主题的信息。默认 `card card-filled` 使用填充表面与 12px 圆角；
 需要边界时用 `card-outlined`，需要抬升时用 `card-elevated`，避免同时叠加边框和阴影。
-首页的引言、文章、小组件共用 `--shape-extra-large`（默认 24px）。文章标题完整换行，摘要最多显示三行。卡片右侧空间充足时展示懒加载的公开封面缩略图。
+首页的引言、文章、小组件共用 `--shape-extra-large`（默认 24px）。文章标题完整换行，摘要最多显示三行。封面懒加载并铺满卡片右半侧，渐变随标题和摘要的排版宽度调整。
 媒体库通过间距组织图片与操作。
 自定义主题仍可覆盖 `--radius`、`--secondary-container`、`--on-secondary-container` 和 elevation 变量。
 

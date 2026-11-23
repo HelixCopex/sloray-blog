@@ -18,6 +18,9 @@ const summary = post.summary.trim();
         {showDate && <PostDate value={post.published_at} />}
       </p>
     </div>
-    {post.cover_thumbnail_url && <LoadingImage frameClass="post-thumbnail" src={post.cover_thumbnail_url} alt="" loading="lazy" />}
+    {post.cover_thumbnail_url && <div class="post-card-cover" aria-hidden="true">
+      <LoadingImage frameClass="post-thumbnail" src={post.cover_thumbnail_url} srcset={post.cover_srcset}
+        sizes="auto, min(50vw, 50rem)" alt="" loading="lazy" />
+    </div>}
   </div>
 </article>

@@ -639,6 +639,8 @@ export interface components {
             author_name: string;
             /** Format: uuid */
             cover_media_id?: string | null;
+            /** @description Public cover variants with width descriptors for responsive images. */
+            cover_srcset?: string | null;
             /** @description Smallest public WebP variant, when the cover is ready. */
             cover_thumbnail_url?: string | null;
             /** Format: uuid */

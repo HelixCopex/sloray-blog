@@ -68,13 +68,28 @@
   .home-widget[aria-busy="true"] .widget-refresh .icon { animation: widget-spin 1s linear infinite; }
   .post-card {
     container: post-card / inline-size;
+    --post-padding: clamp(1rem, 2.5vw, 1.75rem);
     height: 100%;
-    padding: clamp(1rem, 2.5vw, 1.75rem);
+    overflow: clip;
     border-radius: var(--radius);
     background: var(--surface-high);
   }
-  .post-card-inner { display: flex; gap: clamp(.875rem, 3cqi, 2rem); align-items: center; }
-  .post-card-text { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+  .post-card-inner { height: 100%; }
+  .post-card-inner:has(.post-thumbnail:not([data-state="error"])) {
+    display: grid;
+    grid-template-columns: fit-content(clamp(62%, 17rem, 78%)) minmax(0, 1fr);
+  }
+  .post-card-text { min-inline-size: 0; padding: var(--post-padding); overflow-wrap: anywhere; }
+  .post-card-cover {
+    position: relative;
+    pointer-events: none;
+    margin-inline-start: calc(-1 * var(--post-padding));
+    /* Percentages measure the space left by the text; cqi measures the whole card. */
+    --fade-start: max(0px, 100% - 50cqi);
+    --fade-width: clamp(8cqi, 34cqi - 25%, 20cqi);
+    mask-image: linear-gradient(to right, transparent var(--fade-start), black calc(var(--fade-start) + var(--fade-width)));
+  }
+  .post-card-cover:has([data-state="error"]) { display: none; }
   .post-card-title { margin: 0; font-size: clamp(1.125rem, 3.5cqi, 1.5rem); font-weight: 700; line-height: 1.4; }
   .post-card-title a { color: var(--fg); text-decoration: none; }
   .post-card-title a:is(:hover, :focus-visible) { color: var(--primary); text-decoration: underline; }

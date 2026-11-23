@@ -23,6 +23,10 @@ pub struct PostSummary {
     #[sea_orm(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cover_thumbnail_url: Option<String>,
+    /// Public cover variants with width descriptors for responsive images.
+    #[sea_orm(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cover_srcset: Option<String>,
     pub published_at: Option<DateTime<Utc>>,
     pub author_id: Uuid,
     pub author_name: String,

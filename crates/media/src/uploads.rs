@@ -26,18 +26,20 @@ pub(crate) struct Row {
     pub sha256: Vec<u8>,
 }
 
+fn public_variants(config: &Config, id: Uuid, width: i32) -> Vec<Variant> {
+    storage::variant_widths(width)
+        .filter_map(|width| {
+            let url = storage::url(config, &storage::variant_key(id, width))?;
+            Some(Variant { width, url })
+        })
+        .collect()
+}
+
 impl Row {
     pub fn dto(self, config: &Config) -> Media {
         let ready = self.verified && self.variants_generated_at.is_some();
         let variants = if ready {
-            self.width
-                .into_iter()
-                .flat_map(storage::variant_widths)
-                .filter_map(|width| {
-                    storage::url(config, &storage::variant_key(self.id, width))
-                        .map(|url| Variant { width, url })
-                })
-                .collect()
+            public_variants(config, self.id, self.width.unwrap_or_default())
         } else {
             vec![]
         };
@@ -54,11 +56,11 @@ impl Row {
     }
 }
 
-pub async fn thumbnails(
+pub async fn cover_variants(
     db: &DatabaseConnection,
     config: &Config,
     ids: Vec<Uuid>,
-) -> Result<HashMap<Uuid, String>> {
+) -> Result<HashMap<Uuid, Vec<Variant>>> {
     if ids.is_empty() || config.media_public_base_url.is_none() {
         return Ok(HashMap::new());
     }
@@ -76,11 +78,7 @@ pub async fn thumbnails(
     .await?;
     Ok(images
         .into_iter()
-        .filter_map(|image| {
-            let width = storage::variant_widths(image.width).next()?;
-            let url = storage::url(config, &storage::variant_key(image.id, width))?;
-            Some((image.id, url))
-        })
+        .map(|image| (image.id, public_variants(config, image.id, image.width)))
         .collect())
 }
 

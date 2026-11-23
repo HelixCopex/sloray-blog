@@ -7114,6 +7114,13 @@
             ],
             "format": "uuid"
           },
+          "cover_srcset": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public cover variants with width descriptors for responsive images."
+          },
           "cover_thumbnail_url": {
             "type": [
               "string",
