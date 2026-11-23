@@ -5,7 +5,10 @@
   html[data-image-effects] .image-frame:not([data-state=ready])::after { opacity: 1; }
   html[data-image-effects] .image-frame:not([data-state=ready]) > img { opacity: 0; }
   html[data-image-effects] .image-frame[data-state=error]::after { content: '图片暂时无法显示'; display: grid; place-items: center; color: var(--fg-muted); font-size: .85rem; }
-  .post-thumbnail { position: absolute; inset: 0 0 0 auto; width: 50cqi; aspect-ratio: auto; border-radius: 0; background: var(--surface-container); }
+  .post-thumbnail { height: clamp(6.5rem, 34cqi, 10rem); aspect-ratio: auto; border-radius: 0; background: var(--surface-container); }
+  @media (min-width: 48rem) {
+    .post-thumbnail { position: absolute; inset: 0 0 0 auto; width: 50cqi; height: auto; }
+  }
   .post-thumbnail::after { background: var(--surface-container); }
   .post-thumbnail > img { object-fit: cover; }
   .cover-picker .image-frame { width: min(240px, 100%); margin-block: 1rem; }

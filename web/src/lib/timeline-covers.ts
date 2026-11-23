@@ -7,9 +7,12 @@ function measure(card: HTMLElement): Cover | null {
   if (!frame || frame.dataset.state === 'error') return null;
   const bounds = frame.getBoundingClientRect();
   if (!bounds.width || !bounds.height) return null;
+  const text = card.querySelector<HTMLElement>('.post-card-text')!;
+  // Bottom covers use their own vertical fade, even when neighboring posts have images.
+  if (bounds.top >= text.getBoundingClientRect().bottom) return null;
   let inkRight = bounds.left, inkTop = bounds.bottom, inkBottom = bounds.top;
   const range = document.createRange();
-  for (const block of card.querySelectorAll<HTMLElement>('.post-card-text > *')) {
+  for (const block of text.children) {
     const visible = block.getBoundingClientRect();
     range.selectNodeContents(block);
     for (const line of range.getClientRects()) {
@@ -41,7 +44,7 @@ function paint(cards: HTMLElement[]) {
     if (!frame) continue;
     const mask = masks.get(frame);
     frame.parentElement!.classList.toggle('joined-cover', !!mask);
-    frame.style.maskImage = mask ?? '';
+    frame.style.setProperty('--timeline-mask', mask ?? '');
   }
 }
 

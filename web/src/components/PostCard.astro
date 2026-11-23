@@ -20,7 +20,7 @@ const summary = post.summary.trim();
     </div>
     {post.cover_thumbnail_url && <div class="post-card-cover" aria-hidden="true">
       <LoadingImage frameClass="post-thumbnail" src={post.cover_thumbnail_url} srcset={post.cover_srcset}
-        sizes="auto, min(50vw, 50rem)" alt="" loading="lazy" />
+        sizes="auto, (width < 48rem) 100vw, min(50vw, 50rem)" alt="" loading="lazy" />
     </div>}
   </div>
 </article>
