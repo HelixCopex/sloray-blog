@@ -8,6 +8,7 @@
   .home-row #posts > :is(h1, h2) { margin: 0 0 1.25rem; font-weight: 700; }
 
   /* Each publication date anchors one stop. The last stop ends the connector. */
+  cover-timeline { display: block; }
   .post-list.post-timeline { display: block; margin: 0 0 1.5rem; }
   .post-timeline > li {
     --axis: .3125rem;
@@ -90,6 +91,7 @@
     mask-image: linear-gradient(to right, transparent var(--fade-start), black calc(var(--fade-start) + var(--fade-width)));
   }
   .post-card-cover:has([data-state="error"]) { display: none; }
+  .post-card-cover.joined-cover { mask-image: none; }
   .post-card-title { margin: 0; font-size: clamp(1.125rem, 3.5cqi, 1.5rem); font-weight: 700; line-height: 1.4; }
   .post-card-title a { color: var(--fg); text-decoration: none; }
   .post-card-title a:is(:hover, :focus-visible) { color: var(--primary); text-decoration: underline; }

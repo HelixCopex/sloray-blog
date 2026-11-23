@@ -15,6 +15,29 @@ async function compile(name, replacements = {}) {
   for (const [from,to] of Object.entries(replacements)) source = source.replaceAll(from,to);
   return codeUrl(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText);
 }
+test('timeline cover masks share the same cubic across each gap and follow the visible text', async () => {
+  const { timelineMasks } = await import(await compile('timeline-curve'));
+  const card = (top, height, inkRight) => ({
+    bounds: { left: 400, top, bottom: top + height, width: 400, height },
+    inkRight, inkTop: top + 20, inkBottom: top + height - 30,
+  });
+  const run = [card(100, 120, 400), card(244, 210, 490), card(488, 170, 425)];
+  assert.deepEqual(timelineMasks([run[0]]), []);
+  const longText = timelineMasks(run);
+  const curves = longText.map((mask, i) => {
+    const path = decodeURIComponent(mask).match(/<path d="([^"]+)"/)[1];
+    return [...path.matchAll(/C([\d. -]+)/g)].map(([, coords]) =>
+      coords.split(' ').map((v, j) => {
+        const origin = j % 2 ? run[i].bounds.top : run[i].bounds.left;
+        return Math.round(100 * (origin + Number(v)));
+      }));
+  });
+  assert.ok(curves.every(segments => segments.length >= 2));
+  assert.deepEqual(curves[0].at(-1), curves[1][0]);
+  assert.deepEqual(curves[1].at(-1), curves[2][0]);
+  run[1].inkRight = 410;
+  assert.ok(timelineMasks(run).every((mask, i) => mask !== longText[i]));
+});
 const apiUrl = await compile('api', {'import.meta.env.SLORAY_API_INTERNAL_URL':'undefined'});
 const api = await import(apiUrl);
 const settingsModel = await import(await compile('settings-model'));
