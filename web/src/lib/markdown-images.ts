@@ -92,11 +92,21 @@ export function imageFrames() {
             }
             children.push({ type: 'element', tagName: 'noscript', children: [original] });
           }
-          parent.children![index] = {
+          const frame: Node = {
             type: 'element', tagName: 'focus-image', position: node.position,
             properties: { className: ['image-frame'], ...(sized ? {} : { 'data-unsized': '' }), ...(styles.length ? { style: styles.join(';') } : {}) },
             children,
           };
+          const alt = typeof node.properties.alt === 'string' ? node.properties.alt.trim() : '';
+          // Keep phrasing markup valid even when the Markdown image sits in a paragraph or link.
+          parent.children![index] = metadata && alt ? {
+            type: 'element', tagName: 'span', position: node.position,
+            properties: { className: ['markdown-image'], ...(sized ? { style: `--image-width:${width}px` } : {}) },
+            children: [frame, {
+              type: 'element', tagName: 'span', properties: { className: ['markdown-image-caption'], ariaHidden: 'true' },
+              children: [{ type: 'text', value: alt }],
+            }],
+          } : frame;
         } else visit(node);
       });
     }

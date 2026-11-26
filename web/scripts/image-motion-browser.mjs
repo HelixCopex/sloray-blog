@@ -96,9 +96,11 @@ async function testDeferredOriginal(page, origin, png) {
     await dialog.locator('img').evaluate(node => node.getAnimations().find(item => item.id === 'article-lightbox').finish());
     await request;
     assert.equal(await stage.getAttribute('aria-busy'), 'true');
+    await dialog.locator('[data-lightbox-tools]').evaluate(node => node.getAnimations().find(item => item.id === 'dock-item-enter')?.finish());
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('dialog.article-lightbox-dialog').evaluate(node => node.open), false);
     assert.equal(await zoom.evaluate(node => node === document.activeElement), true);
+    assert.equal(await page.locator('[data-lightbox-tools-exit]').evaluate(node => node.inert && node.getAnimations().some(animation => animation.id === 'dock-item-exit')), true);
     interrupted.resolve();
 
     await holdOpening();
@@ -140,6 +142,88 @@ async function testDeferredOriginal(page, origin, png) {
   }
 }
 
+async function testLightboxCapture(page, zoom, lightbox, enlarged) {
+  await zoom.click();
+  const tools = lightbox.getByRole('group', { name: '灯箱操作' });
+  const toggle = tools.getByRole('button', { name: '缩放与拖拽' });
+  const close = tools.getByRole('button', { name: '关闭图片' });
+  const stage = lightbox.locator('.article-lightbox-stage');
+  const transition = await tools.evaluate(node => {
+    const entry = node.getAnimations().find(animation => animation.id === 'dock-item-enter');
+    const [from, to] = entry.effect.getKeyframes();
+    return { duration: entry.effect.getTiming().duration, opacity: [from.opacity, to.opacity], transform: from.transform };
+  });
+  assert.deepEqual(transition, { duration: 350, opacity: ['0', '1'], transform: 'translate(0px, 12px)' });
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+  assert.equal(await stage.evaluate(node => getComputedStyle(node).touchAction), 'auto');
+  const wheel = (modifiers = {}) => stage.evaluate((node, options) => node.dispatchEvent(new WheelEvent('wheel', {
+    deltaY: -350, bubbles: true, cancelable: true, clientX: innerWidth / 2, clientY: innerHeight / 2, ...options,
+  })), modifiers);
+  assert.equal(await wheel(), true, 'uncaptured wheel was consumed');
+  await toggle.click();
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+  assert.equal(await stage.evaluate(node => getComputedStyle(node).touchAction), 'none');
+  assert.equal(await wheel({ ctrlKey: true }), true, 'browser zoom gesture was consumed');
+  assert.equal(await stage.evaluate(node => node.dispatchEvent(new KeyboardEvent('keydown', { key: '+', ctrlKey: true, cancelable: true }))), true);
+  assert.equal(await wheel(), false, 'captured wheel did not zoom');
+  const zoomed = await enlarged.boundingBox();
+  assert.ok(zoomed.width > page.viewportSize().width);
+  const { width, height } = page.viewportSize();
+  await page.mouse.move(width / 2, height / 2);
+  await page.mouse.down();
+  await page.mouse.move(width / 2 + 80, height / 2 + 30);
+  await page.mouse.up();
+  const moved = await enlarged.boundingBox();
+  assert.ok(moved.x > zoomed.x + 70 && moved.y > zoomed.y + 20);
+  await toggle.click();
+  assert.equal(await stage.evaluate(node => getComputedStyle(node).touchAction), 'auto');
+  assert.equal((await enlarged.boundingBox()).width, width);
+  await close.click();
+  const exit = await lightbox.locator('[data-lightbox-tools]').evaluate(node => {
+    const animation = node.getAnimations().find(item => item.id === 'dock-item-exit');
+    return { duration: animation.effect.getTiming().duration, filter: animation.effect.getKeyframes().at(-1).filter };
+  });
+  assert.deepEqual(exit, { duration: 200, filter: 'blur(24px)' });
+  await lightbox.waitFor({ state: 'hidden' });
+}
+
+async function testTouchCapture(browser, origin, png) {
+  const context = await browser.newContext({ isMobile: true, hasTouch: true, viewport: { width: 390, height: 750 }, reducedMotion: 'reduce' });
+  try {
+    const page = await context.newPage();
+    await page.route('**/test-focus.png', route => route.fulfill({ contentType: 'image/png', body: png }));
+    await page.goto(origin + '/posts/image-focus');
+    await page.getByRole('button', { name: '放大图片：横图' }).tap();
+    const dialog = page.getByRole('dialog', { name: '图片灯箱' });
+    const stage = dialog.locator('.article-lightbox-stage');
+    const picture = dialog.getByRole('img', { name: '横图' });
+    const pageScale = () => page.evaluate(() => visualViewport.scale);
+    const nativeScale = await pageScale();
+    const initialWidth = (await picture.boundingBox()).width;
+    const cdp = await context.newCDPSession(page);
+    async function pinch() {
+      const points = span => [{ x: 195 - span, y: 375, id: 1 }, { x: 195 + span, y: 375, id: 2 }];
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(40) });
+      for (const span of [48, 60, 74, 88, 100]) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(span) });
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    }
+    await pinch();
+    await page.waitForFunction(scale => visualViewport.scale > scale, nativeScale);
+    assert.equal((await picture.boundingBox()).width, initialWidth, 'uncaptured touch pinch zoomed the image');
+    await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: nativeScale });
+    await page.waitForFunction(scale => visualViewport.scale === scale, nativeScale);
+    await dialog.getByRole('button', { name: '缩放与拖拽' }).tap();
+    await pinch();
+    assert.ok((await picture.boundingBox()).width > initialWidth * 2, 'touch pinch did not zoom the image');
+    assert.equal(await pageScale(), nativeScale, 'captured touch pinch zoomed the page');
+    assert.equal(await stage.getAttribute('data-dragging'), null);
+    await dialog.getByRole('button', { name: '关闭图片' }).tap();
+    await dialog.waitFor({ state: 'hidden' });
+  } finally { await context.close(); }
+}
+
 export async function testImageMotion(page, origin, audit) {
   await page.goto(origin);
   const stream = await streamingImage(page);
@@ -161,6 +245,9 @@ export async function testImageMotion(page, origin, audit) {
     await page.waitForFunction(() => !document.querySelector('#page-content[data-page-motion]'));
     const before = await frame.boundingBox();
     const paragraphBefore = await paragraph.boundingBox();
+    const caption = page.locator('.markdown-image-caption').filter({ hasText: /^横图$/ });
+    await caption.waitFor();
+    assert.ok((await caption.boundingBox()).y >= before.y + before.height);
     assert.ok(Math.abs(before.width / before.height - 2) < .01, 'loading box lost its stored ratio');
     assert.deepEqual(await img.evaluate(node => [node.loading, node.naturalWidth, getComputedStyle(node).filter]), ['lazy', 0, 'blur(24px)']);
 
@@ -280,6 +367,7 @@ export async function testImageMotion(page, origin, audit) {
     assert.ok(await img.evaluate((node, original) => node === original, original), 'lightbox did not return the original image');
     await original.dispose();
     assert.ok(await zoom.evaluate(node => node === document.activeElement), 'lightbox did not return keyboard focus');
+    await testLightboxCapture(page, zoom, lightbox, enlarged);
 
     const linkedZoom = page.getByRole('button', { name: '放大图片：带链接的图' });
     await page.getByRole('link', { name: '带链接的图', exact: true }).scrollIntoViewIfNeeded();
@@ -377,6 +465,7 @@ export async function testImageMotion(page, origin, audit) {
     await nativeImg.scrollIntoViewIfNeeded();
     await nativeImg.evaluate(node => node.decode());
     assert.deepEqual(await nativeImg.evaluate(node => [node.naturalWidth, getComputedStyle(node).filter]), [400, 'none']);
+    await fallback.locator('.markdown-image-caption').filter({ hasText: /^横图$/ }).waitFor();
     assert.equal(await nativeImg.evaluate(node => getComputedStyle(node.parentElement, '::before').content), 'none');
 
     await fallback.route('**/lightbox-original.svg', route => route.fulfill({ contentType: 'image/png', body: png }));
@@ -391,4 +480,6 @@ export async function testImageMotion(page, origin, audit) {
   }
   console.log('PASS image loading and lightbox: opaque palette before EOF, original image reused, fixed layout size, emphasized geometry and corner morph, keyboard focus, reduced motion and no JS');
   await testDeferredOriginal(page, origin, png);
+  await testTouchCapture(page.context().browser(), origin, png);
+  console.log('PASS photo captions and explicit lightbox capture: Dock motion, mouse zoom and drag, and isolated touch pinch');
 }

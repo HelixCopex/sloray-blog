@@ -29,3 +29,18 @@ export function disclosureTiming(element: Element, open: boolean) {
   };
 }
 export type DisclosureTiming = ReturnType<typeof disclosureTiming>;
+
+export const dockItemDuration = 350;
+
+export function dockItemEnterFrames(): Keyframe[] {
+  return [{ opacity: 0, transform: 'translate(0px, 12px)' }, { opacity: 1, transform: 'none' }];
+}
+
+export function dockItemExitFrames(opacity: number, filter = 'blur(0px)'): Keyframe[] {
+  return [{ opacity, filter }, { opacity: 0, filter: 'blur(24px)' }];
+}
+
+export function dockItemExitTiming(style: CSSStyleDeclaration, duration = dockItemDuration): KeyframeAnimationOptions {
+  return { duration: Math.min(duration, motionDuration(style, '--md-duration-short-4')),
+    easing: style.getPropertyValue('--md-easing-standard').trim(), fill: 'both', id: 'dock-item-exit' };
+}

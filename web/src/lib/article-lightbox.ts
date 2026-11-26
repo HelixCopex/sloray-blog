@@ -1,5 +1,7 @@
 import { createImageError } from './image-error';
 import { motionDuration } from './motion-tokens';
+import { bindLightboxGestures } from './article-lightbox-gestures';
+import { bindLightboxToolMotion } from './article-lightbox-tools';
 
 interface SourcePicture {
   image: HTMLImageElement;
@@ -54,9 +56,12 @@ class ArticleLightbox extends HTMLElement {
     const article = this.closest('article')!;
     const dialog = this.querySelector('dialog')!;
     const stage = dialog.querySelector<HTMLElement>('.article-lightbox-stage')!;
+    const tools = dialog.querySelector<HTMLElement>('[data-lightbox-tools]')!;
     const controller = new AbortController();
     const { signal } = controller;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const gestures = bindLightboxGestures(stage, tools, signal);
+    const toolMotion = bindLightboxToolMotion(tools, reduced);
     const triggers = new Map<HTMLElement, HTMLButtonElement>();
     let source: SourcePicture | undefined, opener: HTMLButtonElement | undefined;
     let original: HTMLImageElement | undefined;
@@ -85,7 +90,7 @@ class ArticleLightbox extends HTMLElement {
       full.src = src;
       try {
         await full.decode();
-        if (original === full) current.image.replaceWith(full);
+        if (original === full) { current.image.replaceWith(full); gestures.resize(); }
       } catch {
         if (original === full) {
           error = createImageError(full, full.naturalWidth ? 'IMG_DECODE_FAILED' : 'IMG_LOAD_FAILED');
@@ -111,6 +116,8 @@ class ArticleLightbox extends HTMLElement {
     function settle(restoreFocus = true) {
       clearMotion();
       if (!closing) { void showOriginal(); return; }
+      gestures.setActive(false);
+      toolMotion.stop();
       restoreThumbnail();
       if (source) {
         const { image, home } = source;
@@ -164,7 +171,9 @@ class ArticleLightbox extends HTMLElement {
         }
       }
       moveImage(image, stage);
+      tools.inert = false;
       dialog.showModal();
+      toolMotion.appear();
       const viewport = stage.getBoundingClientRect();
       const fullscreen = image.getBoundingClientRect();
       if (reduced.matches) { void showOriginal(); return; }
@@ -176,6 +185,7 @@ class ArticleLightbox extends HTMLElement {
       if (!dialog.open || !source) return;
       const skipMotion = immediate || closing || stage.hasAttribute('aria-busy') || reduced.matches || !source.home.parentElement?.checkVisibility();
       closing = true;
+      toolMotion.disappear(skipMotion);
       if (skipMotion) { settle(); return; }
       restoreThumbnail();
       const { image, radius } = source;
@@ -184,6 +194,7 @@ class ArticleLightbox extends HTMLElement {
       const bounds = image.getBoundingClientRect();
       const clip = getComputedStyle(stage).clipPath;
       const opacity = Number(getComputedStyle(dialog, '::backdrop').opacity);
+      gestures.setActive(false);
       animate(image, { bounds, clip: clip === 'none' ? clipPicture(bounds, viewport) : clip }, {
         bounds: containedPicture(thumbnail, ratio),
         clip: clipPicture(thumbnail, viewport, radius),
@@ -216,17 +227,24 @@ class ArticleLightbox extends HTMLElement {
       }
     });
     observer.observe(article, { attributes: true, subtree: true, attributeFilter: ['data-state'] });
-    dialog.addEventListener('click', () => dismiss(), { signal });
+    dialog.addEventListener('click', event => {
+      if (!(event.target instanceof Element) || closing) return;
+      if (event.target.closest('[data-lightbox-capture]')) {
+        if (motion) settle();
+        gestures.setActive(!gestures.active, true);
+      } else if (event.target.closest('[data-lightbox-close]') || (!tools.contains(event.target) && !gestures.active)) dismiss();
+    }, { signal });
     dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(!!motion); }, { signal });
     dialog.addEventListener('dragstart', event => event.preventDefault(), { signal });
-    reduced.addEventListener('change', () => { if (reduced.matches) settle(); }, { signal });
-    window.addEventListener('resize', () => settle(), { signal });
+    reduced.addEventListener('change', () => { if (reduced.matches) { toolMotion.destroy(); settle(); } }, { signal });
+    window.addEventListener('resize', () => { settle(); gestures.resize(); }, { signal });
     this.unbind = () => {
       controller.abort();
       observer.disconnect();
       for (const trigger of triggers.values()) trigger.remove();
       closing = true;
       settle(false);
+      toolMotion.destroy();
     };
   }
 

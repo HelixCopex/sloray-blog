@@ -38,18 +38,18 @@
   header.site .site-dock nav,.dock-context,.dock-tools { display: contents; }
   header.site .site-dock nav a { position: relative; display: grid; place-items: center; flex: 0 0 52px; width: 52px; min-width: 52px; height: 52px; min-height: 52px; padding: 0; border-radius: 50%; background: var(--surface-high); color: var(--fg-muted); }
   .dock-symbol { display: grid; place-items: center; width: 100%; height: 100%; }
-  .site-dock .icon { width: 25px; height: 25px; }
+  :is(.site-dock,.article-lightbox-tools) .icon { width: 25px; height: 25px; }
   header.site .site-dock nav a[aria-current="page"] { background: var(--secondary-container); color: var(--on-secondary-container); }
   .site-dock:not([data-ready]) .dock-tools,.site-dock:not([data-ready]) .dock-toggle { display: none; }
   .dock-motion-layer { position: absolute; inset: 0; pointer-events: none; }
   .dock-ghost { position: absolute; display: grid; place-items: center; margin: 0; padding: 0; pointer-events: none; }
   .dock-tool { display: grid; place-items: center; gap: 0; padding: 0; flex: 0 0 52px; width: 52px; min-width: 52px; height: 52px; min-height: 52px; border: 0; border-radius: 50%; background: var(--surface-high); color: var(--fg-muted); }
   /* Links and buttons share one state layer, including selected actions. */
-  .site-dock :is(nav a,.dock-tool) { --state-opacity: 0; isolation: isolate; overflow: hidden; }
-  .site-dock :is(nav a,.dock-tool):not(.dock-ghost) { position: relative; }
-  .site-dock :is(nav a,.dock-tool)::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit; background: currentColor; opacity: var(--state-opacity); }
-  .site-dock :is(nav a,.dock-tool):not(:disabled,[aria-disabled="true"]):hover { --state-opacity: var(--dock-hover-opacity); }
-  .site-dock :is(nav a,.dock-tool):not(:disabled,[aria-disabled="true"]):is(:focus-visible,:active) { --state-opacity: var(--dock-pressed-opacity); }
+  :is(.site-dock,.article-lightbox-tools) :is(nav a,.dock-tool) { --state-opacity: 0; isolation: isolate; overflow: hidden; }
+  :is(.site-dock,.article-lightbox-tools) :is(nav a,.dock-tool):not(.dock-ghost) { position: relative; }
+  :is(.site-dock,.article-lightbox-tools) :is(nav a,.dock-tool)::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit; background: currentColor; opacity: var(--state-opacity); }
+  :is(.site-dock,.article-lightbox-tools) :is(nav a,.dock-tool):not(:disabled,[aria-disabled="true"]):hover { --state-opacity: var(--dock-hover-opacity); }
+  :is(.site-dock,.article-lightbox-tools) :is(nav a,.dock-tool):not(:disabled,[aria-disabled="true"]):is(:focus-visible,:active) { --state-opacity: var(--dock-pressed-opacity); }
   .dock-tool:disabled,.dock-tool:disabled:hover { color: color-mix(in srgb, var(--on-surface) 38%, transparent); background: color-mix(in srgb, var(--on-surface) 12%, transparent); }
   .appearance { display: block; margin: 0; }
   .dock-tool[aria-expanded="true"] .icon { rotate: 180deg; }
@@ -105,9 +105,9 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     /* Independent scale composes with the Dock's layout-translation animation. */
-    .site-dock :is(nav a,.dock-tool) { scale: 1; transition: scale var(--dock-release-duration) var(--dock-hover-easing), background-color var(--dock-hover-duration) var(--dock-hover-easing), color var(--dock-hover-duration) var(--dock-hover-easing); }
-    .site-dock :is(nav a,.dock-tool)::before { transition: opacity var(--dock-hover-duration) var(--dock-hover-easing); }
-    .site-dock :is(nav a,.dock-tool):not(:disabled,[aria-disabled="true"]):active { scale: var(--dock-press-scale); transition-duration: var(--dock-press-duration), var(--dock-hover-duration), var(--dock-hover-duration); }
+    :is(.site-dock,.article-lightbox-tools) :is(nav a,.dock-tool) { scale: 1; transition: scale var(--dock-release-duration) var(--dock-hover-easing), background-color var(--dock-hover-duration) var(--dock-hover-easing), color var(--dock-hover-duration) var(--dock-hover-easing); }
+    :is(.site-dock,.article-lightbox-tools) :is(nav a,.dock-tool)::before { transition: opacity var(--dock-hover-duration) var(--dock-hover-easing); }
+    :is(.site-dock,.article-lightbox-tools) :is(nav a,.dock-tool):not(:disabled,[aria-disabled="true"]):active { scale: var(--dock-press-scale); transition-duration: var(--dock-press-duration), var(--dock-hover-duration), var(--dock-hover-duration); }
     .site-dock .icon { transition: rotate var(--dock-hover-duration) var(--dock-hover-easing); }
   }
   @media (forced-colors: active) { .dock-surface { background: Canvas; border: 1px solid CanvasText; box-shadow: none; } .dock-tool,header.site .site-dock nav a { border: 1px solid ButtonText; } }

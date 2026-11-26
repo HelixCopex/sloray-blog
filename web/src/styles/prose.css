@@ -29,6 +29,8 @@
   .prose a { color: var(--primary); text-decoration: underline; text-underline-offset: .18em; }
   .prose a:hover { text-decoration-thickness: .125em; }
   .prose img { max-inline-size: 100%; block-size: auto; border-radius: 16px; }
+  .prose .markdown-image { display: block; inline-size: min(100%, var(--image-width, 100%)); }
+  .prose .markdown-image-caption { display: block; margin-block-start: .375rem; color: var(--on-surface-variant); font-size: .875rem; line-height: 1.35; text-align: center; }
   .prose hr { border: 0; block-size: 0; margin-block: 2rem; }
 
   .prose :is(ol, ul) { padding-inline-start: 1.75rem; }

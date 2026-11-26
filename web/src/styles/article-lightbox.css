@@ -29,13 +29,27 @@
   position: absolute;
   inset: 0;
 }
-.article-lightbox-close {
+.article-lightbox-tools {
   position: absolute;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
   inset-block-start: max(1rem, env(safe-area-inset-top));
   inset-inline-end: max(1rem, env(safe-area-inset-right));
   z-index: 1;
-  cursor: pointer;
 }
+.article-lightbox-tools[data-lightbox-tools-exit] {
+  position: fixed;
+  inset: auto;
+  z-index: 40;
+  pointer-events: none;
+}
+.article-lightbox-zoom-controls:not([hidden]) { display: flex; gap: .5rem; }
+.article-lightbox-zoom-controls span { font: 1.5rem/1 var(--font); }
+.article-lightbox-stage:focus-visible { outline-offset: -3px; }
+.article-lightbox-stage[data-capturing] { touch-action: none; user-select: none; cursor: grab; }
+.article-lightbox-stage[data-dragging] { cursor: grabbing; }
+.article-lightbox-stage[data-capturing] > img { transform: var(--lightbox-image-transform, none); }
 .article-lightbox-stage > img {
   position: absolute;
   inset: 0;

@@ -1,4 +1,4 @@
-import { motionDuration } from './motion-tokens';
+import { dockItemDuration, dockItemEnterFrames, dockItemExitFrames, dockItemExitTiming } from './motion-tokens';
 
 const controls = 'nav a, .dock-context > *, .dock-tools > *, [data-dock-toggle]';
 
@@ -64,7 +64,7 @@ export class DockMotion {
     delete this.dock.dataset.moving;
   }
 
-  play(before: DockFrame, duration = 350, enabled = true, curve = '--md-easing-standard'): Promise<boolean> {
+  play(before: DockFrame, duration = dockItemDuration, enabled = true, curve = '--md-easing-standard'): Promise<boolean> {
     this.clear();
     if (!enabled || matchMedia('(prefers-reduced-motion: reduce)').matches) return Promise.resolve(true);
     const after = this.capture();
@@ -89,12 +89,12 @@ export class DockMotion {
     for (const [node, next] of after.items) {
       const old = before.items.get(node);
       const x = old ? old.layoutRect.x - next.layoutRect.x : 0;
-      const y = old ? old.layoutRect.y - next.layoutRect.y : 12;
+      const y = old ? old.layoutRect.y - next.layoutRect.y : 0;
       if (old && Math.abs(x) + Math.abs(y) < .5 && old.opacity === 1) continue;
-      this.animations.push(node.animate([
-        { opacity: old?.opacity ?? 0, transform: `translate(${x}px, ${y}px)` },
+      this.animations.push(node.animate(old ? [
+        { opacity: old.opacity, transform: `translate(${x}px, ${y}px)` },
         { opacity: 1, transform: 'none' },
-      ], { duration, easing, fill: 'both', id: old ? 'dock-item-move' : 'dock-item-enter' }));
+      ] : dockItemEnterFrames(), { duration, easing, fill: 'both', id: old ? 'dock-item-move' : 'dock-item-enter' }));
     }
     for (const [node, old] of before.items) {
       if (after.items.has(node)) continue;
@@ -114,9 +114,7 @@ export class DockMotion {
       copy.hidden = false; copy.inert = true; copy.classList.add('dock-ghost');
       Object.assign(copy.style, { left: `${old.rect.x - origin.x}px`, top: `${old.rect.y - origin.y}px`, width: `${old.rect.width}px`, height: `${old.rect.height}px` });
       this.layer.append(copy);
-      this.animations.push(copy.animate([
-        { opacity: old.opacity, filter: 'blur(0px)' }, { opacity: 0, filter: 'blur(24px)' },
-      ], { duration: Math.min(duration, motionDuration(style, '--md-duration-short-4')), easing: style.getPropertyValue('--md-easing-standard').trim(), fill: 'both', id: 'dock-item-exit' }));
+      this.animations.push(copy.animate(dockItemExitFrames(old.opacity), dockItemExitTiming(style, duration)));
     }
     if (this.layer) this.dock.append(this.layer);
     if (!this.animations.length) return Promise.resolve(true);

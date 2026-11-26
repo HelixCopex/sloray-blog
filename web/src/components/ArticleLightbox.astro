@@ -4,8 +4,15 @@ import '../styles/article-lightbox.css';
 ---
 <article-lightbox>
   <dialog class="article-lightbox-dialog" aria-label="图片灯箱">
-    <div class="article-lightbox-stage"></div>
-    <button type="button" class="icon-button tonal article-lightbox-close" aria-label="关闭图片" title="关闭图片" autofocus><Icon name="close" /></button>
+    <div class="article-lightbox-stage" id="article-lightbox-stage" tabindex="-1" role="group" aria-label="图片。用加减键缩放，方向键平移，0 键复位。"></div>
+    <div class="article-lightbox-tools" data-lightbox-tools role="group" aria-label="灯箱操作">
+      <div class="article-lightbox-zoom-controls" data-lightbox-zoom-controls hidden>
+        <button type="button" class="dock-tool text" data-lightbox-zoom-out aria-label="缩小图像" title="缩小图像"><span aria-hidden="true">−</span></button>
+        <button type="button" class="dock-tool text" data-lightbox-zoom-in aria-label="放大图像" title="放大图像"><Icon name="add" /></button>
+      </div>
+      <button type="button" class="dock-tool text" data-lightbox-capture aria-pressed="false" aria-controls="article-lightbox-stage" aria-label="缩放与拖拽" title="缩放与拖拽"><Icon name="pan" /></button>
+      <button type="button" class="dock-tool text" data-lightbox-close aria-label="关闭图片" title="关闭图片" autofocus><Icon name="close" /></button>
+    </div>
   </dialog>
 </article-lightbox>
 <script>import '../lib/article-lightbox';</script>
