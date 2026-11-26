@@ -1,6 +1,6 @@
 import { clientGet, type Session } from './api';
 import { exceeds4k, thumbnailSize, thumbnailTokenLimit } from './image-thumbnails';
-import { validDimensions, type ContentImage, type ImageDimensions } from './markdown-images';
+import { needsImageThumbnail, validDimensions, type ContentImage, type ImageDimensions } from './markdown-images';
 import type { components } from './schema';
 
 async function makeThumbnail(image: HTMLImageElement) {
@@ -86,29 +86,30 @@ async function readRemoteImage(url: string, csrf: string, signal?: AbortSignal) 
 }
 
 /** AST offsets from the shared renderer keep fenced code, escaped images and references intact. */
-export async function prepareImageMetadata(markdown: string, { backfill = false, thumbnails = false, signal }: { backfill?: boolean; thumbnails?: boolean; signal?: AbortSignal } = {}) {
-  if (!markdown.includes('!')) return { markdown, unresolved: 0, added: 0, thumbnailsAdded: 0, thumbnailsFailed: 0, fallback: 0 };
+export async function prepareImageMetadata(markdown: string, { thumbnailsOnly = false, targets, signal }: { thumbnailsOnly?: boolean; targets?: ContentImage[]; signal?: AbortSignal } = {}) {
+  if (!markdown.includes('!')) return { markdown, unresolved: 0, thumbnailsAdded: 0, thumbnailsFailed: 0 };
   const session = await clientGet<Session>('/auth/session', { signal });
-  const response = await fetch('/admin/preview', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': session.csrf_token }, body: JSON.stringify({ body_md: markdown }), signal });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error?.message ?? '读取正文图片失败，请重试。');
+  if (!targets) {
+    const response = await fetch('/admin/preview', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': session.csrf_token }, body: JSON.stringify({ body_md: markdown }), signal });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error?.message ?? '读取正文图片失败，请重试。');
+    targets = result.images as ContentImage[];
+  }
   function absolute(url: string) {
     try { return new URL(url, location.href).href; } catch { return undefined; }
   }
-  const images = (result.images as ContentImage[]).map(image => {
+  const images = (thumbnailsOnly ? targets.filter(needsImageThumbnail) : targets.filter(image => !image.placeholder)).map(image => {
     const sized = validDimensions(image.width, image.height);
     const url = absolute(image.url);
-    const needsThumbnail = thumbnails && !image.thumbnail && (!sized || exceeds4k(image.width!, image.height!));
-    return { image, url, sized, needsThumbnail };
-  }).filter(({ image, needsThumbnail }) => !image.placeholder || needsThumbnail);
-  const missingDimensions = new Set(images.flatMap(({ url, sized }) => !backfill && url && !sized ? [url] : []));
-  const thumbnailUrls = new Set(images.flatMap(({ url, needsThumbnail }) => url && needsThumbnail ? [url] : []));
-  const declaredLargeUrls = new Set(images.flatMap(({ url, sized, needsThumbnail }) => url && sized && needsThumbnail ? [url] : []));
+    return { image, url, sized };
+  });
+  const missingDimensions = new Set(images.flatMap(({ url, sized }) => !thumbnailsOnly && url && !sized ? [url] : []));
+  const declaredLargeUrls = new Set(images.flatMap(({ url, sized }) => thumbnailsOnly && url && sized ? [url] : []));
   const known = new Map<string, ImageDimensions>();
   if (missingDimensions.size) {
     // Metadata remains usable even if storage is temporarily unavailable or blocks a new request.
     try {
-      const media = await clientGet<components['schemas']['Media'][]>('/admin/media');
+      const media = await clientGet<components['schemas']['Media'][]>('/admin/media', { signal });
       for (const item of media) {
         if (!validDimensions(item.width, item.height)) continue;
         for (const variant of item.variants) {
@@ -126,56 +127,58 @@ export async function prepareImageMetadata(markdown: string, { backfill = false,
   const paletteDeadline = performance.now() + 2500;
   async function inspect(url: string) {
     function needsThumbnail(image: HTMLImageElement) {
-      return thumbnailUrls.has(url) && (declaredLargeUrls.has(url) || exceeds4k(image.naturalWidth, image.naturalHeight));
+      return thumbnailsOnly && (declaredLargeUrls.has(url) || exceeds4k(image.naturalWidth, image.naturalHeight));
     }
     const preview = previews.get(url);
     let dimensions = dimensionsOf(preview) ?? known.get(url);
-    let placeholder = preview && sampleGradient(preview);
+    let placeholder = !thumbnailsOnly && preview ? sampleGradient(preview) : undefined;
     let thumbnail = preview && needsThumbnail(preview) ? await makeThumbnail(preview) : undefined;
-    const remaining = backfill ? 8000 : paletteDeadline - performance.now();
-    if ((!placeholder || (thumbnailUrls.has(url) && !thumbnail)) && remaining > 0) {
+    const remaining = thumbnailsOnly ? 8000 : paletteDeadline - performance.now();
+    if (!(thumbnailsOnly ? thumbnail : placeholder) && remaining > 0) {
       const readable = await loadImage(url, remaining, true, signal);
       dimensions ??= dimensionsOf(readable);
       if (readable) {
-        placeholder ??= sampleGradient(readable);
+        if (!thumbnailsOnly) placeholder ??= sampleGradient(readable);
         if (needsThumbnail(readable)) thumbnail ??= await makeThumbnail(readable);
       }
     }
-    if (!dimensions && (missingDimensions.has(url) || !declaredLargeUrls.has(url) && thumbnailUrls.has(url))) {
+    if (!dimensions && (missingDimensions.has(url) || thumbnailsOnly && !declaredLargeUrls.has(url))) {
       dimensions = dimensionsOf(await loadImage(url, 8000, false, signal));
     }
     const large = declaredLargeUrls.has(url) || !!dimensions && exceeds4k(dimensions.width, dimensions.height);
-    if (large && thumbnailUrls.has(url) && !thumbnail && /^https?:/.test(url) && new URL(url).origin !== location.origin) {
+    if (large && thumbnailsOnly && !thumbnail && /^https?:/.test(url) && new URL(url).origin !== location.origin) {
       const readable = await readRemoteImage(url, session.csrf_token, signal);
       if (readable) {
         dimensions ??= dimensionsOf(readable);
-        placeholder ??= sampleGradient(readable);
         thumbnail = await makeThumbnail(readable);
       }
     }
     return { dimensions, placeholder, thumbnail };
   }
   const details = new Map<string, ReturnType<typeof inspect>>();
-  let cursor = 0, unresolved = 0, added = 0, thumbnailsFailed = 0;
+  let cursor = 0, unresolved = 0, thumbnailsFailed = 0;
   const insertions: { offset: number; text: string; trailing: string; thumbnail: string }[] = [];
   await Promise.all(Array.from({ length: Math.min(4, images.length) }, async () => {
     while (cursor < images.length) {
       signal?.throwIfAborted();
-      const { image, url, sized, needsThumbnail } = images[cursor++];
+      const { image, url, sized } = images[cursor++];
       if (!url) {
         if (!sized) unresolved++;
-        if (sized && needsThumbnail) thumbnailsFailed++;
+        if (sized && thumbnailsOnly) thumbnailsFailed++;
         continue;
       }
       let promise = details.get(url);
       if (!promise) { promise = inspect(url); details.set(url, promise); }
       const { dimensions, placeholder, thumbnail } = await promise;
       const size = sized ? { width: image.width!, height: image.height! } : dimensions;
-      if (needsThumbnail && size && exceeds4k(size.width, size.height) && !thumbnail) thumbnailsFailed++;
-      const addPalette = !image.placeholder && placeholder;
-      const addThumbnail = needsThumbnail && thumbnail ? ` thumbnail=${thumbnail}` : '';
-      if (backfill && !addPalette && !addThumbnail) continue;
-      const suffix = addPalette ? ` placeholder=${placeholder}` : '';
+      if (thumbnailsOnly && size && !exceeds4k(size.width, size.height)) continue;
+      if (thumbnailsOnly && !thumbnail) {
+        if (!size) unresolved++;
+        else if (exceeds4k(size.width, size.height)) thumbnailsFailed++;
+        continue;
+      }
+      const addThumbnail = thumbnail ? ` thumbnail=${thumbnail}` : '';
+      const suffix = placeholder ? ` placeholder=${placeholder}` : '';
       if (sized) {
         const thumbnailLength = image.thumbnail ? ` thumbnail=${image.thumbnail}`.length : 0;
         if (suffix || addThumbnail) insertions.push({ offset: image.end - 1 - thumbnailLength, text: suffix, trailing: '', thumbnail: addThumbnail });
@@ -186,19 +189,19 @@ export async function prepareImageMetadata(markdown: string, { backfill = false,
         unresolved++;
         continue;
       }
-      if (addPalette) added++;
     }
   }));
   const encoder = new TextEncoder();
-  let thumbnailBudget = 512_000 - encoder.encode(markdown).length - insertions.reduce((sum, item) => sum + item.text.length + item.trailing.length, 0);
+  let thumbnailBudget = 512_000 - encoder.encode(markdown).length;
   let thumbnailsAdded = 0;
   for (const { offset, text, trailing, thumbnail } of insertions.sort((a, b) => b.offset - a.offset)) {
-    const accepted = thumbnail && thumbnail.length <= thumbnailBudget;
-    if (accepted) {
+    const length = text.length + thumbnail.length + trailing.length;
+    if (thumbnailsOnly) {
+      if (length > thumbnailBudget) { thumbnailsFailed++; continue; }
       thumbnailsAdded++;
-      thumbnailBudget -= thumbnail.length;
-    } else if (thumbnail) thumbnailsFailed++;
-    markdown = `${markdown.slice(0, offset)}${text}${accepted ? thumbnail : ''}${trailing}${markdown.slice(offset)}`;
+      thumbnailBudget -= length;
+    }
+    markdown = `${markdown.slice(0, offset)}${text}${thumbnail}${trailing}${markdown.slice(offset)}`;
   }
-  return { markdown, unresolved, added, thumbnailsAdded, thumbnailsFailed, fallback: images.filter(({ image }) => !image.placeholder).length - added };
+  return { markdown, unresolved, thumbnailsAdded, thumbnailsFailed };
 }

@@ -20,7 +20,7 @@ try {
   <div class="post-actions">
     <Button variant="filled" href="/admin/posts/new" icon="add">新建文章</Button>
     {!failed && page?.items.length && <post-image-backfill hidden>
-      <button type="button" class="tonal">批量补全渐变和缩略图</button>
+      <button type="button" class="tonal">批量补全缩略图</button>
       <button type="button" class="text" data-stop hidden>停止补全</button>
       <p class="hint" role="status"></p>
     </post-image-backfill>}

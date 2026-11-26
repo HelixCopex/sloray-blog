@@ -7,7 +7,7 @@ export const dockRules = {
   page: { label: '独立页面', options: [...common, ['edit-resource', '编辑入口']] },
   search: { label: '搜索页', options: common },
   admin: { label: '后台列表与设置', options: common },
-  'post-editor': { label: '文章编辑页', options: [...editor, ['editor-thumbnails', '为大图生成缩略图']] },
+  'post-editor': { label: '文章编辑页', options: editor },
   'page-editor': { label: '独立页面编辑页', options: editor },
   other: { label: '其他页面', options: common },
 } as const;

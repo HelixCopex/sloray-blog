@@ -400,8 +400,11 @@ async function testImmersiveEditor(page, origin) {
     if (kind === 'posts') {
       const body = page.getByRole('textbox', { name: '正文', exact: true });
       await body.fill(await body.inputValue() + manualThumbnail);
-      const generate = page.getByRole('button', { name: '为大图生成缩略图', exact: true });
-      if (!await generate.isVisible()) await page.getByRole('button', { name: '展开导航' }).click();
+      const generate = page.locator('.editor-source').getByRole('button', { name: '缩略图', exact: true });
+      await generate.waitFor();
+      assert.equal(await generate.count(), 1);
+      assert.equal(await generate.getAttribute('title'), '为超大图生成缩略图');
+      assert.equal(await page.locator('site-dock').getByRole('button', { name: '为大图生成缩略图', exact: true }).count(), 0);
       const writes = [];
       const recordWrite = request => {
         if (['POST', 'PUT'].includes(request.method()) && new URL(request.url()).pathname.startsWith('/api/v1/admin/posts')) writes.push(request);
@@ -409,11 +412,12 @@ async function testImmersiveEditor(page, origin) {
       page.on('request', recordWrite);
       try {
         await generate.click();
-        await page.getByText('已生成 1 张缩略图。修改已写入编辑器，请手动保存。', { exact: true }).waitFor();
+        await page.getByText('缩略图已写入编辑器，请手动保存。', { exact: true }).waitFor();
       } finally { page.off('request', recordWrite); }
       assert.equal(writes.length, 0, 'thumbnail generation must not save the editor');
       assert.match(await body.inputValue(), /thumbnail=webp:…\d+…}/);
       assert.match(await body.inputValue(), /thumbnail=\/test-editor-palette\.svg}/);
+      await generate.waitFor({ state: 'hidden' });
       await page.getByRole('button', { name: '展开 Base64' }).click();
       assert.match(await body.inputValue(), /thumbnail=webp:[A-Za-z0-9+/]{96,}=*}/);
       await page.getByRole('button', { name: '折叠 Base64' }).click();

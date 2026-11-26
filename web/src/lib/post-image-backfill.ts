@@ -1,9 +1,10 @@
 import { ApiRequestError, clientGet, clientWrite, type Post, type PostPage, type WritePost } from './api';
 import { prepareImageMetadata } from './editor-images';
 
-function countSummary(scanned: number, updated: number, palettes: number, thumbnails: number, thumbnailFailures: number, fallback: number, failed: number) {
-  return `已检查 ${scanned} 篇，更新 ${updated} 篇，补全 ${palettes} 张渐变和 ${thumbnails} 张缩略图。另有 ${fallback} 张继续使用主题渐变。`
+function countSummary(scanned: number, updated: number, thumbnails: number, thumbnailFailures: number, unresolved: number, failed: number) {
+  return `已检查 ${scanned} 篇，更新 ${updated} 篇，补全 ${thumbnails} 张缩略图。`
     + (thumbnailFailures ? ` ${thumbnailFailures} 张大图未能生成缩略图，可重新补全或手动指定缩略图。` : '')
+    + (unresolved ? ` ${unresolved} 张图片无法判断尺寸。` : '')
     + (failed ? ` ${failed} 篇处理失败，可再次运行。` : '');
 }
 
@@ -28,8 +29,8 @@ class PostImageBackfill extends HTMLElement {
       start.disabled = true;
       stop.hidden = false;
       stop.disabled = false;
-      let scanned = 0, updated = 0, palettes = 0, thumbnails = 0, thumbnailFailures = 0, fallback = 0, failed = 0;
-      const summary = () => countSummary(scanned, updated, palettes, thumbnails, thumbnailFailures, fallback, failed);
+      let scanned = 0, updated = 0, thumbnails = 0, thumbnailFailures = 0, unresolved = 0, failed = 0;
+      const summary = () => countSummary(scanned, updated, thumbnails, thumbnailFailures, unresolved, failed);
       try {
         // Writes move articles to the beginning of the list. Collect IDs before writing any.
         status.textContent = '正在读取文章列表…';
@@ -47,9 +48,9 @@ class PostImageBackfill extends HTMLElement {
           try {
             const path = `/admin/posts/${encodeURIComponent(id)}`;
             const post = await clientGet<Post>(path, { signal });
-            const prepared = await prepareImageMetadata(post.body_md, { backfill: true, thumbnails: true, signal });
+            const prepared = await prepareImageMetadata(post.body_md, { thumbnailsOnly: true, signal });
             signal.throwIfAborted();
-            fallback += prepared.fallback;
+            unresolved += prepared.unresolved;
             thumbnailFailures += prepared.thumbnailsFailed;
             if (prepared.markdown === post.body_md) continue;
             const { slug, title, summary, status, published_at, cover_media_id, lang, version } = post;
@@ -59,7 +60,6 @@ class PostImageBackfill extends HTMLElement {
             };
             await clientWrite<Post>(path, 'PUT', body);
             updated++;
-            palettes += prepared.added;
             thumbnails += prepared.thumbnailsAdded;
           } catch (error) {
             if (signal.aborted || error instanceof ApiRequestError && error.status === 401) throw error;

@@ -42,7 +42,6 @@ const links = [
 <nav data-dock-kept-links hidden aria-label="固定页面链接"></nav>
 <div class="dock-context" data-dock-kept-actions hidden role="group" aria-label="固定页面操作"></div>
 <div class="dock-context" data-dock-section="editor-essential" role="group" aria-label="保存与发布">
-  {editor?.[1] === 'posts' && user && <button type="button" class="dock-tool text" data-dock-key="editor-thumbnails" data-editor-action="thumbnails" aria-label="为大图生成缩略图" title="为大图生成缩略图"><Icon name="image" /></button>}
   {editor && user && <><button type="button" class="dock-tool text" data-dock-key="editor-save" data-editor-action="save" aria-label="保存草稿" title="保存草稿"><Icon name="save" /></button><button type="button" class="dock-tool text" data-dock-key="editor-publish" data-editor-action="publish" aria-label={editor[1] === 'posts' ? '发布文章' : '发布页面'} title={editor[1] === 'posts' ? '发布文章' : '发布页面'}><Icon name="check" /></button></>}
 </div>
 </div>

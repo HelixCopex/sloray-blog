@@ -6,8 +6,9 @@ export async function testPostImageBackfill(page, origin) {
   const existing = '![已有](/palette-existing.png){width=32 height=32 placeholder=#112233,#445566}';
   const largeUrl = 'https://images.example.test/palette-large.png';
   const unavailableUrl = 'https://images.example.test/palette-unavailable.png';
-  const large = `![超大图](${largeUrl}){width=4096 height=64 placeholder=#112233,#445566}`;
+  const large = `![超大图](${largeUrl})`;
   const unavailable = `![不可读大图](${unavailableUrl}){width=4096 height=64 placeholder=#112233,#445566}`;
+  const custom = `![手选大图](${largeUrl}){width=4096 height=64 thumbnail=/custom-preview.webp}`;
   const raster = await page.evaluate(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 4096;
@@ -29,13 +30,15 @@ export async function testPostImageBackfill(page, origin) {
   }
   const first = await create('palette-backfill-browser', original);
   const unchanged = await create('palette-backfill-skip', existing);
-  const oversized = await create('thumbnail-backfill-browser', `${large}\n\n${unavailable}`);
+  const oversized = await create('thumbnail-backfill-browser', `${large}\n\n${unavailable}\n\n${custom}`);
   await page.route('**/palette-source.svg', route => route.fulfill({
     contentType: 'image/svg+xml',
     body: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><path fill="#206090" d="M0 0h32v16H0z"/><path fill="#102030" d="M0 16h32v16H0z"/></svg>',
   }));
   await page.route('**/palette-missing.png', route => route.abort());
   await page.route('https://images.example.test/**', route => route.abort());
+  await page.route(largeUrl, route => route.request().headers().origin ? route.abort()
+    : route.fulfill({ contentType: 'image/png', body: Buffer.from(raster, 'base64') }));
   const relayed = [];
   await page.route('**/admin/image-source', route => {
     const source = route.request().headers()['x-image-url'];
@@ -49,7 +52,7 @@ export async function testPostImageBackfill(page, origin) {
     cursors.push(cursor);
     return route.fulfill({ json: cursor ? { items: [first, oversized] } : { items: [unchanged], next_cursor: 'test-next' } });
   });
-  await page.route(`**/api/v1/admin/posts/${first.id}`, route => {
+  await page.route(`**/api/v1/admin/posts/${oversized.id}`, route => {
     if (route.request().method() === 'PUT') {
       assert.deepEqual(cursors, [null, 'test-next'], 'batch must collect the full list before updating');
       writes++;
@@ -59,36 +62,37 @@ export async function testPostImageBackfill(page, origin) {
 
   try {
     await page.goto(origin + '/admin/posts');
-    const start = page.getByRole('button', { name: '批量补全渐变和缩略图' });
+    const start = page.getByRole('button', { name: '批量补全缩略图' });
     const status = page.locator('post-image-backfill [role=status]');
     await start.click();
-    await status.getByText('已检查 3 篇，更新 2 篇，补全 1 张渐变和 1 张缩略图。另有 1 张继续使用主题渐变。 1 张大图未能生成缩略图，可重新补全或手动指定缩略图。', { exact: true }).waitFor();
+    await status.getByText('已检查 3 篇，更新 1 篇，补全 1 张缩略图。 1 张大图未能生成缩略图，可重新补全或手动指定缩略图。', { exact: true }).waitFor();
     const saved = await page.request.get(`${posts}/${first.id}`).then(response => response.json());
     const skipped = await page.request.get(`${posts}/${unchanged.id}`).then(response => response.json());
-    assert.equal(saved.version, first.version + 1);
+    assert.equal(saved.version, first.version);
     assert.equal(saved.status, first.status);
     assert.equal(saved.editor_note, first.editor_note);
     assert.deepEqual(saved.tags, first.tags);
-    assert.equal(saved.body_md, original.replace('/palette-source.svg)', '/palette-source.svg){width=32 height=32 placeholder=#206090,#102030}'));
+    assert.equal(saved.body_md, original);
     assert.equal(skipped.version, unchanged.version);
     assert.equal(skipped.body_md, existing);
     const thumbnailed = await page.request.get(`${posts}/${oversized.id}`).then(response => response.json());
     assert.equal(thumbnailed.version, oversized.version + 1);
-    assert.ok(thumbnailed.body_md.startsWith(large.slice(0, -1) + ' thumbnail=webp:'));
-    assert.ok(thumbnailed.body_md.endsWith(unavailable));
+    assert.ok(thumbnailed.body_md.startsWith(large + '{width=4096 height=64 thumbnail=webp:'));
+    assert.ok(thumbnailed.body_md.endsWith(`${unavailable}\n\n${custom}`));
     assert.deepEqual(relayed.sort(), [largeUrl, unavailableUrl]);
     await start.click();
-    await status.getByText('已检查 3 篇，更新 0 篇，补全 0 张渐变和 0 张缩略图。另有 1 张继续使用主题渐变。 1 张大图未能生成缩略图，可重新补全或手动指定缩略图。', { exact: true }).waitFor();
+    await status.getByText('已检查 3 篇，更新 0 篇，补全 0 张缩略图。 1 张大图未能生成缩略图，可重新补全或手动指定缩略图。', { exact: true }).waitFor();
     assert.deepEqual(relayed, [largeUrl, unavailableUrl, unavailableUrl]);
     assert.deepEqual([existingFetches, writes], [0, 1]);
-    console.log('PASS 文章图片渐变和缩略图批量补全跨页、保留版本字段与已有占位色、失败回退及重复运行');
+    console.log('PASS 批量补全只处理缺少缩略图的大图，保留小图、已有属性和修订');
   } finally {
     await page.unroute('**/palette-source.svg');
     await page.unroute('**/palette-missing.png');
     await page.unroute('**/palette-existing.png');
     await page.unroute('https://images.example.test/**');
+    await page.unroute(largeUrl);
     await page.unroute('**/admin/image-source');
     await page.unroute('**/api/v1/admin/posts?limit=50*');
-    await page.unroute(`**/api/v1/admin/posts/${first.id}`);
+    await page.unroute(`**/api/v1/admin/posts/${oversized.id}`);
   }
 }

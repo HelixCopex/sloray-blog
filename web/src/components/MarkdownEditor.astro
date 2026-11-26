@@ -3,9 +3,10 @@ import MarkdownBody from './MarkdownBody.astro';
 import Icon from './ui/Icon.astro';
 import '../styles/editor.css';
 import { renderEditorPreview } from '../lib/render-markdown';
-interface Props { value?: string; note?: string | null }
-const { value = '', note } = Astro.props;
-const { code } = await renderEditorPreview(value);
+import { needsImageThumbnail } from '../lib/markdown-images';
+interface Props { value?: string; note?: string | null; thumbnailActions?: boolean }
+const { value = '', note, thumbnailActions } = Astro.props;
+const { code, images } = await renderEditorPreview(value);
 const count = value.replace(/\s/g, '').length;
 const tools = [
   [['heading', 'format_h2', '二级标题'], ['subheading', 'format_h3', '三级标题'], ['bold', 'format_bold', '粗体'], ['italic', 'format_italic', '斜体'], ['strike', 'strikethrough_s', '删除线']],
@@ -53,6 +54,7 @@ const tools = [
           <div class="editor-source" data-scrollbar-host>
             <div class="editor-source-highlight" aria-hidden="true"></div>
             <textarea id="body" name="body_md" rows="22" data-scrollbar-viewport="正文滚动">{'\n' + value}</textarea>
+            {thumbnailActions && <div class="editor-thumbnail-actions" data-image-candidates={JSON.stringify(images.filter(needsImageThumbnail))} hidden></div>}
           </div>
         </div>
       </div>
@@ -76,6 +78,7 @@ const tools = [
   import { bindEditorHighlight } from '../lib/editor-highlight';
   import { bindEditorTools } from '../lib/editor-tools';
   import { bindThumbnailSource, editorMarkdown } from '../lib/editor-thumbnails';
+  import { bindThumbnailActions } from '../lib/editor-thumbnail-actions';
   document.addEventListener('astro:page-load', () => {
     const editor = document.querySelector<HTMLElement>('[data-markdown-editor]');
     if (!editor || editor.dataset.bound) return;
@@ -86,6 +89,9 @@ const tools = [
     const columns = editor.querySelector<HTMLElement>('[data-editor-columns]')!;
     const lifecycle = new AbortController();
     bindThumbnailSource(body, editor.querySelector<HTMLButtonElement>('[data-thumbnail-source]')!, lifecycle.signal);
+    const thumbnailLayer = editor.querySelector<HTMLElement>('[data-image-candidates]');
+    const showThumbnailActions = thumbnailLayer && bindThumbnailActions(body, preview, thumbnailLayer, lifecycle.signal);
+    if (showThumbnailActions) showThumbnailActions(editorMarkdown(body), JSON.parse(thumbnailLayer.dataset.imageCandidates!));
     let sync: ReturnType<typeof bindEditorScroll> | undefined;
     bindEditorTools(editor, lifecycle.signal, () => sync?.viewChanged());
     bindEditorHighlight(body, lifecycle.signal);
@@ -123,6 +129,7 @@ const tools = [
           if (!response.ok) throw new Error(result.error?.message ?? '预览失败');
           if (current !== sequence || !editor.isConnected) return;
           preview.innerHTML = result.html;
+          showThumbnailActions?.(markdown, result.images);
           delete preview.dataset.current;
           sync?.refresh(markdown.reverseOffset);
           preview.removeAttribute('aria-busy');

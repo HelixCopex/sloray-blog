@@ -57,6 +57,7 @@
 | [0048](0048-deferred-article-image-originals.md) | 超大正文图片在灯箱展开后加载原图 | 已接受 |
 | [0049](0049-cross-origin-article-thumbnails.md) | 保存正文时读取跨域原图生成缩略图 | 已接受 |
 | [0050](0050-explicit-article-thumbnails.md) | 在编辑器中显式生成正文图片缩略图 | 已接受 |
+| [0051](0051-inline-article-thumbnails.md) | 在图片 Markdown 后提供单图缩略图操作 | 已接受 |
 
 配套文档：[deployment.md](../deployment.md)（部署手册）、
 [search.md](../search.md)（检索设计）、[media.md](../media.md)（媒体设计）。

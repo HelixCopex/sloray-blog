@@ -37,6 +37,10 @@
   .editor-source { position: relative; min-width: 0; min-height: 0; overflow: clip; }
   .editor-source textarea, .editor-source-highlight, .editor-source-measure { font: .9rem/1.7 var(--font-mono); font-variant-ligatures: none; tab-size: 8; padding: var(--field-padding); white-space: pre-wrap; overflow-wrap: break-word; }
   .editor-source textarea { position: relative; resize: none; }
+  .editor-source[data-image-actions] textarea { inline-size: calc(100% - 4.25rem); }
+  .editor-thumbnail-actions { position: absolute; inset: 0; pointer-events: none; }
+  .editor-thumbnail-row { position: absolute; display: flex; gap: .125rem; transform: translateY(-50%); overflow-x: auto; scrollbar-width: thin; pointer-events: auto; }
+  .editor-thumbnail-action.tonal { flex: none; min-block-size: 1.35rem; padding: 0 .4rem; font-size: .75rem; }
   .editor-source-highlight { position: absolute; inset: 0 auto auto 0; display: none; overflow: hidden; pointer-events: none; color: var(--fg); }
   @media (forced-colors: none) {
     [data-highlighted] .editor-source-highlight { display: block; }

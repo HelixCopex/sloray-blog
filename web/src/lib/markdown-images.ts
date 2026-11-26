@@ -12,6 +12,9 @@ interface File { data: { astro?: { frontmatter?: Record<string, unknown> } } }
 export function validDimensions(width: unknown, height: unknown): width is number {
   return typeof width === 'number' && typeof height === 'number' && Number.isInteger(width) && Number.isInteger(height) && width > 0 && height > 0 && width <= 65535 && height <= 65535 && width * height <= 268435456;
 }
+export function needsImageThumbnail(image: ContentImage) {
+  return !image.thumbnail && (!validDimensions(image.width, image.height) || exceeds4k(image.width!, image.height!));
+}
 export function imageDimensions() {
   return (tree: Node, file: File) => {
     const definitions = new Map<string, string>();
@@ -55,6 +58,7 @@ export function imageFrames() {
     const images = file.data.astro?.frontmatter?.contentImages as ContentImage[] | undefined;
     const attributes = new Map(images?.map(image => [image.start, image]));
     const defer = file.data.astro?.frontmatter?.deferLargeImages;
+    const editor = file.data.astro?.frontmatter?.editorPreview;
     function visit(parent: Node) {
       parent.children?.forEach((node, index) => {
         if (node.type === 'element' && node.tagName === 'img' && typeof node.properties?.src === 'string') {
@@ -70,6 +74,7 @@ export function imageFrames() {
             styles.push(`--image-placeholder-top:${top}`, `--image-placeholder-bottom:${bottom}`);
           }
           node.properties = { ...node.properties, decoding: 'async', loading: 'lazy', ...(sized ? { width, height } : {}) };
+          if (editor && metadata) node.properties.dataEditorImageStart = metadata.start;
           const children: Node[] = [node];
           if (defer && sized && exceeds4k(width, height) && typeof node.properties.src === 'string' && node.properties.src) {
             const original = { ...node, properties: { ...node.properties } };

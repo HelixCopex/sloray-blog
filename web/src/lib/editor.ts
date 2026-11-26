@@ -40,35 +40,6 @@ export function bindEditor() {
   document.addEventListener('astro:before-swap', () => {
     document.removeEventListener('keydown', keyboard);
   }, { once: true });
-  form.querySelector('[data-generate-thumbnails]')?.addEventListener('click', async () => {
-    if (form.dataset.busy) return;
-    const markdown = editorMarkdown(textarea).text;
-    const run = new AbortController();
-    document.addEventListener('astro:before-swap', () => run.abort(), { signal: run.signal, once: true });
-    form.dataset.busy = 'true'; syncDock();
-    notify('正在为大图生成缩略图…', 'info', { id: 'editor-thumbnails' });
-    try {
-      const { prepareImageMetadata } = await import('./editor-images');
-      const result = await prepareImageMetadata(markdown, { thumbnails: true, signal: run.signal });
-      if (run.signal.aborted) return;
-      if (editorMarkdown(textarea).text !== markdown) {
-        notify('正文已修改，请重新生成缩略图。', 'warning', { id: 'editor-thumbnails' });
-        return;
-      }
-      const updated = result.markdown !== markdown;
-      if (updated) writeEditorMarkdown(textarea, result.markdown);
-      const details = result.thumbnailsAdded ? `已生成 ${result.thumbnailsAdded} 张缩略图。`
-        : result.thumbnailsFailed || result.unresolved ? '本次未生成缩略图。' : '没有需要生成缩略图的大图。';
-      const failures = result.thumbnailsFailed ? `${result.thumbnailsFailed} 张大图生成失败。` : '';
-      const unresolved = result.unresolved ? `${result.unresolved} 张图片无法读取尺寸。` : '';
-      notify(`${details}${failures}${unresolved}${updated ? '修改已写入编辑器，请手动保存。' : ''}`,
-        failures || unresolved ? 'warning' : 'info', { id: 'editor-thumbnails' });
-    } catch (error) {
-      if (!run.signal.aborted) notify(error instanceof Error ? error.message : '生成缩略图失败，请重试。', 'error', { id: 'editor-thumbnails' });
-    } finally {
-      run.abort(); delete form.dataset.busy; syncDock();
-    }
-  });
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (save.disabled || form.dataset.busy) return;

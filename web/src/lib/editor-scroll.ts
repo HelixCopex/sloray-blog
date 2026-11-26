@@ -1,5 +1,6 @@
 import { bindEditorIndicator } from './editor-indicator';
 import { scrollWithMotion, stopScroll } from './scroll-motion.js';
+import { measureEditorSource } from './editor-source-measure';
 
 interface Interval { start: number; end: number }
 interface PreviewBlock extends Interval { element: HTMLElement }
@@ -23,29 +24,12 @@ function nearest<T>(items: T[], at: number, interval: (item: T) => Interval) {
   return at - interval(before).end <= interval(after).start - at ? before : after;
 }
 
-function measureRows(body: HTMLTextAreaElement, mirror: HTMLElement) {
-  const style = getComputedStyle(body);
-  Object.assign(mirror.style, {
-    width: `${body.clientWidth}px`, letterSpacing: style.letterSpacing, direction: style.direction,
-  });
-  const source = document.createTextNode(body.value + '\u200b');
-  mirror.replaceChildren(source);
-  const origin = mirror.getBoundingClientRect().top;
-  const range = document.createRange();
-  return (offset: number) => {
-    range.setStart(source, offset);
-    range.setEnd(source, offset + 1);
-    const rect = range.getBoundingClientRect();
-    return rect.top + rect.height / 2 - origin;
-  };
-}
-
 /** Match the visible row or caret to the same rendered Markdown block. */
 export function bindEditorScroll(body: HTMLTextAreaElement, preview: HTMLElement, columns: HTMLElement, signal: AbortSignal) {
   const mirror = document.createElement('div'); mirror.className = 'editor-source-measure';
   mirror.setAttribute('aria-hidden', 'true'); columns.append(mirror);
   let rendered = '', blocks: PreviewBlock[] = [];
-  let row: ReturnType<typeof measureRows> | undefined;
+  let row: ReturnType<typeof measureEditorSource> | undefined;
   let positions: BlockPosition[] | undefined;
   let active: HTMLElement | undefined;
   let driver: Driver | undefined;
@@ -58,7 +42,7 @@ export function bindEditorScroll(body: HTMLTextAreaElement, preview: HTMLElement
 
   function getPositions() {
     if (positions) return positions;
-    row ??= measureRows(body, mirror);
+    row ??= measureEditorSource(body, mirror);
     const origin = preview.getBoundingClientRect().top - preview.scrollTop;
     const lineCenter = parseFloat(getComputedStyle(preview).lineHeight) / 2;
     return positions = blocks.map(block => {
@@ -66,7 +50,7 @@ export function bindEditorScroll(body: HTMLTextAreaElement, preview: HTMLElement
       const inset = Math.min(lineCenter, rect.height / 2);
       return {
         block,
-        source: { start: row!(block.start), end: row!(block.end - 1) },
+        source: { start: row!(block.start).y, end: row!(block.end - 1).y },
         preview: { start: rect.top - origin + inset, end: rect.bottom - origin - inset },
       };
     });
@@ -86,7 +70,7 @@ export function bindEditorScroll(body: HTMLTextAreaElement, preview: HTMLElement
     const midpoint = (viewport.start + viewport.end) / 2;
     const candidates = getPositions();
     const selection = body.selectionDirection === 'backward' ? body.selectionStart : body.selectionEnd;
-    const caret = driver === 'caret' && document.activeElement === body ? row!(selection) : undefined;
+    const caret = driver === 'caret' && document.activeElement === body ? row!(selection).y : undefined;
     const editing = caret !== undefined && caret >= viewport.start && caret <= viewport.end;
     const match = editing
       ? nearest(candidates, selection, item => item.block)
