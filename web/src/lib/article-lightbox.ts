@@ -188,6 +188,7 @@ class ArticleLightbox extends HTMLElement {
       }, opacity);
     }
 
+    const canOpen = (frame: HTMLElement) => frame.dataset.state === 'ready' || frame.dataset.state === 'preview-error';
     for (const frame of article.querySelectorAll<HTMLElement>('.reading-header > focus-image, .prose focus-image')) {
       const image = frame.querySelector('img');
       if (!image) continue;
@@ -199,7 +200,7 @@ class ArticleLightbox extends HTMLElement {
       if (link) trigger.textContent = '放大图片';
       trigger.setAttribute('aria-haspopup', 'dialog');
       trigger.setAttribute('aria-label', image.alt.trim() ? `放大图片：${image.alt}` : '放大图片');
-      trigger.hidden = frame.dataset.state !== 'ready';
+      trigger.hidden = !canOpen(frame);
       trigger.addEventListener('click', () => show(image, trigger), { signal });
       if (link) link.after(trigger);
       else frame.append(trigger);
@@ -209,7 +210,7 @@ class ArticleLightbox extends HTMLElement {
       for (const { target } of records) {
         const frame = target as HTMLElement;
         const trigger = triggers.get(frame);
-        if (trigger) trigger.hidden = frame.dataset.state !== 'ready';
+        if (trigger) trigger.hidden = !canOpen(frame);
       }
     });
     observer.observe(article, { attributes: true, subtree: true, attributeFilter: ['data-state'] });

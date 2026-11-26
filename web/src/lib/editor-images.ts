@@ -1,14 +1,15 @@
 import { clientGet, type Session } from './api';
-import { exceeds4k, thumbnailSize, thumbnailTokenLimit } from './image-thumbnails';
+import { exceeds4k, thumbnailSize, thumbnailSource, thumbnailTokenLimit } from './image-thumbnails';
 import { validDimensions, type ContentImage, type ImageDimensions } from './markdown-images';
 import type { components } from './schema';
 
 async function makeThumbnail(image: HTMLImageElement) {
+  if (!validDimensions(image.naturalWidth, image.naturalHeight)) return;
   const canvas = document.createElement('canvas');
   const context = canvas.getContext('2d');
   if (!context) return;
   try {
-    for (const edge of [undefined, 448]) {
+    for (const edge of [undefined, 448, 320, 224]) {
       const { width, height } = thumbnailSize(image.naturalWidth, image.naturalHeight, edge);
       canvas.width = width;
       canvas.height = height;
@@ -69,9 +70,24 @@ function dimensionsOf(image?: HTMLImageElement): ImageDimensions | undefined {
   if (image && validDimensions(image.naturalWidth, image.naturalHeight)) return { width: image.naturalWidth, height: image.naturalHeight };
 }
 
+async function readRemoteImage(url: string, csrf: string, signal?: AbortSignal) {
+  try {
+    const timeout = AbortSignal.timeout(25_000);
+    const bounded = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    const response = await fetch('/admin/image-source', {
+      method: 'POST', credentials: 'same-origin', signal: bounded,
+      headers: { 'x-image-url': url, 'x-csrf-token': csrf },
+    });
+    if (!response.ok) return;
+    const objectUrl = URL.createObjectURL(await response.blob());
+    try { return await loadImage(objectUrl, 5000, false, bounded); }
+    finally { URL.revokeObjectURL(objectUrl); }
+  } catch { signal?.throwIfAborted(); }
+}
+
 /** AST offsets from the shared renderer keep fenced code, escaped images and references intact. */
 export async function prepareImageMetadata(markdown: string, { backfill = false, thumbnails = false, signal }: { backfill?: boolean; thumbnails?: boolean; signal?: AbortSignal } = {}) {
-  if (!markdown.includes('!')) return { markdown, unresolved: 0, added: 0, thumbnailsAdded: 0, fallback: 0 };
+  if (!markdown.includes('!')) return { markdown, unresolved: 0, added: 0, thumbnailsAdded: 0, thumbnailsFailed: 0, fallback: 0 };
   const session = await clientGet<Session>('/auth/session', { signal });
   const response = await fetch('/admin/preview', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-csrf-token': session.csrf_token }, body: JSON.stringify({ body_md: markdown }), signal });
   const result = await response.json();
@@ -81,8 +97,10 @@ export async function prepareImageMetadata(markdown: string, { backfill = false,
   }
   const images = (result.images as ContentImage[]).map(image => {
     const sized = validDimensions(image.width, image.height);
-    const needsThumbnail = thumbnails && !image.thumbnail && (!sized || exceeds4k(image.width!, image.height!));
-    return { image, url: absolute(image.url), sized, needsThumbnail };
+    const url = absolute(image.url);
+    const candidate = image.thumbnail && thumbnailSource(image.thumbnail);
+    const needsThumbnail = thumbnails && (!candidate || absolute(candidate) === url) && (!sized || exceeds4k(image.width!, image.height!));
+    return { image, url, sized, needsThumbnail };
   }).filter(({ image, needsThumbnail }) => !image.placeholder || needsThumbnail);
   const missingDimensions = new Set(images.flatMap(({ url, sized }) => !backfill && url && !sized ? [url] : []));
   const thumbnailUrls = new Set(images.flatMap(({ url, needsThumbnail }) => url && needsThumbnail ? [url] : []));
@@ -112,11 +130,11 @@ export async function prepareImageMetadata(markdown: string, { backfill = false,
       return thumbnailUrls.has(url) && (declaredLargeUrls.has(url) || exceeds4k(image.naturalWidth, image.naturalHeight));
     }
     const preview = previews.get(url);
-    let dimensions = known.get(url) ?? dimensionsOf(preview);
+    let dimensions = dimensionsOf(preview) ?? known.get(url);
     let placeholder = preview && sampleGradient(preview);
     let thumbnail = preview && needsThumbnail(preview) ? await makeThumbnail(preview) : undefined;
     const remaining = backfill ? 8000 : paletteDeadline - performance.now();
-    if (!placeholder && remaining > 0) {
+    if ((!placeholder || (thumbnailUrls.has(url) && !thumbnail)) && remaining > 0) {
       const readable = await loadImage(url, remaining, true, signal);
       dimensions ??= dimensionsOf(readable);
       if (readable) {
@@ -124,33 +142,47 @@ export async function prepareImageMetadata(markdown: string, { backfill = false,
         if (needsThumbnail(readable)) thumbnail ??= await makeThumbnail(readable);
       }
     }
-    if (!dimensions && missingDimensions.has(url)) dimensions = dimensionsOf(await loadImage(url, 8000, false));
+    if (!dimensions && (missingDimensions.has(url) || !declaredLargeUrls.has(url) && thumbnailUrls.has(url))) {
+      dimensions = dimensionsOf(await loadImage(url, 8000, false, signal));
+    }
+    const large = declaredLargeUrls.has(url) || !!dimensions && exceeds4k(dimensions.width, dimensions.height);
+    if (large && thumbnailUrls.has(url) && !thumbnail && /^https?:/.test(url) && new URL(url).origin !== location.origin) {
+      const readable = await readRemoteImage(url, session.csrf_token, signal);
+      if (readable) {
+        dimensions ??= dimensionsOf(readable);
+        placeholder ??= sampleGradient(readable);
+        thumbnail = await makeThumbnail(readable);
+      }
+    }
     return { dimensions, placeholder, thumbnail };
   }
   const details = new Map<string, ReturnType<typeof inspect>>();
-  let cursor = 0, unresolved = 0, added = 0;
-  const insertions: { offset: number; text: string; trailing: string; thumbnail: string }[] = [];
+  let cursor = 0, unresolved = 0, added = 0, thumbnailsFailed = 0;
+  const insertions: { offset: number; text: string; trailing: string; thumbnail: string; replace: number }[] = [];
   await Promise.all(Array.from({ length: Math.min(4, images.length) }, async () => {
     while (cursor < images.length) {
       signal?.throwIfAborted();
       const { image, url, sized, needsThumbnail } = images[cursor++];
       if (!url) {
         if (!sized) unresolved++;
+        if (sized && needsThumbnail) thumbnailsFailed++;
         continue;
       }
       let promise = details.get(url);
       if (!promise) { promise = inspect(url); details.set(url, promise); }
       const { dimensions, placeholder, thumbnail } = await promise;
+      const size = sized ? { width: image.width!, height: image.height! } : dimensions;
+      if (needsThumbnail && size && exceeds4k(size.width, size.height) && !thumbnail) thumbnailsFailed++;
       const addPalette = !image.placeholder && placeholder;
       const addThumbnail = needsThumbnail && thumbnail ? ` thumbnail=${thumbnail}` : '';
       if (backfill && !addPalette && !addThumbnail) continue;
       const suffix = addPalette ? ` placeholder=${placeholder}` : '';
       if (sized) {
         const thumbnailLength = image.thumbnail ? ` thumbnail=${image.thumbnail}`.length : 0;
-        if (suffix || addThumbnail) insertions.push({ offset: image.end - 1 - thumbnailLength, text: suffix, trailing: '', thumbnail: addThumbnail });
+        if (suffix || addThumbnail) insertions.push({ offset: image.end - 1 - thumbnailLength, text: suffix, trailing: '', thumbnail: addThumbnail, replace: thumbnailLength });
       } else if (dimensions) {
         const { width, height } = dimensions;
-        insertions.push({ offset: image.end, text: `{width=${width} height=${height}${suffix}`, trailing: '}', thumbnail: addThumbnail });
+        insertions.push({ offset: image.end, text: `{width=${width} height=${height}${suffix}`, trailing: '}', thumbnail: addThumbnail, replace: 0 });
       } else {
         unresolved++;
         continue;
@@ -161,11 +193,14 @@ export async function prepareImageMetadata(markdown: string, { backfill = false,
   const encoder = new TextEncoder();
   let thumbnailBudget = 512_000 - encoder.encode(markdown).length - insertions.reduce((sum, item) => sum + item.text.length + item.trailing.length, 0);
   let thumbnailsAdded = 0;
-  for (const { offset, text, trailing, thumbnail } of insertions.sort((a, b) => b.offset - a.offset)) {
-    const optional = thumbnail.length <= thumbnailBudget ? thumbnail : '';
-    if (optional) thumbnailsAdded++;
-    thumbnailBudget -= optional.length;
-    markdown = `${markdown.slice(0, offset)}${text}${optional}${trailing}${markdown.slice(offset)}`;
+  for (const { offset, text, trailing, thumbnail, replace } of insertions.sort((a, b) => b.offset - a.offset)) {
+    const replacedBytes = replace ? encoder.encode(markdown.slice(offset, offset + replace)).length : 0;
+    const accepted = thumbnail && thumbnail.length - replacedBytes <= thumbnailBudget;
+    if (accepted) {
+      thumbnailsAdded++;
+      thumbnailBudget -= thumbnail.length - replacedBytes;
+    } else if (thumbnail) thumbnailsFailed++;
+    markdown = `${markdown.slice(0, offset)}${text}${accepted ? thumbnail : ''}${trailing}${markdown.slice(offset + (accepted ? replace : 0))}`;
   }
-  return { markdown, unresolved, added, thumbnailsAdded, fallback: images.filter(({ image }) => !image.placeholder).length - added };
+  return { markdown, unresolved, added, thumbnailsAdded, thumbnailsFailed, fallback: images.filter(({ image }) => !image.placeholder).length - added };
 }

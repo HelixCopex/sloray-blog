@@ -73,6 +73,7 @@ export function bindEditor() {
       if (!noteSaved) notify('正文已保存，当前服务未确认保存备注。备注仍在此编辑区。', 'warning');
       else notify(unchanged ? `内容未变更，仍为版本 ${result.version}。` : `已保存（版本 ${result.version}）。`, 'success');
       if (prepared.unresolved) notify(`已保存正文；${prepared.unresolved} 张图片暂时无法读取尺寸。恢复图片连接后重新保存即可补全，或手动填写宽高。`, 'warning');
+      if (prepared.thumbnailsFailed) notify(`已保存正文；${prepared.thumbnailsFailed} 张大图未能生成缩略图。可重新保存重试，或为图片指定缩略图地址。`, 'warning');
       const link = document.querySelector<HTMLAnchorElement>('[data-public-link]');
       if (link) { link.href = `${kind === 'pages' ? '/' : '/posts/'}${encodeURIComponent(result.slug)}`; link.hidden = result.status !== 'published'; }
       syncDock();

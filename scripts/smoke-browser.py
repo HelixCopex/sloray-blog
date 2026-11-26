@@ -58,7 +58,8 @@ with objects_module.Objects() as objects, App() as app:
     assert app.json('/api/v1/admin/posts','POST',{'slug':'image-focus','title':'图像加载指南','body_md':images,'status':'published'})[0]==201
     assert app.json('/api/v1/admin/posts','POST',{'slug':'image-deferred','title':'超大图加载测试','status':'published','body_md':
                     '![超大图](/lightbox-original.svg){width=19200 height=10800 thumbnail=/lightbox-preview.png}\n\n'
-                    '![没有缩略图](/lightbox-failed.svg){width=19200 height=10800 placeholder=#206090,#102030}'})[0]==201
+                    '![没有缩略图](/lightbox-failed.svg){width=19200 height=10800 placeholder=#206090,#102030}\n\n'
+                    '![缩略图损坏](/lightbox-broken-original.svg){width=19200 height=10800 thumbnail=/lightbox-broken.png}'})[0]==201
     app.start_web()
     class Proxy(http.server.BaseHTTPRequestHandler):
         def log_message(self, *_args): pass

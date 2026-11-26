@@ -81,7 +81,10 @@ export function imageFrames() {
             delete node.properties.srcSet;
             delete node.properties.sizes;
             if (thumb) node.properties.dataFallbackPreview = fallback;
-            else node.properties.dataImagePreview = '';
+            else {
+              node.properties.dataImagePreview = '';
+              node.properties.dataThumbnailError = metadata?.thumbnail ? 'load' : 'missing';
+            }
             children.push({ type: 'element', tagName: 'noscript', children: [original] });
           }
           parent.children![index] = {

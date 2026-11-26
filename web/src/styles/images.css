@@ -41,7 +41,7 @@
   .media-grid .image-frame { --image-surface: var(--media-thumbnail-bg); width: 100%; height: auto; aspect-ratio: 1; border-radius: var(--shape-medium); }
   .dock-favicon-frame { width: 28px; height: 28px; border-radius: 8px; background: transparent; }
   @media (scripting: enabled) {
-    .image-frame:not(.dock-favicon-frame, [data-state=error])::before {
+    .image-frame:not(.dock-favicon-frame, [data-state=error], [data-state=preview-error])::before {
       content: '';
       position: absolute;
       inset: 0;
@@ -60,7 +60,7 @@
     }
   }
   @media (scripting: enabled) and (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-    .image-frame:not(.dock-favicon-frame, [data-state=error])::after {
+    .image-frame:where(:not(.dock-favicon-frame, [data-state=error], [data-state=preview-error], :has(> img[data-image-preview])))::after {
       content: '';
       position: absolute;
       inset: 0;

@@ -11,6 +11,8 @@ class FocusImage extends HTMLElement {
 
   connectedMoveCallback() {}
 
+  private get settled() { return this.dataset.state === 'ready' || this.dataset.state === 'preview-error'; }
+
   connectedCallback() {
     const img = this.querySelector('img');
     if (!img) return;
@@ -36,7 +38,7 @@ class FocusImage extends HTMLElement {
 
     const source = JSON.stringify([img.getAttribute('src'), img.srcset, img.sizes]);
     const changed = source !== this.source;
-    if (!changed && (!reconnect || this.dataset.state === 'ready' && img.complete && img.naturalWidth)) return;
+    if (!changed && (!reconnect || this.settled && img.complete && img.naturalWidth)) return;
     // A pending replacement can leave the previous resource painted on the same img.
     const replacing = this.dataset.state === 'replacing' || changed && this.source !== undefined && img.naturalWidth > 0;
     this.source = source;
@@ -61,7 +63,7 @@ class FocusImage extends HTMLElement {
     const generation = ++this.generation;
     const source = img.currentSrc;
     cancelAnimationFrame(this.frame);
-    if (this.dataset.state !== 'ready') this.setLoading('loading');
+    if (!this.settled) this.setLoading('loading');
     const current = () => generation === this.generation && this.isConnected && img.complete && img.currentSrc === source;
     try {
       await img.decode();
@@ -69,11 +71,16 @@ class FocusImage extends HTMLElement {
       if (current()) this.fail(img, 'IMG_DECODE_FAILED');
       return;
     }
-    if (!current() || this.dataset.state === 'ready') return;
+    if (!current() || this.settled) return;
     // Establish the blurred image style before changing the filter, even on a cache hit.
     this.frame = requestAnimationFrame(() => {
       this.frame = requestAnimationFrame(() => {
-        if (current()) this.dataset.state = 'ready';
+        if (!current()) return;
+        if (img.dataset.thumbnailError) {
+          this.dataset.state = 'preview-error';
+          this.notice = createImageError(img, img.dataset.thumbnailError === 'missing' ? 'IMG_THUMBNAIL_MISSING' : 'IMG_THUMBNAIL_LOAD_FAILED');
+          this.append(this.notice);
+        } else this.dataset.state = 'ready';
       });
     });
   }
@@ -82,6 +89,7 @@ class FocusImage extends HTMLElement {
     if (this.dataset.state === 'error' || (!img.hasAttribute('src') && !img.srcset)) return;
     if (img.dataset.fallbackPreview && !img.hasAttribute('data-image-preview')) {
       img.dataset.imagePreview = '';
+      img.dataset.thumbnailError = 'load';
       img.src = img.dataset.fallbackPreview;
       return;
     }

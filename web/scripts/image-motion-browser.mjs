@@ -41,8 +41,13 @@ async function streamingImage(page) {
 
 async function testDeferredOriginal(page, origin, png) {
   const response = Promise.withResolvers();
+  const thumbnail = Promise.withResolvers();
   let originalRequests = 0, failedRequests = 0;
-  await page.route('**/lightbox-preview.png', route => route.fulfill({ contentType: 'image/png', body: png }));
+  await page.route('**/lightbox-preview.png', async route => {
+    await thumbnail.promise;
+    await route.fulfill({ contentType: 'image/png', body: png });
+  });
+  await page.route('**/lightbox-broken.png', route => route.fulfill({ status: 404 }));
   await page.route('**/lightbox-original.svg', async route => {
     originalRequests++;
     await response.promise;
@@ -52,7 +57,7 @@ async function testDeferredOriginal(page, origin, png) {
   const dialog = page.getByRole('dialog', { name: '图片灯箱' });
   const stage = dialog.locator('.article-lightbox-stage');
   const zoom = page.getByRole('button', { name: '放大图片：超大图' });
-  const preview = '.prose img[data-full-image-src="/lightbox-original.svg"]';
+  const preview = '.prose img[alt="超大图"]';
   const holdOpening = () => zoom.evaluate(button => {
     button.click();
     const animation = document.querySelector('dialog:modal img').getAnimations().find(item => item.id === 'article-lightbox');
@@ -61,8 +66,14 @@ async function testDeferredOriginal(page, origin, png) {
   });
 
   try {
-    await page.goto(origin + '/posts/image-deferred');
+    await page.goto(origin + '/posts/image-deferred', { waitUntil: 'domcontentloaded' });
+    const frame = page.locator(preview).locator('..');
+    await frame.scrollIntoViewIfNeeded();
+    assert.equal(await frame.evaluate(node => getComputedStyle(node, '::after').animationName), 'image-loading-wave');
+    assert.equal(await frame.evaluate(node => getComputedStyle(node, '::after').animationPlayState), 'running');
+    thumbnail.resolve();
     await zoom.waitFor();
+    assert.equal(await frame.evaluate(node => getComputedStyle(node, '::after').animationPlayState), 'paused');
     assert.equal(await page.locator(preview).getAttribute('src'), '/lightbox-preview.png');
     assert.deepEqual([originalRequests, failedRequests], [0, 0]);
     await holdOpening();
@@ -87,6 +98,10 @@ async function testDeferredOriginal(page, origin, png) {
     assert.equal(await page.locator(preview).getAttribute('src'), '/lightbox-preview.png');
     assert.equal(originalRequests, 1);
 
+    await page.getByRole('img', { name: '缩略图未生成，可点开查看原图：没有缩略图（IMG_THUMBNAIL_MISSING）' }).waitFor();
+    const broken = page.getByRole('img', { name: '缩略图加载失败，可点开查看原图：缩略图损坏（IMG_THUMBNAIL_LOAD_FAILED）' });
+    await broken.waitFor();
+    assert.equal(await broken.evaluate(node => getComputedStyle(node.parentElement, '::after').animationName), 'none');
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const failure = page.waitForResponse('**/lightbox-failed.svg');
     await page.getByRole('button', { name: '放大图片：没有缩略图' }).click();
@@ -99,8 +114,10 @@ async function testDeferredOriginal(page, origin, png) {
     console.log('PASS oversized image: thumbnail-only reading, deferred original request, decoded swap, early close, and gradient fallback with error code');
   } finally {
     response.resolve();
+    thumbnail.resolve();
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.unroute('**/lightbox-preview.png');
+    await page.unroute('**/lightbox-broken.png');
     await page.unroute('**/lightbox-original.svg');
     await page.unroute('**/lightbox-failed.svg');
   }
