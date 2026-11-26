@@ -49,7 +49,7 @@ const tools = [
     <div class="editor-columns" data-editor-columns data-view="split">
       <div class="editor-pane" data-edit-panel>
         <div class="editor-pane-content" data-editor-focus>
-          <div class="editor-pane-header"><label for="body">正文</label><span class="editor-word-count" data-word-count>{count} 字</span></div>
+          <div class="editor-pane-header"><label for="body">正文</label><button type="button" class="text editor-base64-toggle" data-thumbnail-source aria-pressed="false" aria-controls="body" hidden>展开 Base64</button><span class="editor-word-count" data-word-count>{count} 字</span></div>
           <div class="editor-source" data-scrollbar-host>
             <div class="editor-source-highlight" aria-hidden="true"></div>
             <textarea id="body" name="body_md" rows="22" data-scrollbar-viewport="正文滚动">{'\n' + value}</textarea>
@@ -75,6 +75,7 @@ const tools = [
   import { bindEditorViews } from '../lib/editor-view';
   import { bindEditorHighlight } from '../lib/editor-highlight';
   import { bindEditorTools } from '../lib/editor-tools';
+  import { bindThumbnailSource, editorMarkdown } from '../lib/editor-thumbnails';
   document.addEventListener('astro:page-load', () => {
     const editor = document.querySelector<HTMLElement>('[data-markdown-editor]');
     if (!editor || editor.dataset.bound) return;
@@ -84,6 +85,7 @@ const tools = [
     const panel = editor.querySelector<HTMLElement>('[data-preview-panel]')!;
     const columns = editor.querySelector<HTMLElement>('[data-editor-columns]')!;
     const lifecycle = new AbortController();
+    bindThumbnailSource(body, editor.querySelector<HTMLButtonElement>('[data-thumbnail-source]')!, lifecycle.signal);
     let sync: ReturnType<typeof bindEditorScroll> | undefined;
     bindEditorTools(editor, lifecycle.signal, () => sync?.viewChanged());
     bindEditorHighlight(body, lifecycle.signal);
@@ -92,12 +94,12 @@ const tools = [
         panel.removeAttribute('data-defer-preview');
         reveal.disconnect();
         sync = bindEditorScroll(body, preview, columns, lifecycle.signal);
-        if (preview.dataset.current !== 'false') sync.refresh();
+        if (preview.dataset.current !== 'false') sync.refresh(editorMarkdown(body).reverseOffset);
       }
     }, { rootMargin: '200px' });
     reveal.observe(panel);
     const count = editor.querySelector<HTMLElement>('[data-word-count]')!;
-    const updateCount = () => { count.textContent = `${body.value.replace(/\s/g, '').length} 字`; };
+    const updateCount = () => { count.textContent = `${editorMarkdown(body).text.replace(/\s/g, '').length} 字`; };
     updateCount();
     editor.querySelectorAll<HTMLButtonElement>('[data-format]').forEach(button =>
       button.addEventListener('click', () => formatBody(body, button.dataset.format!)));
@@ -115,13 +117,14 @@ const tools = [
         const controller = new AbortController(); pending = controller;
         try {
           csrf ??= (await clientGet<Session>('/auth/session', { signal: controller.signal })).csrf_token;
-          const response = await fetch('/admin/preview', { method: 'POST', credentials: 'same-origin', signal: controller.signal, headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify({ body_md: body.value, source_positions: true }) });
+          const markdown = editorMarkdown(body);
+          const response = await fetch('/admin/preview', { method: 'POST', credentials: 'same-origin', signal: controller.signal, headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify({ body_md: markdown.text, source_positions: true }) });
           const result = await response.json();
           if (!response.ok) throw new Error(result.error?.message ?? '预览失败');
           if (current !== sequence || !editor.isConnected) return;
           preview.innerHTML = result.html;
           delete preview.dataset.current;
-          sync?.refresh();
+          sync?.refresh(markdown.reverseOffset);
           preview.removeAttribute('aria-busy');
         } catch (error) {
           if (!controller.signal.aborted && current === sequence) { preview.removeAttribute('aria-busy'); notify(error instanceof Error ? error.message : '预览失败', 'error', {id:'markdown-preview'}); }

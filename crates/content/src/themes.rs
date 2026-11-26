@@ -87,7 +87,9 @@ pub fn validate(package: &ThemePackage) -> Result<()> {
             let page_link = key
                 .strip_prefix("page:")
                 .is_some_and(crate::posts::valid_slug);
-            !(available.contains(&key.as_str()) || page_link) || !unique.insert(key)
+            let article_thumbnails = page == "post-editor" && key == "editor-thumbnails";
+            !(available.contains(&key.as_str()) || page_link || article_thumbnails)
+                || !unique.insert(key)
         }) {
             return Err(Error::Validation("Dock 按钮重复或与页面类型不匹配".into()));
         }
@@ -344,6 +346,17 @@ mod tests {
         p = base;
         p.name = " ".into();
         assert!(validate(&p).is_err());
+    }
+    #[test]
+    fn thumbnail_action_can_only_be_pinned_in_the_article_editor() {
+        let mut package = ThemePackage::default();
+        let key = vec!["editor-thumbnails".into()];
+        package
+            .mobile_dock
+            .insert("post-editor".into(), key.clone());
+        assert!(validate(&package).is_ok());
+        package.mobile_dock.insert("page-editor".into(), key);
+        assert!(validate(&package).is_err());
     }
     #[test]
     fn packages_cannot_contain_executable_fields() {

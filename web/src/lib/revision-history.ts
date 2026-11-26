@@ -1,5 +1,6 @@
 import { clientGet, type Revision, type RevisionPage } from './api';
 import { notify } from './toast';
+import { editorMarkdown, writeEditorMarkdown } from './editor-thumbnails';
 
 function node<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, className?: string) {
   const element = document.createElement(tag);
@@ -46,16 +47,16 @@ class RevisionHistory extends HTMLElement {
       const body = this.form!.querySelector<HTMLTextAreaElement>('[name=body_md]')!;
       if (button.hasAttribute('data-revision-undo')) {
         if (this.undoText === undefined) return;
-        body.value = this.undoText; this.undoText = undefined;
-        body.dispatchEvent(new Event('input', {bubbles:true})); this.sync();
+        writeEditorMarkdown(body, this.undoText); this.undoText = undefined;
+        this.sync();
         notify('已撤销正文重置。', 'info'); return;
       }
       const id = button.dataset.revisionRestore;
       if (!id) return;
       const originals = this.originals ??= JSON.parse(this.querySelector('[data-revision-seed]')?.textContent ?? '{}');
       if (!Object.hasOwn(originals, id)) return;
-      this.undoText = body.value; body.value = originals[id] ?? body.defaultValue;
-      body.dispatchEvent(new Event('input', {bubbles:true})); this.sync();
+      this.undoText = editorMarkdown(body).text;
+      writeEditorMarkdown(body, originals[id] ?? body.defaultValue); this.sync();
       notify('正文已重置到所选版本，保存后生效。', 'info');
     }, {signal});
     this.addEventListener('keydown', event => {

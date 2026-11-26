@@ -29,6 +29,13 @@
   position: absolute;
   inset: 0;
 }
+.article-lightbox-close {
+  position: absolute;
+  inset-block-start: max(1rem, env(safe-area-inset-top));
+  inset-inline-end: max(1rem, env(safe-area-inset-right));
+  z-index: 1;
+  cursor: pointer;
+}
 .article-lightbox-stage > img {
   position: absolute;
   inset: 0;

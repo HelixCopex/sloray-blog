@@ -395,7 +395,29 @@ async function testImmersiveEditor(page, origin) {
     const attributes = kind === 'posts' ? '{width=64 height=64}' : '';
     const external = '![外链](https://palette-test.invalid/test-editor-palette.svg){width=32 height=32}';
     const large = kind === 'posts' ? '\n\n![超大图](/test-editor-large.svg){width=5000 height=2813}' : '';
+    const manualThumbnail = '\n\n![手选](/test-editor-large.svg){width=5000 height=2813 thumbnail=/test-editor-palette.svg}';
     await page.getByRole('textbox', { name: '正文', exact: true }).fill('# 可公开正文\n\n![占位测试](/test-editor-palette.svg)' + attributes + '\n\n' + external + large);
+    if (kind === 'posts') {
+      const body = page.getByRole('textbox', { name: '正文', exact: true });
+      await body.fill(await body.inputValue() + manualThumbnail);
+      const generate = page.getByRole('button', { name: '为大图生成缩略图', exact: true });
+      if (!await generate.isVisible()) await page.getByRole('button', { name: '展开导航' }).click();
+      const writes = [];
+      const recordWrite = request => {
+        if (['POST', 'PUT'].includes(request.method()) && new URL(request.url()).pathname.startsWith('/api/v1/admin/posts')) writes.push(request);
+      };
+      page.on('request', recordWrite);
+      try {
+        await generate.click();
+        await page.getByText('已生成 1 张缩略图。修改已写入编辑器，请手动保存。', { exact: true }).waitFor();
+      } finally { page.off('request', recordWrite); }
+      assert.equal(writes.length, 0, 'thumbnail generation must not save the editor');
+      assert.match(await body.inputValue(), /thumbnail=webp:…\d+…}/);
+      assert.match(await body.inputValue(), /thumbnail=\/test-editor-palette\.svg}/);
+      await page.getByRole('button', { name: '展开 Base64' }).click();
+      assert.match(await body.inputValue(), /thumbnail=webp:[A-Za-z0-9+/]{96,}=*}/);
+      await page.getByRole('button', { name: '折叠 Base64' }).click();
+    }
     await page.getByRole('button', { name: '编辑备注' }).click();
     await page.waitForFunction(() => document.querySelector('.editor-notes-slot').getAnimations().some(animation => animation.id === 'editor-disclosure'));
     await page.getByLabel('编辑备注（仅后台可见）').fill('这段只有编辑者可见');
@@ -412,9 +434,11 @@ async function testImmersiveEditor(page, origin) {
     assert.ok(published.body_md.includes(external), `external image without canvas access changed during save: ${published.body_md}`);
     if (kind === 'posts') {
       assert.match(published.body_md, /width=5000 height=2813 placeholder=#206090,#206090 thumbnail=webp:[A-Za-z0-9+/]+=*}/);
+      assert.match(published.body_md, /thumbnail=\/test-editor-palette\.svg}/);
+      assert.doesNotMatch(published.body_md, /thumbnail=webp:…/);
       await page.goto(origin + '/posts/immersive-posts');
       await page.getByRole('button', { name: '放大图片：超大图' }).waitFor();
-      assert.equal(await page.locator('img[data-full-image-src="/test-editor-large.svg"]').evaluate(img => img.naturalWidth), 640);
+      assert.equal(await page.getByRole('img', { name: '超大图', exact: true }).evaluate(img => img.naturalWidth), 640);
     }
   }
   await page.unroute('**/test-editor-palette.svg');

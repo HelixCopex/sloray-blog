@@ -1,9 +1,11 @@
 ---
+import Icon from './ui/Icon.astro';
 import '../styles/article-lightbox.css';
 ---
 <article-lightbox>
-  <dialog class="article-lightbox-dialog" aria-label="图片灯箱" autofocus>
+  <dialog class="article-lightbox-dialog" aria-label="图片灯箱">
     <div class="article-lightbox-stage"></div>
+    <button type="button" class="icon-button tonal article-lightbox-close" aria-label="关闭图片" title="关闭图片" autofocus><Icon name="close" /></button>
   </dialog>
 </article-lightbox>
 <script>import '../lib/article-lightbox';</script>

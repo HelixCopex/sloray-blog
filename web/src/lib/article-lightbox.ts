@@ -97,11 +97,12 @@ class ArticleLightbox extends HTMLElement {
     }
 
     function restoreThumbnail() {
-      if (!original) return;
-      if (original.parentElement === stage && source) moveImage(source.image, stage, original);
-      original.remove();
-      original.removeAttribute('src');
+      const full = original;
+      if (!full) return;
       original = undefined;
+      if (full.parentElement === stage && source) moveImage(source.image, stage, full);
+      full.remove();
+      full.removeAttribute('src');
       error?.remove();
       error = undefined;
       stage.removeAttribute('aria-busy');
@@ -171,11 +172,12 @@ class ArticleLightbox extends HTMLElement {
         { bounds: fullscreen, clip: clipPicture(fullscreen, viewport) }, 0);
     }
 
-    function dismiss() {
-      if (closing || !dialog.open || !source) return;
+    function dismiss(immediate = false) {
+      if (!dialog.open || !source) return;
+      const skipMotion = immediate || closing || stage.hasAttribute('aria-busy') || reduced.matches || !source.home.parentElement?.checkVisibility();
       closing = true;
+      if (skipMotion) { settle(); return; }
       restoreThumbnail();
-      if (reduced.matches || !source.home.parentElement?.checkVisibility()) { settle(); return; }
       const { image, radius } = source;
       const thumbnail = source.thumbnail();
       const viewport = stage.getBoundingClientRect();
@@ -214,8 +216,8 @@ class ArticleLightbox extends HTMLElement {
       }
     });
     observer.observe(article, { attributes: true, subtree: true, attributeFilter: ['data-state'] });
-    dialog.addEventListener('click', dismiss, { signal });
-    dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(); }, { signal });
+    dialog.addEventListener('click', () => dismiss(), { signal });
+    dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(!!motion); }, { signal });
     dialog.addEventListener('dragstart', event => event.preventDefault(), { signal });
     reduced.addEventListener('change', () => { if (reduced.matches) settle(); }, { signal });
     window.addEventListener('resize', () => settle(), { signal });

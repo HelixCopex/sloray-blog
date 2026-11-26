@@ -150,13 +150,13 @@ export function bindEditorScroll(body: HTMLTextAreaElement, preview: HTMLElement
   }
 
   return {
-    refresh() {
+    refresh(sourceOffset: (offset: number) => number) {
       rendered = body.value;
       active = undefined;
       observer.disconnect();
       observer.observe(preview);
       blocks = [...preview.querySelectorAll<HTMLElement>(':scope > [data-source-start]')].flatMap(element => {
-        const start = Number(element.dataset.sourceStart), end = Number(element.dataset.sourceEnd);
+        const start = sourceOffset(Number(element.dataset.sourceStart)), end = sourceOffset(Number(element.dataset.sourceEnd));
         return start < end && end <= rendered.length ? [{ element, start, end }] : [];
       }).sort((a, b) => a.start - b.start);
       for (const { element } of blocks) observer.observe(element);

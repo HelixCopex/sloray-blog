@@ -184,7 +184,8 @@ class SiteDock extends HTMLElement {
       if (action === 'publish') { const status = form.querySelector<HTMLSelectElement>('#status')!; status.value = 'published'; status.dispatchEvent(new Event('change')); }
       form.requestSubmit(form.querySelector<HTMLButtonElement>('button[type=submit]')!);
     } else if (action === 'media') document.querySelector('#media-picker')?.dispatchEvent(new CustomEvent('media:open', { detail: trigger }));
-    else document.querySelector<HTMLButtonElement>('[data-delete-content]')?.click();
+    else if (action === 'thumbnails') form.querySelector<HTMLButtonElement>('[data-generate-thumbnails]')?.click();
+    else if (action === 'delete') form.querySelector<HTMLButtonElement>('[data-delete-content]')?.click();
   }
   private syncEditor(animate = true) {
     const form = document.querySelector<HTMLFormElement>('#editor');

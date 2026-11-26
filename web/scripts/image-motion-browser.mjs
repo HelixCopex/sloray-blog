@@ -41,6 +41,7 @@ async function streamingImage(page) {
 
 async function testDeferredOriginal(page, origin, png) {
   const response = Promise.withResolvers();
+  const interrupted = Promise.withResolvers();
   const thumbnail = Promise.withResolvers();
   let originalRequests = 0, failedRequests = 0;
   await page.route('**/lightbox-preview.png', async route => {
@@ -50,6 +51,11 @@ async function testDeferredOriginal(page, origin, png) {
   await page.route('**/lightbox-broken.png', route => route.fulfill({ status: 404 }));
   await page.route('**/lightbox-original.svg', async route => {
     originalRequests++;
+    if (originalRequests === 1) {
+      await interrupted.promise;
+      await route.abort().catch(() => {});
+      return;
+    }
     await response.promise;
     await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="19200" height="10800"><rect width="100%" height="100%" fill="royalblue"/></svg>' });
   });
@@ -89,6 +95,16 @@ async function testDeferredOriginal(page, origin, png) {
     const request = page.waitForRequest('**/lightbox-original.svg');
     await dialog.locator('img').evaluate(node => node.getAnimations().find(item => item.id === 'article-lightbox').finish());
     await request;
+    assert.equal(await stage.getAttribute('aria-busy'), 'true');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('dialog.article-lightbox-dialog').evaluate(node => node.open), false);
+    assert.equal(await zoom.evaluate(node => node === document.activeElement), true);
+    interrupted.resolve();
+
+    await holdOpening();
+    const retry = page.waitForRequest('**/lightbox-original.svg');
+    await dialog.locator('img').evaluate(node => node.getAnimations().find(item => item.id === 'article-lightbox').finish());
+    await retry;
     assert.equal(await dialog.locator('img').getAttribute('src'), '/lightbox-preview.png');
     response.resolve();
     await dialog.locator('img[src$="/lightbox-original.svg"]').waitFor();
@@ -96,7 +112,7 @@ async function testDeferredOriginal(page, origin, png) {
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'hidden' });
     assert.equal(await page.locator(preview).getAttribute('src'), '/lightbox-preview.png');
-    assert.equal(originalRequests, 1);
+    assert.equal(originalRequests, 2);
 
     await page.getByRole('img', { name: '缩略图未生成，可点开查看原图：没有缩略图（IMG_THUMBNAIL_MISSING）' }).waitFor();
     const broken = page.getByRole('img', { name: '缩略图加载失败，可点开查看原图：缩略图损坏（IMG_THUMBNAIL_LOAD_FAILED）' });
@@ -114,6 +130,7 @@ async function testDeferredOriginal(page, origin, png) {
     console.log('PASS oversized image: thumbnail-only reading, deferred original request, decoded swap, early close, and gradient fallback with error code');
   } finally {
     response.resolve();
+    interrupted.resolve();
     thumbnail.resolve();
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.unroute('**/lightbox-preview.png');
@@ -252,8 +269,8 @@ export async function testImageMotion(page, origin, audit) {
     assert.equal(fullscreen.y, (view.height - fullscreen.height) / 2);
     assert.equal(await enlarged.evaluate(node => getComputedStyle(node).borderRadius), '0px');
     assert.equal(await lightbox.locator('img').count(), 1);
-    assert.equal(await lightbox.getByRole('button').count(), 0);
-    assert.ok(await lightbox.evaluate(node => node === document.activeElement), 'lightbox did not take keyboard focus');
+    const closeImage = lightbox.getByRole('button', { name: '关闭图片' });
+    assert.ok(await closeImage.evaluate(node => node === document.activeElement), 'lightbox close button did not take keyboard focus');
     await audit();
     await page.keyboard.press('Escape');
     const returning = await enlarged.evaluate(node => node.parentElement.getAnimations().find(item => item.id === 'article-lightbox-clip').effect.getKeyframes());
