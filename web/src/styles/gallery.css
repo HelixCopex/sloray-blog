@@ -10,6 +10,7 @@
     list-style: none;
     border-radius: .75rem;
     overflow: clip;
+    background: linear-gradient(var(--surface-container) 45%, var(--surface-high));
   }
   @container article-gallery (min-width: 18rem) {
     .prose .article-gallery-grid:has(> :nth-child(2)) { column-count: 2; }

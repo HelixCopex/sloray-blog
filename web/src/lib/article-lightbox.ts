@@ -1,5 +1,5 @@
 import { createImageError } from './image-error';
-import { motionDuration } from './motion-tokens';
+import { contentFocusFrames, contentFocusTiming, motionDuration } from './motion-tokens';
 import { bindLightboxGestures } from './article-lightbox-gestures';
 import { bindLightboxToolMotion } from './article-lightbox-tools';
 
@@ -76,6 +76,8 @@ class ArticleLightbox extends HTMLElement {
     let original: HTMLImageElement | undefined;
     let error: HTMLElement | undefined;
     let motion: Animation | undefined, mask: Animation | undefined, scrim: Animation | undefined;
+    let turnMotion: Animation | undefined;
+    let pendingIndex: number | undefined;
     let closing = false;
     let showInfo = false;
     let ratio = 1;
@@ -91,6 +93,11 @@ class ArticleLightbox extends HTMLElement {
       scrim?.cancel();
       motion = mask = scrim = undefined;
       delete stage.dataset.moving;
+    }
+
+    function clearTurnMotion() {
+      turnMotion?.cancel();
+      turnMotion = undefined;
     }
 
     async function showOriginal() {
@@ -147,7 +154,12 @@ class ArticleLightbox extends HTMLElement {
 
     function settle(restoreFocus = true) {
       clearMotion();
-      if (!closing) { void showOriginal(); return; }
+      if (!closing) {
+        if (!turnMotion) void showOriginal();
+        return;
+      }
+      clearTurnMotion();
+      pendingIndex = undefined;
       gestures.setActive(false);
       toolMotion.stop();
       restoreThumbnail();
@@ -183,6 +195,12 @@ class ArticleLightbox extends HTMLElement {
       transition.onfinish = () => { if (motion === transition) settle(); };
     }
 
+    function updateGalleryButtons() {
+      const target = pendingIndex ?? index;
+      previous.setAttribute('aria-disabled', String(target <= 0));
+      next.setAttribute('aria-disabled', String(target >= (group?.length ?? 1) - 1));
+    }
+
     function stageImage({ image, trigger }: Entry, parent: HTMLElement) {
       const picture = rememberSource(image, parent);
       source = picture;
@@ -209,8 +227,7 @@ class ArticleLightbox extends HTMLElement {
       updateInfo();
       galleryNav.hidden = !group || group.length < 2;
       position.textContent = galleryNav.hidden ? '' : `第 ${index + 1} 张，共 ${group!.length} 张`;
-      previous.setAttribute('aria-disabled', String(index <= 0));
-      next.setAttribute('aria-disabled', String(index >= (group?.length ?? 1) - 1));
+      updateGalleryButtons();
       return picture;
     }
 
@@ -235,23 +252,62 @@ class ArticleLightbox extends HTMLElement {
       return true;
     }
 
-    function turn(offset: number, focusStage = false) {
-      const entry = group?.[index + offset];
+    function commitTurn() {
+      const target = pendingIndex;
+      pendingIndex = undefined;
+      if (target === undefined || target === index) return;
+      const entry = group?.[target];
       const parent = entry?.image.parentElement;
-      if (!entry || !parent || !dialog.open || closing) return;
-      clearMotion();
+      if (!entry || !parent) return;
       restoreThumbnail();
       returnSource();
       gestures.setActive(false);
-      index += offset;
+      index = target;
       stageImage(entry, parent);
-      if (focusStage) stage.focus({ preventScroll: true });
+    }
+
+    function finishTurn() {
+      clearTurnMotion();
+      commitTurn();
       void showOriginal();
+    }
+
+    function animateTurn(entering: boolean, after: () => void) {
+      // Animate the stage so replacing the thumbnail with its already-decoded detail keeps the effect running.
+      const animation = stage.animate(contentFocusFrames(stage, entering), {
+        ...contentFocusTiming(entering), id: entering ? 'article-lightbox-arrive' : 'article-lightbox-away',
+      });
+      turnMotion = animation;
+      animation.onfinish = () => {
+        if (turnMotion !== animation) return;
+        clearTurnMotion();
+        after();
+      };
+    }
+
+    function startTurn() {
+      if (turnMotion || pendingIndex === undefined) return;
+      clearMotion();
+      if (reduced.matches || pendingIndex === index) { finishTurn(); return; }
+      animateTurn(false, () => {
+        commitTurn();
+        animateTurn(true, startTurn);
+        void showOriginal();
+      });
+    }
+
+    function turn(offset: number, focusStage = false) {
+      const target = (pendingIndex ?? index) + offset;
+      if (!group?.[target] || !dialog.open || closing) return;
+      pendingIndex = target;
+      updateGalleryButtons();
+      if (focusStage) stage.focus({ preventScroll: true });
+      startTurn();
     }
 
     function dismiss(immediate = false) {
       if (!dialog.open || !source) return;
-      const skipMotion = immediate || closing || stage.hasAttribute('aria-busy') || reduced.matches
+      const skipMotion = immediate || closing || !!turnMotion || stage.hasAttribute('aria-busy') || reduced.matches
         || !!group && source.home.parentElement?.closest('a[data-gallery-open]') !== opener
         || !source.home.parentElement?.checkVisibility();
       closing = true;
@@ -318,6 +374,7 @@ class ArticleLightbox extends HTMLElement {
       if (!(event.target instanceof Element) || closing) return;
       if (event.target.closest('[data-lightbox-capture]')) {
         if (motion) settle();
+        if (turnMotion) finishTurn();
         gestures.setActive(!gestures.active, true);
         stage.setAttribute('aria-label', gestures.active
           ? '图片。用加减键缩放，方向键平移，0 键复位。' : source?.image.alt || '图片');
@@ -335,7 +392,12 @@ class ArticleLightbox extends HTMLElement {
     }, { signal });
     dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(!!motion); }, { signal });
     dialog.addEventListener('dragstart', event => event.preventDefault(), { signal });
-    reduced.addEventListener('change', () => { if (reduced.matches) { toolMotion.destroy(); settle(); } }, { signal });
+    reduced.addEventListener('change', () => {
+      if (!reduced.matches) return;
+      toolMotion.destroy();
+      if (turnMotion) finishTurn();
+      settle();
+    }, { signal });
     window.addEventListener('resize', () => { settle(); gestures.resize(); }, { signal });
     this.unbind = () => {
       controller.abort();
