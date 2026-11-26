@@ -3,14 +3,32 @@
   .prose .article-gallery-title { margin: 0 0 .5rem; font-weight: 600; }
   .prose .article-gallery-grid {
     --gallery-gap: .375rem;
+    position: relative;
+    isolation: isolate;
     column-count: 1;
     column-gap: var(--gallery-gap);
-    padding: 0;
+    padding: .5rem .5rem var(--gallery-gap);
     margin: 0;
     list-style: none;
-    border-radius: .75rem;
+    border: 1px solid color-mix(in oklab, var(--outline-variant) 54%, transparent);
+    border-radius: var(--shape-large);
     overflow: clip;
-    background: linear-gradient(var(--surface-container) 45%, var(--surface-high));
+    background: linear-gradient(var(--surface-container) 45%, color-mix(in oklab, var(--surface-high) 90%, var(--primary-container)));
+  }
+  @media (forced-colors: none) {
+    .prose .article-gallery-grid::before {
+      content: '';
+      position: absolute;
+      z-index: -1;
+      inset: auto 0 0;
+      block-size: min(100%, 9rem);
+      pointer-events: none;
+      background: linear-gradient(166deg, transparent 3%,
+        color-mix(in oklab, var(--primary) 19%, transparent) 43%,
+        color-mix(in oklab, var(--primary) 32%, transparent));
+      mask: url('../assets/gallery-waves.svg') center bottom repeat-x;
+    }
+    .prose .article-gallery .image-frame:has(> img) { filter: url('#gallery-photo-shadow'); }
   }
   @container article-gallery (min-width: 18rem) {
     .prose .article-gallery-grid:has(> :nth-child(2)) { column-count: 2; }
@@ -27,9 +45,6 @@
   .prose .gallery-photo-single { margin-block: 1.25rem; }
   .prose .gallery-photo-link { display: block; border-radius: var(--shape-large); }
   .prose .article-gallery :is(.gallery-photo-link, .image-frame, .gallery-photo-missing) { border-radius: 5px; }
-  @media (forced-colors: none) {
-    .prose .article-gallery .image-frame:has(> img) { filter: url('#gallery-photo-shadow'); }
-  }
   .prose .article-gallery .gallery-photo-link:focus-visible { outline-offset: -3px; }
   .prose .gallery-photo figcaption { margin-block-start: .375rem; font-size: .875rem; color: var(--fg-muted); }
   .prose .gallery-photo-missing {

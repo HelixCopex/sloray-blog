@@ -215,7 +215,7 @@ async function testGallery(page, origin, audit, portrait, wide, other) {
     await first.evaluate(image => image.decode());
     const selectedUrl = await first.evaluate(image => image.currentSrc);
     assert.match(selectedUrl, /\/v2\/display-\d+\.webp$/);
-    const { columns, background } = await photos.first().locator('..').evaluate(list => {
+    const { columns, background, padding, waves } = await photos.first().locator('..').evaluate(list => {
       const columns = new Map();
       for (const item of list.children) {
         const { x, y, bottom } = item.querySelector('figure').getBoundingClientRect();
@@ -223,10 +223,16 @@ async function testGallery(page, origin, audit, portrait, wide, other) {
         column.push({ y, bottom });
         columns.set(x, column);
       }
-      return { columns: [...columns.values()], background: getComputedStyle(list).backgroundImage };
+      const style = getComputedStyle(list);
+      return {
+        columns: [...columns.values()], background: style.backgroundImage, padding: style.paddingInlineStart,
+        waves: getComputedStyle(list, '::before').maskImage,
+      };
     });
     assert.equal(columns.length, width === 1280 ? 3 : width === 390 ? 2 : 1);
     assert.match(background, /^linear-gradient\(/);
+    assert.equal(padding, '8px');
+    assert.notEqual(waves, 'none');
     for (const column of columns) {
       assert.ok(column.slice(1).every(({ y }, i) => Math.abs(y - column[i].bottom - 6) < 1), 'photos have a consistent gutter');
     }
@@ -239,7 +245,10 @@ async function testGallery(page, origin, audit, portrait, wide, other) {
     }));
     assert.equal(frame.radius, '5px');
     assert.match(frame.shadow, /#gallery-photo-shadow/);
-    assert.equal(await page.locator('#gallery-photo-shadow feGaussianBlur').getAttribute('in'), 'SourceGraphic');
+    const blur = page.locator('#gallery-photo-shadow feGaussianBlur');
+    assert.equal(await blur.getAttribute('in'), 'SourceGraphic');
+    assert.equal(await blur.getAttribute('stdDeviation'), '3.5');
+    assert.equal(await page.locator('#gallery-photo-shadow feOffset').getAttribute('dy'), '4');
     assert.ok(!requests.some(url => /\/detail-|webp_enc|media-encode\.worker/.test(url)), 'gallery loaded detail or codec before interaction');
     assert.match(await photos.last().textContent(), /已经移除/);
     const link = photos.first().getByRole('link');

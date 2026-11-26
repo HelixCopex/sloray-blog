@@ -9,9 +9,9 @@ const { html, preview } = Astro.props;
 {(preview || html.includes('data-gallery=""')) &&
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
     <filter id="gallery-photo-shadow" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
-      <feGaussianBlur in="SourceGraphic" stdDeviation="2.5" />
-      <feOffset dy="1.25" />
-      <feComponentTransfer result="shadow"><feFuncA type="linear" slope=".72" /></feComponentTransfer>
+      <feGaussianBlur in="SourceGraphic" stdDeviation="3.5" />
+      <feOffset dy="4" />
+      <feComponentTransfer result="shadow"><feFuncA type="linear" slope=".63" /></feComponentTransfer>
       <feMerge><feMergeNode in="shadow" /><feMergeNode in="SourceGraphic" /></feMerge>
     </filter>
   </svg>
