@@ -1,9 +1,33 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="108" height="120" viewBox="0 0 108 120">
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="128" viewBox="0 0 900 128">
   <defs>
-    <pattern id="waves" width="18" height="20" patternUnits="userSpaceOnUse">
-      <path d="M13 -10 C13 -5 5 -5 5 0 S13 5 13 10 S5 15 5 20 S13 25 13 30"
-        fill="none" stroke="white" stroke-width="2" stroke-linecap="round" />
-    </pattern>
+    <path id="arc-line" d="M0 -10
+      a6 6 0 0 0 0 10 a6 6 0 0 1 0 10
+      a6 6 0 0 0 0 10 a6 6 0 0 1 0 10
+      a6 6 0 0 0 0 10 a6 6 0 0 1 0 10
+      a6 6 0 0 0 0 10 a6 6 0 0 1 0 10
+      a6 6 0 0 0 0 10 a6 6 0 0 1 0 10
+      a6 6 0 0 0 0 10 a6 6 0 0 1 0 10
+      a6 6 0 0 0 0 10 a6 6 0 0 1 0 10" />
   </defs>
-  <rect width="100%" height="100%" fill="url(#waves)" />
+  <g fill="none" stroke="white" stroke-width="2" stroke-linecap="round">
+    <use href="#arc-line" x="83" />
+    <use href="#arc-line" x="185" />
+    <use href="#arc-line" x="276" />
+    <use href="#arc-line" x="357" />
+    <use href="#arc-line" x="429" />
+    <use href="#arc-line" x="493" />
+    <use href="#arc-line" x="550" />
+    <use href="#arc-line" x="601" />
+    <use href="#arc-line" x="647" />
+    <use href="#arc-line" x="688" />
+    <use href="#arc-line" x="724" />
+    <use href="#arc-line" x="756" />
+    <use href="#arc-line" x="784" />
+    <use href="#arc-line" x="808" />
+    <use href="#arc-line" x="829" />
+    <use href="#arc-line" x="847" />
+    <use href="#arc-line" x="863" />
+    <use href="#arc-line" x="877" />
+    <use href="#arc-line" x="889" />
+  </g>
 </svg>

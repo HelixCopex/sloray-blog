@@ -106,7 +106,10 @@ export function photoFigure(node: Node, image: ContentImage, media: Media | unde
 
 export function photoGallery(block: Node, gallery: Gallery, items: Node[]) {
   const title = gallery.title ? [element('p', { className: ['article-gallery-title'] }, [text(gallery.title)])] : [];
+  const photos = element('ul', { className: ['article-gallery-grid'], role: 'list' }, items.map(item => element('li', {}, [item])));
+  const label = element('span', { className: ['article-gallery-label'], ariaHidden: 'true' }, [text('Album.')]);
+  const frame = element('div', { className: ['article-gallery-frame'] }, [photos, label]);
   return { ...block, tagName: 'section', properties: {
     className: ['article-gallery'], dataGallery: '', ariaLabel: gallery.title || '相册',
-  }, children: [...title, element('ul', { className: ['article-gallery-grid'], role: 'list' }, items.map(item => element('li', {}, [item])))] };
+  }, children: [...title, frame] };
 }

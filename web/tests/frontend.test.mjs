@@ -120,6 +120,7 @@ test('gallery markers in code stay literal and album attributes use sanitized te
   assert.equal((result.code.match(/data-gallery=""/g) ?? []).length, 1);
   assert.doesNotMatch(result.code, /<figcaption>|浅 |<details/);
   assert.match(result.code, /<p class="article-gallery-title">京 (?:&lt;|&#x3C;)script>都<\/p>/);
+  assert.match(result.code, /<span class="article-gallery-label" aria-hidden="true">Album\.<\/span>/);
   assert.match(result.code, /<template data-photo-info=""><dl><dt>地点<\/dt><dd>鸭川<\/dd><dt>相机<\/dt><dd>Camera "X" (?:&lt;|&#x3C;)em><\/dd><\/dl><\/template>/);
   assert.match(result.code, /<template data-photo-info=""><dl><dt>地点<\/dt><dd>京都<\/dd><\/dl><\/template>/);
   assert.match(result.code, /危险（照片不可用）/);

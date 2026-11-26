@@ -1,32 +1,44 @@
 @layer components {
   .prose .article-gallery { container: article-gallery / inline-size; margin-block: 1.75rem; }
   .prose .article-gallery-title { margin: 0 0 .5rem; font-weight: 600; }
-  .prose .article-gallery-grid {
+  .prose .article-gallery-frame {
     --gallery-gap: .375rem;
     position: relative;
     isolation: isolate;
-    column-count: 1;
-    column-gap: var(--gallery-gap);
     padding: .5rem .5rem var(--gallery-gap);
-    margin: 0;
-    list-style: none;
     border: 1px solid color-mix(in oklab, var(--outline-variant) 54%, transparent);
     border-radius: var(--shape-large);
     overflow: clip;
     background: linear-gradient(var(--surface-container) 45%, color-mix(in oklab, var(--surface-high) 90%, var(--primary-container)));
   }
+  .prose .article-gallery-grid {
+    column-count: 1;
+    column-gap: var(--gallery-gap);
+    padding: 0;
+    margin: 0;
+    list-style: none;
+  }
+  .prose .article-gallery-label {
+    display: block;
+    margin-inline: .375rem;
+    color: var(--on-surface-variant);
+    font: italic 1.25rem/1.15 Georgia, 'Times New Roman', serif;
+    letter-spacing: normal;
+  }
   @media (forced-colors: none) {
-    .prose .article-gallery-grid::before {
+    .prose .article-gallery-frame::before {
       content: '';
       position: absolute;
       z-index: -1;
       inset: auto 0 0;
-      block-size: min(100%, 9rem);
+      block-size: min(100%, 8rem);
       pointer-events: none;
       background: linear-gradient(166deg, transparent 3%,
         color-mix(in oklab, var(--primary) 19%, transparent) 43%,
         color-mix(in oklab, var(--primary) 32%, transparent));
-      mask: url('../assets/gallery-waves.svg') center bottom repeat-x;
+      mask: url('../assets/gallery-waves.svg') right bottom no-repeat,
+        radial-gradient(ellipse 7.5rem 3.5rem at left bottom, transparent 69%, #000);
+      mask-composite: intersect;
     }
     .prose .article-gallery .image-frame:has(> img) { filter: url('#gallery-photo-shadow'); }
   }
