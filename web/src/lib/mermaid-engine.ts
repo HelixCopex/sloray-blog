@@ -23,6 +23,18 @@ function frameDocument() {
 
 export type MermaidResult = { type: string; request: number; width: number; height: number };
 
+export function mermaidColors(host: Element) {
+  const style = getComputedStyle(host);
+  const token = (name: string) => style.getPropertyValue(name).trim();
+  return {
+    dark: document.documentElement.dataset.appearance === 'dark' ||
+      (!document.documentElement.dataset.appearance && matchMedia('(prefers-color-scheme: dark)').matches),
+    surface: token('--surface-container'), container: token('--primary-container'),
+    text: token('--on-surface'), onContainer: token('--on-primary-container'),
+    outline: token('--outline'), primary: token('--primary'), font: token('--font'),
+  };
+}
+
 export function createMermaidEngine(viewport: HTMLElement, signal: AbortSignal, receive: (result: MermaidResult) => void) {
   const frame = document.createElement('iframe');
   frame.title = 'Mermaid 图表';

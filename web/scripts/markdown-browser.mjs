@@ -15,6 +15,59 @@ async function checkDiagram(host) {
   return svg;
 }
 
+async function checkMermaidPlaceholders(editor, origin) {
+  const slug = 'mermaid-placeholder-check';
+  const tall = Array.from({ length: 20 }, (_, index) => `  n${index}[第 ${index} 步] --> n${index + 1}`).join('\n');
+  const markdown = ['~~~mermaid custom-option', 'flowchart LR', '  A --> B', '~~~', '', '短图后的正文。', '',
+    '```mermaid', 'flowchart TD', tall, '```', '', '长图后的正文。'].join('\n');
+  await editor.locator('#title').fill('Mermaid 占位验证');
+  await editor.locator('#slug').fill(slug);
+  await editor.locator('#status').selectOption('published');
+  await editor.locator('#body').fill(markdown);
+  await editor.keyboard.press('Control+s');
+  await editor.waitForURL(/\/admin\/posts\/(?!new)[^/?]+$/);
+  await editor.locator('#editor[data-bound=true]').waitFor();
+  const saved = await editor.locator('#body').inputValue();
+  assert.match(saved, /^~~~mermaid custom-option placeholder=\d+x\d+:[a-f\d]{16}/);
+  assert.equal((saved.match(/ placeholder=\d+x\d+:[a-f\d]{16}/g) ?? []).length, 2);
+  assert.equal(saved.replace(/ placeholder=\d+x\d+:[a-f\d]{16}/g, ''), markdown);
+  await editor.reload();
+  assert.equal(await editor.locator('#body').inputValue(), saved);
+  assert.equal(await editor.locator('[data-markdown-preview] .mermaid-viewport[style*="--diagram-placeholder-width"]').count(), 2);
+
+  for (const width of [1280, 390]) {
+    const reader = await editor.context().browser().newPage({ viewport: { width, height: 820 }, reducedMotion: 'reduce' });
+    const blocked = Promise.withResolvers();
+    try {
+      await reader.route(/\/mermaid\.tiny[^/]*\.js(?:\?|$)/, async route => {
+        await blocked.promise;
+        await route.continue();
+      });
+      await reader.goto(origin + '/posts/' + slug, { waitUntil: 'domcontentloaded' });
+      const charts = reader.locator('.prose mermaid-diagram');
+      await charts.first().locator('.mermaid-viewport[style*="--diagram-placeholder-width"]').waitFor();
+      const geometry = () => charts.evaluateAll(nodes => nodes.map(node => {
+        const viewport = node.querySelector('.mermaid-viewport').getBoundingClientRect();
+        const figure = node.getBoundingClientRect();
+        return [viewport.width, viewport.height, figure.height, node.nextElementSibling.getBoundingClientRect().top - figure.top];
+      }));
+      const before = await geometry();
+      assert.ok(before[0][1] < before[1][1], 'short and tall charts use the same height');
+      blocked.resolve();
+      await checkDiagram(charts.first());
+      await checkDiagram(charts.last());
+      await charts.last().getByRole('button', { name: '拖动图表' }).waitFor();
+      assert.deepEqual(await geometry(), before, 'drawing or showing the drag handle moved the following text');
+      const short = charts.first().locator('iframe');
+      assert.ok(Math.abs((await short.boundingBox()).height - before[0][1]) <= 1, 'the measured short chart did not fit its placeholder');
+    } finally {
+      blocked.resolve();
+      await reader.close();
+    }
+  }
+  console.log('PASS Mermaid 保存后持久化成图尺寸；宽屏与窄屏在成图、显示拖拽按钮前后正文位置不变');
+}
+
 async function checkExpansion(page, surface, trigger, id) {
   const element = page.locator(surface);
   const articleGeometry = () => ({
@@ -198,10 +251,10 @@ export async function testRichMarkdown(page, origin, audit) {
     await diagram.scrollIntoViewIfNeeded();
     const svg = await checkDiagram(diagram);
     const geometry = await diagram.locator('.mermaid-viewport').evaluate(node => ({
-      height: node.clientHeight, drawing: node.querySelector('iframe').getBoundingClientRect().height,
+      height: node.clientHeight, width: node.clientWidth,
       limit: parseFloat(getComputedStyle(node).maxBlockSize),
     }));
-    assert.ok(Math.abs(geometry.height - Math.min(geometry.drawing, geometry.limit)) <= 1, 'Mermaid kept unused space below the drawing');
+    assert.ok(Math.abs(geometry.height - Math.min(geometry.width * .75, geometry.limit)) <= 1, 'legacy diagram did not preserve its fallback size');
     assert.equal(await diagram.locator('iframe').evaluate(node => getComputedStyle(node).borderWidth), '0px');
     assert.ok(await svg.locator(':scope > title').textContent());
     assert.ok(await svg.locator(':scope > desc').textContent());
@@ -241,6 +294,7 @@ export async function testRichMarkdown(page, origin, audit) {
     assert.equal((await source.textContent()).trim(), 'unknownDiagram');
     await preview.getByRole('button', {name:'复制Mermaid 源代码', exact:true}).click();
     assert.equal((await editor.evaluate(() => navigator.clipboard.readText())).trim(), 'unknownDiagram');
+    await checkMermaidPlaceholders(editor, origin);
   } finally {
     await editor.close();
   }
@@ -258,5 +312,5 @@ export async function testRichMarkdown(page, origin, audit) {
   } finally {
     await fallback.close();
   }
-  console.log('PASS 样稿 GitHub 提示、嵌套引用、两种 Mermaid 图、LaTeX 行内及独立公式、移动深色布局、实时编辑预览、图框高度适配、目录/正文/Dock 展开收起中间帧、键盘反向切换、减少动态效果及无 JS 阅读');
+  console.log('PASS 样稿 GitHub 提示、嵌套引用、两种 Mermaid 图、LaTeX 行内及独立公式、移动深色布局、实时编辑预览、图框占位、目录/正文/Dock 展开收起中间帧、键盘反向切换、减少动态效果及无 JS 阅读');
 }

@@ -11,8 +11,10 @@
   }
   .mermaid-viewport {
     position: relative;
-    inline-size: min(100%, var(--diagram-width, 100%));
-    aspect-ratio: var(--diagram-aspect, 4 / 3);
+    display: grid;
+    align-content: safe center;
+    inline-size: min(100%, var(--diagram-placeholder-width, 100%));
+    aspect-ratio: var(--diagram-placeholder-aspect, 4 / 3);
     max-block-size: min(55dvh, 28rem);
     margin-inline: auto;
     overflow: hidden;
@@ -23,11 +25,11 @@
     display: block;
     border: 0;
     margin-inline: auto;
-    inline-size: 100%;
+    max-inline-size: 100%;
     block-size: auto;
     pointer-events: none;
   }
-  .mermaid-pan { display: inline-flex; gap: .5rem; min-width: 0; min-height: 48px; margin-block-start: .5rem; padding: .625rem .875rem; border: 0; border-radius: 999px; background: var(--surface-high); color: var(--on-surface-variant); cursor: grab; touch-action: none; user-select: none; }
+  .mermaid-pan { position: absolute; inset-block-end: 1rem; inset-inline-start: 1rem; display: inline-flex; gap: .5rem; min-width: 0; min-height: 48px; padding: .625rem .875rem; border: 0; border-radius: 999px; background: var(--surface-high); color: var(--on-surface-variant); cursor: grab; touch-action: none; user-select: none; }
   .mermaid-pan[data-dragging] { cursor: grabbing; }
   .mermaid-placeholder {
     position: absolute;
@@ -46,8 +48,7 @@
       content: '图表暂时无法显示，请使用右上角按钮复制源码';
       color: var(--on-surface-variant);
     }
-    mermaid-diagram[data-state=error] .mermaid-placeholder { filter: none; background: transparent; display: grid; place-items: center; }
-    mermaid-diagram[data-state=error] .mermaid-viewport { block-size: 6rem; aspect-ratio: auto; }
+    mermaid-diagram[data-state=error] .mermaid-placeholder { inset: 0; filter: none; background: transparent; display: grid; place-items: center; text-align: center; }
   }
   @media (prefers-reduced-motion: no-preference) {
     .mermaid-viewport iframe { transition: filter var(--md-duration-long-2) var(--md-easing-emphasized-decelerate), opacity var(--md-duration-long-2) var(--md-easing-standard); }
@@ -55,7 +56,7 @@
   }
   @media print {
     mermaid-diagram[data-state=ready] .mermaid-figure { display: block; }
-    mermaid-diagram[data-state=ready] .mermaid-viewport { max-block-size: none; overflow: visible; }
+    mermaid-diagram[data-state=ready] .mermaid-viewport { aspect-ratio: auto; max-block-size: none; overflow: visible; }
     .mermaid-pan { display: none; }
     mermaid-diagram[data-state=ready] .mermaid-source { display: none; }
   }

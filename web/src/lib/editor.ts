@@ -58,6 +58,14 @@ export function bindEditor() {
       const { prepareImageMetadata } = await import('./editor-images');
       const prepared = await prepareImageMetadata(body.body_md);
       body.body_md = prepared.markdown;
+      const preview = form.querySelector<HTMLElement>('[data-markdown-preview]');
+      let missingMermaidSize = false;
+      if (preview && /[`~][ \t]*mermaid(?=[ \t\r\n]|$)/.test(body.body_md)) {
+        const { prepareMermaidMetadata } = await import('./editor-mermaid');
+        const diagrams = await prepareMermaidMetadata(body.body_md, preview);
+        body.body_md = diagrams.markdown;
+        missingMermaidSize = diagrams.unresolved;
+      }
       if (editorMarkdown(textarea).text !== body.body_md) writeEditorMarkdown(textarea, body.body_md);
       const result = await clientWrite<Post | Page>(id === 'new' ? `/admin/${kind}` : `/admin/${kind}/${id}`, id === 'new' ? 'POST' : 'PUT', body);
       const unchanged = kind === 'posts' && result.version === Number(form.dataset.version);
@@ -75,6 +83,7 @@ export function bindEditor() {
       if (!noteSaved) notify('正文已保存，当前服务未确认保存备注。备注仍在此编辑区。', 'warning');
       else notify(unchanged ? `内容未变更，仍为版本 ${result.version}。` : `已保存（版本 ${result.version}）。`, 'success');
       if (prepared.unresolved) notify(`已保存正文；${prepared.unresolved} 张图片暂时无法读取尺寸。恢复图片连接后重新保存即可补全，或手动填写宽高。`, 'warning');
+      if (missingMermaidSize) notify('已保存正文；部分 Mermaid 图表暂时无法写入占位尺寸。', 'warning');
       const link = document.querySelector<HTMLAnchorElement>('[data-public-link]');
       if (link) { link.href = `${kind === 'pages' ? '/' : '/posts/'}${encodeURIComponent(result.slug)}`; link.hidden = result.status !== 'published'; }
       syncDock();

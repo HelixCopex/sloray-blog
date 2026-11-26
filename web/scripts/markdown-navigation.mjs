@@ -22,15 +22,15 @@ export async function testMarkdownNavigation(browser, origin) {
       const frame = viewport.querySelector('iframe'), style = getComputedStyle(viewport);
       return {
         display: style.display, reserved: viewport.clientHeight,
-        width: frame.getBoundingClientRect().width, height: frame.getBoundingClientRect().height,
+        width: frame.getBoundingClientRect().width,
         limit: parseFloat(style.maxBlockSize),
         available: viewport.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
         natural: Number(frame.width),
         overflow: document.documentElement.scrollWidth > innerWidth,
       };
     });
-    assert.equal(size.display, 'block');
-    assert.ok(Math.abs(size.reserved - Math.min(size.height, size.limit)) <= 1, 'diagram left unused vertical space: ' + JSON.stringify(size));
+    assert.equal(size.display, 'grid');
+    assert.ok(Math.abs(size.reserved - Math.min(size.available * .75, size.limit)) <= 1, 'legacy fallback resized: ' + JSON.stringify(size));
     assert.ok(Math.abs(size.width - Math.min(size.available, size.natural)) < 1, JSON.stringify(size));
     assert.equal(size.overflow, false, 'diagram overflowed the article');
   };
@@ -52,13 +52,14 @@ export async function testMarkdownNavigation(browser, origin) {
       };
     });
     assert.equal(loading.state, 'loading');
-    assert.equal(loading.display, 'block');
+    assert.equal(loading.display, 'grid');
     assert.equal(loading.blur, 'blur(24px)');
     assert.equal(loading.opacity, '0');
     assert.equal(loading.placeholder, 'blur(24px)');
     assert.ok(loading.height > 0, 'diagram lost its loading placeholder');
     release();
     await ready();
+    assert.equal(await diagram.locator('.mermaid-viewport').evaluate(node => node.clientHeight), loading.height);
     assert.ok(await diagram.locator('iframe').evaluate(node => node.getAnimations().some(animation => animation instanceof CSSTransition && animation.transitionProperty === 'filter')), 'diagram did not focus after loading');
     const weights = await page.locator('.reading-header h1, .prose h2, .prose h3').evaluateAll(nodes => nodes.map(node => Number(getComputedStyle(node).fontWeight)));
     assert.ok(weights.length > 2 && weights.every(weight => weight >= 700), 'heading weights: ' + weights);
@@ -77,7 +78,7 @@ export async function testMarkdownNavigation(browser, origin) {
     await page.reload();
     await ready();
     await checkFit();
-    console.log('PASS 首页局部导航/历史往返/刷新后的 Mermaid 模糊聚焦、内容比例图框、320/768/1280px 自适应图宽与前两级标题字重');
+    console.log('PASS 首页局部导航/历史往返/刷新后的 Mermaid 模糊聚焦、旧图占位稳定、320/768/1280px 自适应图宽与前两级标题字重');
   } finally {
     release();
     await context.close();

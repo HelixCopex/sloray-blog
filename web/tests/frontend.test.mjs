@@ -74,7 +74,9 @@ test('SSR writes use the selected upstream once and preserve the submitted CSRF 
     assert.equal(calls[0].init.headers['x-csrf-token'],'submitted'); assert.equal(calls[0].init.redirect,'error');
   } finally { globalThis.fetch = original; }
 });
-const headingsUrl = await compile('markdown');
+const headingsUrl = await compile('markdown', {
+  "'./markdown-mermaid'": JSON.stringify(await compile('markdown-mermaid')),
+});
 const thumbnailsUrl = await compile('image-thumbnails');
 const imagesUrl = await compile('markdown-images', { "'./image-thumbnails'": JSON.stringify(thumbnailsUrl) });
 const markdown = await import(await compile('render-markdown', {
@@ -171,6 +173,27 @@ test('Mermaid fences retain their exact source for isolated diagrams and no-scri
   assert.match(html, /<source-copy class="mermaid-figure" data-kind="mermaid">/);
   assert.match(html, /flowchart LR\nA\["甲 (?:&#x3C;|&lt;) 乙"\] (?:-->|--&#x3E;|--&gt;) B\n<\/code>/);
   assert.doesNotMatch(html, /<iframe|<svg/);
+});
+test('Mermaid placeholders use the current source and preserve fenced code metadata', async () => {
+  const options = { measureDiagrams: true };
+  const source = ['😀', '', '> ~~~~mermaid custom-option', '> flowchart LR', '> A --> B', '> ~~~~',
+    '', '```text', '```mermaid', '```'].join('\n');
+  const { diagramMeasurements: [diagram, ...others] } = await markdown.renderArticle(source, false, options);
+  assert.equal(diagram.source, 'flowchart LR\nA --> B\n');
+  assert.equal(diagram.start, source.indexOf('\n> flowchart'));
+  assert.equal(diagram.start, diagram.end);
+  assert.equal(others.length, 0);
+  const attribute = ` placeholder=312x96:${diagram.fingerprint}`;
+  const saved = source.slice(0, diagram.start) + attribute + source.slice(diagram.end);
+  const checked = await markdown.renderArticle(saved, false, options);
+  assert.deepEqual(checked.diagramMeasurements, []);
+  assert.match(checked.code, /--diagram-placeholder-width:312px;--diagram-placeholder-aspect:312\/96/);
+  for (const edited of [saved.replace('A --> B', 'A --> C'), saved.replace('312x96', '312x0')]) {
+    const rendered = await markdown.renderArticle(edited, false, options);
+    assert.doesNotMatch(rendered.code, /--diagram-placeholder-/);
+    const [needed] = rendered.diagramMeasurements;
+    assert.match(edited.slice(needed.start, needed.end), /^ placeholder=312x/);
+  }
 });
 test('GitHub math produces native MathML for inline, backtick, display and fenced TeX', async () => {
   const article = await markdown.renderArticle([

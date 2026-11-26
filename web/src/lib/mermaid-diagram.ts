@@ -1,4 +1,4 @@
-import { createMermaidEngine, type MermaidResult } from './mermaid-engine';
+import { createMermaidEngine, mermaidColors, type MermaidResult } from './mermaid-engine';
 import { bindMermaidPan } from './mermaid-pan';
 import { queueMermaidPreload } from './mermaid-preload';
 
@@ -82,8 +82,6 @@ class MermaidDiagram extends HTMLElement {
     if (!frame || !this.viewport) return;
     if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) { this.error(); return; }
     frame.width = String(Math.ceil(width)); frame.height = String(Math.ceil(height));
-    this.viewport.style.setProperty('--diagram-width', `${width}px`);
-    this.viewport.style.setProperty('--diagram-aspect', `${width} / ${height}`);
     frame.style.aspectRatio = `${width} / ${height}`;
     this.viewport.removeAttribute('aria-busy');
     cancelAnimationFrame(this.readyFrame);
@@ -97,15 +95,7 @@ class MermaidDiagram extends HTMLElement {
   private async draw() {
     const source = this.querySelector('.mermaid-source code')?.textContent;
     if (source == null) return;
-    const style = getComputedStyle(this);
-    const token = (name: string) => style.getPropertyValue(name).trim();
-    const colors = {
-      dark: document.documentElement.dataset.appearance === 'dark' ||
-        (!document.documentElement.dataset.appearance && matchMedia('(prefers-color-scheme: dark)').matches),
-      surface: token('--surface-container'), container: token('--primary-container'),
-      text: token('--on-surface'), onContainer: token('--on-primary-container'),
-      outline: token('--outline'), primary: token('--primary'), font: token('--font'),
-    };
+    const colors = mermaidColors(this);
     const key = JSON.stringify(colors);
     if (key === this.colors) return;
     this.colors = key;

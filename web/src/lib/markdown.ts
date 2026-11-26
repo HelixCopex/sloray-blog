@@ -1,3 +1,5 @@
+import { mermaidPlaceholders, type MermaidMeasurement } from './markdown-mermaid';
+
 interface Node {
   type: string;
   value?: string;
@@ -88,9 +90,13 @@ function wrapDisclosures(parent: Node) {
 
 /** Decorate the sanitized HAST so reading and preview work without client JavaScript. */
 export function articleComponents() {
-  return (tree: Node) => {
+  return (tree: Node, file: { data: { astro?: { frontmatter?: Record<string, unknown> } } }) => {
     const ids = new Set<string>();
     const fragmentLinks: Node[] = [];
+    const frontmatter = file.data.astro?.frontmatter;
+    const missing: MermaidMeasurement[] | undefined = frontmatter?.measureDiagrams ? [] : undefined;
+    const placeholder = mermaidPlaceholders(String(file), missing);
+    if (missing) frontmatter!.diagramMeasurements = missing;
 
     function visit(parent: Node) {
       parent.children?.forEach((node, index) => {
@@ -107,8 +113,10 @@ export function articleComponents() {
         } else if (node.tagName === 'pre') {
           delete props.tabindex; // Shiki emits the HTML spelling; HAST uses tabIndex.
           Object.assign(props, { role: 'region', tabIndex: 0, ariaLabel: '代码块，可水平滚动' });
-          const classes = node.children?.[0]?.properties?.className;
+          const code = node.children?.[0];
+          const classes = code?.properties?.className;
           if (Array.isArray(classes) && classes.includes('language-mermaid')) {
+            const size = placeholder(node.position?.start.offset, inlineText(code!));
             parent.children![index] = {
               type: 'element', tagName: 'mermaid-diagram', position: node.position,
               children: [{
@@ -116,7 +124,12 @@ export function articleComponents() {
                 properties: { className: ['mermaid-figure'], dataKind: 'mermaid' },
                 children: [{
                   type: 'element', tagName: 'div',
-                  properties: { className: ['mermaid-viewport'], role: 'region', ariaLabel: 'Mermaid 图表' },
+                  properties: {
+                    className: ['mermaid-viewport'], role: 'region', ariaLabel: 'Mermaid 图表',
+                    ...(size ? {
+                      style: `--diagram-placeholder-width:${size.width}px;--diagram-placeholder-aspect:${size.width}/${size.height}`,
+                    } : {}),
+                  },
                   children: [{ type: 'element', tagName: 'span', properties: { className: ['mermaid-placeholder'], ariaHidden: true } }],
                 }],
               }, {
