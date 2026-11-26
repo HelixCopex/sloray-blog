@@ -57,6 +57,16 @@ export async function testDockFeedback(browser, origin) {
     await page.locator('site-dock[data-ready]').waitFor();
     await page.waitForFunction(() => !document.querySelector('[data-like]').disabled);
     await page.locator('[data-dock-key=edit-resource]').waitFor();
+    const header = page.locator('.reading-header');
+    const stats = header.getByRole('status');
+    const likes = stats.locator('[data-like-count]');
+    const initialLikes = await likes.textContent();
+    check(/^\d+$/.test(initialLikes) && Number(await stats.locator('[data-view-count]').textContent()) > 0,
+      'article header did not render both counters');
+    check(await stats.locator('svg[data-icon=preview], svg[data-icon=favorite]').count() === 2,
+      'article counters are missing their icons');
+    check(!(await header.innerText()).includes('测试站长') && await page.locator('.discussion [data-stats]').count() === 0,
+      'article author or discussion counters are still displayed');
     const home = page.locator('[data-dock-key=home]');
     const back = page.locator('[data-back-top]');
     const like = page.locator('[data-like]');
@@ -81,6 +91,7 @@ export async function testDockFeedback(browser, origin) {
       await like.click();
       await page.waitForFunction(() => document.querySelector('[data-like]').getAttribute('aria-pressed') === 'true'
         && !document.querySelector('[data-like]').disabled);
+      check(await likes.textContent() === String(Number(initialLikes) + 1), 'liking did not update the article header');
     }
     for (const colorScheme of ['light','dark']) {
       await page.emulateMedia({colorScheme}); await page.mouse.move(900, 20); await settle(like);
@@ -96,6 +107,8 @@ export async function testDockFeedback(browser, origin) {
       await like.click();
       await page.waitForFunction(() => document.querySelector('[data-like]').getAttribute('aria-pressed') === 'false'
         && !document.querySelector('[data-like]').disabled);
+      check(await likes.textContent() === initialLikes, 'unliking did not restore the article header count');
+      console.log('PASS 文章页首图标计数、作者隐藏、评论区无计数、点赞和取消点赞同步');
     }
     await center(page, back); await page.mouse.down(); await settle(back);
     const held = await back.boundingBox();

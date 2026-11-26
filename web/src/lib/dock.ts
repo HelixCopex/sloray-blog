@@ -162,14 +162,26 @@ class SiteDock extends HTMLElement {
     if (context.kind !== 'post' || !context.id) return;
     const section = document.querySelector<HTMLElement>('.discussion'); if (section) section.dataset.bound = 'true';
     try {
-      if (view) await clientWrite(`/posts/${context.id}/view`, 'POST', {});
+      if (view) await clientWrite(`/posts/${context.id}/view`, 'POST', {}).catch(() => undefined);
+      if (epoch !== this.epoch) return;
       const stats = await clientGet<components['schemas']['Stats']>(`/posts/${context.id}/stats`);
       if (epoch !== this.epoch) return;
       this.liked = stats.liked;
-      const button = this.querySelector<HTMLButtonElement>('[data-like]'); if (button) button.disabled = false;
-      button?.setAttribute('aria-pressed', String(stats.liked)); button?.setAttribute('aria-label', stats.liked ? '取消点赞' : '点赞'); if (button) button.title = `${stats.liked ? '取消点赞' : '点赞'} · ${stats.like_count}`;
-      const counts = document.querySelector('[data-stats]'); if (counts) counts.textContent = `${stats.view_count} 次浏览 · ${stats.like_count} 人点赞`;
-    } catch { if (epoch === this.epoch) { const counts = document.querySelector('[data-stats]'); if (counts) counts.textContent = ''; notify('文章统计暂时不可用。', 'warning', {id:'post-stats'}); } }
+      const button = this.querySelector<HTMLButtonElement>('[data-like]');
+      if (button) {
+        const label = stats.liked ? '取消点赞' : '点赞';
+        button.disabled = false;
+        button.setAttribute('aria-pressed', String(stats.liked));
+        button.setAttribute('aria-label', label);
+        button.title = label;
+      }
+      const counts = document.querySelector('.reading-header [data-stats]');
+      const views = counts?.querySelector('[data-view-count]');
+      const likes = counts?.querySelector('[data-like-count]');
+      const viewCount = String(stats.view_count), likeCount = String(stats.like_count);
+      if (views && views.textContent !== viewCount) views.textContent = viewCount;
+      if (likes && likes.textContent !== likeCount) likes.textContent = likeCount;
+    } catch { if (epoch === this.epoch) notify('文章统计暂时不可用。', 'warning', {id:'post-stats'}); }
   }
   private async like(button: HTMLButtonElement) {
     const context = this.context(), epoch = this.epoch; if (!context.id || button.disabled) return;

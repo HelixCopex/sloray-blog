@@ -1,6 +1,5 @@
 ---
 import type { PostSummary } from '../lib/api';
-import Icon from './ui/Icon.astro';
 import LoadingImage from './ui/LoadingImage.astro';
 import PostDate from './ui/PostDate.astro';
 
@@ -13,10 +12,7 @@ const summary = post.summary.trim();
     <div class="post-card-text">
       <Heading class="post-card-title"><a href={`/posts/${encodeURIComponent(post.slug)}`}>{post.title}</a></Heading>
       {summary && <p class="post-card-summary">{summary}</p>}
-      <p class="post-card-meta">
-        <span><Icon name="person" />{post.author_name}</span>
-        {showDate && <PostDate value={post.published_at} />}
-      </p>
+      {showDate && post.published_at && <p class="post-card-meta"><PostDate value={post.published_at} /></p>}
     </div>
     {post.cover_thumbnail_url && <div class="post-card-cover">
       <LoadingImage frameClass="post-thumbnail" src={post.cover_thumbnail_url} srcset={post.cover_srcset}

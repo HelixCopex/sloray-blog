@@ -129,8 +129,7 @@
     font-size: 1rem;
     line-height: 1.65;
   }
-  .post-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; margin: .75rem 0 0; color: var(--fg-muted); font-size: .8125rem; }
-  .post-card-meta .icon { width: 1rem; height: 1rem; margin-inline-end: .3rem; vertical-align: -.15em; }
+  .post-card-meta { margin: .75rem 0 0; color: var(--fg-muted); font-size: .8125rem; }
   :is(.hero,.home-widget,.post-card).card-outlined { background: var(--surface); border: 1px solid var(--outline-variant); box-shadow: none; }
   :is(.hero,.home-widget,.post-card).card-elevated { background: var(--surface-low); border: 0; box-shadow: var(--elevation-1); }
   @supports (backdrop-filter: blur(16px)) {
