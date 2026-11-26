@@ -3,7 +3,7 @@ import { createMarkdownProcessor, rehypeShiki } from '@astrojs/markdown-remark';
 import rehypeRaw from 'rehype-raw';
 import rehypeSanitize from 'rehype-sanitize';
 import remarkMath from 'remark-math';
-import { articleComponents, markPreviewBlocks, markReadingSections, readingBreak } from './markdown';
+import { articleComponents, countPreviewCharacters, markPreviewBlocks, markReadingSections, readingBreak } from './markdown';
 import { githubAlerts } from './markdown-alerts';
 import { imageDimensions, imageFrames, type ContentImage } from './markdown-images';
 import { articleMath, insertFormulas } from './markdown-math';
@@ -37,6 +37,7 @@ const processor = createMarkdownProcessor({
     },
     articleComponents,
     githubAlerts,
+    countPreviewCharacters,
     imageFrames,
     articleMath,
     markPreviewBlocks,
@@ -63,5 +64,6 @@ export async function renderArticle(markdown: string, groupSections = false, fro
     code,
     headings: result.metadata.headings,
     images: (result.metadata.frontmatter.contentImages ?? []) as ContentImage[],
+    characterCount: result.metadata.frontmatter.characterCount as number | undefined,
   };
 }

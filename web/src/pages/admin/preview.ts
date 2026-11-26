@@ -25,6 +25,6 @@ export const POST: APIRoute = async ({ request }) => {
     try { input = JSON.parse(bytes.toString('utf8')); } catch { return json({ error: { message: '无效的 JSON。' } }, 400); }
     if (!input || typeof input.body_md !== 'string' || Buffer.byteLength(input.body_md) > 512_000) return json({ error: { message: '正文无效或过长。' } }, 422);
     const article = await (input.source_positions === true ? renderEditorPreview(input.body_md) : renderArticle(input.body_md));
-    return json({ html: article.code, images: article.images });
+    return json({ html: article.code, images: article.images, character_count: article.characterCount });
   } catch { return json({ error: { message: '预览暂时不可用，请重试。' } }, 503); }
 };

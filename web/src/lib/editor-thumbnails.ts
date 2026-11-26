@@ -1,3 +1,5 @@
+import { preserveEditorSourcePosition } from './editor-source-measure';
+
 const fullToken = /(?<= thumbnail=)webp:[A-Za-z0-9+/]{96,}={0,2}(?=\}|$)/g;
 const shortToken = /webp:…\d+…/g;
 
@@ -80,10 +82,11 @@ export function bindThumbnailSource(body: HTMLTextAreaElement, toggle: HTMLButto
   sync();
   toggle.addEventListener('click', () => {
     projection.expanded = !projection.expanded;
-    display(projection.expanded ? projection.expand(body.value) : projection.fold(body.value));
+    const result = projection.expanded ? projection.expand(body.value) : projection.fold(body.value);
+    preserveEditorSourcePosition(body, result.offset, () => display(result));
     toggle.textContent = projection.expanded ? '折叠 Base64' : '展开 Base64';
     toggle.setAttribute('aria-pressed', String(projection.expanded));
-    body.dispatchEvent(new Event('input', { bubbles: true }));
+    body.dispatchEvent(new Event('editor:source-layout'));
   }, { signal });
 
   function selectAliases(inputType = '') {

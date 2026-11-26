@@ -36,6 +36,62 @@ function expectPreviewPosition(page, text, height) {
   }, { text, height });
 }
 
+async function testThumbnailProjection(page, body, preview) {
+  const sections = Array.from({ length: 30 }, (_, index) => `## 缩略定位 ${index}\n\n可见正文 ${index}。`);
+  const markdown = [
+    '# 开头', '**粗体** [链接](/about?ignore=yes) `代码` 👋[^n]',
+    '> [!TIP]\n> 提示正文',
+    `![图片描述](/favicon.svg){width=5000 height=3000 thumbnail=webp:${'Aa0+'.repeat(2500)}}`,
+    ...sections, '[^n]: 注释正文',
+  ].join('\n\n');
+  await body.fill(markdown);
+  await preview.getByRole('heading', { name: '缩略定位 12', exact: true }).waitFor();
+  const count = Array.from(('开头粗体链接代码👋提示正文注释正文' + sections.map((_, index) => `缩略定位${index}可见正文${index}。`).join(''))).length;
+  assert.equal(await page.locator('[data-word-count]').textContent(), `${count} 字`);
+
+  const text = '## 缩略定位 12';
+  const center = await body.evaluate(node => node.clientHeight / 2);
+  await positionSource(body, text, center);
+  await expectPreviewPosition(page, text.slice(3), center);
+
+  const anchor = await preview.getByRole('heading', { name: text.slice(3), exact: true }).elementHandle();
+  const previewTop = await preview.evaluate(node => node.scrollTop);
+  let requests = 0;
+  const record = request => { if (request.method() === 'POST' && new URL(request.url()).pathname === '/admin/preview') requests++; };
+  page.on('request', record);
+  try {
+    for (const [label, expanded] of [['展开 Base64', true], ['折叠 Base64', false]]) {
+      await page.getByRole('button', { name: label, exact: true }).click();
+      await page.waitForFunction(({ text, center, expanded }) => {
+        const overlay = document.querySelector('.editor-source-highlight');
+        if (overlay.textContent.includes('Aa0+'.repeat(50)) !== expanded) return false;
+        const walker = document.createTreeWalker(overlay, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+          const node = walker.currentNode, index = node.data.indexOf(text);
+          if (index < 0) continue;
+          const range = document.createRange();
+          range.setStart(node, index);
+          range.setEnd(node, index + 1);
+          const { y, height } = range.getBoundingClientRect();
+          return Math.abs(y + height / 2 - overlay.getBoundingClientRect().top - center) <= 2;
+        }
+        return false;
+      }, { text, center, expanded });
+      assert.equal(await preview.evaluate(node => node.scrollTop), previewTop);
+      assert.equal(await anchor.evaluate(node => node.hasAttribute('data-editor-active')), true);
+      assert.equal(await page.locator('[data-word-count]').textContent(), `${count} 字`);
+    }
+    assert.equal(requests, 0);
+  } finally {
+    page.off('request', record);
+    await anchor.dispose();
+  }
+  const next = '## 缩略定位 20';
+  await positionSource(body, next, center);
+  await expectPreviewPosition(page, next.slice(3), center);
+  console.log('PASS Base64 展开折叠时两栏保持位置，随后继续跟随滚动，字数排除 Markdown 格式和图片属性');
+}
+
 export async function testEditorPreview(page, origin) {
   const source = '\n# 分栏联动\n\n**强调** 与 [链接](/about)。\n\n```html\n<b>代码</b>\n```\n\n' +
     '在较窄的正文栏中自动换行。'.repeat(110) + '\n'.repeat(150) +
@@ -58,6 +114,7 @@ export async function testEditorPreview(page, origin) {
   assert.equal(await tools.getByRole('button').count(), 16);
   assert.equal(await tools.locator('button > svg').count(), 16);
 
+  await testThumbnailProjection(page, body, preview);
   await body.fill(source);
   await sourceText.locator('[data-syntax="heading"]').first().waitFor();
   assert.equal(await sourceText.textContent(), source + '\u200b');
@@ -75,7 +132,9 @@ export async function testEditorPreview(page, origin) {
   await expectPreviewPosition(page, '新观测记录 12。', middle - 50);
   const count = page.locator('[data-word-count]');
   assert.match(await count.evaluate(node => getComputedStyle(node).fontFamily), /JetBrains Mono/);
-  assert.equal(await count.textContent(), `${source.replace(/\s/g, '').length + 1} 字`);
+  const visibleText = '分栏联动强调与链接。<b>代码</b>' + '在较窄的正文栏中自动换行。'.repeat(110)
+    + Array.from({ length: 28 }, (_, index) => `第${index + 1}节观测记录${index + 1}。`).join('');
+  assert.equal(await count.textContent(), `${visibleText.length + 1} 字`);
 
   // Align corresponding content after a wrapped paragraph and many source-only lines.
   await positionSource(body, '## 第 5 节', middle);
@@ -410,11 +469,19 @@ async function testImmersiveEditor(page, origin) {
         if (['POST', 'PUT'].includes(request.method()) && new URL(request.url()).pathname.startsWith('/api/v1/admin/posts')) writes.push(request);
       };
       page.on('request', recordWrite);
+      await page.evaluate(() => {
+        const resize = window.createImageBitmap;
+        window.createImageBitmap = (source, options) => {
+          if (options?.resizeWidth) document.querySelector('#editor').dataset.thumbnailSampling = options.resizeQuality;
+          return resize.call(window, source, options);
+        };
+      });
       try {
         await generate.click();
         await page.getByText('缩略图已写入编辑器，请手动保存。', { exact: true }).waitFor();
       } finally { page.off('request', recordWrite); }
       assert.equal(writes.length, 0, 'thumbnail generation must not save the editor');
+      assert.equal(await page.locator('#editor').getAttribute('data-thumbnail-sampling'), 'high');
       assert.match(await body.inputValue(), /thumbnail=webp:…\d+…}/);
       assert.match(await body.inputValue(), /thumbnail=\/test-editor-palette\.svg}/);
       await generate.waitFor({ state: 'hidden' });

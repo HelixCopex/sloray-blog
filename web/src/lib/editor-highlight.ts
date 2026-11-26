@@ -76,6 +76,7 @@ export function bindEditorHighlight(body: HTMLTextAreaElement, signal: AbortSign
   const size = new ResizeObserver(schedule);
   size.observe(body);
   body.addEventListener('input', schedule, { signal });
+  body.addEventListener('editor:source-layout', schedule, { signal });
   body.addEventListener('scroll', scroll, { passive: true, signal });
   body.addEventListener('compositionstart', () => {
     composing = true;

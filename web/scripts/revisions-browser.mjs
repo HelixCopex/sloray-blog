@@ -41,7 +41,7 @@ export async function testRevisions(page, context, origin, audit) {
   await oldest.locator('[data-revision-restore]').click();
   check(await page.locator('#body').inputValue()===oldBody,'restore did not use the selected snapshot');
   await page.locator('[data-markdown-preview] strong').filter({hasText:'正文 3'}).waitFor();
-  check(await page.locator('[data-word-count]').textContent().then(text=>text.startsWith(oldBody.replace(/\s/g,'').length+' 字')),'restore did not update word count');
+  await page.waitForFunction(() => document.querySelector('[data-word-count]').textContent === '9 字');
   check(await page.locator('#title').inputValue()==='当前标题' && await page.locator('#summary').inputValue()==='当前摘要' && await page.locator('#tags').inputValue()==='current','restore changed other fields');
   check(await page.locator('#editor').getAttribute('data-version')===version && writes===0,'restore wrote article or reset optimistic version');
   await history.getByRole('button',{name:'撤销重置',exact:true}).click();

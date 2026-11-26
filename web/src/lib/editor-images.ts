@@ -13,7 +13,16 @@ async function makeThumbnail(image: HTMLImageElement) {
       const { width, height } = thumbnailSize(image.naturalWidth, image.naturalHeight, edge);
       canvas.width = width;
       canvas.height = height;
-      context.drawImage(image, 0, 0, width, height);
+      // Resample the original before encoding, so fine edges stay smooth when a thumbnail is enlarged.
+      const bitmap = typeof createImageBitmap === 'function'
+        ? await createImageBitmap(image, { resizeWidth: width, resizeHeight: height, resizeQuality: 'high' }).catch(() => undefined)
+        : undefined;
+      try {
+        // Setting the canvas size resets these options. They also cover browsers that ignore bitmap resizing.
+        context.imageSmoothingEnabled = true;
+        context.imageSmoothingQuality = 'high';
+        context.drawImage(bitmap ?? image, 0, 0, width, height);
+      } finally { bitmap?.close(); }
       const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/webp', .7));
       if (!blob || blob.type !== 'image/webp') return;
       if (5 + Math.ceil(blob.size / 3) * 4 <= thumbnailTokenLimit) {

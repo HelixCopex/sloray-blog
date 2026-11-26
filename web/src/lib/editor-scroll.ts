@@ -102,6 +102,16 @@ export function bindEditorScroll(body: HTMLTextAreaElement, preview: HTMLElement
     schedule();
   }
 
+  function remapSource(sourceOffset: (offset: number) => number) {
+    rendered = body.value;
+    blocks = [...preview.querySelectorAll<HTMLElement>(':scope > [data-source-start]')].flatMap(element => {
+      const start = sourceOffset(Number(element.dataset.sourceStart)), end = sourceOffset(Number(element.dataset.sourceEnd));
+      return start < end && end <= rendered.length ? [{ element, start, end }] : [];
+    }).sort((a, b) => a.start - b.start);
+    positions = undefined;
+    row = undefined;
+  }
+
   const observer = new ResizeObserver(() => { positions = undefined; schedule(); });
   const sourceObserver = new ResizeObserver(invalidateSource);
   sourceObserver.observe(body);
@@ -119,7 +129,7 @@ export function bindEditorScroll(body: HTMLTextAreaElement, preview: HTMLElement
     }, { passive: true, signal });
   }
   for (const event of ['selectionchange', 'focus', 'pointerup', 'keyup']) {
-    body.addEventListener(event, () => schedule('caret'), { signal });
+    body.addEventListener(event, () => { if (document.activeElement === body) schedule('caret'); }, { signal });
   }
   signal.addEventListener('abort', () => {
     observer.disconnect(); sourceObserver.disconnect();
@@ -135,18 +145,20 @@ export function bindEditorScroll(body: HTMLTextAreaElement, preview: HTMLElement
 
   return {
     refresh(sourceOffset: (offset: number) => number) {
-      rendered = body.value;
+      remapSource(sourceOffset);
       active = undefined;
       observer.disconnect();
       observer.observe(preview);
-      blocks = [...preview.querySelectorAll<HTMLElement>(':scope > [data-source-start]')].flatMap(element => {
-        const start = sourceOffset(Number(element.dataset.sourceStart)), end = sourceOffset(Number(element.dataset.sourceEnd));
-        return start < end && end <= rendered.length ? [{ element, start, end }] : [];
-      }).sort((a, b) => a.start - b.start);
       for (const { element } of blocks) observer.observe(element);
       if (!blocks.length) mark();
-      invalidateSource();
       alignSource();
+    },
+    sourceLayoutChanged(sourceOffset: (offset: number) => number) {
+      stopScroll(body); stopScroll(preview);
+      cancelAnimationFrame(frame); frame = 0;
+      driver = undefined;
+      synchronized.set(body, body.scrollTop);
+      remapSource(sourceOffset);
     },
     viewChanged() {
       if (columns.dataset.view !== 'split') mark();

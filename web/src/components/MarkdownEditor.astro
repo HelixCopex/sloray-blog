@@ -6,8 +6,7 @@ import { renderEditorPreview } from '../lib/render-markdown';
 import { needsImageThumbnail } from '../lib/markdown-images';
 interface Props { value?: string; note?: string | null; thumbnailActions?: boolean }
 const { value = '', note, thumbnailActions } = Astro.props;
-const { code, images } = await renderEditorPreview(value);
-const count = value.replace(/\s/g, '').length;
+const { code, images, characterCount } = await renderEditorPreview(value);
 const tools = [
   [['heading', 'format_h2', '二级标题'], ['subheading', 'format_h3', '三级标题'], ['bold', 'format_bold', '粗体'], ['italic', 'format_italic', '斜体'], ['strike', 'strikethrough_s', '删除线']],
   [['list', 'format_list_bulleted', '无序列表'], ['ordered', 'format_list_numbered', '编号列表'], ['tasks', 'checklist', '任务列表'], ['quote', 'format_quote', '引用']],
@@ -50,7 +49,7 @@ const tools = [
     <div class="editor-columns" data-editor-columns data-view="split">
       <div class="editor-pane" data-edit-panel>
         <div class="editor-pane-content" data-editor-focus>
-          <div class="editor-pane-header"><label for="body">正文</label><button type="button" class="text editor-base64-toggle" data-thumbnail-source aria-pressed="false" aria-controls="body" hidden>展开 Base64</button><span class="editor-word-count" data-word-count>{count} 字</span></div>
+          <div class="editor-pane-header"><label for="body">正文</label><button type="button" class="text editor-base64-toggle" data-thumbnail-source aria-pressed="false" aria-controls="body" hidden>展开 Base64</button><span class="editor-word-count" data-word-count>{characterCount ?? 0} 字</span></div>
           <div class="editor-source" data-scrollbar-host>
             <div class="editor-source-highlight" aria-hidden="true"></div>
             <textarea id="body" name="body_md" rows="22" data-scrollbar-viewport="正文滚动">{'\n' + value}</textarea>
@@ -79,6 +78,7 @@ const tools = [
   import { bindEditorTools } from '../lib/editor-tools';
   import { bindThumbnailSource, editorMarkdown } from '../lib/editor-thumbnails';
   import { bindThumbnailActions } from '../lib/editor-thumbnail-actions';
+  import type { ContentImage } from '../lib/markdown-images';
   document.addEventListener('astro:page-load', () => {
     const editor = document.querySelector<HTMLElement>('[data-markdown-editor]');
     if (!editor || editor.dataset.bound) return;
@@ -91,8 +91,15 @@ const tools = [
     bindThumbnailSource(body, editor.querySelector<HTMLButtonElement>('[data-thumbnail-source]')!, lifecycle.signal);
     const thumbnailLayer = editor.querySelector<HTMLElement>('[data-image-candidates]');
     const showThumbnailActions = thumbnailLayer && bindThumbnailActions(body, preview, thumbnailLayer, lifecycle.signal);
-    if (showThumbnailActions) showThumbnailActions(editorMarkdown(body), JSON.parse(thumbnailLayer.dataset.imageCandidates!));
+    let previewImages: ContentImage[] = thumbnailLayer ? JSON.parse(thumbnailLayer.dataset.imageCandidates!) : [];
+    showThumbnailActions?.(editorMarkdown(body), previewImages);
     let sync: ReturnType<typeof bindEditorScroll> | undefined;
+    body.addEventListener('editor:source-layout', () => {
+      if (preview.dataset.current === 'false') return;
+      const markdown = editorMarkdown(body);
+      sync?.sourceLayoutChanged(markdown.reverseOffset);
+      showThumbnailActions?.(markdown, previewImages);
+    }, { signal: lifecycle.signal });
     bindEditorTools(editor, lifecycle.signal, () => sync?.viewChanged());
     bindEditorHighlight(body, lifecycle.signal);
     const reveal = new IntersectionObserver(entries => {
@@ -105,8 +112,6 @@ const tools = [
     }, { rootMargin: '200px' });
     reveal.observe(panel);
     const count = editor.querySelector<HTMLElement>('[data-word-count]')!;
-    const updateCount = () => { count.textContent = `${editorMarkdown(body).text.replace(/\s/g, '').length} 字`; };
-    updateCount();
     editor.querySelectorAll<HTMLButtonElement>('[data-format]').forEach(button =>
       button.addEventListener('click', () => formatBody(body, button.dataset.format!)));
     let timer: ReturnType<typeof setTimeout>;
@@ -115,7 +120,6 @@ const tools = [
     let csrf: string | undefined;
     body.addEventListener('input', () => {
       clearTimeout(timer); pending?.abort();
-      updateCount();
       preview.dataset.current = 'false';
       const current = ++sequence;
       preview.setAttribute('aria-busy', 'true');
@@ -128,10 +132,13 @@ const tools = [
           const result = await response.json();
           if (!response.ok) throw new Error(result.error?.message ?? '预览失败');
           if (current !== sequence || !editor.isConnected) return;
+          const displayed = editorMarkdown(body);
           preview.innerHTML = result.html;
-          showThumbnailActions?.(markdown, result.images);
+          previewImages = result.images;
+          showThumbnailActions?.(displayed, previewImages);
+          count.textContent = `${result.character_count} 字`;
           delete preview.dataset.current;
-          sync?.refresh(markdown.reverseOffset);
+          sync?.refresh(displayed.reverseOffset);
           preview.removeAttribute('aria-busy');
         } catch (error) {
           if (!controller.signal.aborted && current === sequence) { preview.removeAttribute('aria-busy'); notify(error instanceof Error ? error.message : '预览失败', 'error', {id:'markdown-preview'}); }

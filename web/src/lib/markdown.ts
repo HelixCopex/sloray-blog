@@ -7,6 +7,24 @@ interface Node {
   position?: { start: { offset?: number }; end: { offset?: number } };
 }
 
+export function countPreviewCharacters() {
+  return (tree: Node, file: { data: { astro?: { frontmatter?: Record<string, unknown> } } }) => {
+    const frontmatter = file.data.astro?.frontmatter;
+    if (!frontmatter?.editorPreview) return;
+    let count = 0;
+    function visit(node: Node) {
+      const props = node.properties;
+      if (props && (props.dataFootnoteRef !== undefined || props.dataFootnoteBackref !== undefined
+        || props.id === 'user-content-footnote-label' || props.hidden === true
+        || Array.isArray(props.className) && props.className.includes('markdown-alert-title'))) return;
+      if (node.type === 'text') count += Array.from((node.value ?? '').replace(/\s/g, '')).length;
+      node.children?.forEach(visit);
+    }
+    visit(tree);
+    frontmatter.characterCount = count;
+  };
+}
+
 /** The editor needs offsets from the sanitized tree, never from authored attributes. */
 export function markPreviewBlocks() {
   return (tree: Node, file: { data: { astro?: { frontmatter?: Record<string, unknown> } } }) => {
