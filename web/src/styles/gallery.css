@@ -26,7 +26,10 @@
   .prose .gallery-photo { margin: 0; min-width: 0; }
   .prose .gallery-photo-single { margin-block: 1.25rem; }
   .prose .gallery-photo-link { display: block; border-radius: var(--shape-large); }
-  .prose .article-gallery :is(.gallery-photo-link, .image-frame, .gallery-photo-missing) { border-radius: 0; }
+  .prose .article-gallery :is(.gallery-photo-link, .image-frame, .gallery-photo-missing) { border-radius: 5px; }
+  @media (forced-colors: none) {
+    .prose .article-gallery .image-frame:has(> img) { filter: url('#gallery-photo-shadow'); }
+  }
   .prose .article-gallery .gallery-photo-link:focus-visible { outline-offset: -3px; }
   .prose .gallery-photo figcaption { margin-block-start: .375rem; font-size: .875rem; color: var(--fg-muted); }
   .prose .gallery-photo-missing {

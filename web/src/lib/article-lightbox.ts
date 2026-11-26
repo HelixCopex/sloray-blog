@@ -48,6 +48,11 @@ function transformPicture(base: DOMRect, box: DOMRect) {
   return `translate(${box.x - base.x}px, ${box.y - base.y}px) scale(${box.width / base.width}, ${box.height / base.height})`;
 }
 
+function intersects(box: DOMRect, viewport: DOMRect) {
+  return box.width > 0 && box.height > 0 && box.left < viewport.right && box.right > viewport.left
+    && box.top < viewport.bottom && box.bottom > viewport.top;
+}
+
 interface MotionFrame { bounds: DOMRect; clip: string }
 
 class ArticleLightbox extends HTMLElement {
@@ -119,9 +124,9 @@ class ArticleLightbox extends HTMLElement {
       full.src = src;
       try {
         await full.decode();
-        if (original === full) { current.image.replaceWith(full); gestures.resize(); }
+        if (original === full && !closing) { current.image.replaceWith(full); gestures.resize(); }
       } catch {
-        if (original === full) {
+        if (original === full && !closing) {
           error = createImageError(full, full.naturalWidth ? 'IMG_DECODE_FAILED' : 'IMG_LOAD_FAILED');
           stage.append(error);
         }
@@ -173,6 +178,17 @@ class ArticleLightbox extends HTMLElement {
       opener = undefined;
     }
 
+    function trackMotion(transition: Animation, timing: KeyframeAnimationOptions, opacity: number) {
+      motion = transition;
+      scrim = dialog.animate([{ opacity }, { opacity: closing ? 0 : 1 }], {
+        ...timing, pseudoElement: '::backdrop',
+      });
+      const start = document.timeline.currentTime;
+      transition.startTime = scrim.startTime = start;
+      if (mask) mask.startTime = start;
+      transition.onfinish = () => { if (motion === transition) settle(); };
+    }
+
     function animate(image: HTMLImageElement, from: MotionFrame, to: MotionFrame, opacity: number) {
       clearMotion();
       stage.dataset.moving = '';
@@ -186,13 +202,8 @@ class ArticleLightbox extends HTMLElement {
       // Rasterize the picture at its final CSS size. Animate its position and the mask independently.
       const transition = image.animate([{ transform: transformPicture(base, from.bounds) }, { transform: transformPicture(base, to.bounds) }],
         { ...timing, id: 'article-lightbox' });
-      motion = transition;
       mask = stage.animate([{ clipPath: from.clip }, { clipPath: to.clip }], { ...timing, id: 'article-lightbox-clip' });
-      scrim = dialog.animate([{ opacity }, { opacity: closing ? 0 : 1 }], {
-        ...timing, pseudoElement: '::backdrop',
-      });
-      scrim.startTime = mask.startTime = transition.startTime = document.timeline.currentTime;
-      transition.onfinish = () => { if (motion === transition) settle(); };
+      trackMotion(transition, timing, opacity);
     }
 
     function updateGalleryButtons() {
@@ -305,27 +316,37 @@ class ArticleLightbox extends HTMLElement {
       startTurn();
     }
 
+    function fadeDismiss() {
+      const { opacity, filter } = getComputedStyle(stage);
+      const backdropOpacity = Number(getComputedStyle(dialog, '::backdrop').opacity);
+      clearTurnMotion();
+      clearMotion();
+      const [, hidden] = contentFocusFrames(stage, false);
+      const timing = { ...contentFocusTiming(false), duration: motionDuration(getComputedStyle(stage), '--md-duration-short-4') };
+      const transition = stage.animate([{ opacity, filter }, hidden], { ...timing, id: 'article-lightbox-exit' });
+      trackMotion(transition, timing, backdropOpacity);
+    }
+
     function dismiss(immediate = false) {
       if (!dialog.open || !source) return;
-      const skipMotion = immediate || closing || !!turnMotion || stage.hasAttribute('aria-busy') || reduced.matches
-        || !!group && source.home.parentElement?.closest('a[data-gallery-open]') !== opener
-        || !source.home.parentElement?.checkVisibility();
+      if (closing) { settle(); return; }
+      const skipMotion = reduced.matches || (!group && (immediate || stage.hasAttribute('aria-busy')));
       closing = true;
       showInfo = false;
       updateInfo();
       toolMotion.disappear(skipMotion);
       if (skipMotion) { settle(); return; }
-      restoreThumbnail();
-      const { image, radius } = source;
-      const thumbnail = source.thumbnail();
       const viewport = stage.getBoundingClientRect();
+      const image = stage.querySelector('img');
+      const thumbnail = source.home.parentElement?.checkVisibility({ contentVisibilityAuto: true }) ? source.thumbnail() : undefined;
+      if (turnMotion || !image?.naturalWidth || !thumbnail || !intersects(thumbnail, viewport)) { fadeDismiss(); return; }
       const bounds = image.getBoundingClientRect();
       const clip = getComputedStyle(stage).clipPath;
       const opacity = Number(getComputedStyle(dialog, '::backdrop').opacity);
       gestures.setActive(false);
       animate(image, { bounds, clip: clip === 'none' ? clipPicture(bounds, viewport) : clip }, {
         bounds: containedPicture(thumbnail, ratio),
-        clip: clipPicture(thumbnail, viewport, radius),
+        clip: clipPicture(thumbnail, viewport, source.radius),
       }, opacity);
     }
 

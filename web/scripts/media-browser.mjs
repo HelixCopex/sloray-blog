@@ -93,6 +93,48 @@ async function checkGalleryTurnMotion(modal) {
   }
 }
 
+async function checkGalleryReturn(modal, thumbnail) {
+  const bounds = await thumbnail.boundingBox();
+  const end = await modal.evaluate(dialog => {
+    const stage = dialog.querySelector('.article-lightbox-stage');
+    const image = stage.querySelector('img');
+    dialog.querySelector('[data-lightbox-close]').click();
+    const geometry = image.getAnimations().find(animation => animation.id === 'article-lightbox');
+    const mask = stage.getAnimations().find(animation => animation.id === 'article-lightbox-clip');
+    geometry.pause();
+    mask.pause();
+    const duration = geometry.effect.getTiming().duration;
+    geometry.currentTime = mask.currentTime = duration;
+    const { x, y, width, height } = image.getBoundingClientRect();
+    const clip = getComputedStyle(stage).clipPath;
+    geometry.finish();
+    mask.finish();
+    return { x, y, width, height, clip, duration };
+  });
+  assert.equal(end.duration, 250);
+  assert.match(end.clip, /round 5px/);
+  for (const key of ['x', 'y', 'width', 'height']) {
+    assert.ok(Math.abs(end[key] - bounds[key]) < .1, 'exit missed the currently displayed thumbnail');
+  }
+  await modal.waitFor({ state: 'hidden' });
+}
+
+async function checkGalleryFade(modal) {
+  const result = await modal.evaluate(dialog => {
+    const stage = dialog.querySelector('.article-lightbox-stage');
+    const opacity = getComputedStyle(stage).opacity;
+    dialog.querySelector('[data-lightbox-close]').click();
+    const exit = stage.getAnimations().find(animation => animation.id === 'article-lightbox-exit');
+    const [start, end] = exit.effect.getKeyframes();
+    exit.finish();
+    return { opacity, start: start.opacity, end: end.opacity, blur: end.filter };
+  });
+  assert.equal(result.start, result.opacity);
+  assert.equal(result.end, '0');
+  assert.equal(result.blur, 'blur(8px)');
+  await modal.waitFor({ state: 'hidden' });
+}
+
 async function testGallery(page, origin, audit, portrait, wide, other) {
   await page.goto(origin + '/admin/posts/new');
   const body = page.locator('#body');
@@ -136,7 +178,9 @@ async function testGallery(page, origin, audit, portrait, wide, other) {
   assert.ok(inserted.includes(`media:${portrait.id}){place="鸭川" camera="Test Camera" focal-length="35 mm"}`));
   assert.doesNotMatch(inserted, /光与「影」/);
   assert.ok(inserted.indexOf(wide.id) < inserted.indexOf(portrait.id));
-  await page.locator('[data-markdown-preview] .article-gallery-grid > li').first().waitFor();
+  const previewPhoto = page.locator('[data-markdown-preview] .article-gallery .image-frame').first();
+  await previewPhoto.waitFor();
+  assert.match(await previewPhoto.evaluate(node => getComputedStyle(node).filter), /#gallery-photo-shadow/);
   await body.press('Control+z');
   assert.equal(await body.inputValue(), text, 'insertion is a single undoable edit');
 
@@ -189,7 +233,13 @@ async function testGallery(page, origin, audit, portrait, wide, other) {
     if (width > 300) {
       assert.ok(new Set(columns.flatMap(column => column[1] ? [column[1].y] : [])).size > 1, 'columns do not share rigid rows');
     }
-    assert.equal(await first.evaluate(image => getComputedStyle(image).borderRadius), '0px');
+    const frame = await first.evaluate(image => ({
+      radius: getComputedStyle(image).borderRadius,
+      shadow: getComputedStyle(image.parentElement).filter,
+    }));
+    assert.equal(frame.radius, '5px');
+    assert.match(frame.shadow, /#gallery-photo-shadow/);
+    assert.equal(await page.locator('#gallery-photo-shadow feGaussianBlur').getAttribute('in'), 'SourceGraphic');
     assert.ok(!requests.some(url => /\/detail-|webp_enc|media-encode\.worker/.test(url)), 'gallery loaded detail or codec before interaction');
     assert.match(await photos.last().textContent(), /已经移除/);
     const link = photos.first().getByRole('link');
@@ -226,6 +276,13 @@ async function testGallery(page, origin, audit, portrait, wide, other) {
     await page.keyboard.press('ArrowLeft');
     assert.match(await modal.locator('[data-lightbox-position]').textContent(), /第 2 张/);
     if (width === 1280) {
+      await page.waitForFunction(id => document.querySelector('.article-lightbox-stage img')?.currentSrc.includes('/media/' + id + '/v2/detail-'), portrait.id);
+      await checkGalleryReturn(modal, photos.nth(1).locator('.image-frame'));
+      assert.equal(await link.evaluate(node => document.activeElement === node), true);
+      await link.press('Enter');
+      await waitForPhoto(1);
+      await page.keyboard.press('ArrowRight');
+      await waitForPhoto(2);
       const next = modal.locator('[data-lightbox-next]');
       await next.evaluate(button => {
         button.click(); button.click();
@@ -243,11 +300,25 @@ async function testGallery(page, origin, audit, portrait, wide, other) {
       await page.emulateMedia({ reducedMotion: 'no-preference' });
       await next.evaluate(button => {
         button.click();
-        button.closest('dialog').querySelector('.article-lightbox-stage').getAnimations()[0].pause();
+        const move = button.closest('dialog').querySelector('.article-lightbox-stage').getAnimations()[0];
+        move.pause();
+        move.currentTime = 50;
       });
+      await checkGalleryFade(modal);
+    } else if (width === 300) {
+      await modal.locator('[data-lightbox-next]').evaluate(button => {
+        for (let i = 0; i < 5; i++) button.click();
+      });
+      await waitForPhoto(7);
+      const outside = await photos.nth(6).locator('.image-frame').boundingBox();
+      assert.ok(outside.y > page.viewportSize().height);
+      const before = await page.evaluate(() => scrollY);
+      await checkGalleryFade(modal);
+      assert.equal(await page.evaluate(() => scrollY), before);
+    } else {
+      await page.keyboard.press('Escape');
+      await modal.waitFor({ state: 'hidden' });
     }
-    await page.keyboard.press('Escape');
-    await modal.waitFor({ state: 'hidden' });
     assert.equal(await modal.locator('.article-lightbox-stage img').count(), 0);
     assert.equal(await photos.locator('img').count(), 7);
     assert.equal(await link.evaluate(node => document.activeElement === node), true);
@@ -262,6 +333,7 @@ async function testGallery(page, origin, audit, portrait, wide, other) {
     assert.match(await reader.locator('.gallery-photo-link').first().getAttribute('href'), /\/detail-/);
     await reader.locator('.gallery-photo-link img').first().waitFor();
     assert.ok(await reader.locator('.gallery-photo-link img').first().evaluate(image => image.decode().then(() => image.naturalWidth > 0)));
+    assert.match(await reader.locator('.article-gallery .image-frame').first().evaluate(node => getComputedStyle(node).filter), /#gallery-photo-shadow/);
     assert.equal(await reader.getByText('Test Camera', { exact: true }).count(), 0);
   } finally { await textOnly.close(); }
   await requestPost(page, origin, post.id, '换一版正文', post.version);
@@ -270,7 +342,7 @@ async function testGallery(page, origin, audit, portrait, wide, other) {
   await page.locator('[data-markdown-preview] .article-gallery').waitFor();
   assert.equal(await page.locator('#body').inputValue(), mixed);
   assert.ok(other.ready);
-  console.log('PASS 相册原位失焦与聚焦，连续翻图、减少动态效果、途中关闭及图片归位');
+  console.log('PASS 相册圆角与图像阴影、原位失焦与聚焦、退出至当前照片和视口外淡出');
   console.log('PASS 选片重开保留、键盘调序、光标插入与单次撤销、混排、无脚本阅读及恢复相册修订');
 }
 
