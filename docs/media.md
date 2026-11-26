@@ -1,57 +1,66 @@
-# 媒体与对象存储
+# 媒体、相册与对象存储
 
-浏览器预签名直传，Rust 校验登记，worker 从 outbox 生成公开 WebP。
-图片字节不经 API/Nginx 上传、不落 serve 本地盘。Postgres 保存权威元数据和任务，
-原图私有对象是字节的权威副本，公开图可重建。见 ADR-0010、0017、0018。
+浏览器生成静态 WebP，随后将成品直传公开媒体桶。输入的相机文件留在作者设备。
+Postgres 登记成品清单，公开桶内的 WebP 字节与清单共同纳入恢复范围。
+存储和相册语法的决策见 [ADR-0054](adr/0054-browser-rendered-media-and-galleries.md)。
 
-## 必须分开的两个 bucket
+## 配置公开桶
 
-R2 的自定义域名公开的是 bucket，`private/` 前缀不提供权限保护。
-创建两个 bucket：
+在 `/admin/settings` 的对象存储区域填写 S3 endpoint、region、Access Key ID 和 Secret Access Key，
+在图片与缓存区域填写 `media_public_bucket` 和 `media_public_base_url`。公开地址应使用独立媒体域名，
+生产 R2 绑定自定义域名。应用凭据拥有该桶的读写权限，浏览器获得每档成品的短期 PUT 许可。
+首次安装可以稍后配置媒体。Secret 或 CDN Token 留空时沿用原值。
 
-| 配置 | 用途 | 公开访问 |
-|---|---|---|
-| `s3.bucket` / SLORAY_S3_BUCKET | 原图，例如 sloray-originals | 禁止自定义公开域名和 r2.dev |
-| `media_public_bucket` / SLORAY_MEDIA_PUBLIC_BUCKET | WebP，例如 sloray-public | 绑定媒体自定义域名 |
-| `media_public_base_url` / SLORAY_MEDIA_PUBLIC_BASE_URL | 如 https://media.example.com | 只能指向派生图 bucket |
+对公开桶设置 CORS，允许后台的精确 Origin。PUT 发往 S3 endpoint，公开 URL 供读者读取。
+例如本地 `127.0.0.1:4321` 和 `localhost:4321` 需要分别列出。[R2 预签名 URL](https://developers.cloudflare.com/r2/api/s3/presigned-urls/)
 
-程序拒绝两个 bucket 相同，公开 bucket 与 URL 必须成对提供，S3 五项配置需完整。
-应用凭据授权读写这两个 bucket；不在浏览器暴露 Secret Access Key。
-公开派生 bucket 不收浏览器原图上传。
-[Cloudflare 对公开 bucket 的说明](https://developers.cloudflare.com/r2/buckets/public-buckets/)
-解释了该隔离的原因。历史已公开原图需关闭入口并清理旧缓存。
+```json
+[{
+  "AllowedOrigins": ["https://blog.example.com"],
+  "AllowedMethods": ["PUT"],
+  "AllowedHeaders": ["content-type", "cache-control", "if-none-match", "x-amz-checksum-sha256", "x-amz-*"],
+  "ExposeHeaders": ["ETag", "x-amz-request-id"],
+  "MaxAgeSeconds": 3600
+}]
+```
 
-配置在 `/admin/settings` 的对象存储与图片区域填写；Secret/Token 留空保持原值。
-CDN zone/token 成对可选；未配置时公开图使用 no-cache，避免无法撤回的长期缓存。
-首次 setup 可跳过 S3，之后再启用媒体。
+## 上传与选片
 
-## 上传、重试与公开
+- 一次可以选择或拖入多张 PNG、JPEG、WebP。输入每张最多 10 MiB、3200 万像素，
+  单边最长 10000 px。上传时为整批选择标准或摄影预设。
+- 浏览器后台线程读取 EXIF 白名单、校正方向，用 sRGB 像素重采样和编码。
+  每次编码一张，最多同时传两档成品。正文档按 320、640、960、1280、1920 px 宽度生成，
+  受原图尺寸和 1920 px 长边限制。小图生成适配其比例的档位。两种预设分别使用 WebP Q80 和 Q84。
+  标准灯箱图使用 Q86，长边最高 2560 px。摄影灯箱图使用 Q91，长边最多 2560、3840 px。
+  相同尺寸合并为一档。成品各档都从同一解码结果生成，WebP 字节仅保存图像信息。
+- 页面展示已生成的档数、各档发送字节、校验和完成状态。单张失败时继续处理队列。
+  重试时保留已经成功的档，许可到期后为缺档续签。登记响应丢失可使用同一上传编号重试登记。
+  取消后，暂存成品按清单回收。关闭再打开当前页面内的媒体选择器可以继续选片和查看队列。
+- 媒体库翻页显示较早的图片。点击图片加入选区，拖动手柄或用“上移”“下移”调整顺序。
+  每张可填写替代文本、图注和地点。EXIF 建议仅管理员可见，勾选随正文显示后可逐项修改或清空。
+  确认插入时使用原编辑光标，整次操作可撤销。“复制 Markdown”生成可直接引用的 URL，
+  “设为封面”使用媒体库引用。两项操作各有独立入口。
 
-1. 管理员可一次选择多张 PNG/JPEG/WebP，每张最多 10 MiB，前端分别计算 SHA-256。
-2. POST `/api/v1/admin/media/presign`，声明类型、字节数与 hash。
-   大小最大 10 MiB；已验证并处理完成的相同 hash 可直接返回媒体。
-3. 新上传许可有效 10 分钟。签名 PUT 固定类型、SHA-256 校验、`If-None-Match: *`，
-   对象 key 为私有 bucket 内 `private/YYYY/MM/<uuid>.<ext>`，禁止覆盖。
-4. 浏览器直接 PUT 并显示进度；POST `/api/v1/admin/media` 登记 upload_id。
-   服务端锁定许可，校验所有者、到期、HEAD 的大小/类型与实际 magic bytes，拒绝伪装 SVG。
-   媒体行、完成状态与 media.generate outbox 在同一事务写入；重试登记返回同一媒体。
-5. worker 读取完整私有原图，再验证真实 SHA-256 与大小，解码并重编码为无原图元数据的 WebP。
-   生成 320/640/960/1280/1920 中不超过原宽度的尺寸；小于 320 的图片生成原宽度版本。
-   限制边长 10000px、像素 3200 万、解码分配 128 MiB，CPU 工作使用阻塞线程。
-6. 派生 key 为公开 bucket 内 `media/<id>/v1/<width>.webp`，条件创建且幂等重试。
-   全部成功后标记 ready/verified，公共 `/api/v1/media/<id>` 才提供 URL。
-   前端轮询至就绪，自动加入媒体选择器；可设封面或点击媒体复制 Markdown，再粘贴到正文。文章响应式封面带 srcset 和尺寸。
+## Markdown 相册
 
-多图上传按选择顺序逐张申请许可、直传和登记，先完成全部原图登记，再一起等待后台处理，
-避免一张图片的处理时间阻塞后续上传。选择器显示文件数量、总大小、批次进度与每张状态；
-单张类型、大小或网络失败不阻断其它图片，结束后可只重试上传失败的文件。
-已登记但仍在处理的图片会立即保留在媒体库；轮询失败或约一分钟后仍未就绪时，
-显示“已上传，等待处理”，不重新上传原图，可稍后刷新媒体库查看。
+把相册写成独立块，前后与正文留空行。每行一个 Markdown 图片。相册标题、公共地点和每张图注
+均可省略。本站相册与单图可以使用 `media:<UUID>`。外链支持原地址、尺寸和缩略图，
+并可填写相同的拍摄参数。地点使用手填文字，各图的地点优先于相册共用地点。
 
-“登记成功”不等于“处理完成”；转换失败的媒体不会公开，任务保留并退避。
-文章和独立页面编辑器通过“打开媒体选择器”上传或复用最近 100 张图片；媒体管理页也可直接上传。
-点击已就绪图片复制 `![图片说明](<公开图片地址>){width=400 height=200}`，宽高来自原图元数据，不会自动更改正文。图片说明可编辑；
-浏览器拒绝剪贴板权限时显示可手动复制的 Markdown。未就绪图片不能复制或设为封面，可点击“刷新媒体”重试查看。
+```markdown
+:::gallery[京都雨后]{place="京都"}
+![灯笼倒映在石板路上](media:85d7ad32-c734-47ed-8985-20673d52dfd8 "雨停后的第一束光"){camera="Fujifilm X-T5" lens="XF 23mm" focal-length="23 mm" aperture="f/2.8" shutter="1/125 s" iso=800}
+![清晨撑伞过桥的人](https://photos.example.com/bridge.jpg){width=3000 height=2000 thumbnail=https://photos.example.com/bridge-small.webp place="鸭川"}
+:::
+```
+
+正文、预览和修订使用相同 Markdown。服务端批量查询媒体，输出具有宽高和响应式档位的组图，
+照原比例布局。窄屏单列，宽屏两到三列，图片进入视口附近时加载。无封面且相册位于正文起始处时，
+首张正文图优先加载。公开页灯箱在打开当前照片后请求高清档。方向键可在组内翻图，启用缩放与拖拽后
+用方向键平移。无 JavaScript 时仍可阅读图注和拍摄信息，用链接打开大图。
+媒体被删除后保留照片文字。外链手工提供缩略图有助于控制读图流量。
+
+## 正文单图与缩略图
 
 正文图片的宽高是内容属性，与文章/页面正文、修订和备份一起保存。编辑器保存时，
 优先使用媒体库原图元数据和已解码的编辑器图片，再由浏览器为缺少属性的外部 Markdown
@@ -96,66 +105,40 @@ Markdown 图片下方显示非空的替换描述作为图注，公开正文和�
 加载失败时保留预览并显示错误码，再次打开可重试。禁用 JavaScript 时，正文由浏览器原生加载原图。
 没有宽高属性的旧图片需要补全尺寸后才会进入此流程。
 
-查看 worker journal 与 outbox 的任务 ID、次数、available_at 排查。
-若原图已在私有桶、公开桶无 WebP 且任务 attempts=0，先检查 worker 是否运行：
-`serve` 仅提供 API，不消费 outbox。本地推荐 `./scripts/dev-start.sh` 一起启动 API、
-前端和 worker，共用同一配置；启动方式及日志路径见 [本地开发指南](development.md#3-启动-api前端并初始化)。
-保存 S3/CDN 设置后须重启持续运行的开发 worker；生产的 `worker --once` 每次重新读取配置。
-上传进度失败可重新选择文件重试，新许可不会覆盖原 key；未登记旧对象交 GC 处理。
+## 登记、删除与备份
 
-上传失败时展开“上传错误详情”，可按文件名查看失败阶段（校验/许可/原图直传/登记/处理）、
-HTTP 状态、存储错误代码与请求编号（服务可读时）、上传编号、本站 Origin、存储端点
-和 PUT 所需请求头名称。相同诊断写入浏览器 Console 的 `[media-upload]` 日志，
-不包含签名 URL 的路径/查询参数、请求头值或存储错误响应原文。
-原图 PUT 从浏览器直接到存储服务，Rust 服务端日志不会记录这次请求。
+API 给成品分配 `media/<id>/v2/<档位>.webp`。许可有效 10 分钟，签入
+`Content-Type: image/webp`、`If-None-Match: *`、SHA-256 和缓存策略。
+对象 PUT 成功即可以持直链访问，包括草稿和校验中的成品。
+登记锁定清单，读取成品验证实际字节数、完整 SHA-256、WebP 像素及尺寸，
+并拒绝 EXIF、GPS、ICC、XMP 和动画块。所有档位通过后，一次事务登记可用媒体。
+浏览器的拍摄参数建议只以受限的独立字段保存。
 
-浏览器网络错误的 HTTP 状态为 0，不能从前端断定是 CORS、TLS、DNS 还是网络失败；
-即使存储服务实际返回 403，缺少 CORS 响应头时浏览器也会隐藏它。
-此时检查 Network 中的 OPTIONS/PUT 和 Console；不要把完整预签名 URL 贴到公开日志。
+公开媒体默认 `no-cache`。配置 Cloudflare zone/token 后可使用 immutable 并按 URL 清理。
+删除立即终止 API 引用和关联封面，worker 清理对象和 CDN，失败退避重试。
+保留期内删除的成品另安排一次补清理，覆盖在途 PUT 与删除重叠的情况。
+`media-gc` 默认列出上传许可过期 24 小时以上的未登记清单所占用的键。
+确认后用 `media-gc --apply` 回收并投递 CDN 清理。活动、完成的清单受到保护。
+上传错误详情记录阶段、存储端点、HTTP 响应和可读的请求编号。签名 URL 与请求头值留在内存。
 
-## 原图 bucket 的 CORS
+备份 Postgres 和公开桶。恢复同一不可变 URL 时按清单校验 SHA-256 后放回同一键。
+需要超过已有灯箱分辨率时，从作者设备重新导出，并用新媒体替换正文引用。
+备份和恢复顺序见 [备份与恢复](backup.md)。
 
-允许站点精确 origin、PUT 和签名使用的头。示例需替换域名：
+## 从双桶升级
 
-```json
-[{
-  "AllowedOrigins": ["https://blog.example.com"],
-  "AllowedMethods": ["PUT"],
-  "AllowedHeaders": ["content-type", "if-none-match", "x-amz-checksum-sha256", "x-amz-*"],
-  "ExposeHeaders": ["ETag", "x-amz-request-id"],
-  "MaxAgeSeconds": 3600
-}]
-```
+1. 保留现有公开桶、媒体域名和当期私有桶配置。首次切换前，
+   在 API 服务环境设置 `SLORAY_MEDIA_CLIENT_UPLOADS=false`，部署带第 12 条扩展迁移的版本，
+   核对旧封面、旧 URL 及 worker。此版本是启用成品上传后的最低回滚版本。
+2. 确认所有 API、SSR 和 worker 都在兼容版本，公开桶的 CORS 已配置。
+   移除上述暂停设置并重启服务，检查标准和摄影预设各上传一次。切换时停止签发旧原图上传许可。
+   监控后台上传错误和 `media.delete`、`cdn.purge` 的未处理任务。
+3. 检查旧 `media_uploads` 中尚有效且未登记的许可，以及 outbox 中未处理的
+   `media.generate` 和旧的 `media.delete`。待已登记旧媒体生成完成、在途旧许可结束后，
+   清除设置中的旧私有原图桶 `s3.bucket` 和环境覆盖 `SLORAY_S3_BUCKET`。
+   保持旧桶私有，归档与退役由维护者安排。已有媒体沿用 `v1` 地址和最高公开档。
+4. 仍配置旧私有原图桶时，`rebuild-media` 可重新投递旧派生任务，`media-gc` 也会扫描旧私有前缀。
+   对当前成品使用备份恢复。回滚二进制保留已应用的数据库迁移。
 
-以真实浏览器和供应商 API 验收 CORS 与签名校验。
-CORS 不是读取权限控制，私有 bucket 仍须关闭所有公开入口。
-本地开发的来源应精确加入 `http://localhost:4321` 或 `http://127.0.0.1:4321`；
-两者是不同 origin，端口和协议也必须匹配，不能只允许线上域名或在 origin 后添加 `/`。
-在私有原图 bucket 的 Settings → CORS Policy 配置上述规则；公开派生 bucket 的规则
-不会应用到原图上传。对象凭据能读取 bucket 不代表已配置 CORS，桶配置需要另有管理权限。
-公开派生域使用正确 Content-Type=image/webp；只有 worker 凭据能写。
-
-## 删除、缓存与重建
-
-管理员在媒体管理页删除，API 立即软删除，清空引用该封面的文章并增加文章版本，
-事务内写入 media.delete。worker 删除私有原图与所有公开尺寸，再清理 CDN；失败可重试。
-正文里手写的旧 URL 无法自动恢复语义，需在编辑器删除；对象删除后旧地址不可再取回。
-已经在浏览器或第三方缓存中的副本无法承诺瞬时撤回。
-
-启用 Cloudflare purge 时填 zone/token（仅需目标 zone 的 Cache Purge 权限）。
-投递按 URL 清理，失败指数退避至最多 900 秒，未成功不标记完成。
-动态 HTML 始终重验证，CDN 必须尊重 no-store/no-cache；不启用 Cache Everything。
-派生版本目录变更需保留旧对象直到新 URL 切换，不覆盖同一 immutable key。
-
-```bash
-sloray worker --once
-sloray rebuild-media      # 重新投递所有未删除原图的派生任务
-sloray media-gc           # 默认仅列候选
-sloray media-gc --apply   # 删除 24h 前无登记/无活跃许可的私有孤儿
-```
-
-生产 worker timer 每约 5 秒触发；不要依赖手工执行才生成图片。
-GC 只列本站私有前缀，保护已登记媒体与尚未过期的许可；默认不删除对象。
-备份必须另覆盖私有原图，不能仅备份公开派生图或 Postgres。
-本地协议模拟器测试与真实浏览器覆盖的边界见 [verification.md](verification.md)，
-不等同于已连接线上 R2/Cloudflare。
+R2 的公开开关作用于整个桶。迁移延用已有公开桶，并让旧原图存放在它原来的私有桶。
+[Cloudflare 公开桶说明](https://developers.cloudflare.com/r2/buckets/public-buckets/)

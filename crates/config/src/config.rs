@@ -57,18 +57,17 @@ pub enum LogFormat {
 pub struct S3Config {
     pub endpoint: Option<String>,
     pub region: Option<String>,
+    /// 仅在升级期间读取旧流水线的私有原图。
     pub bucket: Option<String>,
     pub access_key_id: Option<String>,
     pub secret_access_key: Option<String>,
 }
 
 impl S3Config {
-    /// 五个字段要么都有、要么都没有。半配状态是最容易让人困惑的失败模式，
-    /// 所以宁可在校验时直接报错。
+    /// 凭据可同时用于新公开桶和可选的旧私有桶。
     pub fn is_complete(&self) -> bool {
         self.endpoint.is_some()
             && self.region.is_some()
-            && self.bucket.is_some()
             && self.access_key_id.is_some()
             && self.secret_access_key.is_some()
     }
@@ -102,8 +101,9 @@ pub struct Config {
 
     pub s3: S3Config,
     pub media_public_base_url: Option<String>,
-    /// 仅存公开派生图，必须与私有原图 bucket 分开。
+    /// 保存浏览器上传的成品，以及旧流水线的公开派生图。
     pub media_public_bucket: Option<String>,
+    pub media_client_uploads: bool,
     pub cloudflare_zone_id: Option<String>,
     pub cloudflare_api_token: Option<String>,
     pub cloudflare_api_base_url: Option<String>,
@@ -130,6 +130,7 @@ impl Default for Config {
             s3: S3Config::default(),
             media_public_base_url: None,
             media_public_bucket: None,
+            media_client_uploads: true,
             cloudflare_zone_id: None,
             cloudflare_api_token: None,
             cloudflare_api_base_url: None,
@@ -239,7 +240,7 @@ impl Config {
 
         if !self.s3.is_empty() && !self.s3.is_complete() {
             anyhow::bail!(
-                "对象存储配置不完整：endpoint / region / bucket / access_key_id / secret_access_key 必须同时提供"
+                "对象存储配置不完整：endpoint / region / access_key_id / secret_access_key 必须同时提供"
             );
         }
         if self.media_public_base_url.is_some() != self.media_public_bucket.is_some() {
@@ -248,7 +249,10 @@ impl Config {
         if self.media_public_bucket.is_some()
             && (!self.s3.is_complete() || self.media_public_bucket == self.s3.bucket)
         {
-            anyhow::bail!("公开派生图必须使用与私有原图不同的 bucket，并提供完整 S3 配置");
+            anyhow::bail!("公开媒体需要完整 S3 凭据，旧私有原图桶必须与公开桶分开");
+        }
+        if self.s3.is_complete() && self.s3.bucket.is_none() && self.media_public_bucket.is_none() {
+            anyhow::bail!("请填写公开媒体桶与公开地址");
         }
 
         for (name, value) in [
@@ -386,6 +390,8 @@ mod tests {
         config.media_public_bucket = Some("originals".into());
         assert!(config.validate().is_err());
         config.media_public_bucket = Some("variants".into());
+        assert!(config.validate().is_ok());
+        config.s3.bucket = None;
         assert!(config.validate().is_ok());
     }
 

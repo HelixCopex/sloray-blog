@@ -102,15 +102,19 @@ def main():
             print("PASS 仅配置连接串但无管理员时 setup 可用；两个实例使用各自 --bind 端口")
             form = {"token": tokens[0], "db_url": db_url, "admin_email": "admin@example.com",
                     "admin_name": "站长", "password": "a-test-only-password", "password2": "a-test-only-password",
-                    "site_url": "http://localhost:4321"}
+                    "site_url": "http://localhost:4321", "s3_endpoint": "https://r2.example.com", "s3_region": "auto",
+                    "s3_access_key_id": "test-key", "s3_secret_access_key": "test-secret",
+                    "media_public_bucket": "public", "media_public_base_url": "https://media.example.com"}
             with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
                 responses = list(pool.map(lambda port: request(port, "/setup", form), ports))
             assert all(response[0] == 303 for response in responses), [r[0] for r in responses]
             assert sql("SELECT count(*) FROM users WHERE role='admin'", db_url) == "1"
+            configured = json.loads(config.read_text())
+            assert not configured['s3']['bucket'] and configured['media_public_bucket'] == 'public'
             for port in ports:
                 until(lambda: request(port, "/readyz")[0] == 200)
                 until(lambda: request(port, "/setup")[0] == 303)
-            print("PASS 并发 setup 只创建一位管理员；共享配置后两实例自动就绪并关闭 setup")
+            print("PASS 并发 setup 只创建一位管理员，单桶配置落盘，两实例自动就绪")
             cookie = next(response[1]["set-cookie"].split(";", 1)[0] for response in responses if "set-cookie" in response[1])
             until(lambda: b'https://r2.example.com' in request(ports[0], "/admin/settings", cookie=cookie)[2])
             _, csrf_headers, csrf_raw = request(ports[0], "/api/v1/auth/session", cookie=cookie)

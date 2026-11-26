@@ -1,16 +1,31 @@
 ---
-import Icon from './ui/Icon.astro';
+interface Props { heading?: 'h2' | 'h3' }
+const { heading: Heading = 'h3' } = Astro.props;
 ---
-<section id="media-upload" class="media-upload" aria-labelledby="media-upload-title">
-  <div class="media-upload-heading"><h3 id="media-upload-title">上传图片</h3><p class="hint" id="media-file-help">可一次选择多张 PNG、JPEG、WebP，每张最大 10 MiB。</p></div>
+<section id="media-upload" class="media-upload" aria-labelledby="media-upload-title" data-media-drop>
+  <div class="media-upload-heading"><Heading id="media-upload-title">上传图片</Heading><p class="hint" id="media-file-help">可选择或拖入 PNG、JPEG、WebP，每张最多 10 MiB、3200 万像素。成品上传后可通过直链访问。</p></div>
+  <p class="hint" data-upload-unavailable hidden>成品上传暂不可用，请检查对象存储设置。</p>
   <label for="image-file">选择图片</label>
-  <input id="image-file" class="media-file-input" type="file" accept="image/png,image/jpeg,image/webp" multiple aria-describedby="media-file-help media-file-selection" />
+  <input id="image-file" class="media-file-input" type="file" accept="image/png,image/jpeg,image/webp" multiple disabled aria-describedby="media-file-help media-file-selection" />
   <div class="media-upload-actions">
-    <p class="hint" id="media-file-selection" data-file-selection>尚未选择图片</p>
-    <button type="button" class="filled" data-upload disabled><Icon name="upload" /><span data-upload-label>上传图片</span></button>
+    <div><label for="media-profile">画质预设</label><select id="media-profile" disabled><option value="photography">摄影</option><option value="standard">标准</option></select></div>
+    <button type="button" class="filled" data-upload disabled>上传图片</button>
+    <button type="button" class="text" data-retry-uploads hidden>重试失败的图片</button>
   </div>
-  <p class="hint" data-upload-status role="status" hidden></p>
-  <progress data-progress max="100" value="0" aria-label="所选图片上传进度" hidden />
-  <ul class="media-upload-list" data-upload-list aria-label="所选图片上传状态" hidden></ul>
+  <p class="hint" id="media-file-selection" data-file-selection>尚无待上传文件</p>
+  <p class="hint" data-upload-status role="status"></p>
+  <ul class="media-upload-list" data-upload-list aria-label="所选图片上传状态"></ul>
+  <template data-upload-row>
+    <li>
+      <div class="media-upload-row">
+        <img data-local-preview alt="" width="56" height="56" hidden />
+        <div class="media-upload-name"><strong data-file-name></strong><span class="hint" data-entry-label></span></div>
+        <button type="button" class="text" data-cancel-upload>取消</button>
+        <button type="button" class="text" data-retry-upload hidden>重试</button>
+      </div>
+      <progress max="1" value="0" hidden></progress>
+      <ul class="media-upload-parts" data-entry-parts aria-label="成品进度"></ul>
+    </li>
+  </template>
   <details data-media-error hidden><summary>上传错误详情</summary><animated-disclosure><pre data-media-error-details></pre></animated-disclosure></details>
 </section>

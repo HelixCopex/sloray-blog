@@ -130,7 +130,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
             .await?;
             println!(
                 "已重新投递 {} 条媒体派生任务",
-                sloray_media::worker::regenerate(&db).await?
+                sloray_media::worker::regenerate(&db, &config).await?
             );
             Ok(())
         }

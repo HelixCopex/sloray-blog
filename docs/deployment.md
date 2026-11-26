@@ -132,7 +132,8 @@ ssh -L 18080:127.0.0.1:8080 <user>@<vps>
 
 填写 token、数据库连接串、管理员、站点地址。数据库/角色必须已经创建，
 建表由向导完成。有数据库连接串但还没有管理员时，向导仍然可用。
-S3 可先留空，之后在 `/admin/settings` 中补齐。原图与公开派生图必须使用不同 bucket，配置见 [media.md](media.md)。
+S3 可先留空。启用媒体时在 `/admin/settings` 配置公开桶和域名，并在公开桶配置上传 CORS。
+已有双桶的站点分阶段升级，参见 [配置与切换步骤](media.md#从双桶升级)。
 
 配置与连接池在验证及成功落盘后一起切换，另一实例每两秒读取共享配置。
 启动时数据库不可达会重试连接；未配置的 `/healthz` 为 200，`/readyz` 为 503。
@@ -205,6 +206,7 @@ sudo /srv/sloray/src/deploy/scripts/install-release.sh /tmp/sloray-v0.2.0.tar.gz
 需要 PITR 时用 pgBackRest 或连续 WAL 归档，并记录恢复点验证。
 `backup-postgres.sh` 负责逻辑转储、目录可读检查、SHA-256、上传及保留期清理；远端失败时保留旧备份。完整步骤与 PITR 演练见 [backup.md](backup.md)。
 备份账号与对象存储凭据使用主机的受限环境文件，备份文件只对管理员开放。
+公开媒体桶也属于站点恢复范围，按 [成品备份步骤](backup.md#公开媒体成品) 同步到受限的异机位置。
 
 每季度在独立数据库执行恢复演练；不能对生产库运行 `migrate fresh`。
 `pg_restore --list` 只证明目录可读，不能证明所有数据可恢复。

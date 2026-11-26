@@ -46,6 +46,40 @@
 }
 .article-lightbox-zoom-controls:not([hidden]) { display: flex; gap: .5rem; }
 .article-lightbox-zoom-controls span { font: 1.5rem/1 var(--font); }
+.article-lightbox-gallery {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: max(1rem, env(safe-area-inset-bottom));
+  margin-inline: auto;
+  width: max-content;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .25rem;
+  border-radius: var(--shape-full);
+  color: var(--on-surface);
+  background: var(--surface-container);
+  cursor: default;
+}
+.article-lightbox-gallery[hidden] { display: none; }
+.article-lightbox-gallery button { font-size: 1.75rem; }
+.article-lightbox-gallery button[aria-disabled=true] { opacity: .5; }
+.article-lightbox-info {
+  position: absolute;
+  inset-inline-start: max(1rem, env(safe-area-inset-left));
+  inset-block-start: max(1rem, env(safe-area-inset-top));
+  max-inline-size: min(20rem, calc(100% - 2rem));
+  max-block-size: calc(100% - 6rem);
+  overflow: auto;
+  padding-inline: .75rem;
+  border-radius: var(--shape-medium);
+  color: var(--on-surface);
+  background: var(--surface-container);
+  cursor: default;
+}
+.article-lightbox-info summary { min-block-size: 48px; display: list-item; padding-block: .75rem; cursor: pointer; }
+.article-lightbox-info[open] { z-index: 2; }
+.article-lightbox-info [data-lightbox-description] { padding-block-end: .75rem; }
 .article-lightbox-stage:focus-visible { outline-offset: -3px; }
 .article-lightbox-stage[data-capturing] { touch-action: none; user-select: none; cursor: grab; }
 .article-lightbox-stage[data-dragging] { cursor: grabbing; }
@@ -74,6 +108,9 @@
   padding: .5rem .75rem;
   border-radius: var(--shape-small);
   background: var(--surface-high);
+}
+.article-lightbox-dialog:has(.article-lightbox-gallery:not([hidden])) .article-lightbox-stage > .image-error {
+  inset-block-end: max(5rem, calc(env(safe-area-inset-bottom) + 4rem));
 }
 :root:has(.article-lightbox-dialog:modal) { overflow: hidden; }
 :root:has(.article-lightbox-dialog:modal) [data-page-scrollbar] { visibility: hidden; }

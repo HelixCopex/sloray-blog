@@ -3,7 +3,9 @@
 
 pub mod dto;
 pub mod gc;
+pub mod manifests;
 mod query;
+mod renditions;
 mod storage;
 pub mod uploads;
 pub mod worker;

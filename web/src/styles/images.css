@@ -8,7 +8,7 @@
   }
   img[data-image-preview] { background-image: var(--image-preview-gradient); }
   @media (scripting: none) {
-    .image-frame > img[data-full-image-src] { display: none; }
+    .image-frame:has(> noscript) > img[data-full-image-src] { display: none; }
     .image-frame > noscript { position: absolute; inset: 0; }
     .image-frame > noscript > img { display: block; width: 100%; height: 100%; object-fit: contain; border-radius: inherit; margin: 0; }
   }

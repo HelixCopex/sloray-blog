@@ -39,6 +39,10 @@ pub struct SetupForm {
     #[serde(default)]
     s3_bucket: String,
     #[serde(default)]
+    media_public_bucket: String,
+    #[serde(default)]
+    media_public_base_url: String,
+    #[serde(default)]
     s3_access_key_id: String,
     #[serde(default)]
     s3_secret_access_key: String,
@@ -46,10 +50,6 @@ pub struct SetupForm {
 
 impl SetupForm {
     fn s3(&self) -> sloray_config::S3Config {
-        fn opt(s: &str) -> Option<String> {
-            let s = s.trim();
-            (!s.is_empty()).then(|| s.to_owned())
-        }
         sloray_config::S3Config {
             endpoint: opt(&self.s3_endpoint),
             region: opt(&self.s3_region),
@@ -58,6 +58,11 @@ impl SetupForm {
             secret_access_key: opt(&self.s3_secret_access_key),
         }
     }
+}
+
+fn opt(s: &str) -> Option<String> {
+    let s = s.trim();
+    (!s.is_empty()).then(|| s.to_owned())
 }
 
 /// 渲染 setup 表单。`notice` 用于回显错误或提示。
@@ -145,15 +150,18 @@ fn render_setup(mode: SetupMode, notice: Option<(&str, &str)>, form: Option<&Set
            placeholder="https://<account>.r2.cloudflarestorage.com" value="{s3_endpoint}">
     <label for="s3_region">Region</label>
     <input id="s3_region" name="s3_region" type="text" placeholder="auto" value="{s3_region}">
-    <label for="s3_bucket">Bucket</label>
-    <input id="s3_bucket" name="s3_bucket" type="text" value="{s3_bucket}">
+    <label for="media_public_bucket">公开媒体桶</label>
+    <input id="media_public_bucket" name="media_public_bucket" type="text" value="{media_public_bucket}">
+    <label for="media_public_base_url">媒体公开地址</label>
+    <input id="media_public_base_url" name="media_public_base_url" type="text"
+           placeholder="https://media.example.com" value="{media_public_base_url}">
     <label for="s3_access_key_id">Access Key ID</label>
     <input id="s3_access_key_id" name="s3_access_key_id" type="text" value="{s3_access_key_id}">
     <label for="s3_secret_access_key">Secret Access Key</label>
     <input id="s3_secret_access_key" name="s3_secret_access_key" type="password"
            autocomplete="off" value="{s3_secret_access_key}">
     <p class="hint">
-      五个字段要么都填、要么都留空（媒体功能上线前留空即可）。配置见 docs/media.md。
+      启用成品上传需填写此组字段。也可以留空，安装后在设置中配置。
     </p>
   </fieldset>
 
@@ -168,7 +176,8 @@ fn render_setup(mode: SetupMode, notice: Option<(&str, &str)>, form: Option<&Set
         site_url = html::escape(site_url),
         s3_endpoint = html::escape(&s3(form, |f| &f.s3_endpoint)),
         s3_region = html::escape(&s3(form, |f| &f.s3_region)),
-        s3_bucket = html::escape(&s3(form, |f| &f.s3_bucket)),
+        media_public_bucket = html::escape(&s3(form, |f| &f.media_public_bucket)),
+        media_public_base_url = html::escape(&s3(form, |f| &f.media_public_base_url)),
         s3_access_key_id = html::escape(&s3(form, |f| &f.s3_access_key_id)),
         s3_secret_access_key = html::escape(&s3(form, |f| &f.s3_secret_access_key)),
     );
@@ -231,8 +240,18 @@ pub async fn setup_submit(State(state): State<AppState>, Form(form): Form<SetupF
         return fail(&msg);
     }
     let s3 = form.s3();
-    if !s3.is_empty() && !s3.is_complete() {
-        return fail("对象存储要么五个字段都填，要么都留空。");
+    let bucket = opt(&form.media_public_bucket);
+    let media_url = opt(&form.media_public_base_url);
+    let mut updated = config.clone();
+    updated.database_url = Some(db_url.to_owned());
+    updated.public_site_url = opt(&form.site_url);
+    if !s3.is_empty() || bucket.is_some() || media_url.is_some() {
+        updated.s3 = s3;
+        updated.media_public_bucket = bucket;
+        updated.media_public_base_url = media_url;
+    }
+    if let Err(err) = updated.validate() {
+        return fail(&format!("配置校验失败：{err}"));
     }
 
     // ---- 3) 试连数据库 ----
@@ -270,17 +289,6 @@ pub async fn setup_submit(State(state): State<AppState>, Form(form): Form<SetupF
     };
 
     // ---- 6) 保存配置 ----
-    let mut updated = config.clone();
-    updated.database_url = Some(db_url.to_owned());
-    updated.public_site_url = {
-        let s = form.site_url.trim();
-        (!s.is_empty()).then(|| s.to_owned())
-    };
-    updated.s3 = s3;
-
-    if let Err(err) = updated.validate() {
-        return fail(&format!("配置校验失败：{err}"));
-    }
     if let Err(err) = state.reconfigure(updated.clone(), Some(db.clone())).await {
         tracing::error!(error = %err, "setup：写入配置失败");
         return fail("配置无法写入磁盘，请检查服务对该目录的写权限。");

@@ -1,0 +1,55 @@
+---
+import Icon from './ui/Icon.astro';
+import MediaUpload from './MediaUpload.astro';
+import { photoFields } from '../lib/photo-markdown';
+interface Props { manage?: boolean; allowCover?: boolean }
+const { manage = false, allowCover = false } = Astro.props;
+const Heading = manage ? 'h2' : 'h3';
+---
+<div data-media-picker data-allow-cover={String(allowCover)} data-manage={String(manage)}>
+  <MediaUpload heading={Heading} />
+  <div class="picker-heading media-library-heading"><Heading>媒体库</Heading><button type="button" class="text" data-refresh-media><Icon name="refresh" />刷新媒体</button></div>
+  {!manage && <p class="hint">点击照片加入选区，确认插入后更新正文。</p>}
+  {!manage && <div class="media-selection-bar" data-selection-bar hidden>
+    <button type="button" class="text" data-review-selection>已选照片</button>
+    <button type="button" class="filled" data-insert-photos>插入图片</button>
+  </div>}
+  {manage && <label for="image-alt">复制 Markdown 时使用的替代文本<input id="image-alt" placeholder="图片" maxlength="200" /></label>}
+  <ul class="media-grid" data-media-list aria-label="媒体库图片"></ul>
+  <button type="button" class="text" data-more-media hidden>加载更多图片</button>
+  {!manage && <section class="media-selection" data-media-selection hidden aria-label="已选照片">
+    <div class="picker-heading"><h3 data-selection-title tabindex="-1">编排照片</h3></div>
+    <div class="media-selection-fields" data-gallery-fields hidden>
+      <label>相册标题<input data-gallery-title maxlength="200" /></label>
+      <label>共同地点<input data-gallery-place maxlength="120" /></label>
+    </div>
+    <ol data-selected-photos aria-label="插入顺序"></ol>
+    <p data-selection-status role="status"></p>
+    <template data-selection-row>
+      <li>
+        <div class="media-selection-row">
+          <span class="media-reorder-handle" draggable="true" data-drag-photo aria-hidden="true">⠿</span>
+          <img data-selected-preview alt="" width="56" height="56" />
+          <div class="media-selection-actions">
+            <button type="button" class="text" data-move-photo="-1">上移</button>
+            <button type="button" class="text" data-move-photo="1">下移</button>
+            <button type="button" class="text" data-remove-photo>移除</button>
+          </div>
+        </div>
+        <div class="media-selection-fields">
+          <label>替代文本<input data-photo-alt maxlength="200" /></label>
+          <label>图注<input data-photo-caption maxlength="200" /></label>
+          <label>地点<input data-photo-place maxlength="120" /></label>
+        </div>
+        <details>
+          <summary>拍摄参数</summary>
+          <label class="media-photo-publish"><input type="checkbox" data-publish-photo /> 随正文显示拍摄参数</label>
+          <fieldset class="media-selection-fields" data-photo-fields disabled aria-label="公开的拍摄参数">
+            {photoFields.map(([name, , label]) => <label>{label}<input data-photo-field={name} maxlength="120" /></label>)}
+          </fieldset>
+        </details>
+      </li>
+    </template>
+  </section>}
+  <div data-copy-result hidden><label for="copied-markdown">Markdown 图片链接</label><textarea id="copied-markdown" data-markdown-copy readonly rows="2" /></div>
+</div>

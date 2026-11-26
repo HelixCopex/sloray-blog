@@ -78,7 +78,7 @@ export async function clientGet<T>(path: string, init?: RequestInit): Promise<T>
   return parse<T>(await fetch(`${API_PREFIX}${path}`, { ...init, credentials: 'same-origin', headers }));
 }
 
-export async function clientWrite<T>(path: string, method: 'POST' | 'PUT' | 'DELETE', body: unknown): Promise<T> {
-  const session = await clientGet<Session>('/auth/session');
-  return clientGet<T>(path, { method, headers: { 'content-type': 'application/json', 'x-csrf-token': session.csrf_token }, body: JSON.stringify(body) });
+export async function clientWrite<T>(path: string, method: 'POST' | 'PUT' | 'DELETE', body: unknown, signal?: AbortSignal): Promise<T> {
+  const session = await clientGet<Session>('/auth/session', { signal });
+  return clientGet<T>(path, { method, headers: { 'content-type': 'application/json', 'x-csrf-token': session.csrf_token }, body: JSON.stringify(body), signal });
 }

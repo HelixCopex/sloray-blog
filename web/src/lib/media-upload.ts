@@ -1,4 +1,4 @@
-/** 原图直传与可公开展示的失败诊断；不包含签名 URL、响应原文或请求头值。 */
+/** 成品直传和可公开展示的失败诊断。 */
 import { ApiRequestError } from './api';
 
 export interface UploadContext {
@@ -11,7 +11,7 @@ export interface UploadContext {
   headers?: Record<string, string>;
 }
 
-type FailureKind = 'http' | 'network' | 'timeout' | 'abort' | 'processing' | 'validation';
+type FailureKind = 'http' | 'network' | 'timeout' | 'abort' | 'validation';
 
 export class MediaUploadError extends Error {
   constructor(
@@ -35,29 +35,35 @@ function storageFailure(request: XMLHttpRequest): MediaUploadError {
   const exposedId = request.getAllResponseHeaders().match(/^x-amz-request-id:\s*(.+)$/im)?.[1]?.trim();
   const requestId = bodyId ?? safeIdentifier(exposedId);
   const hint = request.status === 403 ? '请检查存储桶写入权限、签名和上传许可是否过期。'
-    : request.status === 412 ? '对象已存在，请重新点击上传取得新许可。'
     : request.status === 400 ? '请检查图片类型、校验和及存储服务兼容性。'
     : request.status >= 500 ? '存储服务暂时不可用，请稍后重试。' : '请展开错误详情排查。';
-  return new MediaUploadError(`原图上传失败（HTTP ${request.status}${code ? ` / ${code}` : ''}）。${hint}`,
+  return new MediaUploadError(`成品上传失败（HTTP ${request.status}${code ? ` / ${code}` : ''}）。${hint}`,
     'http', request.status, code, requestId);
 }
 
-export function uploadOriginal(url: string, file: File, headers: Record<string, string>,
-  onProgress: (percent: number) => void): Promise<void> {
+export function uploadRendition(url: string, blob: Blob, headers: Record<string, string>,
+  signal: AbortSignal, onProgress: (bytes: number) => void): Promise<void> {
   return new Promise((resolve, reject) => {
+    signal.throwIfAborted();
     const request = new XMLHttpRequest();
     request.open('PUT', url);
     for (const [name, value] of Object.entries(headers)) request.setRequestHeader(name, value);
     request.upload.onprogress = event => {
-      if (event.lengthComputable) onProgress(event.loaded * 100 / event.total);
+      onProgress(event.loaded);
     };
-    request.onload = () => request.status >= 200 && request.status < 300 ? resolve() : reject(storageFailure(request));
+    const abort = () => request.abort();
+    signal.addEventListener('abort', abort, { once: true });
+    request.onloadend = () => signal.removeEventListener('abort', abort);
+    // A prior PUT may have succeeded without a response. Registration checks
+    // the bytes before this pre-existing object can become part of the library.
+    request.onload = () => (request.status >= 200 && request.status < 300) || request.status === 412
+      ? resolve() : reject(storageFailure(request));
     request.onerror = () => reject(new MediaUploadError(
-      '原图上传连接失败：浏览器未提供 HTTP 响应。请检查原图桶 CORS、网络和 TLS，展开错误详情查看本站来源与所需请求头。', 'network', 0));
+      '成品上传连接失败，请检查公开桶 CORS、网络和 TLS。', 'network', 0));
     request.timeout = 120000;
-    request.ontimeout = () => reject(new MediaUploadError('原图上传超时（120 秒），请检查网络后重试。', 'timeout', 0));
-    request.onabort = () => reject(new MediaUploadError('原图上传已中止，可重新点击上传。', 'abort', 0));
-    request.send(file);
+    request.ontimeout = () => reject(new MediaUploadError('成品上传超时（120 秒），请检查网络后重试。', 'timeout', 0));
+    request.onabort = () => reject(new MediaUploadError('成品上传已中止。', 'abort', 0));
+    request.send(blob);
   });
 }
 
@@ -88,7 +94,7 @@ export function describeUploadFailure(error: unknown, context: UploadContext): {
     if (error.requestId) details.push(`存储请求编号：${error.requestId}`);
     if (error.kind === 'network') details.push(
       '可能原因：CORS 预检被拒绝、DNS/网络/TLS 失败或浏览器拦截；前端无法据此确定具体原因。',
-      '排查：在原图桶允许上述精确 Origin、PUT 和所需请求头；在浏览器 Network/Console 查看 OPTIONS 与 PUT 的错误。');
+      '排查：在公开桶允许上述精确 Origin、PUT 和所需请求头；在浏览器 Network/Console 查看 OPTIONS 与 PUT 的错误。');
   }
   if (error instanceof ApiRequestError) details.push(`API 错误代码：${safeIdentifier(error.code) ?? 'unknown_error'}`);
   return { message, details: details.join('\n') };

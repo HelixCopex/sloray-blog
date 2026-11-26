@@ -29,7 +29,7 @@ def png():
 
 with objects_module.Objects() as objects, App() as app:
     config=json.loads((app.root/'config.json').read_text())
-    config |= {'s3':{'endpoint':objects.url,'bucket':'test','region':'auto','access_key_id':'test-key','secret_access_key':'test-secret'},'media_public_bucket':'test-public','media_public_base_url':objects.url+'/test-public'}
+    config |= {'s3':{'endpoint':objects.url,'region':'auto','access_key_id':'test-key','secret_access_key':'test-secret'},'media_public_bucket':'test-public','media_public_base_url':objects.url+'/test-public'}
     (app.root/'config.json').write_text(json.dumps(config))
     time.sleep(2.2)
     seed_search_content(app)
@@ -99,6 +99,7 @@ with objects_module.Objects() as objects, App() as app:
         env['SLORAY_TEST_MARKDOWN'] = os.environ.get('SLORAY_TEST_MARKDOWN', '')
         env['SLORAY_TEST_PERFORMANCE'] = os.environ.get('SLORAY_TEST_PERFORMANCE', '')
         env['SLORAY_TEST_SEARCH'] = os.environ.get('SLORAY_TEST_SEARCH', '')
+        env['SLORAY_TEST_MEDIA'] = os.environ.get('SLORAY_TEST_MEDIA', '')
         if os.environ.get('SLORAY_TEST_ZEN') != 'only':
             subprocess.run([os.environ.get('NODE_BIN','node'),str(ROOT/'web/scripts/browser-test.mjs')],env=env,check=True)
         if os.environ.get('SLORAY_TEST_ZEN') in ('1', 'only'):

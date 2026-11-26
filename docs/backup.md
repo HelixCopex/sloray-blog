@@ -1,7 +1,7 @@
 # 备份与恢复
 
-逻辑备份和 PITR 解决不同恢复目标。数据库、私有原图、运行时配置与运维凭据都要
-有受限的异机副本；公开 WebP 可从原图重建。恢复前选定时间点，先在隔离环境演练，
+逻辑备份和 PITR 解决不同恢复目标。数据库、公开成品、运行时配置与运维凭据都要
+有受限的异机副本。仍使用的旧私有桶按需另存。恢复前选定时间点，先在隔离环境演练，
 验证后才由运维切换入口。仓库测试不接触生产数据库目录。
 
 ## 逻辑备份
@@ -45,8 +45,24 @@ revisions、comments、media、outbox、会话与迁移记录，再启动隔离 
 演练复制的会话与 setup token 是秘密；恢复对外服务前轮换部署凭据并撤销旧会话。
 对象操作 worker 先保持停止，避免演练重放生产删除或 CDN 清理任务。
 
-`scripts/smoke-backup.py` 创建两个临时数据库，真实转储/恢复并逐表核对全部 17 张表。
+`scripts/smoke-backup.py` 创建两个临时数据库，真实转储和恢复并逐表核对全部 22 张表。
 `test-backup.sh` 验证上传失败不清理旧备份、密码不进入转储参数、成功清理与非法配置拒绝。
+
+## 公开媒体成品
+
+用独立对象备份任务复制公开桶的 `media/` 前缀，保留原对象键和 `Content-Type: image/webp`。
+备份目标使用受限读写权限和独立保留期。在同一次恢复演练中核对选定的数据库快照及对象清单。
+对象备份保留每次复制的字节校验结果，旧 `v1` 成品以对象备份的校验和为准。
+`v2` 档位的字节数和 SHA-256 记录在 `media.renditions`，可导出后对恢复的文件执行 `sha256sum --check`。
+
+```sql
+SELECT part->>'sha256' || '  media/' || media.id || '/v2/' || (part->>'name') || '.webp'
+FROM media CROSS JOIN LATERAL jsonb_array_elements(media.renditions) part
+WHERE media.deleted_at IS NULL AND media.verified;
+```
+
+先把校验通过的对象放回原有键，再将独立站点接入恢复的数据库，抽查封面、正文图和灯箱。
+目录、域名和旧 `v1` 对象键随原站点记录一起保留。确认恢复成功后再恢复生产 worker。
 
 ## PITR
 

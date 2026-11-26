@@ -15,3 +15,5 @@
 运维需要创建两个 bucket，应用凭据需要读写二者。已经公开过的原图需要关闭公开入口并清理历史缓存；仅升级程序无法撤回外部缓存。Postgres 仍记录权威媒体信息，派生图仍可由原图重建。
 
 依据：[Cloudflare R2 public buckets](https://developers.cloudflare.com/r2/buckets/public-buckets/)。
+
+Superseded by [ADR-0054](0054-browser-rendered-media-and-galleries.md)。

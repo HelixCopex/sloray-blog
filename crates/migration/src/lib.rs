@@ -25,6 +25,7 @@ mod m20261010_000008_page_dock_icon;
 mod m20261011_000009_revision_retention;
 mod m20261118_000010_editor_notes_and_dock_rules;
 mod m20261123_000011_page_search;
+mod m20261127_000012_media_manifests;
 
 /// 迁移用的咨询锁 key：`0x736C6F726179` 就是 ASCII 的 "sloray"。
 ///
@@ -51,6 +52,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261011_000009_revision_retention::Migration),
             Box::new(m20261118_000010_editor_notes_and_dock_rules::Migration),
             Box::new(m20261123_000011_page_search::Migration),
+            Box::new(m20261127_000012_media_manifests::Migration),
         ]
     }
 }

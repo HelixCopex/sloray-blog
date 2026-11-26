@@ -6,6 +6,7 @@ import remarkMath from 'remark-math';
 import { articleComponents, countPreviewCharacters, markPreviewBlocks, markReadingSections, readingBreak } from './markdown';
 import { githubAlerts } from './markdown-alerts';
 import { imageDimensions, imageFrames, type ContentImage } from './markdown-images';
+import { galleryBlocks } from './markdown-gallery';
 import type { MermaidMeasurement } from './markdown-mermaid';
 import { articleMath, insertFormulas } from './markdown-math';
 
@@ -13,7 +14,7 @@ const processor = createMarkdownProcessor({
   gfm: true,
   smartypants: false,
   syntaxHighlight: false,
-  remarkPlugins: [remarkMath, imageDimensions],
+  remarkPlugins: [remarkMath, galleryBlocks, imageDimensions],
   remarkRehype: {
     // The sanitizer adds its own prefix to all author-provided IDs.
     clobberPrefix: '',
@@ -53,7 +54,7 @@ export function renderEditorPreview(markdown: string) {
   return renderArticle(markdown.replace(/\r\n?/g, '\n'), false, { editorPreview: true });
 }
 /** SSR 目录使用同一次清洗后的渲染结果，标题与锚点始终一致。 */
-export async function renderArticle(markdown: string, groupSections = false, frontmatter: { editorPreview?: boolean; deferLargeImages?: boolean; measureDiagrams?: boolean } = {}) {
+export async function renderArticle(markdown: string, groupSections = false, frontmatter: { editorPreview?: boolean; deferLargeImages?: boolean; measureDiagrams?: boolean; prioritizeLeadPhoto?: boolean } = {}) {
   const result = await (await processor).render(markdown, { frontmatter });
   const rendered = insertFormulas(result.code, result.metadata.frontmatter.formulas as string[] | undefined);
   const marker = `<!--${readingBreak}-->`;

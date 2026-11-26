@@ -13,6 +13,7 @@ import { testEditorPreview } from './editor-preview-browser.mjs';
 import { testScrollAndDockRules } from './scroll-and-dock-browser.mjs';
 import { testRevisions } from './revisions-browser.mjs';
 import { testMediaBatch } from './media-browser.mjs';
+import { testImageMotion } from './image-motion-browser.mjs';
 import { testLoginDesign, testSettingsDesign } from './forms-browser.mjs';
 import { testWidgetReservations } from './widget-reservation-browser.mjs';
 import { testDockSearch } from './dock-search-browser.mjs';
@@ -44,7 +45,16 @@ async function audit() {
   check(await page.locator('h1').count() === 1, 'single h1 required');
 }
 try {
-  if (process.env.SLORAY_TEST_SEARCH === 'only') {
+  if (process.env.SLORAY_TEST_MEDIA === 'only') {
+    await page.goto(origin + '/login');
+    await page.locator('input[name=email]').fill('admin@example.com');
+    await page.locator('input[name=password]').fill('a-test-only-password');
+    await page.getByRole('button',{name:'登录',exact:true}).click();
+    await page.waitForURL('**/admin/posts');
+    await testMediaBatch(page, origin, audit);
+    await testImageMotion(page, origin, audit);
+    check(mediaDiagnostics.every(text => !/X-Amz-Signature=|X-Amz-Credential=|test-secret|sensitive-message/.test(text)), 'signed URL or raw error body leaked');
+  } else if (process.env.SLORAY_TEST_SEARCH === 'only') {
     await testDockSearch(browser, origin, axeSource);
     await testSearchScopes(browser, origin, axeSource);
     await testChapterMotion(browser, origin);
@@ -178,9 +188,10 @@ try {
   check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'editor overflows mobile width');
   await page.setViewportSize({width:1280,height:720});
   await page.getByRole('button', {name:'打开媒体选择器',exact:true}).click();
+  await page.locator('[data-media-list][aria-busy]').waitFor({state:'detached'});
   await page.locator('#image-file').setInputFiles({name:'cover.png', mimeType:'image/png', buffer:fs.readFileSync(process.env.SLORAY_BROWSER_IMAGE)});
   const diagnosticStart = mediaDiagnostics.length;
-  const uploadPattern = '**/test/private/**';
+  const uploadPattern = '**/test-public/media/**';
   await page.route(uploadPattern, route => route.fulfill({status:403, contentType:'application/xml',
     headers:{'Access-Control-Allow-Origin':'*'},
     body:'<Error><Code>AccessDenied</Code><RequestId>test-storage-request</RequestId><Message>sensitive-message X-Amz-Signature=test-secret</Message></Error>'}));
@@ -188,31 +199,32 @@ try {
   await page.locator('[data-upload-status]').filter({hasText:'1 张上传失败'}).waitFor();
   check(await page.locator('[data-media-error]').isVisible(), 'HTTP failure details are hidden');
   let details = await page.locator('[data-media-error-details]').textContent();
-  check(details.includes('失败阶段：原图上传') && details.includes('存储请求编号：test-storage-request'), 'HTTP diagnostic fields missing');
+  check(details.includes('失败阶段：上传 正文') && details.includes('存储请求编号：test-storage-request'), 'HTTP diagnostic fields missing');
   await page.unroute(uploadPattern);
   await page.route(uploadPattern, route => route.abort('failed'));
-  await page.locator('[data-upload]').click();
-  await page.locator('[data-media-error-details]').filter({hasText:'原图上传连接失败'}).waitFor({state:'attached'});
+  await page.locator('[data-retry-uploads]').click();
+  await page.locator('[data-media-error-details]').filter({hasText:'成品上传连接失败'}).waitFor({state:'attached'});
   details = await page.locator('[data-media-error-details]').textContent();
   check(details.includes('HTTP 状态：0') && details.includes('本站 Origin：' + origin) && details.includes('CORS') && details.includes('if-none-match'), 'network/CORS diagnostic fields missing');
   await page.unroute(uploadPattern);
-  await page.route('**/api/v1/admin/media/presign', route => route.fulfill({status:403, contentType:'application/json',
+  await page.route('**/api/v1/admin/media/uploads', route => route.fulfill({status:403, contentType:'application/json',
     body:JSON.stringify({error:{code:'forbidden',message:'无权申请上传许可'}})}));
-  await page.locator('[data-upload]').click();
+  await page.locator('[data-retry-uploads]').click();
   await page.locator('[data-media-error-details]').filter({hasText:'申请上传许可：无权申请上传许可'}).waitFor({state:'attached'});
   details = await page.locator('[data-media-error-details]').textContent();
   check(details.includes('HTTP 状态：403') && details.includes('API 错误代码：forbidden'), 'API failure stage/status missing');
-  await page.unroute('**/api/v1/admin/media/presign');
+  await page.unroute('**/api/v1/admin/media/uploads');
   check(mediaDiagnostics.length - diagnosticStart === 3, 'failure diagnostics were not logged');
   check(mediaDiagnostics.every(text => !/X-Amz-Signature=|X-Amz-Credential=|test-secret|sensitive-message/.test(text)), 'signed URL or raw error body leaked');
   console.log('PASS 上传 HTTP/S3 错误与请求编号、网络/CORS 失败、API 失败阶段及诊断脱敏');
-  await page.locator('[data-upload]').click();
+  await page.locator('[data-retry-uploads]').click();
   await page.getByRole('button', {name:'设为封面',exact:true}).waitFor({state:'visible',timeout:70000});
   check(!await page.locator('[data-media-error]').isVisible(), 'retry retained stale failure details');
   const originalBody = await page.locator('#body').inputValue();
-  await page.locator('#image-alt').fill('封面 [示例]');
-  await page.getByRole('button', {name:'复制图片 Markdown',exact:true}).click();
-  await page.getByText('Markdown 图片链接已复制，返回正文粘贴即可。', {exact:true}).waitFor();
+  await page.locator('button.media-image').first().click();
+  await page.locator('[data-photo-alt]').fill('封面 [示例]');
+  await page.getByRole('button', {name:'复制 Markdown',exact:true}).click();
+  await page.getByText('已复制图片 Markdown。', {exact:true}).waitFor();
   const markdown = await page.evaluate(() => navigator.clipboard.readText());
   check(markdown.startsWith('![封面 \\[示例\\]](<') && markdown.endsWith('.webp>){width=400 height=200}'), 'clipboard is not escaped image Markdown with dimensions');
   check(await page.locator('#body').inputValue() === originalBody, 'copy action changed body');

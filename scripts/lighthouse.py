@@ -107,13 +107,15 @@ def seed_media(app, objects):
     config = json.loads(config_file.read_text())
     config.update({"s3": {"endpoint": objects.url, "bucket": "test", "region": "auto",
                           "access_key_id": "test-key", "secret_access_key": "test-secret"},
-                   "media_public_bucket": "test-public", "media_public_base_url": objects.url + "/test-public"})
+                   "media_public_bucket": "test-public", "media_public_base_url": objects.url + "/test-public",
+                   "media_client_uploads": False})
     config_file.write_text(json.dumps(config))
     time.sleep(2.2)  # The real API watches its deployment configuration.
 
     def chunk(kind, body):
         return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
 
+    ids = []
     for color in (b"\x33\x66\x99", b"\x99\x66\x33", b"\x33\x99\x66"):
         body = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 400, 200, 8, 2, 0, 0, 0))
                 + chunk(b"IDAT", zlib.compress((b"\0" + color * 400) * 200)) + chunk(b"IEND", b""))
@@ -125,14 +127,18 @@ def seed_media(app, objects):
             assert response.status == 200
         status, _, media = app.json("/api/v1/admin/media", "POST", {"upload_id": signed["upload_id"]})
         assert status == 201
+        ids.append(media["id"])
     subprocess.run([str(ROOT / "target/debug/sloray"), "worker", "--once"], env=app.env,
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     assert app.json(f"/api/v1/media/{media['id']}", cookie=False)[2]["ready"]
-    return media["id"]
+    config["media_client_uploads"] = True
+    config_file.write_text(json.dumps(config))
+    app.wait(lambda: app.json("/api/v1/admin/media/library")[2]["upload_enabled"])
+    return ids
 
 
 def seed(app, objects, theme_file=None):
-    cover_id = seed_media(app, objects)
+    gallery_first, gallery_second, cover_id = seed_media(app, objects)
     sample = (ROOT / "docs/markdown-sample.md").read_text()
     payload = {"slug": "lighthouse-sample", "title": "河岸观测手记", "summary": "夜鹭、河岸与一份可复核的观测记录。",
                "body_md": sample, "status": "published", "tags": ["观测"], "cover_media_id": cover_id}
@@ -142,6 +148,13 @@ def seed(app, objects, theme_file=None):
         status, _, post = app.json(f"/api/v1/admin/posts/{post['id']}", "PUT",
                                   payload | {"version": post["version"], "body_md": sample + "\n" * revision})
         assert status == 200
+    assert app.json("/api/v1/admin/posts", "POST", {
+        "slug": "lighthouse-gallery", "title": "河岸摄影相册", "summary": "沿河散步时拍下的两张照片。",
+        "status": "published", "body_md": (
+            f':::gallery[沿河散步]{{place="河岸"}}\n![远处的河畔](media:{gallery_first}){{focal-length="35 mm"}}\n'
+            f'![岸边的绿树](media:{gallery_second} "晚霞里的树影"){{aperture="f/2.8"}}\n:::'
+        ),
+    })[0] == 201
     status, _, page = app.json("/api/v1/admin/pages", "POST", {
         "slug": "reading", "title": "阅读指南", "summary": "完整 Markdown 阅读指南。", "body_md": sample,
         "status": "published", "show_in_nav": True, "nav_order": 1})
@@ -166,6 +179,8 @@ def seed(app, objects, theme_file=None):
         ("find-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
         ("comment-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
         ("image-lightbox-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
+        ("gallery", "/posts/lighthouse-gallery", 'class="article-gallery"', False, 200),
+        ("gallery-lightbox-open", "/posts/lighthouse-gallery", 'class="article-gallery"', False, 200),
         ("about", "/about", "关于", False, 200),
         ("page", "/reading", "阅读指南", False, 200),
         ("tag", "/tags/观测", "标签：观测", False, 200),
@@ -262,7 +277,7 @@ def main():
                                 "--chrome-flags=--headless --disable-dev-shm-usage", "--quiet",
                                 "--only-categories=performance,accessibility,best-practices,seo",
                                 "--output=json", "--output=html", f"--output-path={prefix}"]
-                            ui_state = name.removesuffix("-open") if name in ("search-open", "find-open", "comment-open", "image-lightbox-open") else None
+                            ui_state = name.removesuffix("-open") if name in ("search-open", "find-open", "comment-open", "image-lightbox-open", "gallery-lightbox-open") else None
                             if ui_state:
                                 command.append(f"--config-path={ROOT / 'scripts/lighthouse-ui-state.mjs'}")
                             if profile == "desktop":
@@ -292,7 +307,7 @@ def main():
                             if ui_state:
                                 state = json.loads(prefix.with_suffix(".state.json").read_text())
                                 expected = {"kind": ui_state, "phase": "open", "visible": True,
-                                            "modal": ui_state in ("comment", "image-lightbox")}
+                                            "modal": ui_state == "comment" or ui_state.endswith("lightbox")}
                                 if ui_state == "find":
                                     assert state.get("matches", 0) > 0, state
                                     expected["matches"] = state["matches"]

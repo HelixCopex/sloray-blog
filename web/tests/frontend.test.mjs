@@ -78,7 +78,15 @@ const headingsUrl = await compile('markdown', {
   "'./markdown-mermaid'": JSON.stringify(await compile('markdown-mermaid')),
 });
 const thumbnailsUrl = await compile('image-thumbnails');
-const imagesUrl = await compile('markdown-images', { "'./image-thumbnails'": JSON.stringify(thumbnailsUrl) });
+const photoMarkup = { "'./photo-markdown'": JSON.stringify(await compile('photo-markdown')) };
+const galleryUrl = await compile('markdown-gallery', photoMarkup);
+const imagesUrl = await compile('markdown-images', {
+  ...photoMarkup,
+  "'./image-thumbnails'": JSON.stringify(thumbnailsUrl),
+  "'./markdown-photo-frames'": JSON.stringify(await compile('markdown-photo-frames', {
+    ...photoMarkup, "'./image-thumbnails'": JSON.stringify(thumbnailsUrl), "'./api'": JSON.stringify(apiUrl),
+  })),
+});
 const markdown = await import(await compile('render-markdown', {
   "'./markdown-math'": JSON.stringify(await compile('markdown-math', {
     "'katex'": JSON.stringify(import.meta.resolve('katex')),
@@ -87,11 +95,36 @@ const markdown = await import(await compile('render-markdown', {
   "'./markdown-alerts'": JSON.stringify(await compile('markdown-alerts')),
   "'./markdown'": JSON.stringify(headingsUrl),
   "'./markdown-images'": JSON.stringify(imagesUrl),
+  "'./markdown-gallery'": JSON.stringify(galleryUrl),
   "'@astrojs/markdown-remark'": JSON.stringify(pathToFileURL(require.resolve('@astrojs/markdown-remark')).href),
   "'rehype-raw'": JSON.stringify(pathToFileURL(require.resolve('rehype-raw')).href),
   "'rehype-sanitize'": JSON.stringify(pathToFileURL(require.resolve('rehype-sanitize')).href),
 }));
 const upload = await import(await compile('media-upload', {"'./api'": JSON.stringify(apiUrl)}));
+
+test('gallery markers in code stay literal and album attributes use sanitized text', async () => {
+  const md = [
+    ':::gallery[京 <script>都]{place="京都"}',
+    '![照片](/photo.webp "浅 <em>蓝"){width=640 height=480 place="鸭川" camera="Camera \\"X\\""}',
+    '![危险](javascript:alert(1))',
+    ':::',
+    '',
+    '```markdown',
+    ':::gallery[示例]',
+    '![示例](/literal.webp)',
+    ':::',
+    '```',
+  ].join('\n');
+  const result = await markdown.renderEditorPreview(md);
+  assert.equal((result.code.match(/data-gallery=""/g) ?? []).length, 1);
+  assert.match(result.code, /<figcaption>浅 (?:&lt;|&#x3C;)em>蓝<\/figcaption>/);
+  assert.match(result.code, /<p class="article-gallery-title">京 (?:&lt;|&#x3C;)script>都<\/p>/);
+  assert.match(result.code, /鸭川/);
+  assert.match(result.code, /Camera "X"/);
+  assert.match(result.code, /危险（照片不可用）/);
+  assert.doesNotMatch(result.code, /(?:^|>)<script\b|src="javascript:/);
+  assert.deepEqual(result.images.map(({ url }) => url), ['/photo.webp']);
+});
 const diffUrl = await compile('revision-diff');
 const { lineDiff } = await import(diffUrl);
 const { revisionView } = await import(await compile('revision-view', {"'./revision-diff'": JSON.stringify(diffUrl)}));

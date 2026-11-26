@@ -59,8 +59,12 @@ fn identifier(payload: &serde_json::Value) -> Result<Uuid> {
         .ok_or_else(|| Error::Validation("任务媒体 ID 无效".into()))
 }
 
-pub async fn regenerate(db: &DatabaseConnection) -> Result<u64> {
-    query::exec(db,"INSERT INTO outbox(id,topic,payload) SELECT gen_random_uuid(),'media.generate',jsonb_build_object('id',id) FROM media WHERE deleted_at IS NULL",vec![]).await
+pub async fn regenerate(db: &DatabaseConnection, config: &Config) -> Result<u64> {
+    let storage = Storage::new(config)?;
+    storage.legacy_bucket().ok_or_else(|| {
+        Error::Validation("当前媒体成品请从备份恢复；重建旧媒体需配置私有原图桶".into())
+    })?;
+    query::exec(db,"INSERT INTO outbox(id,topic,payload) SELECT gen_random_uuid(),'media.generate',jsonb_build_object('id',id) FROM media WHERE deleted_at IS NULL AND renditions IS NULL",vec![]).await
 }
 
 async fn generate<C: ConnectionTrait>(
@@ -72,7 +76,7 @@ async fn generate<C: ConnectionTrait>(
     // 生成任务与删除同步串行化；避免删除完成后另一个 worker 重新创建公开对象。
     let Some(row) = query::one::<Row, _>(
         db,
-        "SELECT * FROM media WHERE id=$1 AND deleted_at IS NULL FOR UPDATE",
+        "SELECT * FROM media WHERE id=$1 AND deleted_at IS NULL AND renditions IS NULL FOR UPDATE",
         vec![id.into()],
     )
     .await?
@@ -81,7 +85,12 @@ async fn generate<C: ConnectionTrait>(
     };
     let storage = Storage::new(config)?;
     let bytes = storage
-        .read(&row.object_key, MAX_BYTES as usize, false)
+        .read(
+            storage.legacy_bucket().ok_or(Error::Disabled)?,
+            &row.object_key,
+            MAX_BYTES as usize,
+            false,
+        )
         .await?;
     if bytes.len() as i64 != row.size_bytes || Sha256::digest(&bytes).as_slice() != row.sha256 {
         return Err(Error::Validation("原图 SHA-256 或大小校验失败".into()));
@@ -138,14 +147,40 @@ async fn generate<C: ConnectionTrait>(
 
 async fn delete(config: &Config, payload: &serde_json::Value) -> Result<()> {
     let id = identifier(payload)?;
+    let storage = Storage::new(config)?;
+    let keys = if let Some(keys) = payload.get("rendition_keys") {
+        let keys: Vec<String> = serde_json::from_value(keys.clone()).map_err(anyhow::Error::new)?;
+        let prefix = format!("media/{id}/v2/");
+        if !keys.iter().all(|key| key.starts_with(&prefix)) {
+            return Err(Error::Validation("成品路径无效".into()));
+        }
+        keys
+    } else {
+        legacy_delete_keys(&storage, id, payload).await?
+    };
+    let mut urls = Vec::new();
+    for key in keys {
+        storage.remove_variant(&key).await?;
+        if let Some(url) = storage::url(config, &key) {
+            urls.push(url);
+        }
+    }
+    purge(config, &serde_json::json!({"urls":urls})).await
+}
+
+async fn legacy_delete_keys(
+    storage: &Storage,
+    id: Uuid,
+    payload: &serde_json::Value,
+) -> Result<Vec<String>> {
     let key = payload
         .get("key")
         .and_then(|v| v.as_str())
         .filter(|s| s.starts_with("private/"))
         .ok_or_else(|| Error::Validation("原图路径无效".into()))?;
-    let storage = Storage::new(config)?;
-    storage.remove(key).await?;
-    let mut urls = vec![];
+    if let Some(bucket) = storage.legacy_bucket() {
+        storage.remove_from(bucket, key).await?;
+    }
     // 删除所有已生成尺寸（包括小图）由任务携带的宽度补充。
     let mut widths = storage::WIDTHS.to_vec();
     if let Some(width) = payload
@@ -155,14 +190,10 @@ async fn delete(config: &Config, payload: &serde_json::Value) -> Result<()> {
     {
         widths.push(width as i32);
     }
-    for width in widths {
-        let key = storage::variant_key(id, width);
-        storage.remove_variant(&key).await?;
-        if let Some(url) = storage::url(config, &key) {
-            urls.push(url);
-        }
-    }
-    purge(config, &serde_json::json!({"urls":urls})).await
+    Ok(widths
+        .into_iter()
+        .map(|width| storage::variant_key(id, width))
+        .collect())
 }
 
 async fn purge(config: &Config, payload: &serde_json::Value) -> Result<()> {

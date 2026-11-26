@@ -29,9 +29,9 @@ pub(crate) enum Command {
     RebuildStats,
     /// 从文章原文全量重建中文全文检索索引。
     RebuildSearch,
-    /// 重新投递所有未删除媒体的派生图任务。
+    /// 从仍配置的旧私有原图桶重新投递旧媒体的派生图任务。
     RebuildMedia,
-    /// 列出超过 24h 的孤儿原图；--apply 才执行对象删除。
+    /// 列出超过保留期的未登记成品和旧原图；--apply 才执行对象删除。
     MediaGc {
         #[arg(long)]
         apply: bool,

@@ -11,8 +11,8 @@
 |---|---|---|---|
 | 站点标识 | `site_name`、`favicon_url`、隐藏 `version` | 否 | 独立保存到 Postgres；版本过期返回 409；通过 outbox 清理页面缓存 |
 | 公开地址 | `site_url` | 是 | 保存 `public_site_url`；后续 SSR 的 canonical、RSS、sitemap 和 JSON-LD 读取运行时值 |
-| 私有对象存储 | `s3_endpoint`、`s3_region`、`s3_bucket`、`s3_access_key_id`、`s3_secret_access_key` | 是 | 保存 S3 配置；用于预签名上传和原图处理；公开字段全部清空且未提供新密钥时移除 S3 配置 |
-| 公开媒体 | `media_public_base_url`、`media_public_bucket` | 否 | 保存派生图公开地址与桶；公开桶不能和原图桶相同 |
+| 对象存储 | `s3_endpoint`、`s3_region`、`s3_access_key_id`、`s3_secret_access_key`，以及可选的旧 `s3_bucket` | 安装页可更新部署配置 | 用于签发和验证成品上传，旧桶字段供升级使用 |
+| 公开媒体 | `media_public_base_url`、`media_public_bucket` | 是 | 公开媒体域名与上传成品的桶 |
 | CDN 清理 | `cloudflare_zone_id`、`cloudflare_api_token`、`clear_cdn` | 否 | 保存清理配置；勾选移除同时清空 zone/token |
 | 数据库 | `db_url` | 是 | 留空保留；新值先校验、探测和迁移，通过后原子落盘并切换连接 |
 

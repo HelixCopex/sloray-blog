@@ -32,6 +32,7 @@ export default defineConfig({
     },
   }],
   vite: {
+    worker: { format: 'es' },
     server: { proxy: {
       '/api': devApi, '/login': devApi, '/logout': devApi, '/setup': devApi,
       '/healthz': devApi, '/readyz': devApi,

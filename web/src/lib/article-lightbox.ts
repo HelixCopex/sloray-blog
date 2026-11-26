@@ -9,6 +9,7 @@ interface SourcePicture {
   thumbnail: () => DOMRect;
   radius: string;
 }
+interface Entry { image: HTMLImageElement; trigger: HTMLElement }
 
 function rememberSource(image: HTMLImageElement, parent: HTMLElement): SourcePicture {
   const initial = parent.getBoundingClientRect();
@@ -57,13 +58,21 @@ class ArticleLightbox extends HTMLElement {
     const dialog = this.querySelector('dialog')!;
     const stage = dialog.querySelector<HTMLElement>('.article-lightbox-stage')!;
     const tools = dialog.querySelector<HTMLElement>('[data-lightbox-tools]')!;
+    const galleryNav = dialog.querySelector<HTMLElement>('[data-lightbox-gallery]')!;
+    const previous = galleryNav.querySelector<HTMLButtonElement>('[data-lightbox-previous]')!;
+    const next = galleryNav.querySelector<HTMLButtonElement>('[data-lightbox-next]')!;
+    const position = galleryNav.querySelector<HTMLElement>('[data-lightbox-position]')!;
+    const info = dialog.querySelector<HTMLDetailsElement>('[data-lightbox-info]')!;
+    const description = info.querySelector<HTMLElement>('[data-lightbox-description]')!;
     const controller = new AbortController();
     const { signal } = controller;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const gestures = bindLightboxGestures(stage, tools, signal);
     const toolMotion = bindLightboxToolMotion(tools, reduced);
     const triggers = new Map<HTMLElement, HTMLButtonElement>();
-    let source: SourcePicture | undefined, opener: HTMLButtonElement | undefined;
+    const groups = new Map<Element, Entry[]>();
+    let group: Entry[] | undefined, index = -1;
+    let source: SourcePicture | undefined, opener: HTMLElement | undefined;
     let original: HTMLImageElement | undefined;
     let error: HTMLElement | undefined;
     let motion: Animation | undefined, mask: Animation | undefined, scrim: Animation | undefined;
@@ -82,11 +91,18 @@ class ArticleLightbox extends HTMLElement {
       const current = source;
       const src = current?.image.dataset.fullImageSrc;
       if (!src || original || !dialog.open || closing) return;
+      const candidates = current.image.dataset.fullImageSrcset;
+      if (!candidates && current.image.complete && URL.canParse(src, location.href)
+        && current.image.currentSrc === new URL(src, location.href).href) return;
       const full = original = new Image();
       full.alt = current.image.alt;
       full.decoding = 'async';
       full.referrerPolicy = current.image.referrerPolicy;
       stage.setAttribute('aria-busy', 'true');
+      if (candidates) {
+        full.sizes = `${Math.ceil(Math.min(stage.clientWidth, stage.clientHeight * ratio))}px`;
+        full.srcset = candidates;
+      }
       full.src = src;
       try {
         await full.decode();
@@ -107,10 +123,20 @@ class ArticleLightbox extends HTMLElement {
       original = undefined;
       if (full.parentElement === stage && source) moveImage(source.image, stage, full);
       full.remove();
+      full.removeAttribute('srcset');
       full.removeAttribute('src');
       error?.remove();
       error = undefined;
       stage.removeAttribute('aria-busy');
+    }
+
+    function returnSource() {
+      if (!source) return;
+      const { image, home } = source;
+      if (home.parentElement) moveImage(image, home.parentElement, home);
+      else image.remove();
+      home.remove();
+      source = undefined;
     }
 
     function settle(restoreFocus = true) {
@@ -119,14 +145,11 @@ class ArticleLightbox extends HTMLElement {
       gestures.setActive(false);
       toolMotion.stop();
       restoreThumbnail();
-      if (source) {
-        const { image, home } = source;
-        if (home.parentElement) moveImage(image, home.parentElement, home);
-        else image.remove();
-        home.remove();
-      }
+      returnSource();
       if (dialog.open) dialog.close();
-      source = undefined;
+      group = undefined;
+      index = -1;
+      description.replaceChildren();
       closing = false;
       if (restoreFocus && opener?.checkVisibility()) opener.focus({ preventScroll: true });
       opener = undefined;
@@ -154,16 +177,17 @@ class ArticleLightbox extends HTMLElement {
       transition.onfinish = () => { if (motion === transition) settle(); };
     }
 
-    function show(image: HTMLImageElement, trigger: HTMLButtonElement) {
-      const parent = image.parentElement;
-      if (!parent || dialog.open || !image.naturalWidth || !image.naturalHeight || document.querySelector('dialog:modal')) return;
-      source = rememberSource(image, parent);
-      opener = trigger;
-      const thumbnail = source.thumbnail();
-      ratio = image.dataset.fullImageSrc
-        ? Number(image.getAttribute('width')) / Number(image.getAttribute('height'))
-        : image.naturalWidth / image.naturalHeight;
+    function stageImage({ image, trigger }: Entry, parent: HTMLElement) {
+      const picture = rememberSource(image, parent);
+      source = picture;
+      const proportions = Number(image.getAttribute('width')) / Number(image.getAttribute('height'));
+      const natural = image.naturalWidth / image.naturalHeight;
+      ratio = (image.dataset.fullImageSrc && Number.isFinite(proportions) && proportions > 0 ? proportions : natural)
+        || (parent.offsetHeight ? parent.offsetWidth / parent.offsetHeight : 1) || 1;
       stage.style.setProperty('--lightbox-ratio', String(ratio));
+      const label = image.alt.trim() || '图片';
+      stage.setAttribute('aria-label', label);
+      for (const property of ['--image-placeholder-top', '--image-placeholder-bottom', '--image-surface']) stage.style.removeProperty(property);
       if (image.hasAttribute('data-image-preview')) {
         const originalStyle = getComputedStyle(parent);
         for (const property of ['--image-placeholder-top', '--image-placeholder-bottom', '--image-surface']) {
@@ -171,19 +195,62 @@ class ArticleLightbox extends HTMLElement {
         }
       }
       moveImage(image, stage);
+      const figure = trigger.closest('figure.gallery-photo');
+      const metadata = figure?.querySelector('[data-photo-info]');
+      const caption = figure?.querySelector('figcaption');
+      info.hidden = !metadata && !caption;
+      description.replaceChildren(...[caption, metadata].flatMap(node => {
+        if (!node) return [];
+        if (node === caption) { const p = document.createElement('p'); p.textContent = node.textContent; return [p]; }
+        return [node.cloneNode(true)];
+      }));
+      galleryNav.hidden = !group || group.length < 2;
+      position.textContent = galleryNav.hidden ? '' : `第 ${index + 1} 张，共 ${group!.length} 张`;
+      previous.setAttribute('aria-disabled', String(index <= 0));
+      next.setAttribute('aria-disabled', String(index >= (group?.length ?? 1) - 1));
+      return picture;
+    }
+
+    function show(image: HTMLImageElement, trigger: HTMLElement, album?: Entry[]) {
+      const parent = image.parentElement;
+      if (!parent || dialog.open || document.querySelector('dialog:modal')) return false;
+      if ((!image.naturalWidth || !image.naturalHeight) && !trigger.hasAttribute('data-gallery-open')) return false;
+      group = album;
+      index = album?.findIndex(entry => entry.trigger === trigger) ?? -1;
+      info.open = false;
+      opener = trigger;
+      const picture = stageImage({ image, trigger }, parent);
+      const thumbnail = picture.thumbnail();
       tools.inert = false;
       dialog.showModal();
       toolMotion.appear();
       const viewport = stage.getBoundingClientRect();
       const fullscreen = image.getBoundingClientRect();
-      if (reduced.matches) { void showOriginal(); return; }
-      animate(image, { bounds: containedPicture(thumbnail, ratio), clip: clipPicture(thumbnail, viewport, source.radius) },
+      if (reduced.matches || !thumbnail.width || !thumbnail.height) void showOriginal();
+      else animate(image, { bounds: containedPicture(thumbnail, ratio), clip: clipPicture(thumbnail, viewport, picture.radius) },
         { bounds: fullscreen, clip: clipPicture(fullscreen, viewport) }, 0);
+      return true;
+    }
+
+    function turn(offset: number, focusStage = false) {
+      const entry = group?.[index + offset];
+      const parent = entry?.image.parentElement;
+      if (!entry || !parent || !dialog.open || closing) return;
+      clearMotion();
+      restoreThumbnail();
+      returnSource();
+      gestures.setActive(false);
+      index += offset;
+      stageImage(entry, parent);
+      if (focusStage) stage.focus({ preventScroll: true });
+      void showOriginal();
     }
 
     function dismiss(immediate = false) {
       if (!dialog.open || !source) return;
-      const skipMotion = immediate || closing || stage.hasAttribute('aria-busy') || reduced.matches || !source.home.parentElement?.checkVisibility();
+      const skipMotion = immediate || closing || stage.hasAttribute('aria-busy') || reduced.matches
+        || !!group && source.home.parentElement?.closest('a[data-gallery-open]') !== opener
+        || !source.home.parentElement?.checkVisibility();
       closing = true;
       toolMotion.disappear(skipMotion);
       if (skipMotion) { settle(); return; }
@@ -206,6 +273,17 @@ class ArticleLightbox extends HTMLElement {
       const image = frame.querySelector('img');
       if (!image) continue;
       const link = frame.closest('a[href]');
+      if (link instanceof HTMLAnchorElement && link.hasAttribute('data-gallery-open')) {
+        const gallery = link.closest('[data-gallery]');
+        const album = gallery && (groups.get(gallery) ?? []);
+        if (gallery && album) { album.push({ image, trigger: link }); groups.set(gallery, album); }
+        link.setAttribute('aria-haspopup', 'dialog');
+        link.addEventListener('click', event => {
+          if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+          if (show(image, link, album || undefined)) event.preventDefault();
+        }, { signal });
+        continue;
+      }
       const trigger = document.createElement('button');
       trigger.type = 'button';
       trigger.dataset.lightboxTrigger = '';
@@ -232,7 +310,19 @@ class ArticleLightbox extends HTMLElement {
       if (event.target.closest('[data-lightbox-capture]')) {
         if (motion) settle();
         gestures.setActive(!gestures.active, true);
-      } else if (event.target.closest('[data-lightbox-close]') || (!tools.contains(event.target) && !gestures.active)) dismiss();
+        stage.setAttribute('aria-label', gestures.active
+          ? '图片。用加减键缩放，方向键平移，0 键复位。' : source?.image.alt || '图片');
+      } else if (event.target.closest('[data-lightbox-close]')) dismiss();
+      else if (!tools.contains(event.target) && !galleryNav.contains(event.target) && !info.contains(event.target) && !gestures.active) dismiss();
+    }, { signal });
+    previous.addEventListener('click', () => turn(-1), { signal });
+    next.addEventListener('click', () => turn(1), { signal });
+    dialog.addEventListener('keydown', event => {
+      if (!group || gestures.active || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.defaultPrevented) return;
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault();
+        turn(event.key === 'ArrowLeft' ? -1 : 1, true);
+      }
     }, { signal });
     dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(!!motion); }, { signal });
     dialog.addEventListener('dragstart', event => event.preventDefault(), { signal });

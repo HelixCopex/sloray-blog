@@ -18,7 +18,9 @@ let headings: { depth: number; slug: string; text: string }[] = [];
 try {
   post = await serverGet<Post>(`/posts/${encodeURIComponent(Astro.params.slug ?? '')}`);
   // Custom themes can use direct-child selectors on Markdown elements.
-  ({ code: content, headings } = await renderArticle(post.body_md, !Astro.locals.theme?.css?.trim(), { deferLargeImages: true }));
+  ({ code: content, headings } = await renderArticle(post.body_md, !Astro.locals.theme?.css?.trim(), {
+    deferLargeImages: true, prioritizeLeadPhoto: !post.cover_media_id,
+  }));
   Astro.response.headers.set('Cache-Control', 'public, no-cache');
 } catch (error) {
   post = undefined;

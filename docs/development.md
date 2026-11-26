@@ -173,8 +173,8 @@ Astro dev 的 `/api`、`/login`、`/logout`、`/setup` 与探针请求代理到 
 SLORAY_CONFIG_FILE="$PWD/.dev-cache/runtime/config.json" cargo run --locked --bin sloray -- worker
 ```
 
-worker 负责定时发布、媒体派生和 outbox；完成初始化后启动，使用与 serve 完全相同的配置路径。
-仅运行 serve 不会执行这些任务：原图可成功进入私有桶，但不会生成公开 WebP。
+worker 负责定时发布、对象删除与 CDN 清理，以及升级期间的旧图片派生。完成初始化后启动，
+使用与 serve 完全相同的配置路径。浏览器直传的成品通过 API 登记后即可使用。
 关闭开发环境时在三个终端按 Ctrl+C，再执行 `./scripts/dev-db.sh stop`。
 Astro 7 若被显式或代理工具以后台方式启动，在 web 使用
 `pnpm exec astro dev status`、`pnpm exec astro dev logs` 和 `pnpm exec astro dev stop` 管理。
@@ -247,7 +247,7 @@ SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" \
 
 `lighthouse.py` 使用 Lighthouse 13.6.0 和 Playwright Chromium，依次审计生产构建的手机、桌面页面。
 每份报告使用新 SSR 进程和冷浏览器，保留默认网络/CPU 模拟；不要同时运行构建或其它浏览器测试。
-审计清单包含 `search-open`、`find-open` 与 `comment-open`。脚本点击真实入口，记录 `.state.json` 验证展开状态后再检查无障碍，文内查找还会验证正文匹配数。它在隔离库创建带封面的完整 Markdown、五份修订、页面、评论、作者、主题和媒体，
+审计清单包含搜索、文内查找、评论、单图灯箱和相册灯箱的展开状态。脚本点击真实入口，记录 `.state.json` 验证展开状态后再检查无障碍，文内查找还会验证正文匹配数。它在隔离库创建带封面的 Markdown、相册、五份修订、页面、评论、作者、主题和媒体，
 通过正常安装生成的会话审计真实后台，结束后删除测试库。开发库内容不会改动。
 `--theme /绝对路径/主题包.json` 可在测试库启用导出的当前主题；`--pages article post-edit themes`
 和 `--profiles mobile --runs 3` 可复测重点页面。
@@ -274,6 +274,7 @@ worker 自动生成 WebP、停止后释放端口及重复启动保留已启用�
 另外的独立 SSR、浏览器、恢复测试与实际结果见 [verification.md](verification.md)。
 页面测试覆盖管理员权限、CSRF、版本、发布与撤回、导航、sitemap 和预览清洗；
 浏览器测试覆盖媒体选择器上传/复用/剪贴板、Markdown 预览和后台页面操作。使用说明见 [管理后台](admin.md)。
+仅复测媒体和相册时，可设置 `SLORAY_TEST_MEDIA=only` 运行 `scripts/smoke-browser.py`。
 
 ## 6. 常见错误
 

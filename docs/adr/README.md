@@ -60,6 +60,7 @@
 | [0051](0051-inline-article-thumbnails.md) | 在图片 Markdown 后提供单图缩略图操作 | 已接受 |
 | [0052](0052-explicit-lightbox-gestures.md) | 灯箱的缩放与平移由访客显式开启 | 已接受 |
 | [0053](0053-mermaid-placeholder-dimensions.md) | 从 Mermaid 成图计算占位尺寸 | 已接受 |
+| [0054](0054-browser-rendered-media-and-galleries.md) | 摄影成品直传与 Markdown 相册 | 已接受 |
 
 配套文档：[deployment.md](../deployment.md)（部署手册）、
 [search.md](../search.md)（检索设计）、[media.md](../media.md)（媒体设计）。

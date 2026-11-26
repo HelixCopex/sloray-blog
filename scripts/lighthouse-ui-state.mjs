@@ -8,10 +8,11 @@ class UiAccessibility extends Accessibility {
   async startInstrumentation({driver}) {
     await driver.executionContext.evaluateOnNewDocument(kind => {
       document.addEventListener('DOMContentLoaded', async () => {
-        if (kind === 'image-lightbox') {
+        if (kind.endsWith('lightbox')) {
           await customElements.whenDefined('article-lightbox');
           for (let attempt = 0; attempt < 100; attempt++) {
-            const button = document.querySelector('.reading-header [data-lightbox-trigger]:not([hidden])');
+            const button = document.querySelector(kind === 'gallery-lightbox' ? '[data-gallery] [data-gallery-open]' :
+              '.reading-header [data-lightbox-trigger]:not([hidden])');
             if (button?.checkVisibility()) { button.click(); return; }
             await new Promise(resolve => setTimeout(resolve, 50));
           }
@@ -32,10 +33,11 @@ class UiAccessibility extends Accessibility {
   async getArtifact(context) {
     const state = await context.driver.executionContext.evaluate(async kind => {
       for (let attempt=0;attempt<100;attempt++) {
-        if (kind === 'image-lightbox') {
+        if (kind.endsWith('lightbox')) {
           const modal = document.querySelector('.article-lightbox-dialog:modal');
           const picture = modal?.querySelector('img');
-          if (picture?.complete && picture.naturalWidth && !picture.getAnimations().length) return {kind,phase:'open',visible:true,modal:true};
+          if (picture?.complete && picture.naturalWidth && !picture.getAnimations().length
+            && (kind !== 'gallery-lightbox' || modal.querySelector('[data-lightbox-gallery]:not([hidden])'))) return {kind,phase:'open',visible:true,modal:true};
           await new Promise(resolve => setTimeout(resolve, 50));
           continue;
         }
@@ -48,7 +50,7 @@ class UiAccessibility extends Accessibility {
       }
       throw new Error(`Lighthouse 未能打开 ${kind}，不得使用普通正文评分替代展开状态`);
     }, {args:[process.env.SLORAY_LIGHTHOUSE_UI_STATE],useIsolation:false});
-    if (state.modal !== ['comment', 'image-lightbox'].includes(state.kind)) throw new Error('UI 模态状态与预期不符');
+    if (state.modal !== (state.kind === 'comment' || state.kind.endsWith('lightbox'))) throw new Error('UI 模态状态与预期不符');
     await fs.writeFile(process.env.SLORAY_LIGHTHOUSE_UI_STATE_OUTPUT, JSON.stringify(state,null,2)+'\n');
     return super.getArtifact(context);
   }

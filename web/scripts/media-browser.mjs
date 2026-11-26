@@ -1,118 +1,283 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 
-// Different original hashes with the same deterministic fixture pixels.
-function variant(png, label) {
-  const type = Buffer.from('tEXt'), data = Buffer.from(`batch\0${label}`);
-  const body = Buffer.concat([type, data]);
-  let crc = 0xffffffff;
-  for (const byte of body) {
-    crc ^= byte;
-    for (let bit = 0; bit < 8; bit++) crc = crc >>> 1 ^ (crc & 1 ? 0xedb88320 : 0);
+const permitPath = '**/api/v1/admin/media/uploads';
+const completePath = /\/api\/v1\/admin\/media\/uploads\/[0-9a-f-]+$/;
+const objectPath = /\/test-public\/media\/[\da-f-]+\/v2\/[^/]+\.webp/;
+const waitFor = (page, selector, state) => page.locator(selector).waitFor({ state, timeout: 30_000 });
+
+async function fixtures(page) {
+  const png = fs.readFileSync(process.env.SLORAY_BROWSER_IMAGE);
+  const photos = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 2600; canvas.height = 1600;
+    const context = canvas.getContext('2d', { colorSpace: 'display-p3' });
+    const gradient = context.createLinearGradient(0, 0, canvas.width, canvas.height);
+    gradient.addColorStop(0, 'color(display-p3 .08 .10 .20)');
+    gradient.addColorStop(1, 'color(display-p3 .68 .30 .19)');
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = 'color(display-p3 .55 .32 .23)';
+    context.fillRect(0, 0, 700, 500);
+    for (let x = 200; x < 2300; x += 46) {
+      context.strokeStyle = x % 3 ? '#523929' : '#b4a99a';
+      context.lineWidth = 1 + x % 8;
+      context.beginPath(); context.moveTo(x, 700); context.lineTo(x + 130, 1560); context.stroke();
+    }
+    const bytes = type => new Promise(resolve => canvas.toBlob(async blob => resolve(Array.from(new Uint8Array(await blob.arrayBuffer()))), type, .94));
+    return {
+      jpeg: await bytes('image/jpeg'), p3: await bytes('image/png'),
+      reference: [...context.getImageData(160, 160, 1, 1, { colorSpace: 'srgb' }).data.slice(0, 3)],
+    };
+  });
+  // A camera model and Orientation=6 in a normal Exif APP1 of the JPEG.
+  const camera = Buffer.from('Test Camera\0');
+  const tiff = Buffer.alloc(38 + camera.length);
+  tiff.write('II', 0); tiff.writeUInt16LE(42, 2); tiff.writeUInt32LE(8, 4); tiff.writeUInt16LE(2, 8);
+  tiff.writeUInt16LE(0x0110, 10); tiff.writeUInt16LE(2, 12); tiff.writeUInt32LE(camera.length, 14); tiff.writeUInt32LE(38, 18);
+  tiff.writeUInt16LE(0x0112, 22); tiff.writeUInt16LE(3, 24); tiff.writeUInt32LE(1, 26); tiff.writeUInt16LE(6, 30);
+  camera.copy(tiff, 38);
+  const exif = Buffer.concat([Buffer.from([0xff, 0xe1, 0, 0]), Buffer.from('Exif\0\0'), tiff]);
+  exif.writeUInt16BE(exif.length - 2, 2);
+  const jpeg = Buffer.from(photos.jpeg);
+  return {
+    small: { name: '小幅.png', mimeType: 'image/png', buffer: png },
+    portrait: { name: '竖幅.jpg', mimeType: 'image/jpeg', buffer: Buffer.concat([jpeg.subarray(0, 2), exif, jpeg.subarray(2)]) },
+    p3: { name: '广色域.png', mimeType: 'image/png', buffer: Buffer.from(photos.p3) },
+    reference: photos.reference,
+  };
+}
+
+async function requestPost(page, origin, edit, body, version) {
+  const session = await (await page.request.get(origin + '/api/v1/auth/session')).json();
+  const payload = { slug: 'album-browser', title: '摄影相册浏览器检查', status: 'published', body_md: body, version };
+  const response = await page.request.fetch(origin + '/api/v1/admin/posts' + (edit ? '/' + edit : ''), {
+    method: edit ? 'PUT' : 'POST', data: payload, headers: { 'x-csrf-token': session.csrf_token },
+  });
+  assert.ok(response.ok(), await response.text());
+  return response.json();
+}
+
+async function testGallery(page, origin, audit, portrait, wide, other) {
+  await page.goto(origin + '/admin/posts/new');
+  const body = page.locator('#body');
+  const text = '相册上方的文字。\n\n相册下方的文字。';
+  await body.fill(text);
+  await body.evaluate(node => node.setSelectionRange(9, 9));
+  const open = page.getByRole('button', { name: '打开媒体选择器', exact: true });
+  const dialog = page.locator('#media-picker');
+  await open.click();
+  const tile = id => dialog.locator(`li[data-id="${id}"] .media-image`);
+  await tile(portrait.id).click();
+  await tile(wide.id).click();
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  assert.equal(await body.inputValue(), text);
+  await open.click();
+  const selected = dialog.locator('[data-selected-photos] > li');
+  assert.equal(await selected.count(), 2);
+  const up = selected.nth(1).getByRole('button', { name: '上移', exact: true });
+  await up.focus(); await up.press('Enter');
+  assert.equal(await tile(wide.id).getAttribute('data-order'), '1');
+  await selected.nth(0).locator('[data-photo-alt]').fill('天色渐暗与枝条');
+  await selected.nth(1).locator('[data-photo-alt]').fill('竖幅照片');
+  await selected.nth(1).locator('[data-photo-caption]').fill('光与「影」');
+  await selected.nth(1).locator('[data-photo-place]').fill('鸭川');
+  await selected.nth(1).getByText('拍摄参数', { exact: true }).click();
+  await selected.nth(1).locator('[data-publish-photo]').check();
+  assert.equal(await selected.nth(1).locator('[data-photo-field=camera]').inputValue(), 'Test Camera');
+  await selected.nth(1).locator('[data-photo-field=focal_length]').fill('35 mm');
+  await dialog.locator('[data-gallery-title]').fill('雨后的京都');
+  await dialog.locator('[data-gallery-place]').fill('京都');
+  await audit();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await audit();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'picker overflows on mobile');
+  await dialog.getByRole('button', { name: '插入相册', exact: true }).click();
+  await dialog.waitFor({ state: 'hidden' });
+  const inserted = await body.inputValue();
+  assert.match(inserted, /^相册上方的文字。\n\n:::gallery\[雨后的京都\]\{place="京都"\}/);
+  assert.ok(inserted.includes(`media:${portrait.id} "光与「影」"){place="鸭川" camera="Test Camera" focal-length="35 mm"}`));
+  assert.ok(inserted.indexOf(wide.id) < inserted.indexOf(portrait.id));
+  await page.locator('[data-markdown-preview] .article-gallery-grid > li').first().waitFor();
+  await body.press('Control+z');
+  assert.equal(await body.inputValue(), text, 'insertion is a single undoable edit');
+
+  const passthrough = wide.variants[0].url;
+  const mixed = inserted.replace(/\n:::\n/, `\n![图床全景](<${passthrough}>){width=3000 height=500 place="桥上"}\n![已经移除](media:00000000-0000-0000-0000-000000000000)\n:::\n`);
+  const post = await requestPost(page, origin, undefined, mixed);
+  const path = origin + '/posts/album-browser';
+  const requests = [];
+  const record = request => { requests.push(request.url()); };
+  page.on('request', record);
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    requests.length = 0;
+    await page.goto(path);
+    const photos = page.locator('.article-gallery-grid > li');
+    assert.equal(await photos.count(), 4);
+    const first = photos.first().locator('img');
+    await first.scrollIntoViewIfNeeded();
+    await first.evaluate(image => image.decode());
+    const selectedUrl = await first.evaluate(image => image.currentSrc);
+    assert.match(selectedUrl, /\/v2\/display-\d+\.webp$/);
+    const grid = await photos.first().locator('..').evaluate(node => getComputedStyle(node).gridTemplateColumns.trim().split(/\s+/).length);
+    assert.equal(grid, width === 390 ? 1 : 3);
+    assert.ok(!requests.some(url => /\/detail-|webp_enc|media-encode\.worker/.test(url)), 'gallery loaded detail or codec before interaction');
+    assert.match(await photos.last().textContent(), /已经移除/);
+    const link = photos.first().getByRole('link');
+    await link.focus(); await link.press('Enter');
+    const modal = page.locator('.article-lightbox-dialog');
+    await modal.waitFor();
+    await page.waitForFunction(() => document.querySelector('.article-lightbox-stage img')?.currentSrc.includes('/detail-'));
+    assert.ok(requests.some(url => url.includes(wide.id) && url.includes('/detail-')));
+    assert.ok(!requests.some(url => url.includes(portrait.id) && url.includes('/detail-')));
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => document.querySelector('[data-lightbox-position]')?.textContent?.includes('第 2 张'));
+    await page.getByText('拍摄信息', { exact: true }).filter({ visible: true }).last().click();
+    assert.ok(await modal.getByText('Test Camera', { exact: true }).isVisible());
+    await modal.getByRole('button', { name: '缩放与拖拽' }).click();
+    await page.keyboard.press('ArrowLeft');
+    assert.match(await modal.locator('[data-lightbox-position]').textContent(), /第 2 张/);
+    await page.keyboard.press('Escape');
+    await modal.waitFor({ state: 'hidden' });
+    assert.equal(await link.evaluate(node => document.activeElement === node), true);
+    await audit();
+    console.log(`PASS ${width}px 相册选中 ${selectedUrl.split('/').at(-1)}，组内灯箱单图按需加载，键盘和 axe`);
   }
-  const size = Buffer.alloc(4), checksum = Buffer.alloc(4);
-  size.writeUInt32BE(data.length); checksum.writeUInt32BE((crc ^ 0xffffffff) >>> 0);
-  return Buffer.concat([png.subarray(0, -12), size, body, checksum, png.subarray(-12)]);
+  page.off('request', record);
+  const textOnly = await page.context().browser().newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
+  try {
+    const reader = await textOnly.newPage();
+    await reader.goto(path);
+    assert.match(await reader.locator('.gallery-photo-link').first().getAttribute('href'), /\/detail-/);
+    await reader.locator('.gallery-photo-link img').first().waitFor();
+    assert.ok(await reader.locator('.gallery-photo-link img').first().evaluate(image => image.decode().then(() => image.naturalWidth > 0)));
+    const camera = reader.locator('.gallery-photo-info').nth(1);
+    await camera.locator('summary').click();
+    assert.ok(await camera.getByText('Test Camera', { exact: true }).isVisible());
+  } finally { await textOnly.close(); }
+  await requestPost(page, origin, post.id, '换一版正文', post.version);
+  await page.goto(origin + '/admin/posts/' + post.id);
+  await page.locator('[data-revision-restore]').last().click();
+  await page.locator('[data-markdown-preview] .article-gallery').waitFor();
+  assert.equal(await page.locator('#body').inputValue(), mixed);
+  assert.ok(other.ready);
+  console.log('PASS 选片重开保留、键盘调序、光标插入与单次撤销、混排、无脚本阅读及恢复相册修订');
 }
 
 export async function testMediaBatch(page, origin, audit) {
+  const viewport = page.viewportSize();
   await page.goto(origin + '/admin/media');
-  await page.locator('[data-media-picker][data-bound=true]').waitFor();
-  assert.equal(await page.locator('#image-file').getAttribute('multiple'), '');
+  await waitFor(page, '[data-media-picker][data-bound=true]', 'visible');
+  await waitFor(page, '#image-file:enabled', 'visible');
   assert.equal(await page.locator('[data-upload]').isEnabled(), false);
-  const png = fs.readFileSync(process.env.SLORAY_BROWSER_IMAGE);
-  const initial = await page.locator('[data-media-list] li[data-id]').count();
-  let requests = 0;
-  await page.route('**/api/v1/admin/media/presign', route => {
-    requests++;
-    return requests === 2 ? route.fulfill({status:503, contentType:'application/json',
-      body:JSON.stringify({error:{code:'unavailable',message:'第二张测试图片暂时失败'}})}) : route.continue();
+  const { small, portrait: jpeg, p3, reference } = await fixtures(page);
+  const tiles = page.locator('[data-media-list] li[data-id]');
+  const initial = await tiles.count();
+  const files = page.locator('#image-file'), rows = page.locator('[data-upload-list] > li');
+  const byName = name => rows.filter({ hasText: name });
+  const puts = [], permits = [], commits = [];
+  const putTargets = [];
+  const countPuts = request => { if (request.method() === 'PUT') putTargets.push(new URL(request.url()).pathname); };
+  page.on('request', countPuts);
+  let rejectPart = true, loseCommit = true;
+  await page.route(permitPath, async route => {
+    const response = await route.fetch();
+    const permit = await response.json();
+    permits.push({ input: route.request().postDataJSON(), names: permit.parts?.map(part => part.name) });
+    await route.fulfill({ response });
   });
-  await page.locator('#image-file').setInputFiles(['one', 'two', 'three'].map(label => ({
-    name:`${label}.png`, mimeType:'image/png', buffer:variant(png, label),
-  })));
-  await page.getByRole('button', {name:'上传 3 张图片', exact:true}).click();
-  await page.locator('[data-upload-status]').filter({hasText:'2 张已就绪，1 张上传失败'}).waitFor({timeout:70000});
-  assert.equal(requests, 3, 'failure must not prevent later uploads');
-  assert.equal(await page.locator('[data-upload-list] [data-state=ready]').count(), 2);
-  assert.equal(await page.locator('[data-media-list] li[data-id]').count(), initial + 2);
-  assert.match(await page.locator('[data-media-error-details]').textContent(), /two.png.*\n.*第二张测试图片/s);
-  await page.locator('button.media-image focus-image[data-state=ready]').first().waitFor();
-  await page.evaluate(() => {
-    const button = document.querySelector('button.media-image');
-    window.__mediaFocusProof = {button, frame:button.querySelector('focus-image')};
+  await page.route(objectPath, route => {
+    const { pathname } = new URL(route.request().url());
+    if (route.request().method() !== 'PUT') return route.continue();
+    const bytes = route.request().postDataBuffer();
+    assert.equal(bytes.toString('ascii', 0, 4), 'RIFF');
+    assert.equal(bytes.toString('ascii', 8, 12), 'WEBP');
+    assert.ok(!bytes.includes(Buffer.from('Test Camera')));
+    const [, id, name] = /\/media\/([^/]+)\/v2\/(.+)\.webp$/.exec(pathname);
+    puts.push({ id, name, size: bytes.length });
+    if (name === 'detail-2560' && rejectPart) {
+      rejectPart = false;
+      return route.fulfill({ status: 403, headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'application/xml',
+        body: '<Error><Code>AccessDenied</Code><RequestId>quota-test</RequestId><Message>sensitive-message</Message></Error>' });
+    }
+    return route.continue();
   });
-  await page.getByRole('button', {name:'重试失败的 1 张图片', exact:true}).click();
-  await page.evaluate(() => window.__mediaFocusProof.button.focus());
-  await page.locator('[data-upload-status]').filter({hasText:'1 张已就绪。'}).waitFor({timeout:70000});
-  assert.equal(requests, 4, 'retry must only transfer failed images');
-  assert.equal(await page.locator('[data-media-list] li[data-id]').count(), initial + 3);
-  assert.ok(await page.evaluate(() => {
-    const {button,frame} = window.__mediaFocusProof;
-    return button.isConnected && document.activeElement === button && button.querySelector('focus-image') === frame;
-  }), 'batch update must preserve keyboard focus and decoded image frame');
-  await page.unroute('**/api/v1/admin/media/presign');
-  assert.equal(await page.locator('#image-file').inputValue(), '');
-  assert.equal(await page.locator('[data-upload]').isEnabled(), false);
+  await page.route(completePath, async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const id = route.request().url().split('/').at(-1);
+    const response = await route.fetch();
+    const media = await response.json();
+    commits.push({ id, media });
+    if (loseCommit) { loseCommit = false; await route.abort('failed'); }
+    else await route.fulfill({ response });
+  });
+  await files.setInputFiles([small, jpeg, p3]);
+  await page.getByRole('button', { name: '上传 3 张图片', exact: true }).click();
+  try { await byName(p3.name).and(page.locator('[data-state=ready]')).waitFor({ timeout: 40_000 }); }
+  catch (error) {
+    console.error(await rows.allTextContents(), await page.locator('[data-media-error-details]').textContent());
+    throw error;
+  }
+  assert.equal(await tiles.count(), initial + 1);
+  assert.equal(await rows.and(page.locator('[data-state=failed]')).count(), 2);
+  assert.match(await page.locator('[data-media-error-details]').textContent(), /quota-test/);
+  const before = puts.length, initialPermits = permits.length;
+  await page.getByRole('button', { name: '重试失败的 2 张图片', exact: true }).click();
+  await page.locator('[data-upload-status]').filter({ hasText: /^3 张已就绪$/ }).waitFor();
+  assert.equal(puts.length, before + 1, 'retry transmitted a previously uploaded part');
+  assert.equal(permits.length, initialPermits + 1, 'lost registration improperly requested a new permit');
+  assert.deepEqual(permits.at(-1).names, ['detail-2560']);
+  assert.ok(putTargets.length && putTargets.every(path => objectPath.test(path)), 'browser uploaded outside the public rendition prefix');
+  page.off('request', countPuts);
+  const portrait = commits.find(({ media }) => media.width === 1600).media;
+  const wide = commits.find(({ media }) => media.width === 2600).media;
+  const other = commits.find(({ media }) => media.width === 400).media;
+  assert.equal(portrait.height, 2600);
+  assert.equal(portrait.photo_info.camera, 'Test Camera');
+  const actual = await page.evaluate(async url => {
+    const image = await createImageBitmap(await (await fetch(url)).blob());
+    const canvas = new OffscreenCanvas(image.width, image.height);
+    const context = canvas.getContext('2d', { colorSpace: 'srgb' });
+    context.drawImage(image, 0, 0);
+    return [...context.getImageData(24, 24, 1, 1).data.slice(0, 3)];
+  }, wide.variants[0].url);
+  assert.ok(actual.every((channel, i) => Math.abs(channel - reference[i]) <= 12), `P3→sRGB patch: expected ${reference}, got ${actual}`);
+  console.log(`PASS 浏览器只传 WebP，DISPLAY-P3 样块转 sRGB ${actual}，EXIF 竖幅 ${portrait.width}×${portrait.height}，样片合计 ${[portrait, wide].map(photo => photo.size_bytes).join(' / ')} B`);
+  await page.unroute(permitPath);
+  await page.unroute(completePath);
+  await page.unroute(objectPath);
 
-  const tile = page.locator('.media-image').first();
-  assert.equal((await tile.textContent()).trim(), '', 'copy action must show only the image');
-  const geometry = await tile.evaluate(element => {
-    const box = element.getBoundingClientRect(), style = getComputedStyle(element);
-    const frame = element.querySelector('focus-image').getBoundingClientRect();
-    return {width:box.width,height:box.height,frameWidth:frame.width,frameHeight:frame.height,border:style.borderWidth,background:style.backgroundColor};
+  const dropped = await page.evaluateHandle(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(['cancelled'], '拖入后取消.png', { type: 'image/png' }));
+    return data;
   });
-  assert.ok(Math.abs(geometry.width - geometry.height) < 1, 'media tile must be square');
-  assert.equal(geometry.border, '0px');
-  assert.equal(geometry.background, 'rgb(227, 237, 255)');
-  assert.ok(Math.abs(geometry.frameWidth - geometry.frameHeight) < 1);
-  await tile.focus(); await page.keyboard.press('Enter');
-  assert.match(await page.locator('[data-markdown-copy]').inputValue(), /width=400 height=200/);
+  await page.locator('[data-media-drop]').dispatchEvent('drop', { dataTransfer: dropped });
+  await byName('拖入后取消.png').getByRole('button', { name: '取消', exact: true }).click();
+  assert.equal(await byName('拖入后取消.png').getAttribute('data-state'), 'cancelled');
+  let unblock;
+  const blocked = new Promise(resolve => { unblock = resolve; });
+  let transferring;
+  const uploadStarted = new Promise(resolve => { transferring = resolve; });
+  await page.route(objectPath, async route => {
+    if (route.request().method() !== 'PUT' || !route.request().url().includes('/detail-2560.webp')) return route.continue();
+    transferring();
+    await blocked;
+    await route.abort().catch(() => {});
+  });
+  await page.locator('#media-profile').selectOption('standard');
+  await files.setInputFiles({ ...small, name: '传输中取消.png' });
+  await page.getByRole('button', { name: '上传 1 张图片', exact: true }).click();
+  await Promise.race([uploadStarted, new Promise((_, reject) => setTimeout(() => reject(new Error('no PUT to cancel')), 15_000).unref())]);
+  await byName('传输中取消.png').getByRole('button', { name: '取消', exact: true }).click();
+  unblock();
+  assert.equal(await byName('传输中取消.png').getAttribute('data-state'), 'cancelled');
+  assert.equal(await tiles.count(), initial + 3);
+  await page.unroute(objectPath);
+  console.log('PASS 单档失败保留其它档、登记响应丢失后直接重试登记、等待中与传输中取消');
   await audit();
-  await page.screenshot({path:'/tmp/sloray-media-desktop.png',fullPage:true});
-  await page.emulateMedia({colorScheme:'dark'}); await audit();
-  await page.screenshot({path:'/tmp/sloray-media-dark.png',fullPage:true});
-  await page.emulateMedia({colorScheme:'light'});
-  await page.setViewportSize({width:390,height:844}); await audit();
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'media page overflows mobile');
-  await page.screenshot({path:'/tmp/sloray-media-mobile.png',fullPage:true});
-  await page.setViewportSize({width:1280,height:720});
-
-  // Hold a poll until its media has been deleted: its late response must stay invisible.
-  let sawPoll, releasePoll;
-  const pollStarted = new Promise(resolve => { sawPoll = resolve; });
-  const pollReleased = new Promise(resolve => { releasePoll = resolve; });
-  const existingUrl = await tile.locator('img').getAttribute('src');
-  const pollPattern = /\/api\/v1\/admin\/media\/[0-9a-f-]+$/;
-  await page.route(pollPattern, async route => {
-    if (route.request().method() !== 'GET') return route.continue();
-    const response = await route.fetch(), item = await response.json();
-    sawPoll(item.id); await pollReleased;
-    await route.fulfill({response,json:{...item,ready:true,variants:[{width:400,url:existingUrl}]}});
-  });
-  await page.locator('#image-file').setInputFiles({name:'delete-race.png',mimeType:'image/png',buffer:variant(png,'delete-race')});
-  await page.locator('[data-upload]').click();
-  const deletedId = await Promise.race([pollStarted, new Promise((_, reject) => {
-    setTimeout(() => reject(new Error('media processing poll did not start')), 15000).unref();
-  })]);
-  page.once('dialog', dialog => dialog.accept());
-  await page.locator(`li[data-id="${deletedId}"] [data-action=delete]`).click();
-  await page.locator(`li[data-id="${deletedId}"]`).waitFor({state:'detached'});
-  releasePoll();
-  await page.locator('[data-upload-status]').filter({hasText:'1 张已就绪。'}).waitFor({timeout:10000});
-  assert.equal(await page.locator(`li[data-id="${deletedId}"]`).count(), 0, 'late poll resurrected deleted media');
-  await page.unroute(pollPattern);
-
-  await page.goto(origin + '/admin/posts/new');
-  await page.locator('site-dock[data-ready=true]').waitFor();
-  await page.getByRole('button', {name:'打开媒体选择器',exact:true}).click();
-  await page.locator('.media-image').first().waitFor();
-  await audit();
-  await page.screenshot({path:'/tmp/sloray-media-picker.png',fullPage:true});
-  await page.setViewportSize({width:390,height:844}); await audit();
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'picker overflows mobile');
-  await page.screenshot({path:'/tmp/sloray-media-picker-mobile.png',fullPage:true});
-  await page.setViewportSize({width:1280,height:720});
-  await page.getByRole('button', {name:'关闭',exact:true}).click();
-  console.log('PASS 多图上传、单张失败不中断、仅重试失败项、焦点/解码节点保留、删除轮询竞态、图片方形无边框与浅深色/手机 axe 检查');
+  try { await testGallery(page, origin, audit, portrait, wide, other); }
+  finally { await page.setViewportSize(viewport); }
 }

@@ -24,6 +24,8 @@ pub(crate) struct Row {
     pub verified: bool,
     pub created_at: DateTime<Utc>,
     pub sha256: Vec<u8>,
+    pub renditions: Option<serde_json::Value>,
+    pub photo_info: Option<serde_json::Value>,
 }
 
 fn public_variants(config: &Config, id: Uuid, width: i32) -> Vec<Variant> {
@@ -35,13 +37,46 @@ fn public_variants(config: &Config, id: Uuid, width: i32) -> Vec<Variant> {
         .collect()
 }
 
+fn rendered_variants(
+    config: &Config,
+    id: Uuid,
+    width: i32,
+    renditions: Option<&serde_json::Value>,
+) -> (Vec<Variant>, Vec<Variant>) {
+    let Some(renditions) = renditions else {
+        return (public_variants(config, id, width), vec![]);
+    };
+    let parts: Vec<Rendition> = serde_json::from_value(renditions.clone()).unwrap_or_default();
+    let mut display = Vec::new();
+    let mut details = Vec::new();
+    for part in parts {
+        if let Some(url) = storage::url(config, &storage::rendition_key(id, &part.name)) {
+            let group = if part.name.starts_with("detail-") {
+                &mut details
+            } else {
+                &mut display
+            };
+            group.push(Variant {
+                width: part.width,
+                url,
+            });
+        }
+    }
+    (display, details)
+}
+
 impl Row {
     pub fn dto(self, config: &Config) -> Media {
         let ready = self.verified && self.variants_generated_at.is_some();
-        let variants = if ready {
-            public_variants(config, self.id, self.width.unwrap_or_default())
+        let (variants, detail_variants) = if ready {
+            rendered_variants(
+                config,
+                self.id,
+                self.width.unwrap_or_default(),
+                self.renditions.as_ref(),
+            )
         } else {
-            vec![]
+            Default::default()
         };
         Media {
             id: self.id,
@@ -51,7 +86,19 @@ impl Row {
             height: self.height,
             ready,
             variants,
+            detail_variants,
             created_at: self.created_at,
+        }
+    }
+
+    fn library_item(mut self, config: &Config) -> LibraryItem {
+        let photo_info = self
+            .photo_info
+            .take()
+            .and_then(|value| serde_json::from_value(value).ok());
+        LibraryItem {
+            media: self.dto(config),
+            photo_info,
         }
     }
 }
@@ -68,29 +115,96 @@ pub async fn cover_variants(
     struct Image {
         id: Uuid,
         width: i32,
+        renditions: Option<serde_json::Value>,
     }
     let images: Vec<Image> = query::all(
         db,
-        "SELECT id, width FROM media WHERE id = ANY($1) AND deleted_at IS NULL
+        "SELECT id,width,renditions FROM media WHERE id = ANY($1) AND deleted_at IS NULL
          AND verified AND variants_generated_at IS NOT NULL AND width > 0",
         vec![ids.into()],
     )
     .await?;
     Ok(images
         .into_iter()
-        .map(|image| (image.id, public_variants(config, image.id, image.width)))
+        .map(|image| {
+            (
+                image.id,
+                rendered_variants(config, image.id, image.width, image.renditions.as_ref()).0,
+            )
+        })
         .collect())
 }
 
-pub async fn get<C: ConnectionTrait>(db: &C, config: &Config, id: Uuid) -> Result<Media> {
-    let row: Row = query::one(
+async fn get_row<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<Row> {
+    query::one(
         db,
         "SELECT * FROM media WHERE id=$1 AND deleted_at IS NULL",
         vec![id.into()],
     )
     .await?
-    .ok_or(Error::NotFound)?;
-    Ok(row.dto(config))
+    .ok_or(Error::NotFound)
+}
+
+pub async fn get<C: ConnectionTrait>(db: &C, config: &Config, id: Uuid) -> Result<Media> {
+    Ok(get_row(db, id).await?.dto(config))
+}
+
+pub(crate) async fn library_item<C: ConnectionTrait>(
+    db: &C,
+    config: &Config,
+    id: Uuid,
+) -> Result<LibraryItem> {
+    Ok(get_row(db, id).await?.library_item(config))
+}
+
+pub async fn published_batch(
+    db: &DatabaseConnection,
+    config: &Config,
+    ids: &str,
+) -> Result<Vec<Media>> {
+    let ids: Vec<Uuid> = ids
+        .split(',')
+        .take(101)
+        .map(Uuid::parse_str)
+        .collect::<std::result::Result<_, _>>()
+        .map_err(|_| Error::Validation("媒体 ID 无效".into()))?;
+    if ids.len() > 100 {
+        return Err(Error::Validation("一次最多查询 100 张图片".into()));
+    }
+    let rows: Vec<Row> = query::all(db,
+        "SELECT * FROM media WHERE id=ANY($1) AND deleted_at IS NULL AND verified AND variants_generated_at IS NOT NULL",
+        vec![ids.into()],
+    ).await?;
+    Ok(rows.into_iter().map(|row| row.dto(config)).collect())
+}
+
+pub async fn library(
+    db: &DatabaseConnection,
+    config: &Config,
+    before: Option<Uuid>,
+) -> Result<LibraryPage> {
+    let mut rows: Vec<Row> = query::all(
+        db,
+        "SELECT * FROM media WHERE deleted_at IS NULL
+         AND ($1::uuid IS NULL OR (created_at,id)<(SELECT created_at,id FROM media WHERE id=$1))
+         ORDER BY created_at DESC,id DESC LIMIT 49",
+        vec![before.into()],
+    )
+    .await?;
+    let next = if rows.len() == 49 {
+        rows.pop();
+        rows.last().map(|row| row.id)
+    } else {
+        None
+    };
+    Ok(LibraryPage {
+        items: rows
+            .into_iter()
+            .map(|row| row.library_item(config))
+            .collect(),
+        next,
+        upload_enabled: config.media_client_uploads && config.media_public_bucket.is_some(),
+    })
 }
 
 pub async fn list(db: &DatabaseConnection, config: &Config) -> Result<Vec<Media>> {
@@ -109,6 +223,9 @@ pub async fn presign(
     owner: Uuid,
     input: PresignInput,
 ) -> Result<Presigned> {
+    if config.media_client_uploads {
+        return Err(Error::Validation("旧原图上传已关闭，请使用成品上传".into()));
+    }
     let extension = match input.content_type.as_str() {
         "image/png" => "png",
         "image/jpeg" => "jpg",
@@ -123,7 +240,8 @@ pub async fn presign(
         .filter(|h| h.len() == 32)
         .ok_or_else(|| Error::Validation("SHA-256 无效".into()))?;
     let storage = Storage::new(config)?;
-    if let Some(row)=query::one::<Row,_>(db,"SELECT * FROM media WHERE sha256=$1 AND deleted_at IS NULL AND verified AND variants_generated_at IS NOT NULL LIMIT 1",vec![hash.clone().into()]).await? {
+    let bucket = storage.legacy_bucket().ok_or(Error::Disabled)?;
+    if let Some(row)=query::one::<Row,_>(db,"SELECT * FROM media WHERE sha256=$1 AND renditions IS NULL AND deleted_at IS NULL AND verified AND variants_generated_at IS NOT NULL LIMIT 1",vec![hash.clone().into()]).await? {
         return Ok(Presigned {upload_id:None,upload_url:None,headers:Default::default(),expires_at:None,media:Some(row.dto(config))});
     }
     let id = Uuid::now_v7();
@@ -133,7 +251,7 @@ pub async fn presign(
     let signed = storage
         .client
         .put_object()
-        .bucket(&storage.bucket)
+        .bucket(bucket)
         .key(&key)
         .content_type(&input.content_type)
         .if_none_match("*")
@@ -190,10 +308,11 @@ pub async fn register(
         return Err(Error::Validation("上传许可已过期，请重新选择图片".into()));
     }
     let storage = Storage::new(config)?;
+    let bucket = storage.legacy_bucket().ok_or(Error::Disabled)?;
     let head = storage
         .client
         .head_object()
-        .bucket(&storage.bucket)
+        .bucket(bucket)
         .key(&ticket.object_key)
         .send()
         .await
@@ -211,7 +330,7 @@ pub async fn register(
         && ticket.size_bytes <= MAX_BYTES
         && head.content_type() == Some(ticket.mime.as_str());
     let bytes = if valid {
-        storage.read(&ticket.object_key, 512, true).await?
+        storage.read(bucket, &ticket.object_key, 512, true).await?
     } else {
         vec![]
     };
@@ -219,7 +338,7 @@ pub async fn register(
         .ok()
         .map(|format| format.to_mime_type());
     if !valid || actual != Some(ticket.mime.as_str()) {
-        storage.remove(&ticket.object_key).await?;
+        storage.remove_from(bucket, &ticket.object_key).await?;
         return Err(Error::Validation(
             "实际大小或图片类型与上传声明不匹配".into(),
         ));
@@ -253,13 +372,36 @@ pub async fn delete(db: &DatabaseConnection, id: Uuid) -> Result<()> {
     )
     .await?;
     query::exec(&txn,"UPDATE posts SET cover_media_id=NULL,updated_at=now(),version=version+1 WHERE cover_media_id=$1",vec![id.into()]).await?;
-    let payload = serde_json::json!({"id":id,"key":row.object_key,"width":row.width});
+    let payload = match row.renditions {
+        Some(parts) => {
+            let parts: Vec<Rendition> =
+                serde_json::from_value(parts).map_err(anyhow::Error::new)?;
+            let keys = parts
+                .iter()
+                .map(|part| storage::rendition_key(id, &part.name))
+                .collect::<Vec<_>>();
+            serde_json::json!({"id":id,"rendition_keys":keys})
+        }
+        None => serde_json::json!({"id":id,"key":row.object_key,"width":row.width}),
+    };
     query::exec(
         &txn,
         "INSERT INTO outbox(id,topic,payload) VALUES($1,'media.delete',$2)",
-        vec![Uuid::now_v7().into(), payload.into()],
+        vec![Uuid::now_v7().into(), payload.clone().into()],
     )
     .await?;
+    if payload.get("rendition_keys").is_some() {
+        // A signed PUT that was in flight during deletion can finish after the
+        // first cleanup. Sweep again after the upload grace period.
+        query::exec(
+            &txn,
+            "INSERT INTO outbox(id,topic,payload,available_at)
+             SELECT $1,'media.delete',$2,expires_at+interval '24 hours' FROM media_upload_manifests
+             WHERE media_id=$3 AND expires_at+interval '24 hours'>now()",
+            vec![Uuid::now_v7().into(), payload.into(), id.into()],
+        )
+        .await?;
+    }
     txn.commit().await?;
     Ok(())
 }

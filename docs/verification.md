@@ -2347,3 +2347,46 @@ Rust 65 项测试、格式检查、Clippy、架构门禁、生产构建、API �
 
 按维护者更新后的验证规则，中止全量 Lighthouse。已保存 42 份报告，适用评分均达标。
 这些报告是部分结果，位于 `.dev-cache/lighthouse-editor-sync-20261118/`。
+
+## 摄影相册与成品直传（2026-11-27）
+
+本轮使用 Rust 1.98.1、Node 26.13.1、pnpm 12.21.0、PostgreSQL 18.7、
+Playwright 1.62.1、Chromium 151 和 Lighthouse 13.6.0。
+对象存储和 CDN 请求使用本地协议模拟器。浏览器使用独立生产构建和临时测试库。
+另用 Nginx 1.30.5 验证 HTTPS 设置保存，并通过 22 张表的逻辑备份恢复与发布回滚测试。
+
+```text
+advisories ok, bans ok, licenses ok, sources ok
+ℹ tests 41
+ℹ pass 41
+ℹ fail 0
+PASS 单桶成品直传、到期续签仅补缺档、登记幂等、EXIF 建议、106 张媒体翻页、旧链接、清单 GC 与删除
+PASS 并发 setup 只创建一位管理员，单桶配置落盘，两实例自动就绪
+PASS 单档失败保留其它档、登记响应丢失后直接重试登记、等待中与传输中取消
+PASS 选片重开保留、键盘调序、光标插入与单次撤销、混排、无脚本阅读及恢复相册修订
+PASS 8 份报告，评分门槛 90，0 份未达标（含缺失或无效评分）；登录/安装页保留 noindex，SEO 单列
+```
+
+桌面 1280 px 与手机 390 px 的浏览器测试分别选中 `display-320.webp` 和 `display-640.webp`。
+两种视口打开灯箱前的高清档请求数均为 0，打开后只请求当前照片。
+带方向标记的 JPEG 生成 1600 × 2600 的竖幅，全部档位合计 309190 B。
+带 Display P3 的渐变与细线样片生成全部档位合计 326932 B。
+样片的肤色块转成 sRGB 后实测 RGB 为 149、78、54，并与源画布的 sRGB 读数比较。
+
+以下是针对性 Lighthouse 结果，依次列出性能、无障碍、最佳实践与 SEO。
+
+| 页面或状态 | 手机 | 桌面 |
+|---|---|---|
+| 相册正文 | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 相册灯箱展开 | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 文章编辑 | 96 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 媒体管理 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+
+相册正文冷启动 LCP 为手机 1659 ms、桌面 603 ms。原始 HTML/JSON、分数汇总和灯箱状态证明
+保存在 `.dev-cache/gallery-lighthouse-final/`。在仓库根用以下参数复测。
+
+```bash
+SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" \
+  python3 scripts/lighthouse.py --pages gallery gallery-lightbox-open media post-edit \
+  --profiles mobile desktop --minimum 90 --output .dev-cache/gallery-lighthouse-final
+```

@@ -23,7 +23,7 @@ pub fn variant_widths(width: i32) -> impl Iterator<Item = i32> {
 
 pub struct Storage {
     pub client: Client,
-    pub bucket: String,
+    legacy_bucket: Option<String>,
     pub public_bucket: String,
 }
 
@@ -55,13 +55,23 @@ impl Storage {
             .build();
         Ok(Self {
             client: Client::from_conf(cfg),
-            bucket: s3.bucket.clone().ok_or(Error::Disabled)?,
+            legacy_bucket: s3.bucket.clone(),
             public_bucket: config.media_public_bucket.clone().ok_or(Error::Disabled)?,
         })
     }
 
-    pub async fn read(&self, key: &str, maximum: usize, range: bool) -> Result<Vec<u8>> {
-        let mut builder = self.client.get_object().bucket(&self.bucket).key(key);
+    pub fn legacy_bucket(&self) -> Option<&str> {
+        self.legacy_bucket.as_deref()
+    }
+
+    pub async fn read(
+        &self,
+        bucket: &str,
+        key: &str,
+        maximum: usize,
+        range: bool,
+    ) -> Result<Vec<u8>> {
+        let mut builder = self.client.get_object().bucket(bucket).key(key);
         if range {
             builder = builder.range(format!("bytes=0-{}", maximum.saturating_sub(1)));
         }
@@ -77,15 +87,11 @@ impl Storage {
         Ok(bytes)
     }
 
-    pub async fn remove(&self, key: &str) -> Result<()> {
-        self.remove_from(&self.bucket, key).await
-    }
-
     pub async fn remove_variant(&self, key: &str) -> Result<()> {
         self.remove_from(&self.public_bucket, key).await
     }
 
-    async fn remove_from(&self, bucket: &str, key: &str) -> Result<()> {
+    pub async fn remove_from(&self, bucket: &str, key: &str) -> Result<()> {
         self.client
             .delete_object()
             .bucket(bucket)
@@ -96,6 +102,14 @@ impl Storage {
         Ok(())
     }
 
+    pub fn cache_control(immutable: bool) -> &'static str {
+        if immutable {
+            "public,max-age=31536000,immutable"
+        } else {
+            "public,no-cache"
+        }
+    }
+
     pub async fn variant(&self, key: &str, bytes: Vec<u8>, immutable: bool) -> Result<()> {
         let result = self
             .client
@@ -104,11 +118,7 @@ impl Storage {
             .key(key)
             .if_none_match("*")
             .content_type("image/webp")
-            .cache_control(if immutable {
-                "public,max-age=31536000,immutable"
-            } else {
-                "public,no-cache"
-            })
+            .cache_control(Self::cache_control(immutable))
             .body(ByteStream::from(bytes))
             .send()
             .await;
@@ -122,6 +132,9 @@ impl Storage {
 
 pub fn variant_key(id: uuid::Uuid, width: i32) -> String {
     format!("media/{id}/v1/{width}.webp")
+}
+pub fn rendition_key(id: uuid::Uuid, name: &str) -> String {
+    format!("media/{id}/v2/{name}.webp")
 }
 pub fn url(config: &Config, key: &str) -> Option<String> {
     config

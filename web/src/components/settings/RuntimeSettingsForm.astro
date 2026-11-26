@@ -11,19 +11,19 @@ const { value, csrf, clearCdn } = Astro.props;
     <label for="site_url">对外地址</label><input id="site_url" name="site_url" type="url" placeholder="https://blog.example.com" value={value.site_url} aria-describedby="site-address-help" />
   </section>
   <section class="form-card" aria-labelledby="storage-heading">
-    <h2 id="storage-heading">对象存储</h2><p class="hint" id="storage-help">保存私有原图；原图 Bucket 需关闭公开访问。</p>
+    <h2 id="storage-heading">对象存储</h2><p class="hint" id="storage-help">填写公开媒体桶的 S3 凭据。升级期间可填写旧私有原图桶。</p>
     <div class="form-grid">
       <div class="field-full"><label for="s3_endpoint">Endpoint</label><input id="s3_endpoint" name="s3_endpoint" type="url" value={value.s3_endpoint} aria-describedby="storage-help" /></div>
       <div><label for="s3_region">Region</label><input id="s3_region" name="s3_region" value={value.s3_region} /></div>
-      <div><label for="s3_bucket">私有原图 Bucket</label><input id="s3_bucket" name="s3_bucket" value={value.s3_bucket} aria-describedby="storage-help" /></div>
+      <div><label for="s3_bucket">旧私有原图桶（可选）</label><input id="s3_bucket" name="s3_bucket" value={value.s3_bucket} aria-describedby="storage-help" /></div>
       <div><label for="s3_access_key_id">Access Key ID</label><input id="s3_access_key_id" name="s3_access_key_id" value={value.s3_access_key_id} /></div>
       <div><label for="s3_secret_access_key">Secret Access Key</label><input id="s3_secret_access_key" name="s3_secret_access_key" data-secret type="password" autocomplete="off" placeholder="留空保持当前值" aria-describedby="storage-secret-help" /><p class="hint" id="storage-secret-help">{value.s3_secret_configured ? '已保存密钥，不回显，留空保持当前值。' : '尚未配置密钥。'}</p></div>
     </div>
   </section>
   <section class="form-card" aria-labelledby="media-settings-heading">
-    <h2 id="media-settings-heading">图片与缓存</h2><p class="hint" id="media-settings-help">公开图片与私有原图使用不同的 Bucket。</p>
+    <h2 id="media-settings-heading">图片与缓存</h2><p class="hint" id="media-settings-help">浏览器将 WebP 成品直传公开媒体桶。</p>
     <div class="form-grid">
-      <div><label for="media_bucket">公开派生图 Bucket</label><input id="media_bucket" name="media_public_bucket" value={value.media_public_bucket} aria-describedby="media-settings-help" /></div>
+      <div><label for="media_bucket">公开媒体桶</label><input id="media_bucket" name="media_public_bucket" value={value.media_public_bucket} aria-describedby="media-settings-help" /></div>
       <div><label for="media_url">媒体公开地址</label><input id="media_url" name="media_public_base_url" type="url" value={value.media_public_base_url} /></div>
       <div><label for="cdn_zone">Cloudflare Zone ID</label><input id="cdn_zone" name="cloudflare_zone_id" value={value.cloudflare_zone_id} /></div>
       <div><label for="cdn_token">CDN 清理 API Token</label><input id="cdn_token" name="cloudflare_api_token" data-secret type="password" autocomplete="off" aria-describedby="cdn-token-help" /><p class="hint" id="cdn-token-help">{value.cdn_token_configured ? '已保存 Token，留空保持当前值。' : '尚未配置 Token。'}</p></div>

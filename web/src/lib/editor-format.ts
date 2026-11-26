@@ -81,12 +81,16 @@ export function formatBody(body: HTMLTextAreaElement, action: string) {
     insertion = inline[action](value.slice(start, end));
   } else return;
 
+  insertBodyText(body, start, end, insertion.text);
+  body.setSelectionRange(start + insertion.start, start + insertion.end);
+}
+
+export function insertBodyText(body: HTMLTextAreaElement, start: number, end: number, text: string) {
   body.focus({ preventScroll: true });
   body.setSelectionRange(start, end);
   // Native insertText keeps toolbar changes in the textarea's Undo history.
-  if (!document.execCommand('insertText', false, insertion.text)) {
-    body.setRangeText(insertion.text, start, end);
+  if (!document.execCommand('insertText', false, text)) {
+    body.setRangeText(text, start, end, 'end');
     body.dispatchEvent(new Event('input', { bubbles: true }));
   }
-  body.setSelectionRange(start + insertion.start, start + insertion.end);
 }

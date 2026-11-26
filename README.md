@@ -13,11 +13,11 @@ Rust（axum + SeaORM）+ Astro SSR 的动态博客，单台 VPS 原生部署，�
 文章/标签、Markdown 写作与实时预览、草稿/发布/定时发布、修订与并发编辑保护；
 后台创建独立页面、导航显示与排序；直接通过 `/login` 登录后显示管理入口；
 数据库登录会话、作者权限和管理员账号创建；评论先审后发、回复、蜜罐与限流；
-中文全文搜索、去重浏览、幂等点赞；私有图片直传、公开 WebP 派生、媒体选择与 Markdown 链接复制、封面与媒体删除。
+中文全文搜索、去重浏览、幂等点赞、摄影相册、浏览器多尺寸 WebP 成品直传、媒体选择与封面管理。
 提供 RSS、sitemap、JSON-LD、运行时 canonical、局部导航与 HTTP ETag 重验证。
 
-Postgres 保存权威业务记录，外部对象操作经 outbox。原图与公开图使用不同 bucket，
-媒体/会话不落 API 本地磁盘；配置 shared/ 是唯一部署期可写目录。
+Postgres 保存权威业务记录，公开媒体桶保存成品字节。媒体删除和 CDN 清理经 outbox。
+媒体和会话留在外部存储，配置目录 shared/ 是唯一部署期可写目录。
 
 ## 本地开发
 
@@ -111,7 +111,7 @@ cd web && pnpm run api:check && pnpm run check && pnpm run build
 生产主路径：`provision-debian.sh` 初始化 → 构建 → `activate-release.sh` 校验版本、
 原子切换、迁移、逐个重启与回滚。源码与编译缓存留在 src，发布包只含独立运行产物。
 2 GB 主机使用 CARGO_JOBS=1 和 swap；新增媒体依赖后旧骨架的编译开销不能代表当前版本。
-详细 Nginx TLS、systemd、双 bucket 与恢复步骤见 [部署手册](docs/deployment.md)。
+Nginx TLS、systemd、媒体桶与恢复步骤见 [部署手册](docs/deployment.md)。
 
 CI 包含 Rust/前端/契约/依赖门禁、Postgres 18 集成验证、浏览器 a11y/SEO、
 部署回滚、真实 Nginx 分流、逻辑恢复和隔离 PITR。没有部署 Caddy 的依赖或步骤。

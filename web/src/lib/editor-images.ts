@@ -1,6 +1,7 @@
 import { clientGet, type Session } from './api';
 import { exceeds4k, thumbnailSize, thumbnailTokenLimit } from './image-thumbnails';
 import { needsImageThumbnail, validDimensions, type ContentImage, type ImageDimensions } from './markdown-images';
+import { parsePhotoAttributes, photoAttributeKeys } from './photo-markdown';
 import type { components } from './schema';
 
 async function makeThumbnail(image: HTMLImageElement) {
@@ -166,7 +167,7 @@ export async function prepareImageMetadata(markdown: string, { thumbnailsOnly = 
   }
   const details = new Map<string, ReturnType<typeof inspect>>();
   let cursor = 0, unresolved = 0, thumbnailsFailed = 0;
-  const insertions: { offset: number; text: string; trailing: string; thumbnail: string }[] = [];
+  const insertions: { offset: number; text: string; trailing: string; thumbnail: string; replace?: number }[] = [];
   await Promise.all(Array.from({ length: Math.min(4, images.length) }, async () => {
     while (cursor < images.length) {
       signal?.throwIfAborted();
@@ -188,7 +189,17 @@ export async function prepareImageMetadata(markdown: string, { thumbnailsOnly = 
       }
       const addThumbnail = thumbnail ? ` thumbnail=${thumbnail}` : '';
       const suffix = placeholder ? ` placeholder=${placeholder}` : '';
-      if (sized) {
+      if (image.gallery && image.attributeStart !== undefined && size) {
+        if (!sized || suffix || addThumbnail) {
+          const original = markdown.slice(image.attributeStart, image.end);
+          const attributes = parsePhotoAttributes(original, photoAttributeKeys)?.attributes;
+          if (!attributes) continue;
+          if (!sized) { attributes.set('width', String(size.width)); attributes.set('height', String(size.height)); }
+          if (placeholder) attributes.set('placeholder', placeholder);
+          const amended = [...attributes].map(([key, value]) => `${key}=${/^[^\s{}"\\]+$/.test(value) ? value : JSON.stringify(value)}`);
+          insertions.push({ offset: image.attributeStart, replace: original.length, text: '{' + amended.join(' '), trailing: '}', thumbnail: addThumbnail });
+        }
+      } else if (sized) {
         const thumbnailLength = image.thumbnail ? ` thumbnail=${image.thumbnail}`.length : 0;
         if (suffix || addThumbnail) insertions.push({ offset: image.end - 1 - thumbnailLength, text: suffix, trailing: '', thumbnail: addThumbnail });
       } else if (dimensions) {
@@ -203,14 +214,14 @@ export async function prepareImageMetadata(markdown: string, { thumbnailsOnly = 
   const encoder = new TextEncoder();
   let thumbnailBudget = 512_000 - encoder.encode(markdown).length;
   let thumbnailsAdded = 0;
-  for (const { offset, text, trailing, thumbnail } of insertions.sort((a, b) => b.offset - a.offset)) {
-    const length = text.length + thumbnail.length + trailing.length;
+  for (const { offset, text, trailing, thumbnail, replace = 0 } of insertions.sort((a, b) => b.offset - a.offset)) {
+    const length = encoder.encode(text + thumbnail + trailing).length - encoder.encode(markdown.slice(offset, offset + replace)).length;
     if (thumbnailsOnly) {
       if (length > thumbnailBudget) { thumbnailsFailed++; continue; }
       thumbnailsAdded++;
       thumbnailBudget -= length;
     }
-    markdown = `${markdown.slice(0, offset)}${text}${thumbnail}${trailing}${markdown.slice(offset)}`;
+    markdown = `${markdown.slice(0, offset)}${text}${thumbnail}${trailing}${markdown.slice(offset + replace)}`;
   }
   return { markdown, unresolved, thumbnailsAdded, thumbnailsFailed };
 }

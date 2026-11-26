@@ -1,18 +1,26 @@
 use crate::{AppError, error::Result, state::AppState};
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
     routing::get,
 };
-use sloray_media::{dto::*, uploads};
+use serde::Deserialize;
+use sloray_media::{dto::*, manifests, uploads};
 use uuid::Uuid;
 
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/admin/media", get(list).post(register))
+        .route("/api/v1/admin/media/library", get(library))
+        .route("/api/v1/admin/media/uploads", axum::routing::post(permit))
+        .route(
+            "/api/v1/admin/media/uploads/{id}",
+            axum::routing::post(complete).delete(cancel),
+        )
         .route("/api/v1/admin/media/presign", axum::routing::post(presign))
         .route("/api/v1/admin/media/{id}", get(get_media).delete(delete))
+        .route("/api/v1/media", get(public_batch))
         .route("/api/v1/media/{id}", get(public_media))
 }
 async fn admin(state: &AppState, headers: &HeaderMap, writing: bool) -> Result<Uuid> {
@@ -21,6 +29,72 @@ async fn admin(state: &AppState, headers: &HeaderMap, writing: bool) -> Result<U
         return Err(AppError::Forbidden);
     }
     Ok(actor.id)
+}
+
+#[derive(Deserialize)]
+pub struct LibraryQuery {
+    before: Option<Uuid>,
+}
+
+#[utoipa::path(operation_id="media_library", get,path="/api/v1/admin/media/library",params(("before"=Option<Uuid>,Query)),responses((status=200,body=LibraryPage),(status=403)))]
+pub async fn library(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(input): Query<LibraryQuery>,
+) -> Result<Json<LibraryPage>> {
+    admin(&state, &headers, false).await?;
+    Ok(Json(
+        uploads::library(&state.db().await?, &state.config().await, input.before).await?,
+    ))
+}
+
+#[utoipa::path(operation_id="media_upload_permit", post,path="/api/v1/admin/media/uploads",request_body=UploadManifest,responses((status=200,body=UploadPermit),(status=403),(status=422)))]
+pub async fn permit(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<UploadManifest>,
+) -> Result<Json<UploadPermit>> {
+    let owner = admin(&state, &headers, true).await?;
+    Ok(Json(
+        manifests::permit(&state.db().await?, &state.config().await, owner, input).await?,
+    ))
+}
+
+#[utoipa::path(operation_id="media_upload_complete", post,path="/api/v1/admin/media/uploads/{id}",params(("id"=Uuid,Path)),responses((status=201,body=LibraryItem),(status=403),(status=422)))]
+pub async fn complete(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Result<(StatusCode, Json<LibraryItem>)> {
+    let owner = admin(&state, &headers, true).await?;
+    let media = manifests::complete(&state.db().await?, &state.config().await, owner, id).await?;
+    Ok((StatusCode::CREATED, Json(media)))
+}
+
+#[utoipa::path(operation_id="media_upload_cancel", delete,path="/api/v1/admin/media/uploads/{id}",params(("id"=Uuid,Path)),responses((status=204),(status=403)))]
+pub async fn cancel(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Result<StatusCode> {
+    let owner = admin(&state, &headers, true).await?;
+    manifests::cancel(&state.db().await?, owner, id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+pub struct PublicMediaQuery {
+    ids: String,
+}
+
+#[utoipa::path(operation_id="media_public_batch", get,path="/api/v1/media",params(("ids"=String,Query,description="Comma-separated media UUIDs, up to 100")),responses((status=200,body=Vec<Media>),(status=422)))]
+pub async fn public_batch(
+    State(state): State<AppState>,
+    Query(input): Query<PublicMediaQuery>,
+) -> Result<Json<Vec<Media>>> {
+    Ok(Json(
+        uploads::published_batch(&state.db().await?, &state.config().await, &input.ids).await?,
+    ))
 }
 #[utoipa::path(operation_id="media_list", get,path="/api/v1/admin/media",responses((status=200,body=Vec<Media>),(status=403)))]
 pub async fn list(State(state): State<AppState>, headers: HeaderMap) -> Result<Json<Vec<Media>>> {

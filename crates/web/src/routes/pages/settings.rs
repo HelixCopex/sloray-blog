@@ -51,7 +51,7 @@ fn render_settings(
 
   <section class="form-card" aria-labelledby="storage-heading">
     <h2 id="storage-heading">对象存储</h2>
-    <p class="hint" id="storage-help">保存私有原图；原图 Bucket 需关闭公开访问。</p>
+    <p class="hint" id="storage-help">填写公开媒体桶的 S3 凭据。升级期间可填写旧私有原图桶。</p>
     <div class="form-grid">
     <div class="field-full">
     <label for="s3_endpoint">Endpoint</label>
@@ -60,7 +60,7 @@ fn render_settings(
     <label for="s3_region">Region</label>
     <input id="s3_region" name="s3_region" type="text" value="{s3_region}">
     </div><div>
-    <label for="s3_bucket">私有原图 Bucket</label>
+    <label for="s3_bucket">旧私有原图桶（可选）</label>
     <input id="s3_bucket" name="s3_bucket" type="text" value="{s3_bucket}" aria-describedby="storage-help">
     </div><div>
     <label for="s3_access_key_id">Access Key ID</label>
@@ -75,10 +75,10 @@ fn render_settings(
 
   <section class="form-card" aria-labelledby="media-settings-heading">
     <h2 id="media-settings-heading">图片与缓存</h2>
-    <p class="hint" id="media-settings-help">公开图片与私有原图使用不同的 Bucket。</p>
+    <p class="hint" id="media-settings-help">浏览器将 WebP 成品直传公开媒体桶。</p>
     <div class="form-grid">
     <div>
-    <label for="media_bucket">公开派生图 Bucket</label>
+    <label for="media_bucket">公开媒体桶</label>
     <input id="media_bucket" name="media_public_bucket" value="{media_bucket}" aria-describedby="media-settings-help">
     </div><div>
     <label for="media_url">媒体公开地址</label>
