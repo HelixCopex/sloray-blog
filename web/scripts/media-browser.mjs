@@ -68,20 +68,21 @@ async function testGallery(page, origin, audit, portrait, wide, other) {
   const dialog = page.locator('#media-picker');
   await open.click();
   const tile = id => dialog.locator(`li[data-id="${id}"] .media-image`);
+  const selected = dialog.locator('[data-selected-photos] > li');
   await tile(portrait.id).click();
+  await selected.first().locator('[data-photo-caption]').fill('光与「影」');
   await tile(wide.id).click();
   await dialog.getByRole('button', { name: '关闭', exact: true }).click();
   await dialog.waitFor({ state: 'hidden' });
   assert.equal(await body.inputValue(), text);
   await open.click();
-  const selected = dialog.locator('[data-selected-photos] > li');
   assert.equal(await selected.count(), 2);
+  assert.equal(await selected.locator('[data-photo-caption]').filter({ visible: true }).count(), 0);
   const up = selected.nth(1).getByRole('button', { name: '上移', exact: true });
   await up.focus(); await up.press('Enter');
   assert.equal(await tile(wide.id).getAttribute('data-order'), '1');
   await selected.nth(0).locator('[data-photo-alt]').fill('天色渐暗与枝条');
   await selected.nth(1).locator('[data-photo-alt]').fill('竖幅照片');
-  await selected.nth(1).locator('[data-photo-caption]').fill('光与「影」');
   await selected.nth(1).locator('[data-photo-place]').fill('鸭川');
   await selected.nth(1).getByText('拍摄参数', { exact: true }).click();
   await selected.nth(1).locator('[data-publish-photo]').check();
@@ -97,45 +98,85 @@ async function testGallery(page, origin, audit, portrait, wide, other) {
   await dialog.waitFor({ state: 'hidden' });
   const inserted = await body.inputValue();
   assert.match(inserted, /^相册上方的文字。\n\n:::gallery\[雨后的京都\]\{place="京都"\}/);
-  assert.ok(inserted.includes(`media:${portrait.id} "光与「影」"){place="鸭川" camera="Test Camera" focal-length="35 mm"}`));
+  assert.ok(inserted.includes(`media:${portrait.id}){place="鸭川" camera="Test Camera" focal-length="35 mm"}`));
+  assert.doesNotMatch(inserted, /光与「影」/);
   assert.ok(inserted.indexOf(wide.id) < inserted.indexOf(portrait.id));
   await page.locator('[data-markdown-preview] .article-gallery-grid > li').first().waitFor();
   await body.press('Control+z');
   assert.equal(await body.inputValue(), text, 'insertion is a single undoable edit');
 
-  const passthrough = wide.variants[0].url;
-  const mixed = inserted.replace(/\n:::\n/, `\n![图床全景](<${passthrough}>){width=3000 height=500 place="桥上"}\n![已经移除](media:00000000-0000-0000-0000-000000000000)\n:::\n`);
+  const extraPhotos = [wide, other, portrait, wide].map((photo, index) => {
+    const { url, width, height } = photo.variants[0];
+    return `![外链照片 ${index + 1}](<${url}>){width=${width} height=${height}}`;
+  });
+  extraPhotos.push(`![窄幅](media:${other.id})`, '![已经移除](media:00000000-0000-0000-0000-000000000000)');
+  const mixed = inserted.replace(`media:${portrait.id})`, `media:${portrait.id} "光与「影」")`)
+    .replace(/\n:::\n/, `\n${extraPhotos.join('\n')}\n:::\n`);
   const post = await requestPost(page, origin, undefined, mixed);
   const path = origin + '/posts/album-browser';
   const requests = [];
   const record = request => { requests.push(request.url()); };
   page.on('request', record);
-  for (const width of [1280, 390]) {
+  for (const width of [1280, 390, 300]) {
     await page.setViewportSize({ width, height: 844 });
     requests.length = 0;
     await page.goto(path);
     const photos = page.locator('.article-gallery-grid > li');
-    assert.equal(await photos.count(), 4);
+    assert.equal(await photos.count(), 8);
+    assert.equal(await photos.locator('figcaption, details').count(), 0);
+    assert.equal(await page.getByText('Test Camera', { exact: true }).count(), 0);
     const first = photos.first().locator('img');
     await first.scrollIntoViewIfNeeded();
     await first.evaluate(image => image.decode());
     const selectedUrl = await first.evaluate(image => image.currentSrc);
     assert.match(selectedUrl, /\/v2\/display-\d+\.webp$/);
-    const grid = await photos.first().locator('..').evaluate(node => getComputedStyle(node).gridTemplateColumns.trim().split(/\s+/).length);
-    assert.equal(grid, width === 390 ? 1 : 3);
+    const columns = await photos.first().locator('..').evaluate(list => {
+      const columns = new Map();
+      for (const item of list.children) {
+        const { x, y, bottom } = item.querySelector('figure').getBoundingClientRect();
+        const column = columns.get(x) ?? [];
+        column.push({ y, bottom });
+        columns.set(x, column);
+      }
+      return [...columns.values()];
+    });
+    assert.equal(columns.length, width === 1280 ? 3 : width === 390 ? 2 : 1);
+    for (const column of columns) {
+      assert.ok(column.slice(1).every(({ y }, i) => Math.abs(y - column[i].bottom - 6) < 1), 'photos have a consistent gutter');
+    }
+    if (width > 300) {
+      assert.ok(new Set(columns.flatMap(column => column[1] ? [column[1].y] : [])).size > 1, 'columns do not share rigid rows');
+    }
+    assert.equal(await first.evaluate(image => getComputedStyle(image).borderRadius), '0px');
     assert.ok(!requests.some(url => /\/detail-|webp_enc|media-encode\.worker/.test(url)), 'gallery loaded detail or codec before interaction');
     assert.match(await photos.last().textContent(), /已经移除/);
     const link = photos.first().getByRole('link');
     await link.focus(); await link.press('Enter');
     const modal = page.locator('.article-lightbox-dialog');
     await modal.waitFor();
+    const infoButton = modal.getByRole('button', { name: '拍摄信息', exact: true });
+    const info = modal.locator('[data-lightbox-info]');
+    assert.equal(await infoButton.evaluate(node => node.previousElementSibling.hasAttribute('data-lightbox-capture')), true);
+    assert.equal(await infoButton.getAttribute('aria-expanded'), 'false');
+    assert.equal(await info.isVisible(), false);
     await page.waitForFunction(() => document.querySelector('.article-lightbox-stage img')?.currentSrc.includes('/detail-'));
     assert.ok(requests.some(url => url.includes(wide.id) && url.includes('/detail-')));
     assert.ok(!requests.some(url => url.includes(portrait.id) && url.includes('/detail-')));
     await page.keyboard.press('ArrowRight');
     await page.waitForFunction(() => document.querySelector('[data-lightbox-position]')?.textContent?.includes('第 2 张'));
-    await page.getByText('拍摄信息', { exact: true }).filter({ visible: true }).last().click();
-    assert.ok(await modal.getByText('Test Camera', { exact: true }).isVisible());
+    await infoButton.focus();
+    await infoButton.press('Enter');
+    assert.equal(await infoButton.getAttribute('aria-expanded'), 'true');
+    assert.ok(await info.getByText('Test Camera', { exact: true }).isVisible());
+    assert.ok(await info.getByText('鸭川', { exact: true }).isVisible());
+    assert.equal(await modal.getByText('光与「影」').count(), 0);
+    await audit();
+    await page.keyboard.press('ArrowRight');
+    assert.ok(await info.getByText('京都', { exact: true }).isVisible());
+    assert.equal(await info.getByText('Test Camera', { exact: true }).count(), 0);
+    await page.keyboard.press('ArrowLeft');
+    await infoButton.click();
+    assert.equal(await info.isVisible(), false);
     await modal.getByRole('button', { name: '缩放与拖拽' }).click();
     await page.keyboard.press('ArrowLeft');
     assert.match(await modal.locator('[data-lightbox-position]').textContent(), /第 2 张/);
@@ -143,7 +184,7 @@ async function testGallery(page, origin, audit, portrait, wide, other) {
     await modal.waitFor({ state: 'hidden' });
     assert.equal(await link.evaluate(node => document.activeElement === node), true);
     await audit();
-    console.log(`PASS ${width}px 相册选中 ${selectedUrl.split('/').at(-1)}，组内灯箱单图按需加载，键盘和 axe`);
+    console.log(`PASS ${width}px 相册为 ${columns.length} 列瀑布流，选中 ${selectedUrl.split('/').at(-1)}，灯箱按需载入，拍摄信息与 axe`);
   }
   page.off('request', record);
   const textOnly = await page.context().browser().newContext({ javaScriptEnabled: false, viewport: { width: 390, height: 844 } });
@@ -153,9 +194,7 @@ async function testGallery(page, origin, audit, portrait, wide, other) {
     assert.match(await reader.locator('.gallery-photo-link').first().getAttribute('href'), /\/detail-/);
     await reader.locator('.gallery-photo-link img').first().waitFor();
     assert.ok(await reader.locator('.gallery-photo-link img').first().evaluate(image => image.decode().then(() => image.naturalWidth > 0)));
-    const camera = reader.locator('.gallery-photo-info').nth(1);
-    await camera.locator('summary').click();
-    assert.ok(await camera.getByText('Test Camera', { exact: true }).isVisible());
+    assert.equal(await reader.getByText('Test Camera', { exact: true }).count(), 0);
   } finally { await textOnly.close(); }
   await requestPost(page, origin, post.id, '换一版正文', post.version);
   await page.goto(origin + '/admin/posts/' + post.id);

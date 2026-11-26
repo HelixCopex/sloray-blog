@@ -88,11 +88,11 @@ export function imageFrames() {
     const editor = file.data.astro?.frontmatter?.editorPreview;
     const media = await resolveMedia(tree, attributes);
     const leading = file.data.astro?.frontmatter?.prioritizeLeadPhoto && tree.children?.find(node => node.type === 'element');
-    function figure(node: Node, metadata: ContentImage, group?: Gallery, eager = false) {
+    function figure(node: Node, metadata: ContentImage, gallery?: Gallery, eager = false) {
       const src = node.properties?.src;
       if (typeof src === 'string' && !metadata.mediaId) allowed.set(metadata.start, src);
       return photoFigure(node, metadata, metadata.mediaId ? media.get(metadata.mediaId) : undefined, {
-        inGallery: !!group, groupPlace: group?.place, eager, editor: !!editor, defer: !!defer,
+        gallery, eager, editor: !!editor, defer: !!defer,
       });
     }
     function visit(parent: Node) {

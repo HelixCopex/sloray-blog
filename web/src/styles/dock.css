@@ -52,7 +52,7 @@
   :is(.site-dock,.article-lightbox-tools) :is(nav a,.dock-tool):not(:disabled,[aria-disabled="true"]):is(:focus-visible,:active) { --state-opacity: var(--dock-pressed-opacity); }
   .dock-tool:disabled,.dock-tool:disabled:hover { color: color-mix(in srgb, var(--on-surface) 38%, transparent); background: color-mix(in srgb, var(--on-surface) 12%, transparent); }
   .appearance { display: block; margin: 0; }
-  .dock-tool[aria-expanded="true"] .icon { rotate: 180deg; }
+  .dock-toggle[aria-expanded="true"] .icon { rotate: 180deg; }
   @media (min-width: 1000px) {
     body[data-navigation] { padding-left: 112px; }
     body[data-navigation] header.site { position: fixed; inset: 2rem auto auto max(24px, calc((100vw - min(var(--content-width), 1600px) - 160px) / 2)); width: 76px; padding: 0; border: 0; overflow: visible; flex-direction: column; align-items: center; gap: 1rem; margin: 0; }

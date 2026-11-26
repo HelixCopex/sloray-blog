@@ -7,8 +7,9 @@ import type { components } from './schema';
 
 type Media = components['schemas']['Media'];
 type Variant = components['schemas']['Variant'];
-const sizes = '(min-width: 66rem) 236px, (min-width: 42rem) min(45vw, 360px), calc(100vw - 3rem)';
 const singleSize = '(min-width: 52rem) 704px, calc(100vw - 3rem)';
+const twoColumns = '(min-width: 52rem) 380px, (min-width: 20rem) calc((100vw - 2rem) / 2), calc(100vw - 2rem)';
+const threeColumns = '(min-width: 52rem) 252px, (min-width: 37rem) calc((100vw - 3rem) / 3), ' + twoColumns;
 const text = (value: string): Node => ({ type: 'text', value });
 const element = (tagName: string, properties: Record<string, unknown>, children: Node[]): Node => ({ type: 'element', tagName, properties, children });
 
@@ -38,24 +39,22 @@ export function sourceSet(variants: Variant[]) {
     .map(([width, url]) => `${url} ${width}w`).join(', ');
 }
 
-function details(photo?: PhotoAttributes, inheritedPlace?: string) {
+function photoInfo(photo?: PhotoAttributes, inheritedPlace?: string): Node | undefined {
   const rows: Node[] = [];
   function row(label: string, value?: string | null) {
     if (value) rows.push(element('dt', {}, [text(label)]), element('dd', {}, [text(value)]));
   }
   row('地点', photo?.place || inheritedPlace);
   for (const [name, , label] of photoFields) row(label, photo?.[name]);
-  return rows.length ? element('details', { className: ['gallery-photo-info'] }, [
-    element('summary', {}, [text('拍摄信息')]),
-    element('dl', { dataPhotoInfo: '' }, rows),
-  ]) : undefined;
+  if (rows.length) return {
+    ...element('template', { dataPhotoInfo: '' }, []),
+    content: { type: 'root', children: [element('dl', {}, rows)] },
+  };
 }
 
 export function photoFigure(node: Node, image: ContentImage, media: Media | undefined,
-  { inGallery, groupPlace, eager, editor, defer }: { inGallery: boolean; groupPlace?: string; eager: boolean; editor: boolean; defer: boolean }) {
+  { gallery, eager, editor, defer }: { gallery?: Gallery; eager: boolean; editor: boolean; defer: boolean }) {
   const alt = String(node.properties?.alt ?? '');
-  const caption = typeof node.properties?.title === 'string' ? node.properties.title : '';
-  const disclosure = details(image.photo, groupPlace);
   const children: Node[] = [];
   const display = media?.variants ?? [];
   const large = media?.detail_variants ?? [];
@@ -75,11 +74,13 @@ export function photoFigure(node: Node, image: ContentImage, media: Media | unde
     }
     const responsive = sourceSet(display);
     const detailSet = sourceSet(large);
+    const count = gallery?.photos.length ?? 1;
+    const sizes = count > 2 ? threeColumns : count === 2 ? twoColumns : singleSize;
     const img = element('img', {
       src, alt, decoding: 'async', loading: eager ? 'eager' : 'lazy',
       ...(eager ? { fetchPriority: 'high' } : {}),
       ...(ratio ? { width, height } : {}),
-      ...(responsive ? { srcSet: responsive, sizes: (eager ? '' : 'auto, ') + (inGallery ? sizes : singleSize) } : {}),
+      ...(responsive ? { srcSet: responsive, sizes: (eager ? '' : 'auto, ') + sizes } : {}),
       ...(full !== external || thumb || useFallback ? { dataFullImageSrc: full } : {}),
       ...(detailSet ? { dataFullImageSrcset: detailSet } : {}),
       ...(useFallback ? { dataImagePreview: '', dataThumbnailError: image.thumbnail ? 'load' : 'missing' } : {}),
@@ -93,12 +94,14 @@ export function photoFigure(node: Node, image: ContentImage, media: Media | unde
     children.push(element('a', { href: full, className: ['gallery-photo-link'], dataGalleryOpen: '', dataAstroPrefetch: 'false',
       ...(!alt ? { ariaLabel: '查看大图' } : {}),
     }, [picture]));
+    const info = photoInfo(image.photo, gallery?.place);
+    if (info) children.push(info);
   } else {
     children.push(element('p', { className: ['gallery-photo-missing'] }, [text(alt ? `${alt}（照片不可用）` : '照片不可用')]));
   }
-  if (caption) children.push(element('figcaption', {}, [text(caption)]));
-  if (disclosure) children.push(disclosure);
-  return element('figure', { className: ['gallery-photo', ...(inGallery ? [] : ['gallery-photo-single'])] }, children);
+  const caption = node.properties?.title;
+  if (!gallery && typeof caption === 'string' && caption) children.push(element('figcaption', {}, [text(caption)]));
+  return element('figure', { className: ['gallery-photo', ...(gallery ? [] : ['gallery-photo-single'])] }, children);
 }
 
 export function photoGallery(block: Node, gallery: Gallery, items: Node[]) {

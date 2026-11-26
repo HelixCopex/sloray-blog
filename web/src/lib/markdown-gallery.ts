@@ -8,6 +8,7 @@ export interface MarkdownNode {
   identifier?: string;
   position?: { start: { offset?: number }; end: { offset?: number } };
   children?: MarkdownNode[];
+  content?: MarkdownNode;
   properties?: Record<string, unknown>;
   data?: { hProperties?: Record<string, unknown> };
 }

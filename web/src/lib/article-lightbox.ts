@@ -62,8 +62,8 @@ class ArticleLightbox extends HTMLElement {
     const previous = galleryNav.querySelector<HTMLButtonElement>('[data-lightbox-previous]')!;
     const next = galleryNav.querySelector<HTMLButtonElement>('[data-lightbox-next]')!;
     const position = galleryNav.querySelector<HTMLElement>('[data-lightbox-position]')!;
-    const info = dialog.querySelector<HTMLDetailsElement>('[data-lightbox-info]')!;
-    const description = info.querySelector<HTMLElement>('[data-lightbox-description]')!;
+    const info = dialog.querySelector<HTMLElement>('[data-lightbox-info]')!;
+    const infoToggle = tools.querySelector<HTMLButtonElement>('[data-lightbox-info-toggle]')!;
     const controller = new AbortController();
     const { signal } = controller;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -77,7 +77,13 @@ class ArticleLightbox extends HTMLElement {
     let error: HTMLElement | undefined;
     let motion: Animation | undefined, mask: Animation | undefined, scrim: Animation | undefined;
     let closing = false;
+    let showInfo = false;
     let ratio = 1;
+
+    function updateInfo() {
+      info.hidden = !showInfo || infoToggle.hidden;
+      infoToggle.setAttribute('aria-expanded', String(!info.hidden));
+    }
 
     function clearMotion() {
       motion?.cancel();
@@ -149,7 +155,7 @@ class ArticleLightbox extends HTMLElement {
       if (dialog.open) dialog.close();
       group = undefined;
       index = -1;
-      description.replaceChildren();
+      info.replaceChildren();
       closing = false;
       if (restoreFocus && opener?.checkVisibility()) opener.focus({ preventScroll: true });
       opener = undefined;
@@ -196,14 +202,11 @@ class ArticleLightbox extends HTMLElement {
       }
       moveImage(image, stage);
       const figure = trigger.closest('figure.gallery-photo');
-      const metadata = figure?.querySelector('[data-photo-info]');
-      const caption = figure?.querySelector('figcaption');
-      info.hidden = !metadata && !caption;
-      description.replaceChildren(...[caption, metadata].flatMap(node => {
-        if (!node) return [];
-        if (node === caption) { const p = document.createElement('p'); p.textContent = node.textContent; return [p]; }
-        return [node.cloneNode(true)];
-      }));
+      const metadata = figure?.querySelector<HTMLTemplateElement>('template[data-photo-info]');
+      info.replaceChildren();
+      if (metadata) info.append(metadata.content.cloneNode(true));
+      infoToggle.hidden = !metadata;
+      updateInfo();
       galleryNav.hidden = !group || group.length < 2;
       position.textContent = galleryNav.hidden ? '' : `第 ${index + 1} 张，共 ${group!.length} 张`;
       previous.setAttribute('aria-disabled', String(index <= 0));
@@ -217,7 +220,7 @@ class ArticleLightbox extends HTMLElement {
       if ((!image.naturalWidth || !image.naturalHeight) && !trigger.hasAttribute('data-gallery-open')) return false;
       group = album;
       index = album?.findIndex(entry => entry.trigger === trigger) ?? -1;
-      info.open = false;
+      showInfo = false;
       opener = trigger;
       const picture = stageImage({ image, trigger }, parent);
       const thumbnail = picture.thumbnail();
@@ -252,6 +255,8 @@ class ArticleLightbox extends HTMLElement {
         || !!group && source.home.parentElement?.closest('a[data-gallery-open]') !== opener
         || !source.home.parentElement?.checkVisibility();
       closing = true;
+      showInfo = false;
+      updateInfo();
       toolMotion.disappear(skipMotion);
       if (skipMotion) { settle(); return; }
       restoreThumbnail();
@@ -305,6 +310,10 @@ class ArticleLightbox extends HTMLElement {
       }
     });
     observer.observe(article, { attributes: true, subtree: true, attributeFilter: ['data-state'] });
+    infoToggle.addEventListener('click', () => {
+      showInfo = !showInfo;
+      updateInfo();
+    }, { signal });
     dialog.addEventListener('click', event => {
       if (!(event.target instanceof Element) || closing) return;
       if (event.target.closest('[data-lightbox-capture]')) {

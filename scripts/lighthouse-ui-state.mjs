@@ -11,9 +11,13 @@ class UiAccessibility extends Accessibility {
         if (kind.endsWith('lightbox')) {
           await customElements.whenDefined('article-lightbox');
           for (let attempt = 0; attempt < 100; attempt++) {
-            const button = document.querySelector(kind === 'gallery-lightbox' ? '[data-gallery] [data-gallery-open]' :
+            const button = document.querySelector(kind.startsWith('gallery-') ? '[data-gallery] [data-gallery-open]' :
               '.reading-header [data-lightbox-trigger]:not([hidden])');
-            if (button?.checkVisibility()) { button.click(); return; }
+            if (button?.checkVisibility()) {
+              button.click();
+              if (kind === 'gallery-info-lightbox') document.querySelector('[data-lightbox-info-toggle]:not([hidden])')?.click();
+              return;
+            }
             await new Promise(resolve => setTimeout(resolve, 50));
           }
           return;
@@ -36,8 +40,10 @@ class UiAccessibility extends Accessibility {
         if (kind.endsWith('lightbox')) {
           const modal = document.querySelector('.article-lightbox-dialog:modal');
           const picture = modal?.querySelector('img');
+          const infoReady = kind !== 'gallery-info-lightbox' ||
+            modal?.querySelector('[data-lightbox-info] dd')?.checkVisibility();
           if (picture?.complete && picture.naturalWidth && !picture.getAnimations().length
-            && (kind !== 'gallery-lightbox' || modal.querySelector('[data-lightbox-gallery]:not([hidden])'))) return {kind,phase:'open',visible:true,modal:true};
+            && infoReady && (!kind.startsWith('gallery-') || modal.querySelector('[data-lightbox-gallery]:not([hidden])'))) return {kind,phase:'open',visible:true,modal:true};
           await new Promise(resolve => setTimeout(resolve, 50));
           continue;
         }

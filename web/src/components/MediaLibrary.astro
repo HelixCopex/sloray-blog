@@ -38,12 +38,12 @@ const Heading = manage ? 'h2' : 'h3';
         </div>
         <div class="media-selection-fields">
           <label>替代文本<input data-photo-alt maxlength="200" /></label>
-          <label>图注<input data-photo-caption maxlength="200" /></label>
+          <label data-single-photo-caption>图注<input data-photo-caption maxlength="200" /></label>
           <label>地点<input data-photo-place maxlength="120" /></label>
         </div>
         <details>
           <summary>拍摄参数</summary>
-          <label class="media-photo-publish"><input type="checkbox" data-publish-photo /> 随正文显示拍摄参数</label>
+          <label class="media-photo-publish"><input type="checkbox" data-publish-photo /> 在灯箱中公开拍摄参数</label>
           <fieldset class="media-selection-fields" data-photo-fields disabled aria-label="公开的拍摄参数">
             {photoFields.map(([name, , label]) => <label>{label}<input data-photo-field={name} maxlength="120" /></label>)}
           </fieldset>

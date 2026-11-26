@@ -181,6 +181,7 @@ def seed(app, objects, theme_file=None):
         ("image-lightbox-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
         ("gallery", "/posts/lighthouse-gallery", 'class="article-gallery"', False, 200),
         ("gallery-lightbox-open", "/posts/lighthouse-gallery", 'class="article-gallery"', False, 200),
+        ("gallery-info-lightbox-open", "/posts/lighthouse-gallery", 'class="article-gallery"', False, 200),
         ("about", "/about", "关于", False, 200),
         ("page", "/reading", "阅读指南", False, 200),
         ("tag", "/tags/观测", "标签：观测", False, 200),
@@ -277,7 +278,8 @@ def main():
                                 "--chrome-flags=--headless --disable-dev-shm-usage", "--quiet",
                                 "--only-categories=performance,accessibility,best-practices,seo",
                                 "--output=json", "--output=html", f"--output-path={prefix}"]
-                            ui_state = name.removesuffix("-open") if name in ("search-open", "find-open", "comment-open", "image-lightbox-open", "gallery-lightbox-open") else None
+                            ui_state = name.removesuffix("-open") if name in ("search-open", "find-open", "comment-open",
+                                "image-lightbox-open", "gallery-lightbox-open", "gallery-info-lightbox-open") else None
                             if ui_state:
                                 command.append(f"--config-path={ROOT / 'scripts/lighthouse-ui-state.mjs'}")
                             if profile == "desktop":

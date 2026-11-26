@@ -64,22 +64,29 @@
 .article-lightbox-gallery[hidden] { display: none; }
 .article-lightbox-gallery button { font-size: 1.75rem; }
 .article-lightbox-gallery button[aria-disabled=true] { opacity: .5; }
+.article-lightbox-tools [data-lightbox-info-toggle][aria-expanded=true] {
+  color: var(--on-secondary-container);
+  background: var(--secondary-container);
+  border-radius: 16px;
+}
 .article-lightbox-info {
   position: absolute;
-  inset-inline-start: max(1rem, env(safe-area-inset-left));
-  inset-block-start: max(1rem, env(safe-area-inset-top));
+  inset-inline-end: max(1rem, env(safe-area-inset-right));
+  inset-block-start: calc(max(1rem, env(safe-area-inset-top)) + 3.75rem);
   max-inline-size: min(20rem, calc(100% - 2rem));
-  max-block-size: calc(100% - 6rem);
+  max-block-size: calc(100% - 9.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   overflow: auto;
-  padding-inline: .75rem;
+  overscroll-behavior: contain;
+  z-index: 1;
+  padding: .75rem 1rem;
   border-radius: var(--shape-medium);
   color: var(--on-surface);
   background: var(--surface-container);
+  font-size: .875rem;
   cursor: default;
 }
-.article-lightbox-info summary { min-block-size: 48px; display: list-item; padding-block: .75rem; cursor: pointer; }
-.article-lightbox-info[open] { z-index: 2; }
-.article-lightbox-info [data-lightbox-description] { padding-block-end: .75rem; }
+.article-lightbox-info dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .25rem .75rem; margin: 0; }
+.article-lightbox-info dd { margin: 0; overflow-wrap: anywhere; }
 .article-lightbox-stage:focus-visible { outline-offset: -3px; }
 .article-lightbox-stage[data-capturing] { touch-action: none; user-select: none; cursor: grab; }
 .article-lightbox-stage[data-dragging] { cursor: grabbing; }

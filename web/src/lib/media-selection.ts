@@ -27,6 +27,7 @@ export function bindMediaSelection(root: HTMLElement, onChange: () => void, retu
     let cursor = list.firstElementChild;
     order.forEach((id, index) => {
       const row = rows.get(id)!;
+      row.querySelector<HTMLElement>('[data-single-photo-caption]')!.hidden = order.length > 1;
       for (const button of row.querySelectorAll<HTMLButtonElement>('[data-move-photo]')) {
         const next = index + Number(button.dataset.movePhoto);
         button.setAttribute('aria-disabled', String(next < 0 || next >= order.length));
@@ -108,7 +109,8 @@ export function bindMediaSelection(root: HTMLElement, onChange: () => void, retu
       if (rows.get(id)?.querySelector<HTMLInputElement>('[data-publish-photo]')?.checked) {
         for (const [name] of photoFields) photo[name] = value(id, `[data-photo-field="${name}"]`);
       }
-      return photoMarkdown(id, value(id, '[data-photo-alt]'), value(id, '[data-photo-caption]'), photo);
+      const caption = order.length === 1 ? value(id, '[data-photo-caption]') : '';
+      return photoMarkdown(id, value(id, '[data-photo-alt]'), caption, photo);
     });
     return photos.length > 1 ? galleryMarkdown(photos, heading.value, place.value) : (photos[0] ?? '');
   }

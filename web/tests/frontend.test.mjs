@@ -105,7 +105,8 @@ const upload = await import(await compile('media-upload', {"'./api'": JSON.strin
 test('gallery markers in code stay literal and album attributes use sanitized text', async () => {
   const md = [
     ':::gallery[京 <script>都]{place="京都"}',
-    '![照片](/photo.webp "浅 <em>蓝"){width=640 height=480 place="鸭川" camera="Camera \\"X\\""}',
+    '![照片](/photo.webp "浅 <em>蓝"){width=640 height=480 place="鸭川" camera="Camera \\"X\\" <em>"}',
+    '![活动照片](/river.webp){width=640 height=480}',
     '![危险](javascript:alert(1))',
     ':::',
     '',
@@ -117,13 +118,13 @@ test('gallery markers in code stay literal and album attributes use sanitized te
   ].join('\n');
   const result = await markdown.renderEditorPreview(md);
   assert.equal((result.code.match(/data-gallery=""/g) ?? []).length, 1);
-  assert.match(result.code, /<figcaption>浅 (?:&lt;|&#x3C;)em>蓝<\/figcaption>/);
+  assert.doesNotMatch(result.code, /<figcaption>|浅 |<details/);
   assert.match(result.code, /<p class="article-gallery-title">京 (?:&lt;|&#x3C;)script>都<\/p>/);
-  assert.match(result.code, /鸭川/);
-  assert.match(result.code, /Camera "X"/);
+  assert.match(result.code, /<template data-photo-info=""><dl><dt>地点<\/dt><dd>鸭川<\/dd><dt>相机<\/dt><dd>Camera "X" (?:&lt;|&#x3C;)em><\/dd><\/dl><\/template>/);
+  assert.match(result.code, /<template data-photo-info=""><dl><dt>地点<\/dt><dd>京都<\/dd><\/dl><\/template>/);
   assert.match(result.code, /危险（照片不可用）/);
   assert.doesNotMatch(result.code, /(?:^|>)<script\b|src="javascript:/);
-  assert.deepEqual(result.images.map(({ url }) => url), ['/photo.webp']);
+  assert.deepEqual(result.images.map(({ url }) => url), ['/photo.webp', '/river.webp']);
 });
 const diffUrl = await compile('revision-diff');
 const { lineDiff } = await import(diffUrl);
