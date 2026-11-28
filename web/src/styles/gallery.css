@@ -1,6 +1,5 @@
 @layer components {
   .prose .article-gallery { container: article-gallery / inline-size; margin-block: 1.75rem; }
-  .prose .article-gallery-title { margin: 0 0 .5rem; font-weight: 600; }
   .prose .article-gallery-frame {
     --gallery-gap: .375rem;
     position: relative;
@@ -22,7 +21,7 @@
     display: block;
     margin-inline: .375rem;
     color: var(--on-surface-variant);
-    font: italic 1.25rem/1.15 Georgia, 'Times New Roman', serif;
+    font: italic 1.25rem/1.15 Georgia, 'Times New Roman', 'Noto Serif SC', 'Noto Serif CJK SC', 'Songti SC', SimSun, serif;
     letter-spacing: normal;
   }
   @media (forced-colors: none) {

@@ -105,11 +105,11 @@ export function photoFigure(node: Node, image: ContentImage, media: Media | unde
 }
 
 export function photoGallery(block: Node, gallery: Gallery, items: Node[]) {
-  const title = gallery.title ? [element('p', { className: ['article-gallery-title'] }, [text(gallery.title)])] : [];
+  const title = gallery.title.trim();
   const photos = element('ul', { className: ['article-gallery-grid'], role: 'list' }, items.map(item => element('li', {}, [item])));
-  const label = element('span', { className: ['article-gallery-label'], ariaHidden: 'true' }, [text('Album.')]);
+  const label = element('span', { className: ['article-gallery-label'], ariaHidden: 'true' }, [text(title || 'Album.')]);
   const frame = element('div', { className: ['article-gallery-frame'] }, [photos, label]);
   return { ...block, tagName: 'section', properties: {
-    className: ['article-gallery'], dataGallery: '', ariaLabel: gallery.title || '相册',
-  }, children: [...title, frame] };
+    className: ['article-gallery'], dataGallery: '', ariaLabel: title || '相册',
+  }, children: [frame] };
 }

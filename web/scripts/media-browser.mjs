@@ -181,6 +181,7 @@ async function testGallery(page, origin, audit, portrait, wide, other) {
   const previewPhoto = page.locator('[data-markdown-preview] .article-gallery .image-frame').first();
   await previewPhoto.waitFor();
   assert.match(await previewPhoto.evaluate(node => getComputedStyle(node).filter), /#gallery-photo-shadow/);
+  assert.equal(await page.locator('[data-markdown-preview] .article-gallery-frame .article-gallery-label').textContent(), '雨后的京都');
   await body.press('Control+z');
   assert.equal(await body.inputValue(), text, 'insertion is a single undoable edit');
 
@@ -239,7 +240,8 @@ async function testGallery(page, origin, audit, portrait, wide, other) {
     assert.match(background, /^linear-gradient\(/);
     assert.equal(padding, '8px');
     assert.notEqual(waves, 'none');
-    assert.equal(layout.label, 'Album.');
+    assert.equal(layout.label, '雨后的京都');
+    assert.equal(await page.locator('.article-gallery > :not(.article-gallery-frame)').count(), 0);
     assert.match(layout.labelFont, /Georgia/);
     assert.ok(layout.labelBelowPhotos);
     for (const column of columns) {

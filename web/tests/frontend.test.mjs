@@ -119,13 +119,15 @@ test('gallery markers in code stay literal and album attributes use sanitized te
   const result = await markdown.renderEditorPreview(md);
   assert.equal((result.code.match(/data-gallery=""/g) ?? []).length, 1);
   assert.doesNotMatch(result.code, /<figcaption>|浅 |<details/);
-  assert.match(result.code, /<p class="article-gallery-title">京 (?:&lt;|&#x3C;)script>都<\/p>/);
-  assert.match(result.code, /<span class="article-gallery-label" aria-hidden="true">Album\.<\/span>/);
+  assert.match(result.code, /<\/ul><span class="article-gallery-label" aria-hidden="true">京 (?:&lt;|&#x3C;)script>都<\/span>/);
+  assert.doesNotMatch(result.code, /article-gallery-title|>Album\.</);
   assert.match(result.code, /<template data-photo-info=""><dl><dt>地点<\/dt><dd>鸭川<\/dd><dt>相机<\/dt><dd>Camera "X" (?:&lt;|&#x3C;)em><\/dd><\/dl><\/template>/);
   assert.match(result.code, /<template data-photo-info=""><dl><dt>地点<\/dt><dd>京都<\/dd><\/dl><\/template>/);
   assert.match(result.code, /危险（照片不可用）/);
   assert.doesNotMatch(result.code, /(?:^|>)<script\b|src="javascript:/);
   assert.deepEqual(result.images.map(({ url }) => url), ['/photo.webp', '/river.webp']);
+  const untitled = await markdown.renderEditorPreview(':::gallery\n![照片](/photo.webp)\n:::');
+  assert.match(untitled.code, /<span class="article-gallery-label" aria-hidden="true">Album\.<\/span>/);
 });
 const diffUrl = await compile('revision-diff');
 const { lineDiff } = await import(diffUrl);
