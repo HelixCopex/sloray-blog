@@ -15,7 +15,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/comment-auth/session", get(session_info))
         .route("/api/v1/comment-auth/github", get(start))
-        .route("/api/v1/comment-auth/github/callback", get(callback))
+        .route(readers::GITHUB_CALLBACK_PATH, get(callback))
         .route("/api/v1/comment-auth/logout", post(logout))
 }
 #[derive(Serialize, ToSchema)]
@@ -32,6 +32,15 @@ pub struct Start {
 pub struct Callback {
     state: String,
     code: Option<String>,
+}
+
+fn github(config: &sloray_config::Config) -> Option<Github> {
+    let credentials = config.github_credentials()?;
+    Github::new(
+        config.public_site_url.as_deref(),
+        credentials.client_id,
+        credentials.client_secret,
+    )
 }
 
 fn cookie(response: &mut Response, name: &str, value: &str, age: i32, secure: bool) -> Result<()> {
@@ -57,7 +66,7 @@ pub async fn session_info(
     };
     let (login, emails) = reader.map_or((None, vec![]), |r| (Some(r.login), r.emails));
     Ok(Json(CommentSession {
-        github_available: Github::configured(s.config().await.public_site_url.as_deref()).is_some(),
+        github_available: github(&s.config().await).is_some(),
         login,
         emails,
     }))
@@ -67,7 +76,7 @@ pub async fn session_info(
 pub async fn start(State(s): State<AppState>, Query(q): Query<Start>) -> Result<Response> {
     let cfg = s.config().await;
     let site = cfg.public_site_url.as_deref();
-    let oauth = Github::configured(site).ok_or(AppError::NotFound)?;
+    let oauth = github(&cfg).ok_or(AppError::NotFound)?;
     let flow = oauth
         .begin(&s.db().await?, &q.return_to)
         .await
@@ -91,7 +100,7 @@ pub async fn callback(
 ) -> Result<Response> {
     let cfg = s.config().await;
     let site = cfg.public_site_url.as_deref();
-    let oauth = Github::configured(site).ok_or(AppError::NotFound)?;
+    let oauth = github(&cfg).ok_or(AppError::NotFound)?;
     let binding = sloray_auth::read_cookie(&headers, FLOW_COOKIE).ok_or(AppError::Forbidden)?;
     let (url, token) = oauth
         .complete(&s.db().await?, &binding, &q.state, q.code.as_deref())

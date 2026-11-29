@@ -51,9 +51,18 @@ with App() as a:
     print('PASS official widget proof, wrong origin, commitment integrity, cross-replica challenge consumption, rollback-safe ticket and single comment')
     # No credentials or external requests are needed to exercise binding and denial.
     url='/api/v1/comment-auth/github?return_to=/posts/replicas'
+    settings = '/api/v1/admin/settings'
+    configured = {'site_url': ORIGIN,'github_client_id':'from-settings','github_client_secret':'from-settings-secret'}
+    assert a.json(settings,'PUT',configured)[0] == 200
+    b.wait(lambda: b.json(settings)[2]['runtime']['github_client_id'] == 'from-settings')
+    assert b.json(settings)[2]['runtime']['github_env_override'] and not a.json(settings)[2]['runtime']['github_env_override']
+    assert parse_qs(urlsplit(a.request(url)[1]['location']).query)['client_id'] == ['from-settings']
+    assert b.json(settings,'PUT',{'site_url':ORIGIN})[0] == 200
+    assert json.loads((a.root/'config.json').read_text())['github_oauth'] == {'client_id':'from-settings','client_secret':'from-settings-secret'}
     status,h,_=b.request(url)
     assert status == 303
     query=parse_qs(urlsplit(h['location']).query)
+    assert query['client_id'] == ['fixture']
     assert query['scope']==['user:email'] and query['code_challenge_method']==['S256']
     callback='/api/v1/comment-auth/github/callback?state='+query['state'][0]
     cookie=h['set-cookie'].split(';',1)[0]

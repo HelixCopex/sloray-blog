@@ -11,17 +11,18 @@
 |---|---|---|---|
 | 站点标识 | `site_name`、`favicon_url`、隐藏 `version` | 否 | 独立保存到 Postgres；版本过期返回 409；通过 outbox 清理页面缓存 |
 | 公开地址 | `site_url` | 是 | 保存 `public_site_url`；后续 SSR 的 canonical、RSS、sitemap 和 JSON-LD 读取运行时值 |
+| GitHub 评论认证 | `github_client_id`、`github_client_secret`、`clear_github_oauth` | 否 | 展示由已保存对外地址生成的回调 URL，保存 OAuth App 后即可测试认证评论 |
 | 对象存储 | `s3_endpoint`、`s3_region`、`s3_access_key_id`、`s3_secret_access_key`，以及可选的旧 `s3_bucket` | 安装页可更新部署配置 | 用于签发和验证成品上传，旧桶字段供升级使用 |
 | 公开媒体 | `media_public_base_url`、`media_public_bucket` | 是 | 公开媒体域名与上传成品的桶 |
 | CDN 清理 | `cloudflare_zone_id`、`cloudflare_api_token`、`clear_cdn` | 否 | 保存清理配置；勾选移除同时清空 zone/token |
 | 数据库 | `db_url` | 是 | 留空保留；新值先校验、探测和迁移，通过后原子落盘并切换连接 |
 
-除站点标识外，其余五组使用同一个运行配置保存按钮，权威源仍为部署期的 `config.json`。
+除站点标识外，其余分组使用同一个运行配置保存按钮，权威源仍为部署期的 `config.json`。
 站点标识保存不触碰连接串或存储凭据。安装向导另有 `token`、`admin_email`、`admin_name`、
 `password`、`password2`，用于部署授权与创建首个管理员；这些字段不进入已登录设置模型。
 需要协作时可在“账号”中创建账号。设置不增加新的数据库迁移或前端依赖。
 
-S3 密钥、CDN Token 和数据库连接串输入框始终为空，留空表示保留原值。
+GitHub Client Secret、S3 密钥、CDN Token 和数据库连接串输入框始终为空，留空表示保留原值。更换 GitHub Client ID 时需同时填写新 App 的密钥。勾选移除并保存可清除后台保存的 GitHub 凭据。
 读取只显示脱敏连接串与密钥是否已配置；SSR 错误草稿只保留公开字段，私密输入需要重新填写。
 环境变量继续高于配置文件，运维覆盖应和页面设置一致；worker 下次运行时重新读取配置，
 常驻的本地开发 worker 在存储配置变动后按开发指南重启。
@@ -37,7 +38,7 @@ S3 密钥、CDN Token 和数据库连接串输入框始终为空，留空表示�
 | `PUT /api/v1/admin/settings/site` | `SiteIdentity` → `SiteIdentity` | 站点标识独立保存 |
 
 三个接口均要求管理员。JSON 写入校验既有 double-submit CSRF。读取 DTO 不包含完整连接串、
-S3 密钥或 CDN Token，只提供 `database_url_masked`、`s3_secret_configured` 与 `cdn_token_configured`。
+GitHub Client Secret、S3 密钥或 CDN Token。GitHub 分组返回后台保存的 Client ID、密钥配置状态、环境变量覆盖状态和实际回调地址。
 `sloray-setup::settings` 负责合并、校验和数据库准备，HTTP handler 负责鉴权与调用原有原子配置切换。
 直接访问 Rust 的救急设置表单也调用同一业务函数。
 

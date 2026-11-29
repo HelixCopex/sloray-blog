@@ -123,7 +123,7 @@ export async function testSettingsDesign(page, origin, audit) {
   assert.equal(await page.locator('html').getAttribute('data-appearance'), 'dark', 'settings lost the saved appearance');
   await page.evaluate(() => localStorage.removeItem('sloray-appearance'));
   await page.reload();
-  for (const selector of ['#db_url', '#s3_secret_access_key', '#cdn_token']) assert.equal(await page.locator(selector).inputValue(), '', 'saved credentials must never be echoed');
+  for (const selector of ['#db_url', '#s3_secret_access_key', '#cdn_token', '#github_client_secret']) assert.equal(await page.locator(selector).inputValue(), '', 'saved credentials must never be echoed');
   await page.evaluate(() => { window.__settingsProof = 'saving'; window.__settingsDock = document.querySelector('site-dock'); window.__settingsTabs = document.querySelector('.admin-bar'); });
   const form = page.locator('[data-settings-form=runtime]');
   const previous = await form.evaluate(node => Object.fromEntries(new FormData(node)));
@@ -140,5 +140,22 @@ export async function testSettingsDesign(page, origin, audit) {
     await fallback.waitForURL('**/admin/settings?saved=runtime');
     assert.ok(await fallback.locator('.notice.ok').isVisible(), 'native settings submission lost its result');
   } finally { await fallbackContext.close(); }
+  const callback = await form.locator('#github_callback_url').inputValue();
+  assert.equal(callback, new URL('/api/v1/comment-auth/github/callback', await form.locator('#site_url').inputValue()).href);
+  await form.getByRole('button', {name:'复制回调地址'}).click();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), callback);
+  await form.locator('#github_client_id').fill('browser-fixture');
+  await form.locator('#github_client_secret').fill('browser-only-secret');
+  await form.getByRole('button', {name:'保存',exact:true}).click();
+  await form.getByText('移除后台保存的 GitHub OAuth 凭据').waitFor();
+  assert.equal(await form.locator('#github_client_secret').inputValue(), '');
+  assert.equal(await form.locator('#github_client_id').inputValue(), 'browser-fixture');
+  const auth = await page.context().request.get(origin + '/api/v1/comment-auth/github?return_to=/posts/browser-seed', {maxRedirects:0});
+  assert.equal(auth.status(), 303);
+  assert.equal(new URL(auth.headers().location).searchParams.get('redirect_uri'), callback);
+  await form.locator('[name=clear_github_oauth]').check();
+  await form.getByRole('button', {name:'保存',exact:true}).click();
+  await form.locator('[name=clear_github_oauth]').waitFor({state:'detached'});
+  console.log('PASS GitHub 回调地址复制、后台启用和移除、密钥不回显、授权跳转地址一致');
   console.log('PASS Astro 设置统一布局/Dock/Tab/切页绑定、浅深色与手机 axe、侧栏刷新记忆、运行配置 JSON/无 JS 原生保存及密钥留空');
 }

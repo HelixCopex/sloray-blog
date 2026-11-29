@@ -81,6 +81,37 @@ impl S3Config {
     }
 }
 
+/// Credentials saved in the private config file are independent of deployment overrides.
+#[derive(Clone, Deserialize, Serialize)]
+pub struct GithubOAuthConfig {
+    pub client_id: String,
+    pub client_secret: String,
+}
+
+impl std::fmt::Debug for GithubOAuthConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GithubOAuthConfig")
+            .field("client_id", &self.client_id)
+            .finish_non_exhaustive()
+    }
+}
+
+impl GithubOAuthConfig {
+    /// Read the legacy pair together so a settings save never copies an environment secret to disk.
+    pub fn environment_override() -> Option<Self> {
+        let id = std::env::var("SLORAY_GITHUB_CLIENT_ID").ok()?;
+        let secret = std::env::var("SLORAY_GITHUB_CLIENT_SECRET").ok()?;
+        let (id, secret) = (id.trim(), secret.trim());
+        if id.is_empty() || secret.is_empty() {
+            return None;
+        }
+        Some(Self {
+            client_id: id.into(),
+            client_secret: secret.into(),
+        })
+    }
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Config {
     pub environment: Environment,
@@ -99,6 +130,8 @@ pub struct Config {
     /// SSR 从公开站点配置接口读取，构建期值仅用作不可达时的退路。
     pub public_site_url: Option<String>,
 
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github_oauth: Option<GithubOAuthConfig>,
     pub s3: S3Config,
     pub media_public_base_url: Option<String>,
     /// 保存浏览器上传的成品，以及旧流水线的公开派生图。
@@ -127,6 +160,7 @@ impl Default for Config {
             database_acquire_timeout_secs: 5,
             shutdown_timeout_secs: 10,
             public_site_url: None,
+            github_oauth: None,
             s3: S3Config::default(),
             media_public_base_url: None,
             media_public_bucket: None,
@@ -140,6 +174,10 @@ impl Default for Config {
 }
 
 impl Config {
+    pub fn github_credentials(&self) -> Option<GithubOAuthConfig> {
+        GithubOAuthConfig::environment_override().or_else(|| self.github_oauth.clone())
+    }
+
     /// 装配配置。`config_file` 不存在时静默跳过 —— 首次部署就是这种情况。
     pub fn load(config_file: impl Into<PathBuf>) -> anyhow::Result<Self> {
         let config_file = config_file.into();
@@ -173,6 +211,10 @@ impl Config {
         }
         self.database_url = non_empty(&self.database_url);
         self.public_site_url = non_empty(&self.public_site_url);
+        if let Some(app) = &mut self.github_oauth {
+            app.client_id = app.client_id.trim().to_owned();
+            app.client_secret = app.client_secret.trim().to_owned();
+        }
         self.media_public_base_url = non_empty(&self.media_public_base_url);
         self.media_public_bucket = non_empty(&self.media_public_bucket);
         self.cloudflare_zone_id = non_empty(&self.cloudflare_zone_id);
@@ -210,6 +252,11 @@ impl Config {
     }
 
     pub fn validate(&self) -> anyhow::Result<()> {
+        if self.github_oauth.as_ref().is_some_and(|app| {
+            app.client_id.trim().is_empty() || app.client_secret.trim().is_empty()
+        }) {
+            anyhow::bail!("GitHub OAuth 需要同时填写 Client ID 和 Client Secret");
+        }
         if let Some(site) = &self.public_site_url {
             let parsed = url::Url::parse(site)
                 .map_err(|_| anyhow::anyhow!("站点地址必须是有效的绝对 URL"))?;

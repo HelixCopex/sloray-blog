@@ -9,7 +9,7 @@ use url::Url;
 
 pub const READER_COOKIE: &str = "sloray_reader";
 pub const FLOW_COOKIE: &str = "sloray_comment_flow";
-const CALLBACK: &str = "/api/v1/comment-auth/github/callback";
+pub const GITHUB_CALLBACK_PATH: &str = "/api/v1/comment-auth/github/callback";
 pub struct Github {
     client_id: String,
     secret: String,
@@ -112,13 +112,18 @@ impl Reader {
 }
 
 impl Github {
-    pub fn configured(site: Option<&str>) -> Option<Self> {
-        let client_id = std::env::var("SLORAY_GITHUB_CLIENT_ID").ok()?;
-        let secret = std::env::var("SLORAY_GITHUB_CLIENT_SECRET").ok()?;
-        if client_id.trim().is_empty() || secret.trim().is_empty() {
-            return None;
-        }
-        let callback = Url::parse(site?).ok()?.join(CALLBACK).ok()?.to_string();
+    pub fn callback_url(site: Option<&str>) -> Option<String> {
+        Some(
+            Url::parse(site?)
+                .ok()?
+                .join(GITHUB_CALLBACK_PATH)
+                .ok()?
+                .to_string(),
+        )
+    }
+
+    pub fn new(site: Option<&str>, client_id: String, secret: String) -> Option<Self> {
+        let callback = Self::callback_url(site)?;
         Some(Self {
             client_id,
             secret,

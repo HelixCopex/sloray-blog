@@ -17,6 +17,11 @@ use utoipa::ToSchema;
 pub struct SettingsUpdate {
     #[serde(default)]
     pub site_url: String,
+    pub github_client_id: Option<String>,
+    #[serde(default)]
+    pub github_client_secret: String,
+    #[serde(default)]
+    pub clear_github_oauth: bool,
     #[serde(default)]
     pub db_url: String,
     #[serde(default)]
@@ -45,6 +50,9 @@ impl From<SettingsUpdate> for sloray_setup::settings::Changes {
     fn from(input: SettingsUpdate) -> Self {
         Self {
             site_url: input.site_url,
+            github_client_id: input.github_client_id,
+            github_client_secret: input.github_client_secret,
+            clear_github_oauth: input.clear_github_oauth,
             db_url: input.db_url,
             s3_endpoint: input.s3_endpoint,
             s3_region: input.s3_region,
@@ -64,6 +72,10 @@ impl From<SettingsUpdate> for sloray_setup::settings::Changes {
 #[derive(Serialize, ToSchema)]
 pub struct RuntimeSettings {
     site_url: String,
+    github_client_id: String,
+    github_secret_configured: bool,
+    github_env_override: bool,
+    github_callback_url: Option<String>,
     database_url_masked: String,
     s3_endpoint: String,
     s3_region: String,
@@ -84,6 +96,15 @@ impl From<sloray_config::Config> for RuntimeSettings {
                 .as_deref()
                 .map(sloray_config::mask_database_url)
                 .unwrap_or_else(|| "（未配置）".into()),
+            github_callback_url: sloray_auth::readers::Github::callback_url(
+                config.public_site_url.as_deref(),
+            ),
+            github_secret_configured: config.github_oauth.is_some(),
+            github_client_id: config
+                .github_oauth
+                .map(|app| app.client_id)
+                .unwrap_or_default(),
+            github_env_override: sloray_config::GithubOAuthConfig::environment_override().is_some(),
             site_url: config.public_site_url.unwrap_or_default(),
             s3_endpoint: config.s3.endpoint.unwrap_or_default(),
             s3_region: config.s3.region.unwrap_or_default(),
@@ -187,21 +208,33 @@ mod tests {
                 secret_access_key: Some("s3-private".into()),
                 ..Default::default()
             },
+            github_oauth: Some(sloray_config::GithubOAuthConfig {
+                client_id: "public-id".into(),
+                client_secret: "github-private".into(),
+            }),
             cloudflare_api_token: Some("cdn-private".into()),
             ..Default::default()
         };
         let value = serde_json::to_value(RuntimeSettings::from(config)).unwrap();
         let text = value.to_string();
-        for secret in ["database-private", "s3-private", "cdn-private"] {
+        for secret in [
+            "database-private",
+            "s3-private",
+            "cdn-private",
+            "github-private",
+        ] {
             assert!(!text.contains(secret));
         }
         for key in [
             "database_url",
+            "github_client_secret",
             "s3_secret_access_key",
             "cloudflare_api_token",
         ] {
             assert!(value.get(key).is_none());
         }
+        assert_eq!(value["github_secret_configured"], true);
+        assert_eq!(value["github_client_id"], "public-id");
         assert_eq!(value["s3_secret_configured"], true);
         assert_eq!(value["cdn_token_configured"], true);
     }

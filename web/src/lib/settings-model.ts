@@ -7,17 +7,26 @@ export type SiteIdentity = components['schemas']['SiteIdentity'];
 export type SettingsSection = 'runtime' | 'site';
 
 const publicFields = ['site_url', 's3_endpoint', 's3_region', 's3_bucket', 's3_access_key_id', 'media_public_base_url', 'media_public_bucket', 'cloudflare_zone_id'] as const;
-const secretFields = ['db_url', 's3_secret_access_key', 'cloudflare_api_token'] as const;
+const secretFields = ['db_url', 's3_secret_access_key', 'cloudflare_api_token', 'github_client_secret'] as const;
 const value = (data: FormData, name: string) => String(data.get(name) ?? '');
 
 /** One form contract is used by native SSR submissions and the enhanced client. */
 export function settingsInput(data: FormData, section: SettingsSection): SettingsUpdate | SiteIdentity {
   if (section === 'site') return { site_name: value(data, 'site_name'), favicon_url: value(data, 'favicon_url') || null, version: Number(value(data, 'version')) };
-  return { ...Object.fromEntries([...publicFields, ...secretFields].map(name => [name, value(data, name)])), clear_cdn: data.get('clear_cdn') === 'true' };
+  return {
+    ...Object.fromEntries([...publicFields, ...secretFields].map(name => [name, value(data, name)])),
+    github_client_id: data.get('github_client_id')?.toString(),
+    clear_github_oauth: data.get('clear_github_oauth') === 'true',
+    clear_cdn: data.get('clear_cdn') === 'true',
+  };
 }
 
 export function runtimeDraft(saved: RuntimeSettings, data: FormData): RuntimeSettings {
-  return { ...saved, ...Object.fromEntries(publicFields.map(name => [name, value(data, name)])) };
+  return {
+    ...saved,
+    ...Object.fromEntries(publicFields.map(name => [name, value(data, name)])),
+    github_client_id: data.get('github_client_id')?.toString() ?? saved.github_client_id,
+  };
 }
 
 export const settingsPath = (section: SettingsSection) => section === 'site' ? '/admin/settings/site' : '/admin/settings';

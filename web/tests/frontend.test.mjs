@@ -57,11 +57,12 @@ const api = await import(apiUrl);
 const settingsModel = await import(await compile('settings-model'));
 test('settings form projection preserves public drafts without serializing submitted credentials', () => {
   const data = new FormData();
-  for (const [key,value] of Object.entries({site_url:'https://new.example.com',db_url:'postgres://test:private@localhost/blog',s3_secret_access_key:'private-key',cloudflare_api_token:'private-cdn',clear_cdn:'true'})) data.set(key,value);
+  for (const [key,value] of Object.entries({site_url:'https://new.example.com',db_url:'postgres://test:private@localhost/blog',s3_secret_access_key:'private-key',cloudflare_api_token:'private-cdn',github_client_id:'oauth-id',github_client_secret:'private-oauth',clear_cdn:'true'})) data.set(key,value);
   const input = settingsModel.settingsInput(data, 'runtime');
   assert.equal(input.db_url, 'postgres://test:private@localhost/blog'); assert.equal(input.clear_cdn, true);
   const draft = settingsModel.runtimeDraft({database_url_masked:'postgres://test:***@localhost/blog',s3_secret_configured:true},data);
   assert.equal(draft.site_url,'https://new.example.com'); assert.equal(draft.s3_secret_configured,true);
+  assert.equal(input.github_client_secret,'private-oauth'); assert.equal(draft.github_client_id,'oauth-id');
   assert.ok(!JSON.stringify(draft).includes('private'));
   assert.equal(settingsModel.settingsPath('site'),'/admin/settings/site');
 });

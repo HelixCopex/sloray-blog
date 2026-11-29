@@ -7,6 +7,21 @@ document.addEventListener('astro:page-load', () => {
   document.querySelectorAll<HTMLFormElement>('[data-settings-form]').forEach(form => {
     if (form.dataset.bound) return;
     form.dataset.bound = 'true';
+    const copy = form.querySelector<HTMLButtonElement>('[data-copy-callback]');
+    const callback = form.querySelector<HTMLInputElement>('#github_callback_url');
+    if (copy && callback) {
+      copy.hidden = false;
+      copy.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(callback.value);
+          notify('回调地址已复制。', 'success');
+        } catch {
+          callback.focus();
+          callback.select();
+          notify('已选中回调地址，请手动复制。', 'info');
+        }
+      });
+    }
     form.addEventListener('submit', async event => {
       event.preventDefault();
       if (form.dataset.busy) return;

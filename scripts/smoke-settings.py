@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """隔离数据库验证设置契约、密钥保留、权限/CSRF 与 Astro 原生表单。"""
+import copy
 import http.client
 import json
 import os
@@ -12,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from smoke_support import App, ROOT, port
 
 FIELDS = ('site_url', 's3_endpoint', 's3_region', 's3_bucket', 's3_access_key_id',
-          'media_public_base_url', 'media_public_bucket', 'cloudflare_zone_id')
+          'media_public_base_url', 'media_public_bucket', 'cloudflare_zone_id', 'github_client_id')
 
 
 def https_form_test(app):
@@ -36,7 +37,7 @@ def https_form_test(app):
     config = config.replace('/etc/letsencrypt/live/blog.example.com/fullchain.pem', str(root / 'cert.pem'))
     config = config.replace('/etc/letsencrypt/live/blog.example.com/privkey.pem', str(root / 'key.pem'))
     (root / 'nginx.conf').write_text(f'daemon off; master_process off; pid {root}/nginx.pid; error_log stderr; '
-        f'events {{}} http {{ access_log off; client_body_temp_path {root}/body; proxy_temp_path {root}/proxy; {config} }}')
+        f'events {{}} http {{ access_log off; client_body_temp_path {root}/body; proxy_temp_path {root}/proxy; fastcgi_temp_path {root}/fastcgi; scgi_temp_path {root}/scgi; uwsgi_temp_path {root}/uwsgi; {config} }}')
     app.spawn([nginx, '-p', f'{root}/', '-c', str(root / 'nginx.conf')], app.env)
 
     def request(form=None, cookie=None, origin='https://blog.example.com:8443'):
@@ -78,6 +79,20 @@ with App() as app:
     assert app.json(path, cookie=False)[0] == 401
     saved = app.json(path)[2]
     assert saved['identity']['version'] == 1
+    callback_path = '/api/v1/comment-auth/github/callback'
+    callback = 'http://localhost:4321' + callback_path
+    assert saved['runtime']['github_callback_url'] == callback
+    assert not saved['runtime']['github_secret_configured']
+    def oauth_query(node):
+        status, headers, _ = node.request('/api/v1/comment-auth/github?return_to=/posts/test')
+        assert status == 303
+        return urllib.parse.parse_qs(urllib.parse.urlsplit(headers['location']).query)
+    replica = copy.copy(app)
+    replica.api_port = port()
+    replica.spawn([str(ROOT/'target/debug/sloray'), 'serve', '--bind', f'127.0.0.1:{replica.api_port}'], app.env)
+    replica.wait(lambda: replica.request('/readyz')[0] == 200)
+    session = '/api/v1/comment-auth/session'
+    assert not replica.json(session, cookie=False)[2]['github_available']
     payload = {key: saved['runtime'][key] for key in FIELDS}
     payload |= {'db_url': '', 's3_secret_access_key': '', 'cloudflare_api_token': '', 'clear_cdn': False}
     assert app.json('/api/v1/admin/users', 'POST', {'display_name': '设置测试作者', 'email': 'settings-author@example.com', 'password': 'author-test-password', 'role': 'author'})[0] == 201
@@ -90,19 +105,31 @@ with App() as app:
     configured = payload | {'s3_endpoint': 'https://objects.example.com', 's3_region': 'auto',
         's3_bucket': 'originals', 's3_access_key_id': 'test-key', 's3_secret_access_key': 'test-private',
         'media_public_bucket': 'variants', 'media_public_base_url': 'https://media.example.com',
-        'cloudflare_zone_id': 'testzone', 'cloudflare_api_token': 'test-cdn-private'}
+        'cloudflare_zone_id': 'testzone', 'cloudflare_api_token': 'test-cdn-private',
+        'github_client_id':'settings-fixture','github_client_secret':'github-fixture-private'}
     status, _, response = app.json(path, 'PUT', configured)
     assert status == 200, status
     text = json.dumps(response)
-    for secret in ('test-private', 'test-cdn-private', app.url):
+    for secret in ('test-private', 'test-cdn-private', 'github-fixture-private', app.url):
         assert secret not in text, 'read response leaked credentials'
     assert response['runtime']['s3_secret_configured'] and response['runtime']['cdn_token_configured']
-    blank = configured | {'s3_secret_access_key': '', 'cloudflare_api_token': ''}
+    assert response['runtime']['github_secret_configured']
+    assert response['runtime']['github_client_id'] == 'settings-fixture'
+    assert oauth_query(app)['redirect_uri'] == [callback]
+    replica.wait(lambda: replica.json(session, cookie=False)[2]['github_available'])
+    assert oauth_query(replica)['client_id'] == ['settings-fixture']
+    blank = configured | {'s3_secret_access_key': '', 'cloudflare_api_token': '', 'github_client_secret':''}
     assert app.json(path, 'PUT', blank)[0] == 200
     config_path = app.root / 'config.json'
     config = json.loads(config_path.read_text())
     assert config['s3']['secret_access_key'] == 'test-private' and config['cloudflare_api_token'] == 'test-cdn-private'
+    assert config_path.stat().st_mode & 0o777 == 0o600
+    assert config['github_oauth']['client_secret'] == 'github-fixture-private'
+    # Older forms omit both GitHub fields when saving unrelated settings.
+    legacy = {k:v for k,v in blank.items() if not k.startswith('github_')}
+    assert app.json(path, 'PUT', legacy)[2]['runtime']['github_client_id'] == 'settings-fixture'
     before = config_path.read_bytes()
+    assert app.json(path, 'PUT', blank | {'github_client_id':'different-app'})[0] == 400
     assert app.json(path, 'PUT', blank | {'db_url': 'mysql://invalid'})[0] == 400
     assert app.json(path, 'PUT', blank | {'db_url': 'postgres://test:unavailable@127.0.0.1:1/missing'})[0] == 400
     assert app.json(path, 'PUT', blank | {'media_public_bucket': 'originals'})[0] == 400
@@ -125,7 +152,10 @@ with App() as app:
     html = body.decode()
     assert status == 200 and '<site-dock ' in html and 'admin-chrome' in html
     assert 'settings-dock' not in html
-    assert all(secret not in html for secret in ('test-private', 'test-cdn-private', app.url))
+    assert callback in html and 'name="github_client_secret"' in html
+    assert all(secret not in html for secret in ('test-private', 'test-cdn-private', 'github-fixture-private', app.url))
+    native = app.request('/admin/settings', cookie=app.cookie)[2].decode()
+    assert callback in native and 'github-fixture-private' not in native
     token = re.search(r'name="csrf_token"[^>]*value="([a-f0-9]{64})"', html).group(1)
     csrf_cookie = headers['set-cookie'].split(';', 1)[0]
     assert csrf_cookie == 'sloray_csrf=' + token, 'SSR did not forward the API CSRF cookie'
@@ -135,11 +165,26 @@ with App() as app:
     before = config_path.read_bytes()
     assert app.request('/admin/settings', cookie=cookie, form=payload | {'csrf_token': 'wrong'}, headers=origin, web=True)[0] == 403
     assert config_path.read_bytes() == before, 'SSR replaced a bad submitted CSRF proof'
-    status, headers, _ = app.request('/admin/settings', cookie=cookie, form=payload, headers=origin, web=True)
+    bad = payload | {'github_client_secret':'rejected-secret','site_url':'not a URL'}
+    status, _, html = app.request('/admin/settings', cookie=cookie, form=bad, headers=origin, web=True)
+    assert status == 400 and b'rejected-secret' not in html and config_path.read_bytes() == before
+    status, headers, _ = app.request('/admin/settings', cookie=cookie, form=payload | {'github_client_secret':'rotated-secret'}, headers=origin, web=True)
     assert status == 303 and headers['location'] == '/admin/settings?saved=runtime'
     identity = app.json(path)[2]['identity'] | {'site_name': '原生表单设置', 'csrf_token': token}
     status, headers, _ = app.request('/admin/settings/site', cookie=cookie, form=identity, headers=origin, web=True)
     assert status == 303 and headers['location'] == '/admin/settings?saved=site'
     assert app.json(path)[2]['identity']['site_name'] == '原生表单设置'
     print('PASS Astro 设置公共布局、CSRF Cookie 交接、无 JS 原生保存/旧表单路径与已选健康上游单次写入')
+    assert json.loads(config_path.read_text())['github_oauth']['client_secret'] == 'rotated-secret'
+    runtime = app.json(path)[2]['runtime']
+    active = {key: runtime[key] for key in FIELDS}
+    changed = active | {'site_url': 'https://blog.example.com:8443'}
+    assert app.json(path, 'PUT', changed)[2]['runtime']['github_callback_url'] == 'https://blog.example.com:8443' + callback_path
+    assert oauth_query(app)['redirect_uri'] == ['https://blog.example.com:8443' + callback_path]
+    assert app.json(path, 'PUT', active | {'clear_github_oauth':True})[0] == 200
+    replica.wait(lambda: not replica.json(session, cookie=False)[2]['github_available'])
+    assert app.request('/api/v1/comment-auth/github?return_to=/posts/test')[0] == 404
+    assert 'rotated-secret' not in config_path.read_text()
+    assert app.json(path,'PUT',{k:v for k,v in active.items() if k != 'github_client_id'} | {'site_url':''})[2]['runtime']['github_callback_url'] is None
+    print('PASS OAuth 回调地址与授权 URL 一致、双实例热加载、密钥保留/轮换/移除、SSR 错误不回显')
     https_form_test(app)

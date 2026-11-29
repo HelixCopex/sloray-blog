@@ -1,11 +1,14 @@
 //! 部署期配置变更：保持未提交密钥，先验证和迁移，再交给调用方原子落盘。
 use sea_orm::DatabaseConnection;
-use sloray_config::{Config, S3Config};
+use sloray_config::{Config, GithubOAuthConfig, S3Config};
 
 #[derive(Default)]
 pub struct Changes {
     pub site_url: String,
     pub db_url: String,
+    pub github_client_id: Option<String>,
+    pub github_client_secret: String,
+    pub clear_github_oauth: bool,
     pub s3_endpoint: String,
     pub s3_region: String,
     pub s3_bucket: String,
@@ -28,7 +31,36 @@ fn non_empty(value: &str) -> Option<String> {
     (!value.is_empty()).then(|| value.to_owned())
 }
 
-fn merge(mut config: Config, input: &Changes) -> Config {
+fn github_credentials(
+    saved: Option<GithubOAuthConfig>,
+    input: &Changes,
+) -> Result<Option<GithubOAuthConfig>, String> {
+    if input.clear_github_oauth {
+        return Ok(None);
+    }
+    let saved_id = saved
+        .as_ref()
+        .map(|app| app.client_id.as_str())
+        .unwrap_or("");
+    let id = input.github_client_id.as_deref().unwrap_or(saved_id).trim();
+    let secret = input.github_client_secret.trim();
+    if id == saved_id && secret.is_empty() {
+        return Ok(saved);
+    }
+    if id.is_empty() {
+        return Err("请填写 GitHub Client ID，或勾选移除 GitHub OAuth 配置。".into());
+    }
+    if secret.is_empty() {
+        return Err("设置或更换 Client ID 时，请填写该 OAuth App 的 Client Secret。".into());
+    }
+    Ok(Some(GithubOAuthConfig {
+        client_id: id.into(),
+        client_secret: secret.into(),
+    }))
+}
+
+fn merge(mut config: Config, input: &Changes) -> Result<Config, String> {
+    config.github_oauth = github_credentials(config.github_oauth, input)?;
     config.public_site_url = non_empty(&input.site_url);
     let secret_provided = non_empty(&input.s3_secret_access_key);
     config.s3 = S3Config {
@@ -57,7 +89,7 @@ fn merge(mut config: Config, input: &Changes) -> Config {
             config.cloudflare_api_token = Some(token);
         }
     }
-    config
+    Ok(config)
 }
 
 pub async fn prepare(
@@ -65,7 +97,7 @@ pub async fn prepare(
     database: Option<DatabaseConnection>,
     input: Changes,
 ) -> Result<Prepared, String> {
-    let mut config = merge(config, &input);
+    let mut config = merge(config, &input)?;
     let new_db = non_empty(&input.db_url);
     if let Some(url) = &new_db {
         if !url.starts_with("postgres://") && !url.starts_with("postgresql://") {
@@ -109,7 +141,8 @@ mod tests {
                 s3_endpoint: "https://objects.example".into(),
                 ..Default::default()
             },
-        );
+        )
+        .unwrap();
         assert_eq!(kept.s3.secret_access_key.as_deref(), Some("private"));
         assert_eq!(kept.cloudflare_api_token.as_deref(), Some("cdn-private"));
         let removed = merge(
@@ -118,7 +151,8 @@ mod tests {
                 clear_cdn: true,
                 ..Default::default()
             },
-        );
+        )
+        .unwrap();
         assert!(removed.s3.secret_access_key.is_none());
         assert!(removed.cloudflare_api_token.is_none());
     }

@@ -959,6 +959,10 @@ export interface components {
             cdn_token_configured: boolean;
             cloudflare_zone_id: string;
             database_url_masked: string;
+            github_callback_url?: string | null;
+            github_client_id: string;
+            github_env_override: boolean;
+            github_secret_configured: boolean;
             media_public_base_url: string;
             media_public_bucket: string;
             s3_access_key_id: string;
@@ -1006,9 +1010,12 @@ export interface components {
         };
         SettingsUpdate: {
             clear_cdn?: boolean;
+            clear_github_oauth?: boolean;
             cloudflare_api_token?: string;
             cloudflare_zone_id?: string;
             db_url?: string;
+            github_client_id?: string | null;
+            github_client_secret?: string;
             media_public_base_url?: string;
             media_public_bucket?: string;
             s3_access_key_id?: string;

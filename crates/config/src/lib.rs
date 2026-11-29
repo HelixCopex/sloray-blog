@@ -11,7 +11,9 @@
 pub mod atomic;
 pub mod config;
 
-pub use config::{Config, DEFAULT_CONFIG_FILE, Environment, LogFormat, S3Config};
+pub use config::{
+    Config, DEFAULT_CONFIG_FILE, Environment, GithubOAuthConfig, LogFormat, S3Config,
+};
 
 /// 把数据库连接串里的密码换成 `***`，用于展示给用户看。
 ///

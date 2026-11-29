@@ -10,11 +10,12 @@ export interface SettingsPageModel {
   error?: string;
   notice?: string;
   clearCdn: boolean;
+  clearGithub: boolean;
 }
 
 export async function settingsPage(context: Pick<APIContext, 'request' | 'url' | 'locals' | 'redirect'>, legacySite = false): Promise<SettingsPageModel | Response> {
   const { request, url, locals } = context;
-  const model: SettingsPageModel = { csrf: '', status: 200, notice: savedMessage(url.searchParams.get('saved')), clearCdn: false };
+  const model: SettingsPageModel = { csrf: '', status: 200, notice: savedMessage(url.searchParams.get('saved')), clearCdn: false, clearGithub: false };
   if (!['GET', 'HEAD', 'POST'].includes(request.method)) return new Response('Method not allowed', { status: 405, headers: { Allow: 'GET, HEAD, POST' } });
   if (legacySite && request.method !== 'POST') return context.redirect('/admin/settings', 303);
   const cookie = request.headers.get('cookie') ?? '';
@@ -30,7 +31,11 @@ export async function settingsPage(context: Pick<APIContext, 'request' | 'url' |
     if (!['site', 'runtime'].includes(section)) throw new ApiRequestError(400, 'bad_request', '未知的设置表单。');
     const input = settingsInput(data, section as SettingsSection);
     if (section === 'site') model.settings.identity = input as SettingsState['identity'];
-    else { model.settings.runtime = runtimeDraft(model.settings.runtime, data); model.clearCdn = data.get('clear_cdn') === 'true'; }
+    else {
+      model.settings.runtime = runtimeDraft(model.settings.runtime, data);
+      model.clearCdn = data.get('clear_cdn') === 'true';
+      model.clearGithub = data.get('clear_github_oauth') === 'true';
+    }
     // Forward the submitted proof. Substituting the freshly fetched token would bypass CSRF.
     await serverWrite(locals.apiBase!, settingsPath(section as SettingsSection), 'PUT', input, { cookie, 'x-csrf-token': String(data.get('csrf_token') ?? '') });
     return context.redirect(`/admin/settings?saved=${section}`, 303);

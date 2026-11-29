@@ -9335,6 +9335,9 @@
         "description": "显式读取 DTO：凭据仅提供已配置标志，数据库地址仅提供脱敏值。",
         "required": [
           "site_url",
+          "github_client_id",
+          "github_secret_configured",
+          "github_env_override",
           "database_url_masked",
           "s3_endpoint",
           "s3_region",
@@ -9355,6 +9358,21 @@
           },
           "database_url_masked": {
             "type": "string"
+          },
+          "github_callback_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "github_client_id": {
+            "type": "string"
+          },
+          "github_env_override": {
+            "type": "boolean"
+          },
+          "github_secret_configured": {
+            "type": "boolean"
           },
           "media_public_base_url": {
             "type": "string"
@@ -9532,6 +9550,9 @@
           "clear_cdn": {
             "type": "boolean"
           },
+          "clear_github_oauth": {
+            "type": "boolean"
+          },
           "cloudflare_api_token": {
             "type": "string"
           },
@@ -9539,6 +9560,15 @@
             "type": "string"
           },
           "db_url": {
+            "type": "string"
+          },
+          "github_client_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "github_client_secret": {
             "type": "string"
           },
           "media_public_base_url": {

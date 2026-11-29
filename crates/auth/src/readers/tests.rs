@@ -13,9 +13,14 @@ async fn selects_only_verified_addresses_after_code_exchange() {
         .route(
             "/token",
             post(|Form(body): Form<HashMap<String, String>>| async move {
+                assert_eq!(body["client_id"], "app");
+                assert_eq!(body["client_secret"], "fixture");
                 assert_eq!(body["code_verifier"], "browser-proof");
                 assert_eq!(body["code"], "test-code");
-                assert_eq!(body["redirect_uri"], "https://blog.invalid/callback");
+                assert_eq!(
+                    body["redirect_uri"],
+                    "https://blog.invalid/api/v1/comment-auth/github/callback"
+                );
                 Json(json!({"access_token":"test-token"}))
             }),
         )
@@ -39,11 +44,7 @@ async fn selects_only_verified_addresses_after_code_exchange() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-    let oauth = Github {
-        client_id: "app".into(),
-        secret: "fixture".into(),
-        callback: "https://blog.invalid/callback".into(),
-    };
+    let oauth = Github::new(Some("https://blog.invalid"), "app".into(), "fixture".into()).unwrap();
     let (profile, emails) = oauth
         .identity(
             "test-code",
