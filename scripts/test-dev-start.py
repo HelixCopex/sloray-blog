@@ -87,6 +87,8 @@ http.server.HTTPServer(('127.0.0.1', port), Handler).serve_forever()
 with tempfile.TemporaryDirectory(prefix="sloray dev start ") as directory:
     fixture = Path(directory)
     (fixture / "scripts").mkdir()
+    (fixture / "deploy/scripts").mkdir(parents=True)
+    shutil.copyfile(ROOT / "deploy/scripts/check-node.cjs", fixture / "deploy/scripts/check-node.cjs")
     (fixture / "web").mkdir()
     (fixture / "tools").mkdir()
     launcher = fixture / "scripts/dev-start.sh"

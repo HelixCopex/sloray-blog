@@ -10,7 +10,7 @@ import { timelineEntries } from '../src/lib/post-dates.mjs';
 import './media-upload-batch.test.mjs';
 const require = createRequire(import.meta.url);
 const codeUrl = code => 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
-// Compile using the project's existing TypeScript version; works on Node 22.12 without experimental loaders.
+// Compile using the project's existing TypeScript version; avoids experimental loaders.
 async function compile(name, replacements = {}) {
   let source = await fs.readFile(new URL(`../src/lib/${name}.ts`, import.meta.url), 'utf8');
   for (const [from,to] of Object.entries(replacements)) source = source.replaceAll(from,to);

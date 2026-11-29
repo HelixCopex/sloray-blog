@@ -11,7 +11,7 @@
 | 工具 | 要求 | 检查 |
 |---|---|---|
 | Rust | ≥ 1.94.1，含 rustfmt/clippy | `cargo --version` |
-| Node | ≥ 22.12，推荐 Node 22/24 LTS | `node --version` |
+| Node | ≥ 22.23.4，推荐 Node 22/24 LTS | `node --version` |
 | pnpm | 12.9.1 | `pnpm --version` |
 | PostgreSQL | ≥ 16，**包含服务端** initdb/pg_ctl，不只是 psql | `pg_config --version` |
 | 原生构建 | C 工具链、pkg-config、CMake | `cc --version`、`cmake --version` |
@@ -97,7 +97,7 @@ Debian 的服务端命令可能不在 PATH；脚本会查找 `/usr/lib/postgresq
 ./scripts/dev-start.sh
 ```
 
-脚本确认 Node ≥22.12，每次按锁文件同步前端依赖（`pnpm install --frozen-lockfile`），
+脚本确认 Node ≥22.23.4，每次按锁文件同步前端依赖（`pnpm install --frozen-lockfile`），
 构建 Rust 二进制并启动独立 API 和 Astro。首次安装依赖需要可用的软件源，已缓存时复用缓存。
 API 的 `/readyz` 首次返回 HTTP 200 后，用同一配置执行 `sloray migrate up`，应用全部待执行迁移；
 迁移成功后再启动持续运行的 worker。已有开发库因此会自动补上页面与主题所需的表，
@@ -289,7 +289,7 @@ worker 自动生成 WebP、停止后释放端口及重复启动保留已启用�
 | 更新代码后页面/主题接口报缺表 | 旧开发终端未执行新增迁移；停止旧终端后重新运行 dev-start.sh，等待“数据库迁移完成”。手动启动时先用相同配置运行 migrate up |
 | 启动时显示数据库迁移失败 | 查看 .dev-cache/dev/migrate.log，修复数据库权限、连接或迁移错误后重启；脚本不会在失败后启动 worker |
 | 原图上传成功但一直未就绪，公开桶没有图片 | worker 未运行、用错配置或投递失败；使用 dev-start.sh 启动全部进程，检查 .dev-cache/dev/worker.log。修改存储设置后重启 worker |
-| `Failed to create the dev server app: require is not defined` | 旧配置将全量 noExternal 用于开发模式，导致 CommonJS 被当作 ESM 执行；当前修复只在 build 启用全量打包。停止旧 dev 进程，拉取修复，确认 Node ≥22.12，然后重新安装锁定依赖并启动 |
+| `Failed to create the dev server app: require is not defined` | 旧配置将全量 noExternal 用于开发模式，导致 CommonJS 被当作 ESM 执行；当前修复只在 build 启用全量打包。停止旧 dev 进程，拉取修复，确认 Node ≥22.23.4，然后重新安装锁定依赖并启动 |
 | Astro 有端口但页面报错/无响应 | 查看 dev 终端或 astro dev logs；必须实际请求 /about 和 /setup，不能以启动提示代替验证 |
 | 点击登录/保存时代理连接失败 | API 未启动或代理端口不一致；从 4321/readyz 验证，检查 SLORAY_API_INTERNAL_URLS |
 

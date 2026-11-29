@@ -198,9 +198,11 @@ fi
 log "$(cargo --version)"
 
 # --- Node ---
-if ! command -v node >/dev/null 2>&1 || ! node -e 'const [major,minor]=process.versions.node.split(".").map(Number); process.exit(major>22 || major===22 && minor>=12 ? 0 : 1)'; then
+NODE_CHECK="$(dirname -- "${BASH_SOURCE[0]}")/check-node.cjs"
+if ! command -v node >/dev/null 2>&1 || ! node "$NODE_CHECK"; then
   curl -fsSL https://deb.nodesource.com/setup_22.x | bash - >/dev/null
   apt-get install -y -qq nodejs >/dev/null
+  node "$NODE_CHECK" || die "安装后 Node 仍不满足项目要求"
 fi
 log "node $(node -v)"
 

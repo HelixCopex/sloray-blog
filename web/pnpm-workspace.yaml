@@ -15,3 +15,5 @@ catalog:
 # Drop this override once micromark-extension-math accepts KaTeX >=0.18.2.
 overrides:
   'micromark-extension-math@3.1.0>katex': 'catalog:'
+  # astro2tsx 0.1.2 requires the matching emnapi 1.11.3 ABI for astro check.
+  '@napi-rs/wasm-runtime@1.2.4>@emnapi/runtime': 1.11.3

@@ -50,7 +50,7 @@ Astro session 显式关闭，SSR 发布包自包含，不依赖构建机的 node
 crate 依赖方向、版本引用与 unsafe 禁令由 `check-crates.py` 强制。
 Rust 与 Shell 文件每个不超过 500 行，依赖统一由 workspace 管理。
 
-Rust edition 2024，MSRV **1.94.1**（对象存储 SDK 的最低版本）；Node ≥ 22.12，
+Rust edition 2024，MSRV **1.94.1**（对象存储 SDK 的最低版本）；Node ≥ 22.23.4，
 pnpm 12.9.1，Postgres ≥ 16。锁文件记录实际构建版本。
 Rust 网络依赖统一走 rustls；不用 OpenSSL/native-tls，也没有 git 或 `*` 依赖。
 宿主 Nginx 的 TLS 实现不受 Rust crate 禁用策略约束。

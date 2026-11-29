@@ -9,8 +9,7 @@ source "$REPO/scripts/dev-log.sh"
 for tool in cargo node pnpm python3 curl setsid; do
   command -v "$tool" >/dev/null 2>&1 || die "缺少 $tool；见 docs/development.md"
 done
-node -e 'const [major, minor] = process.versions.node.split(".").map(Number);
-  process.exit(major > 22 || (major === 22 && minor >= 12) ? 0 : 1)' || die "Astro 需要 Node ≥ 22.12，见 docs/development.md"
+node "$REPO/deploy/scripts/check-node.cjs" || die "Node 版本检查失败，见 docs/development.md"
 
 if [[ -z ${SLORAY_CONFIG_FILE:-} ]]; then
   if [[ -f "$REPO/.dev-cache/runtime/config.json" && -f "$REPO/web/.dev-cache/runtime/config.json" ]]; then

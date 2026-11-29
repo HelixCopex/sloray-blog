@@ -20,7 +20,7 @@ Postgres 保存业务状态，R2 保存媒体。编译在目标机器进行，CI
 
 ## 1. 初始化主机
 
-要求 Rust ≥ 1.94.1、Node ≥ 22.12、pnpm 12.9.1、Postgres ≥ 16。
+要求 Rust ≥ 1.94.1、Node ≥ 22.23.4、pnpm 12.9.1、Postgres ≥ 16。
 2 vCPU / 2 GB 主机使用 `CARGO_JOBS=1` 并启用至少 2 GB swap。
 构建包含对象存储 SDK 与图像库；旧骨架的内存/耗时不能代表当前版本。建议至少预留 10 GB 可用磁盘；源码、Cargo 缓存和前端依赖不进入版本目录。
 
@@ -84,7 +84,7 @@ sudo git clone --branch main <repo> /srv/sloray/src
 sudo CARGO_JOBS=1 /srv/sloray/src/deploy/scripts/deploy-on-vps.sh 'v<批准的版本号>'
 ```
 
-部署前确认源码是已提交的版本，发布脚本拒绝脏目录。确认 `node --version` ≥22.12、
+部署前确认源码是已提交的版本，发布脚本拒绝脏目录。确认 `node --version` ≥22.23.4、
 `pnpm --version` 为 12.9.1；sudo 的 PATH 可能与登录终端不同，初始化脚本准备的
 Rust 位于 `/usr/local/cargo/bin`，发布脚本会显式使用它。
 前端发布执行 build，systemd 运行 `dist/server/entry.mjs`；发布产物无需 node_modules。

@@ -131,7 +131,7 @@ jobs:
           version: 12.9.1
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: ^22.23.4
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - name: 安装前端依赖
@@ -201,10 +201,9 @@ jobs:
         with:
           version: 12.9.1
 
-      # Astro 6+ 要求 Node >= 22.12。
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: ^22.23.4
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
 
@@ -277,6 +276,9 @@ jobs:
         run: |
           for f in deploy/scripts/*.sh scripts/*.sh; do bash -n "$f"; done
           shellcheck deploy/scripts/*.sh scripts/*.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ^22.23.4
       - name: 开发进程启动与清理
         run: python3 scripts/test-dev-start.py
       - name: 发布包路径与链接检查
