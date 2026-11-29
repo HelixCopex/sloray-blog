@@ -45,7 +45,7 @@ article:has(>.prose),:is(main,#page-content)>.prose { max-width: var(--reading-w
 .discussion > ul > li { border-radius: 16px; padding: 1rem; background: var(--surface-high); }
 .discussion li > :first-child { margin-top: 0; } .discussion li > :last-child { margin-bottom: 0; }
 @media (forced-colors: active) { .discussion,.discussion li { border: 1px solid CanvasText; } }
-.comment-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; color: var(--fg-muted); font-size: .875rem; overflow-wrap: anywhere; }
+.comment-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; color: var(--fg-muted); font-size: .875rem; overflow-wrap: anywhere; }
 .comment-meta strong { color: var(--fg); }
 .comment-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .honeypot { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
@@ -136,8 +136,7 @@ dialog::backdrop { background: rgb(0 0 0 / .4); }
 .email-proof { display: inline-flex; flex: none; color: var(--success); }
 .email-proof .icon { width: 1.125rem; height: 1.125rem; flex: none; }
 .site-proof { color: light-dark(#175ba2, #9acbff); }
-.discussion footer, .comment-faces, .selected-quotes { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.discussion footer { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .comment-markdown { overflow-wrap: anywhere; }
 .comment-markdown pre { overflow: auto; white-space: pre-wrap; }
 .quote-card, .comment-markdown blockquote { border-inline-start: 3px solid var(--primary); padding: .45rem .75rem; margin: .5rem 0; }
-.selected-quotes .quote-card { max-width: 100%; overflow-wrap: anywhere; text-align: start; }

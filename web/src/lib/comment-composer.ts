@@ -1,27 +1,22 @@
 import { clientGet, clientWrite } from './api';
 import { guestTicket, loadCaptcha, type SilentCheck } from './comment-captcha';
+import { bindCommentPickers } from './comment-pickers';
+import { commentQuotes } from './comment-quotes';
 import { notify } from './toast';
 import type { components } from './schema';
 
-interface Entry {
-  id: string;
-  thread: string;
-  label: string;
-}
 export function commentComposer(form: HTMLFormElement, signal: AbortSignal) {
   const el = <T extends HTMLElement>(selector: string) => form.querySelector<T>(selector)!;
   const name = el<HTMLInputElement>('[name=guest_name]');
   const email = el<HTMLInputElement>('[name=guest_email]');
   const verified = el<HTMLSelectElement>('[name=verified_email]');
   const body = el<HTMLTextAreaElement>('textarea');
-  const picker = el<HTMLSelectElement>('[data-quote-picker]');
-  const selected = el<HTMLElement>('[data-selected-quotes]');
   const section = document.querySelector<HTMLElement>('.discussion');
-  const entries: Entry[] = JSON.parse(
-    section?.querySelector('[data-comment-entries]')?.textContent ?? '[]',
-  );
-  const quotes = new Map<string, Entry>();
-  let thread = '';
+  const quotes = commentQuotes(form, section, signal);
+  bindCommentPickers(form, signal);
+  const error = el<HTMLElement>('#comment-field-error');
+  const submitLabel = el<HTMLElement>('[data-submit-label]');
+  const facePalette = el<HTMLElement>('#comment-faces');
   let check: SilentCheck | undefined;
   let identity: 'guest' | 'reader' | 'site' | undefined;
   let activating: Promise<void> | undefined;
@@ -29,45 +24,44 @@ export function commentComposer(form: HTMLFormElement, signal: AbortSignal) {
   let redirecting = false;
   const draftKey = 'comment-oauth:' + location.pathname + location.search;
   const snapshot = () =>
-    JSON.stringify([name.value, email.value, body.value, thread, [...quotes.values()]]);
-  function draw() {
-    selected.replaceChildren();
-    picker.replaceChildren(new Option('选择评论…', ''));
-    for (const entry of quotes.values()) {
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = 'quote-card';
-      chip.dataset.removeQuote = entry.id;
-      chip.textContent = entry.label + ' ×';
-      chip.ariaLabel = '移除引用 ' + entry.label;
-      selected.append(chip);
-    }
-    for (const e of entries) if (!quotes.has(e.id)) picker.add(new Option(e.label, e.id));
-    el('[data-add-quote]').hidden = picker.options.length < 2;
+    JSON.stringify([name.value, email.value, body.value, quotes.thread(), quotes.ids()]);
+  function clearError() {
+    const previous = form.querySelector('[aria-invalid="true"]');
+    previous?.removeAttribute('aria-invalid');
+    previous?.removeAttribute('aria-describedby');
+    error.hidden = true;
+    error.textContent = '';
   }
-  function add(id: string) {
-    const entry = entries.find((e) => e.id === id);
-    if (entry) {
-      if (!thread) thread = entry.thread;
-      quotes.set(id, entry);
-      draw();
+  function validate() {
+    clearError();
+    for (const field of [name, email, verified, body]) {
+      if (field.disabled || (field.validity.valid && field.value.trim())) continue;
+      field.setAttribute('aria-invalid', 'true');
+      field.setAttribute('aria-describedby', error.id);
+      field.closest('.comment-field')!.after(error);
+      error.hidden = false;
+      error.textContent = field === name ? '请填写昵称。' : field === email ? '请填写有效邮箱。' :
+        field === verified ? '请选择已验证邮箱。' : '请填写评论内容。';
+      field.focus();
+      return false;
     }
+    return true;
   }
-  picker.addEventListener('change', () => add(picker.value), { signal });
+  form.addEventListener('input', event => {
+    if ((event.target as HTMLElement).getAttribute('aria-invalid') === 'true') clearError();
+  }, { signal });
   form.addEventListener(
     'click',
     (e) => {
       const button = (e.target as Element).closest<HTMLButtonElement>('button');
-      if (button?.dataset.removeQuote) {
-        quotes.delete(button.dataset.removeQuote);
-        if (!quotes.size) thread = '';
-        draw();
-      }
       const face = button?.dataset.face;
       if (face) {
         const { selectionStart: start, selectionEnd: end } = body;
-        if (body.value.length - end + start + face.length <= body.maxLength)
+        if (body.value.length - end + start + face.length <= body.maxLength) {
           body.setRangeText(face, start, end, 'end');
+          body.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        facePalette.hidePopover();
         body.focus();
       }
     },
@@ -79,7 +73,8 @@ export function commentComposer(form: HTMLFormElement, signal: AbortSignal) {
     delete form.dataset.identity;
     el('[data-site-fields]').hidden = true;
     el('[data-site-name]').textContent = '';
-    el('[data-site-email]').textContent = '';
+    clearError();
+    for (const panel of form.querySelectorAll<HTMLElement>(':popover-open')) panel.hidePopover();
     check?.destroy();
     check = undefined;
   }
@@ -105,10 +100,10 @@ export function commentComposer(form: HTMLFormElement, signal: AbortSignal) {
       name.disabled = !guest;
       el('[data-reader-fields]').hidden = !reader;
       el('[data-site-fields]').hidden = !account;
-      el('[data-moderation-note]').hidden = Boolean(account);
+      submitLabel.textContent = account ? '发布' : '提交审核';
       if (account) {
-        el('[data-site-name]').textContent = account.display_name + (account.role === 'admin' ? '（站长）' : '（本站作者）');
-        el('[data-site-email]').textContent = account.email;
+        el('[data-site-name]').textContent = account.display_name;
+        el('[data-site-role]').textContent = account.role === 'admin' ? '站长' : '本站作者';
       }
       el('[data-github-login]').hidden = !guest || !session.github_available;
       el('[data-reader-name]').textContent = session.login ?? '';
@@ -175,13 +170,8 @@ export function commentComposer(form: HTMLFormElement, signal: AbortSignal) {
       name.value = n;
       email.value = e;
       body.value = b;
-      thread = t;
-      for (const entry of items) {
-        const visible = entries.find((item) => item.id === entry.id);
-        if (visible) quotes.set(visible.id, visible);
-      }
-      if (!quotes.size) thread = '';
-      draw();
+      // Earlier OAuth drafts stored whole entries. Only restore IDs visible on this page.
+      quotes.restore(t, items.map((item: string | { id: string }) => typeof item === 'string' ? item : item.id));
       return true;
     } catch {
       return false;
@@ -189,25 +179,25 @@ export function commentComposer(form: HTMLFormElement, signal: AbortSignal) {
   }
   function reset() {
     form.reset();
-    quotes.clear();
-    thread = '';
-    draw();
+    quotes.restore('', []);
+    clearError();
   }
   signal.addEventListener('abort', deactivate, { once: true });
-  draw();
   return {
-    add,
+    add: quotes.add,
     activate,
     restore,
     reset,
     snapshot,
     deactivate,
     redirecting: () => redirecting,
-    async submit(slug: string) {
+    async ready() {
       if (!identity) await activating;
       if (!identity) await activate();
       if (!identity || signal.aborted) throw new Error('无法确认发言身份，请重试。');
-      if (!form.reportValidity()) return false;
+      return validate();
+    },
+    async submit(slug: string) {
       const token = check ? await guestTicket(check, !el('[data-github-login]').hidden) : undefined;
       if (signal.aborted) throw new Error('已离开评论页面。');
       return clientWrite<components['schemas']['PublishedComment'] | undefined>('/posts/' + encodeURIComponent(slug) + '/comments', 'POST', {
@@ -217,8 +207,8 @@ export function commentComposer(form: HTMLFormElement, signal: AbortSignal) {
         guest_email: identity === 'guest' ? email.value : null,
         verified_email: identity === 'reader' ? verified.value : null,
         captcha_token: token,
-        thread_id: thread || section?.dataset.thread || null,
-        quote_ids: [...quotes.keys()],
+        thread_id: quotes.thread() || section?.dataset.thread || null,
+        quote_ids: quotes.ids(),
         website: el<HTMLInputElement>('[name=website]').value,
       }, signal);
     },

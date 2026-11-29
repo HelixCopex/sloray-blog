@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import axe from 'axe-core';
 
 const origin = process.env.SLORAY_BROWSER_URL;
 const browser = await chromium.launch({ headless: true });
@@ -46,22 +47,48 @@ try {
   const dialog = page.locator('[data-comment-dialog]');
   await dialog.locator('form[data-identity=guest]').waitFor();
   assert.equal(await dialog.getByRole('checkbox').count(), 0);
+  const submitGuest = dialog.getByRole('button', {name: '提交审核', exact: true});
+  await submitGuest.click();
+  await dialog.getByText('请填写昵称。', { exact: true }).waitFor();
+  assert.equal(await dialog.locator('#guest-name:focus[aria-invalid="true"]').count(), 1);
   await dialog.locator('#guest-name').fill('读者');
   await dialog.locator('#guest-email').fill('guest@example.com');
+  await submitGuest.click();
+  assert.equal(await dialog.locator('textarea:focus[aria-invalid="true"]').count(), 1);
   await dialog.locator('textarea').fill('自动验证回归');
   const evaluation = page.waitForResponse(r => r.url().endsWith('/comment-captcha/api/score'));
-  await dialog.getByRole('button', {name:'提交评论', exact:true}).click();
+  await submitGuest.click();
   const scored = await evaluation;
   assert.equal(scored.status(), 200);
   assert.equal((await scored.json()).success, false, 'headless submission should be refused');
   await page.getByText(/自动验证未通过/).waitFor();
   assert.equal(await dialog.locator('textarea').inputValue(), '自动验证回归');
-  await dialog.locator('[data-quote-picker]').selectOption({ index: 1 });
+  const quoteTrigger = dialog.locator('#comment-quote-trigger');
+  const menu = dialog.getByRole('menu', { name: '引用本页评论' });
+  await quoteTrigger.focus();
+  await page.keyboard.press('ArrowDown');
+  await menu.getByRole('menuitemcheckbox', { checked: true }).waitFor();
+  await page.waitForFunction(() => document.activeElement.matches('.quote-option'));
+  assert.equal(await menu.getByRole('menuitemcheckbox').count(), 2);
+  assert.ok(!(await menu.innerText()).includes('https://image.invalid'), 'menu excerpts use rendered text');
+  await page.keyboard.press('End');
+  assert.equal(await menu.locator('button:last-child:focus').count(), 1);
+  await page.keyboard.press('Escape');
+  assert.equal(await menu.isVisible(), false);
+  assert.equal(await quoteTrigger.evaluate(n => n === document.activeElement), true);
+  await quoteTrigger.click();
+  await menu.getByRole('menuitemcheckbox', { checked: false }).click();
+  assert.equal(await menu.isVisible(), false);
+  const chip = dialog.locator('[data-remove-quote]').last();
+  await chip.click();
+  assert.equal(await dialog.locator('[data-remove-quote]').count(), 1);
+  await quoteTrigger.click();
+  await menu.getByRole('menuitemcheckbox', { checked: false }).click();
   assert.equal(await dialog.locator('[data-remove-quote]').count(), 2);
   const text = dialog.locator('textarea');
   await text.fill('前后');
   await text.evaluate((n) => n.setSelectionRange(1, 1));
-  await dialog.getByText('颜文字', { exact: true }).click();
+  await dialog.getByRole('button', { name: '颜文字', exact: true }).click();
   await dialog.getByRole('button', { name: '围观 |∀ﾟ)' }).click();
   assert.equal(await text.inputValue(), '前|∀ﾟ)后');
   await dialog.getByRole('button', { name: '关闭评论', exact: true }).click();
@@ -77,7 +104,7 @@ try {
   await page.getByRole('button', { name: '评论', exact: true }).click();
   await dialog.locator('#verified-email').selectOption('123456@qq.com');
   assert.equal(await text.inputValue(), '前|∀ﾟ)后');
-  await dialog.getByRole('button', { name: '提交评论', exact: true }).click();
+  await submitGuest.click();
   await page.getByText('评论已提交，审核通过后显示。', { exact: true }).waitFor();
   await dialog.waitFor({ state: 'hidden' });
   await comments.first().getByRole('link', { name: '只看此串' }).click();
@@ -97,11 +124,30 @@ try {
   await page.getByRole('button', {name:'评论',exact:true}).click();
   await dialog.locator('form[data-identity=site]').waitFor();
   assert.equal(await dialog.locator('#guest-name').isVisible(), false);
-  assert.equal(await dialog.locator('[data-site-email]').textContent(),'admin@example.com');
+  assert.equal(await dialog.locator('[data-site-role]').textContent(), '站长');
+  assert.ok(!(await dialog.innerText()).includes('admin@example.com'));
+  await page.addScriptTag({ content: axe.source });
+  for (const [width, height, colorScheme] of [[320, 568, 'light'], [1280, 800, 'dark']]) {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ colorScheme });
+    await quoteTrigger.click();
+    const bounds = await menu.boundingBox();
+    const anchor = await quoteTrigger.boundingBox();
+    assert.ok(bounds && anchor && (Math.abs(bounds.y - anchor.y - anchor.height) < 6 ||
+      Math.abs(anchor.y - bounds.y - bounds.height) < 6), 'popover aligns with its trigger on click');
+    assert.equal(await menu.locator('button:focus').count(), 1);
+    assert.ok(bounds && bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= width && bounds.y + bounds.height <= height);
+    const violations = await page.evaluate(async () => (await window.axe.run(document.querySelector('[data-comment-dialog]'), {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
+    })).violations.map(v => ({ id: v.id, targets: v.nodes.map(n => n.target) })));
+    assert.deepEqual(violations, []);
+    await page.keyboard.press('Escape');
+  }
   await dialog.locator('textarea').fill('站长直接发布的评论');
-  await dialog.getByRole('button',{name:'提交评论',exact:true}).click();
+  await dialog.getByRole('button',{name:'发布',exact:true}).click();
   await checkBadge(page.locator('.discussion li').filter({hasText:'站长直接发布的评论'}).getByRole('img',{name:'站长',exact:true}));
   assert.deepEqual(challengeRequests, []);
+  console.log('PASS quote menu keyboard selection and focus, removable quotes, inline errors, mobile/light and desktop/dark menu geometry and axe');
   console.log('PASS silent guest check, retained rejected draft, authenticated owner publish, visible blue owner badge, zero verification requests');
   console.log(
     'PASS mobile SSR Markdown, no image requests, cross-thread quote cards, kaomoji caret, preserved draft, GitHub email selection, single-thread navigation',

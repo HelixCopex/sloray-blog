@@ -6,28 +6,49 @@ const faces = [['高兴','(ﾟ∀ﾟ)'],['微笑','( ´∀`)'],['开心','(*ﾟ�
 <action-dialogs>
   <dialog class="action-dialog" data-comment-dialog aria-labelledby="comment-dialog-title">
     <div class="action-dialog-content">
-      <div class="picker-heading"><h2 class="action-dialog-title" id="comment-dialog-title"><Icon name="comment" />评论</h2><button type="button" class="icon-button text" data-close-dialog aria-label="关闭评论"><Icon name="close" /></button></div>
-      <form data-comment>
-        <div data-guest-fields hidden>
-          <label for="guest-name">昵称</label><input id="guest-name" name="guest_name" disabled required maxlength="80" autocomplete="nickname" />
-          <label for="guest-email">邮箱（不公开，用于获取头像）</label><input id="guest-email" type="email" name="guest_email" disabled required maxlength="254" autocomplete="email" />
+      <header class="comment-heading">
+        <h2 id="comment-dialog-title">写评论</h2>
+        <button type="button" class="icon-button text" data-close-dialog aria-label="关闭评论"><Icon name="close" /></button>
+      </header>
+      <form data-comment novalidate>
+        <div class="comment-guest" data-guest-fields hidden>
+          <div class="comment-field"><label for="guest-name">昵称</label><input id="guest-name" name="guest_name" disabled required maxlength="80" autocomplete="nickname" /></div>
+          <div class="comment-field"><label for="guest-email">邮箱（不公开）</label><input id="guest-email" type="email" name="guest_email" disabled required maxlength="254" autocomplete="email" /></div>
+          <button class="text identity-action" type="button" data-github-login hidden>通过 GitHub 验证邮箱</button>
         </div>
-        <button class="text" type="button" data-github-login hidden title="经验证发表的评论将在昵称旁显示邮箱所有者绿勾">通过 GitHub 验证邮箱</button>
         <div data-reader-fields hidden>
-          <label for="verified-email">已验证邮箱 <span data-reader-name></span></label><select id="verified-email" name="verified_email" required disabled></select>
-          <small>昵称旁的绿色对勾表示本条评论由所选邮箱的所有者发表。</small>
-          <button class="text" type="button" data-reader-logout>退出并以访客身份发言</button>
+          <div class="composer-byline">
+            <strong data-reader-name></strong><span class="email-proof" role="img" aria-label="GitHub 已验证邮箱" title="GitHub 已验证邮箱"><Icon name="check" /></span>
+            <button class="text identity-action" type="button" data-reader-logout>退出</button>
+          </div>
+          <div class="comment-field"><label for="verified-email">已验证邮箱</label><select id="verified-email" name="verified_email" required disabled></select></div>
         </div>
-        <div data-site-fields hidden><strong data-site-name></strong> · <span data-site-email></span>
-          <small>使用本站账号直接发布。邮箱仅用于头像。</small></div>
-        <div class="selected-quotes" data-selected-quotes></div>
-        <label data-add-quote hidden>引用本页评论<select data-quote-picker><option value="">选择评论…</option></select></label>
-        <label for="comment-body">评论<span data-moderation-note hidden>（审核通过后公开）</span></label><textarea id="comment-body" name="body_md" required maxlength="4000" rows="5" />
-        <details><summary>颜文字</summary><div class="comment-faces">{faces.map(([label, face]) =>
-          <button type="button" class="text" data-face={face} aria-label={label+' '+face} title={label}>{face}</button>)}</div></details>
-        <small>支持粗斜体、列表、引用、代码和链接。图片只显示替代文字。</small>
+        <div class="composer-byline" data-site-fields hidden>
+          <strong data-site-name></strong><span class="email-proof site-proof" aria-hidden="true"><Icon name="check" /></span><small data-site-role></small>
+        </div>
+        <div class="selected-quotes" data-selected-quotes role="group" aria-label="已引用的评论" hidden></div>
+        <div class="comment-field comment-message">
+          <label for="comment-body">评论内容</label><textarea id="comment-body" name="body_md" required maxlength="4000" rows="4"></textarea>
+        </div>
+        <div id="comment-field-error" class="comment-field-error" aria-live="polite" hidden></div>
         <div class="honeypot" aria-hidden="true"><label for="comment-website">Website</label><input id="comment-website" name="website" tabindex="-1" autocomplete="off" /></div>
-        <button type="submit" class="filled"><Icon name="comment" /><span data-submit-label>提交评论</span></button>
+        <footer class="comment-actions">
+          <button type="button" class="text" id="comment-quote-trigger" popovertarget="comment-quote-menu" aria-haspopup="menu" hidden>
+            <Icon name="format_quote" />引用<Icon class="menu-arrow" name="expand" />
+          </button>
+          <div id="comment-quote-menu" class="composer-popover quote-menu" popover="auto" role="menu" aria-label="引用本页评论"></div>
+          <button type="button" class="icon-button text" id="comment-face-trigger" popovertarget="comment-faces" aria-label="颜文字" title="颜文字"><Icon name="mood" /></button>
+          <div id="comment-faces" class="composer-popover face-palette" popover="auto" role="group" aria-label="选择颜文字">
+            {faces.map(([label, face]) => <button type="button" class="text" data-face={face} aria-label={label+' '+face} title={label}>{face}</button>)}
+          </div>
+          <button type="submit" class="filled"><span data-submit-label>提交审核</span></button>
+        </footer>
+        <template data-quote-option>
+          <button type="button" class="text quote-option" role="menuitemcheckbox" aria-checked="false" tabindex="-1">
+            <span class="quote-preview"><strong></strong><span></span></span><Icon name="check" />
+          </button>
+        </template>
+        <template data-quote-chip><button type="button" class="quote-chip"><Icon name="format_quote" /><span></span><Icon name="close" /></button></template>
       </form>
     </div>
   </dialog>

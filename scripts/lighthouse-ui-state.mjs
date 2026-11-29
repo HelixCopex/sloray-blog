@@ -25,6 +25,14 @@ class UiAccessibility extends Accessibility {
         const search = !kind.startsWith('comment');
         await Promise.all([customElements.whenDefined('site-dock'), customElements.whenDefined(search ? 'dock-search' : 'action-dialogs')]);
         document.querySelector(search ? '[data-search-open]' : '[data-comment-open]')?.click();
+        if (kind === 'comment-quotes' || kind === 'comment-faces') {
+          const selector = kind === 'comment-quotes' ? '#comment-quote-trigger' : '#comment-face-trigger';
+          for (let attempt = 0; attempt < 100; attempt++) {
+            const trigger = document.querySelector('[data-dialog-phase=open] ' + selector);
+            if (trigger?.checkVisibility()) { trigger.click(); break; }
+            await new Promise(resolve => setTimeout(resolve, 50));
+          }
+        }
         if (kind === 'find') {
           document.querySelector('#dock-search-form [data-search-scope] input[value="page"]')?.click();
           const input = document.querySelector('#dock-search-q');
@@ -53,6 +61,8 @@ class UiAccessibility extends Accessibility {
         const matches = kind === 'find' ? CSS.highlights?.get('dock-search-match')?.size : undefined;
         const ready = kind !== 'find' || (node?.dataset.scope === 'page' && Number(matches) > 0);
         const composerReady = kind === 'comment' ? node?.querySelector('form[data-identity=guest] #guest-email')?.checkVisibility() :
+          kind === 'comment-quotes' ? node?.querySelector('#comment-quote-menu:popover-open button')?.checkVisibility() :
+          kind === 'comment-faces' ? node?.querySelector('#comment-faces:popover-open button')?.checkVisibility() :
           kind === 'comment-site' ? node?.querySelector('[data-site-name]')?.checkVisibility() :
           kind === 'comment-reader' ? node?.querySelector('#verified-email:enabled')?.checkVisibility() : true;
         if (node?.checkVisibility() && phase === 'open' && ready && composerReady) return {kind,phase,visible:true,modal:!!document.querySelector('dialog:modal'),matches};

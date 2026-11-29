@@ -127,7 +127,7 @@ try {
   await page.getByRole('button', {name:'评论',exact:true}).click();
   await page.locator('#verified-email').selectOption('reader@example.com');
   await page.locator('#comment-body').fill('浏览器提交的评论');
-  await page.getByRole('button', {name:'提交评论',exact:true}).click();
+  await page.getByRole('button', {name:'提交审核',exact:true}).click();
   await page.getByText('评论已提交，审核通过后显示。', {exact:true}).waitFor();
   await page.locator('[data-comment-dialog]').waitFor({state:'hidden'});
   await page.goBack();

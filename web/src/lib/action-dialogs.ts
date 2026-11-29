@@ -79,13 +79,13 @@ class ActionDialogs extends HTMLElement {
       event.preventDefault(); const context = dockContext(); if (submitting || context.kind !== 'post' || !context.slug) return;
       const submit = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
       submitting = true;
-      submit.disabled = true;
-      form.inert = true;
       try {
+        if (!await composer.ready()) return;
+        submit.disabled = true;
+        form.inert = true;
         const label = submit.querySelector('[data-submit-label]')!;
         label.textContent = form.dataset.identity === 'guest' ? '正在自动验证…' : '正在提交…';
         const published = await composer.submit(context.slug);
-        if (published === false) return;
         composer.reset();
         baseline = composer.snapshot();
         notify(published ? '评论已发布。' : '评论已提交，审核通过后显示。', 'success');
@@ -116,7 +116,7 @@ class ActionDialogs extends HTMLElement {
         submitting = false;
         form.inert = false;
         submit.disabled = false;
-        submit.querySelector('[data-submit-label]')!.textContent = '提交评论';
+        submit.querySelector('[data-submit-label]')!.textContent = form.dataset.identity === 'site' ? '发布' : '提交审核';
       }
     }, { signal });
   }
