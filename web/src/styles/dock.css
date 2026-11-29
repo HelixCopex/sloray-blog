@@ -15,19 +15,19 @@
   .site-background::after { content: ''; position: absolute; inset: 0; background: var(--surface); opacity: var(--background-overlay, .7); }
   header.site { position: relative; border: 0; padding: 1rem 1.25rem; max-width: 1440px; margin-inline: auto; }
   .site-title { font-weight: 700; }
-  .dock-favicon { object-fit: contain; border-radius: 8px; }
+  .dock-favicon { object-fit: contain; border-radius: var(--shape-small); }
   .favicon-fallback { display: none; }
   .dock-favicon-frame[data-state=error] { display: none; }
   .dock-favicon-frame[hidden] + .favicon-fallback,.dock-favicon-frame[data-state=error] + .favicon-fallback { display: block; }
-  .dock-tool[aria-pressed="true"] { color: var(--on-secondary-container); background: var(--secondary-container); border-radius: 16px; }
+  .dock-tool[aria-pressed="true"] { color: var(--on-secondary-container); background: var(--secondary-container); border-radius: var(--shape-large); }
   body:has(site-dock[data-ready]) .editor-action-fallback { display: none; }
   .dock-icon-options { display: grid; grid-template-columns: repeat(auto-fit,minmax(90px,1fr)); gap: .5rem; }
-  .dock-icon-options label { position: relative; display: grid; justify-items: center; gap: .4rem; cursor: pointer; padding: .75rem; border: 1px solid var(--outline); border-radius: 16px; }
+  .dock-icon-options label { position: relative; display: grid; justify-items: center; gap: .4rem; cursor: pointer; padding: .75rem; border: 1px solid var(--outline); border-radius: var(--shape-large); }
   .dock-icon-options label:has(:checked) { background: var(--primary-container); color: var(--on-primary-container); border-color: var(--primary); }
   .dock-icon-options label:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
   .dock-icon-options input { position: absolute; opacity: 0; width: 1px; }
   .site-dock { position: relative; display: block; z-index: 30; }
-  .dock-panel { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; width: max-content; border: 0; border-radius: 40px; padding: 9px; isolation: isolate; }
+  .dock-panel { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; width: max-content; border: 0; border-radius: var(--shape-full); padding: 9px; isolation: isolate; }
   .dock-surface { position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; background: var(--surface-container); box-shadow: var(--elevation-2, 0 3px 8px rgb(0 0 0 / .16)); }
   .dock-items { display: flex; flex-direction: inherit; gap: inherit; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; }
   .dock-toggle-slot,.dock-disclosure,.dock-overflow-items { display: contents; }
@@ -36,14 +36,14 @@
   .dock-items-moving { overflow: visible; }
   @supports (backdrop-filter: blur(20px)) { .dock-surface { background: var(--glass); backdrop-filter: blur(var(--panel-blur)) saturate(1.1); } }
   header.site .site-dock nav,.dock-context,.dock-tools { display: contents; }
-  header.site .site-dock nav a { position: relative; display: grid; place-items: center; flex: 0 0 52px; width: 52px; min-width: 52px; height: 52px; min-height: 52px; padding: 0; border-radius: 50%; background: var(--surface-high); color: var(--fg-muted); }
+  header.site .site-dock nav a { position: relative; display: grid; place-items: center; flex: 0 0 52px; width: 52px; min-width: 52px; height: 52px; min-height: 52px; padding: 0; border-radius: var(--shape-full); background: var(--surface-high); color: var(--fg-muted); }
   .dock-symbol { display: grid; place-items: center; width: 100%; height: 100%; }
   :is(.site-dock,.article-lightbox-tools) .icon { width: 25px; height: 25px; }
   header.site .site-dock nav a[aria-current="page"] { background: var(--secondary-container); color: var(--on-secondary-container); }
   .site-dock:not([data-ready]) .dock-tools,.site-dock:not([data-ready]) .dock-toggle { display: none; }
   .dock-motion-layer { position: absolute; inset: 0; pointer-events: none; }
   .dock-ghost { position: absolute; display: grid; place-items: center; margin: 0; padding: 0; pointer-events: none; }
-  .dock-tool { display: grid; place-items: center; gap: 0; padding: 0; flex: 0 0 52px; width: 52px; min-width: 52px; height: 52px; min-height: 52px; border: 0; border-radius: 50%; background: var(--surface-high); color: var(--fg-muted); }
+  .dock-tool { display: grid; place-items: center; gap: 0; padding: 0; flex: 0 0 52px; width: 52px; min-width: 52px; height: 52px; min-height: 52px; border: 0; border-radius: var(--shape-full); background: var(--surface-high); color: var(--fg-muted); }
   /* Links and buttons share one state layer, including selected actions. */
   :is(.site-dock,.article-lightbox-tools) :is(nav a,.dock-tool) { --state-opacity: 0; isolation: isolate; overflow: hidden; }
   :is(.site-dock,.article-lightbox-tools) :is(nav a,.dock-tool):not(.dock-ghost) { position: relative; }
@@ -86,7 +86,7 @@
     .site-dock[data-ready] .dock-kept-items { overflow-x: auto; scrollbar-width: none; overscroll-behavior-inline: contain; }
     .site-dock[data-ready]:not([data-has-overflow]) .dock-toggle-slot { display: none; }
     .site-dock[data-ready] .dock-toggle-slot { position: relative; display: block; flex: 0 0 48px; width: 48px; height: 48px; }
-    .site-dock[data-ready] .dock-disclosure { position: absolute; left: -9px; bottom: -9px; display: flex; flex-direction: column; gap: 8px; width: 66px; max-height: calc(100dvh - 1.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); padding: 9px; border-radius: 40px; isolation: isolate; }
+    .site-dock[data-ready] .dock-disclosure { position: absolute; left: -9px; bottom: -9px; display: flex; flex-direction: column; gap: 8px; width: 66px; max-height: calc(100dvh - 1.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); padding: 9px; border-radius: var(--shape-full); isolation: isolate; }
     .site-dock[data-ready] .dock-overflow-items { display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: none; }
     .site-dock[data-ready][data-disclosure="closed"] .dock-overflow-items,.site-dock[data-ready][data-disclosure="moving"] .dock-overflow-items { display: none; }
     .site-dock[data-ready] .dock-rail-surface { display: block; opacity: 0; }

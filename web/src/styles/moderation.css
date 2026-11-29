@@ -1,9 +1,9 @@
 .moderation { max-width: 56rem; margin-inline: auto; }
 .moderation .page-heading { margin-bottom: 1.5rem; align-items: center; }
 .review-tabs { display: flex; border-bottom: 1px solid var(--outline-variant); margin-bottom: 1.25rem; }
-.review-tabs a { position: relative; min-height: 48px; display: grid; place-items: center; padding-inline: 1.25rem; border-radius: 8px 8px 0 0; text-decoration: none; color: var(--on-surface-variant); font-size: .875rem; }
+.review-tabs a { position: relative; min-height: 48px; display: grid; place-items: center; padding-inline: 1.25rem; border-radius: var(--shape-small) var(--shape-small) var(--shape-none) var(--shape-none); text-decoration: none; color: var(--on-surface-variant); font-size: .875rem; }
 .review-tabs [aria-current] { color: var(--primary); font-weight: 600; }
-.review-tabs [aria-current]::after { content: ''; position: absolute; inset: auto 1rem 0; height: 3px; background: currentColor; border-radius: 3px 3px 0 0; }
+.review-tabs [aria-current]::after { content: ''; position: absolute; inset: auto 1rem 0; height: 3px; background: currentColor; border-radius: var(--shape-full) var(--shape-full) var(--shape-none) var(--shape-none); }
 .review-list, .moderation-policy { display: grid; gap: 1rem; }
 .review-list { list-style: none; padding: 0; margin: 0 0 1rem; }
 .review-surface, .review-empty { min-width: 0; background: var(--surface-container); border-radius: var(--shape-large); padding: clamp(1rem, 3vw, 1.5rem); }
@@ -18,14 +18,14 @@
 .review-actions { display: flex; gap: .25rem; align-items: center; flex-wrap: wrap; margin-inline-start: auto; }
 .review-actions button { padding-inline: .875rem; }
 .review-empty { display: grid; justify-items: center; padding: 3rem 1rem; }
-.review-empty .icon { width: 48px; height: 48px; padding: 12px; border-radius: 16px; color: var(--on-secondary-container); background: var(--secondary-container); }
+.review-empty .icon { width: 48px; height: 48px; padding: 12px; border-radius: var(--shape-large); color: var(--on-secondary-container); background: var(--secondary-container); }
 .review-empty p { margin: .75rem 0 0; color: var(--on-surface-variant); }
 .policy-header h2 { margin: 0; font-size: 1.25rem; }
 .policy-header p, .policy-hint { margin: .25rem 0 0; }
 .policy-switch { position: relative; display: grid; place-items: center; flex: none; width: 56px; height: 48px; margin: 0; }
 .policy-switch input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
-.policy-switch > span { display: flex; align-items: center; pointer-events: none; width: 52px; height: 32px; padding: 2px 4px; border-radius: 32px; background: var(--surface-high); border: 2px solid var(--outline); }
-.policy-switch .icon { background: var(--outline); color: transparent; border-radius: 50%; width: 16px; height: 16px; flex: none; }
+.policy-switch > span { display: flex; align-items: center; pointer-events: none; width: 52px; height: 32px; padding: 2px 4px; border-radius: var(--shape-full); background: var(--surface-high); border: 2px solid var(--outline); }
+.policy-switch .icon { background: var(--outline); color: transparent; border-radius: var(--shape-full); width: 16px; height: 16px; flex: none; }
 .policy-switch input:checked + span { justify-content: end; padding: 2px; background: var(--primary); border-color: var(--primary); }
 .policy-switch input:checked + span .icon { width: 24px; height: 24px; padding: 3px; color: var(--primary); background: var(--on-primary); }
 .policy-switch input:focus-visible + span { outline: 3px solid var(--primary); outline-offset: 3px; }

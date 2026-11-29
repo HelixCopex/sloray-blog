@@ -10,7 +10,7 @@
   .editor-controls .connected-buttons { flex: 1; min-width: 0; width: auto; }
   .editor-utility-controls { margin-inline-start: auto; }
   .editor-circle { position: relative; flex: 0 0 48px; border-radius: var(--shape-full); }
-  .editor-note-dot { position: absolute; inset: .5rem .5rem auto auto; width: .5rem; height: .5rem; background: var(--primary); border-radius: 50%; }
+  .editor-note-dot { position: absolute; inset: .5rem .5rem auto auto; width: .5rem; height: .5rem; background: var(--primary); border-radius: var(--shape-full); }
   .editor-notes-slot { display: flow-root; }
   .editor-notes { padding-block-end: .75rem; }
   .editor-notes label { margin-block: 0 .25rem; }
@@ -33,7 +33,7 @@
   .editor-pane-header:has(.editor-base64-toggle:not([hidden])) { flex-wrap: wrap; align-items: center; }
   .editor-base64-toggle { min-height: 1.75rem; padding-inline: .375rem; font-size: .75rem; }
   .editor-word-count { color: var(--on-surface-variant); font: .8rem/1.5 var(--font-mono); font-variant-numeric: tabular-nums; }
-  .editor-columns textarea, .editor-columns [data-markdown-preview] { display: block; width: 100%; height: 100%; max-height: none; min-height: 0; margin: 0; border: 0; border-radius: 0; overflow: auto; scrollbar-gutter: stable; }
+  .editor-columns textarea, .editor-columns [data-markdown-preview] { display: block; width: 100%; height: 100%; max-height: none; min-height: 0; margin: 0; border: 0; border-radius: var(--shape-none); overflow: auto; scrollbar-gutter: stable; }
   .editor-source { position: relative; min-width: 0; min-height: 0; overflow: clip; }
   .editor-source textarea, .editor-source-highlight, .editor-source-measure { font: .9rem/1.7 var(--font-mono); font-variant-ligatures: none; tab-size: 8; padding: var(--field-padding); white-space: pre-wrap; overflow-wrap: break-word; }
   .editor-source textarea { position: relative; resize: none; }
@@ -53,8 +53,8 @@
   .editor-source-highlight [data-syntax="code"] { color: var(--success); }
   .editor-columns :is(textarea, [data-markdown-preview]):focus-visible { outline-offset: -3px; }
   .editor-columns .editor-pane { border-radius: inherit; overflow: clip; }
-  .editor-columns[data-view=split] [data-edit-panel] { border-start-end-radius: 0; border-end-end-radius: 0; }
-  .editor-columns[data-view=split] [data-preview-panel] { border-start-start-radius: 0; border-end-start-radius: 0; }
+  .editor-columns[data-view=split] [data-edit-panel] { border-start-end-radius: var(--shape-none); border-end-end-radius: var(--shape-none); }
+  .editor-columns[data-view=split] [data-preview-panel] { border-start-start-radius: var(--shape-none); border-end-start-radius: var(--shape-none); }
   .editor-columns [data-markdown-preview] { overflow-anchor: none; padding: var(--field-padding); background: var(--field-surface); }
   .editor-preview-scroll { position: relative; min-height: 0; }
   .editor-block-layer { position: absolute; inset: 0; overflow: clip; pointer-events: none; }
@@ -64,7 +64,7 @@
   .editor-source-measure { position: fixed; inset: 0 auto auto 0; visibility: hidden; pointer-events: none; }
   html:has([data-immersive-lock]) { overflow: hidden; }
   body:has([data-immersive-lock]) .site-dock { z-index: 40; }
-  .markdown-editor[data-immersive] { position: fixed; inset: 0; z-index: 35; margin: 0; border-radius: 0; padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); overflow: clip; }
+  .markdown-editor[data-immersive] { position: fixed; inset: 0; z-index: 35; margin: 0; border-radius: var(--shape-none); padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); overflow: clip; }
   .markdown-editor[data-immersive-moving] { position: fixed; inset: auto; z-index: 35; overflow: clip; }
   :is([data-immersive], [data-immersive-moving]) .editor-viewport { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
   :is([data-immersive], [data-immersive-moving]) .editor-workspace { flex: 1; min-height: 0; grid-template-rows: auto minmax(0,1fr); }
@@ -89,7 +89,7 @@
     :is([data-immersive], [data-immersive-moving]) .editor-columns[data-view="split"] { min-height: 12rem; }
     [data-preview-panel] { grid-column: 1; grid-row: 2; }
     .editor-columns[data-view=split] > [data-preview-panel] { border-inline-start: 0; border-block-start: 1px solid var(--outline-variant); }
-    .editor-columns[data-view=split] [data-edit-panel] { border-radius: var(--field-radius) var(--field-radius) 0 0; }
-    .editor-columns[data-view=split] [data-preview-panel] { border-radius: 0 0 var(--field-radius) var(--field-radius); }
+    .editor-columns[data-view=split] [data-edit-panel] { border-radius: var(--field-radius) var(--field-radius) var(--shape-none) var(--shape-none); }
+    .editor-columns[data-view=split] [data-preview-panel] { border-radius: var(--shape-none) var(--shape-none) var(--field-radius) var(--field-radius); }
   }
 }

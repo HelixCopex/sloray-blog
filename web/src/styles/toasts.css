@@ -1,12 +1,12 @@
 /* Project Toasts retain ADR-0025's semantic colors and top-layer stack. */
 .toast-stack { position: fixed; inset: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) auto auto; width: min(26rem, calc(100vw - 2rem)); max-height: calc(100dvh - max(1rem, env(safe-area-inset-top)) - max(1rem, env(safe-area-inset-bottom))); margin: 0; padding: .5rem; border: 0; background: transparent; color: var(--fg); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; z-index: 100; pointer-events: none; }
 .toast-stack:not([popover]),.toast-stack:popover-open { display: grid; gap: .75rem; }
-.toast { --toast-accent: #165dcc; --toast-bg: color-mix(in srgb, var(--toast-accent) 14%, var(--surface-high)); display: flex; align-items: center; gap: .75rem; padding: .5rem .5rem .5rem 1rem; border: 0; border-radius: var(--radius, 12px); background: var(--toast-bg); color: var(--on-surface); box-shadow: var(--elevation-2); pointer-events: auto; }
+.toast { --toast-accent: #165dcc; --toast-bg: color-mix(in srgb, var(--toast-accent) 14%, var(--surface-high)); display: flex; align-items: center; gap: .75rem; padding: .5rem .5rem .5rem 1rem; border: 0; border-radius: var(--radius); background: var(--toast-bg); color: var(--on-surface); box-shadow: var(--elevation-2); pointer-events: auto; }
 .toast[data-kind=success] { --toast-accent: var(--success); }
 .toast[data-kind=warning] { --toast-accent: var(--warn); }
 .toast[data-kind=error] { --toast-accent: var(--error); }
 .toast-message { margin: 0; flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: .875rem; line-height: 1.5; }
-.toast .toast-close { flex: 0 0 48px; width: 48px; height: 48px; min-width: 48px; min-height: 48px; margin: 0; padding: .75rem; border: 0; border-radius: 50%; background: transparent; color: var(--toast-accent); }
+.toast .toast-close { flex: 0 0 48px; width: 48px; height: 48px; min-width: 48px; min-height: 48px; margin: 0; padding: .75rem; border: 0; border-radius: var(--shape-full); background: transparent; color: var(--toast-accent); }
 .toast-close:focus-visible { outline: 3px solid currentColor; outline-offset: 0; }
 .toast-close>.icon { display: block; width: 24px; height: 24px; flex-basis: 24px; pointer-events: none; }
 @media (prefers-color-scheme: dark) { :root:not([data-appearance="light"]) .toast[data-kind=info] { --toast-accent: #adc6ff; } }

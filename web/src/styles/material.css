@@ -55,7 +55,8 @@
   --content-width: 1120px; --reading-width: 760px; --post-columns: 2;
   --font: var(--ui-sans, system-ui);
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
-  --shape-small: 8px; --shape-medium: 12px; --shape-large: 16px; --shape-extra-large: 24px; --shape-full: 999px;
+  --shape-none: 0px; --shape-extra-small: 4px; --shape-small: 8px; --shape-medium: 12px;
+  --shape-large: 16px; --shape-large-increased: 20px; --shape-extra-large: 24px; --shape-full: 999px;
   --radius: var(--shape-medium);
   --field-radius: var(--shape-small); --field-min-height: 48px; --field-padding: .7rem .85rem;
   --field-surface: var(--bg); --field-outline: var(--outline);
@@ -126,15 +127,15 @@ legend { padding: 0 .5rem; color: var(--fg-muted); }
 .card.card-filled { background: var(--surface-high); border: 0; box-shadow: none; }
 .card.card-outlined { background: var(--surface); border: 1px solid var(--outline-variant); box-shadow: none; }
 .card.card-elevated { background: var(--surface-low); border: 0; box-shadow: var(--elevation-1); }
-.notice { border: 1px solid currentColor; border-radius: 12px; padding: .75rem 1rem; }
+.notice { border: 1px solid currentColor; border-radius: var(--shape-medium); padding: .75rem 1rem; }
 .notice.ok { color: var(--ok); } .notice.warn { color: var(--warn); } .notice.err { color: var(--err); }
-code { background: var(--surface-high); padding: .1em .35em; border-radius: 4px; font-size: .9em; }
-pre { background: var(--surface-container); border-radius: 12px; padding: 1rem; overflow: auto; }
+code { background: var(--surface-high); padding: .1em .35em; border-radius: var(--shape-extra-small); font-size: .9em; }
+pre { background: var(--surface-container); border-radius: var(--shape-medium); padding: 1rem; overflow: auto; }
 pre code { padding: 0; background: transparent; }
 @media (prefers-reduced-motion: no-preference) {
   button,.button-link { transition: box-shadow .2s cubic-bezier(.2,0,0,1); }
   :where(button,.button-link)::before { transition: opacity .15s cubic-bezier(.2,0,0,1); }
-  .touch-ripple { position: absolute; pointer-events: none; border-radius: 50%; background: currentColor; opacity: 0; animation: touch-ripple .55s ease-out; }
+  .touch-ripple { position: absolute; pointer-events: none; border-radius: var(--shape-full); background: currentColor; opacity: 0; animation: touch-ripple .55s ease-out; }
   @keyframes touch-ripple { from { opacity: .16; transform: scale(0); } to { opacity: 0; transform: scale(1); } }
 }
 @media (forced-colors: active) {

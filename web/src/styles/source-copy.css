@@ -4,7 +4,7 @@
   source-copy:not(.mermaid-figure) { display: block; }
   source-copy[data-kind=code] > pre { padding-inline-end: 3.5rem; }
   source-copy[data-kind=math] > .math-display { padding-inline-end: 3.5rem; }
-  .prose .source-copy-button { position: absolute; inset-block-start: .25rem; inset-inline-end: .25rem; z-index: 1; margin: 0; width: 48px; height: 48px; padding: 12px; border: 0; border-radius: 16px; background: transparent; color: var(--on-surface-variant); opacity: .45; }
+  .prose .source-copy-button { position: absolute; inset-block-start: .25rem; inset-inline-end: .25rem; z-index: 1; margin: 0; width: 48px; height: 48px; padding: 12px; border: 0; border-radius: var(--shape-large); background: transparent; color: var(--on-surface-variant); opacity: .45; }
   .prose source-copy:is(:hover, :focus-within) > .source-copy-button { opacity: 1; background: var(--surface-high); }
   .prose .source-copy-button:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
   @media (prefers-reduced-motion: no-preference) { .source-copy-button { transition: opacity var(--md-duration-short-4) var(--md-easing-standard), background-color var(--md-duration-short-4) var(--md-easing-standard); } }

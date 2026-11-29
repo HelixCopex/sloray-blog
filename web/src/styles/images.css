@@ -39,7 +39,7 @@
   .cover-picker .image-frame { width: min(240px, 100%); margin-block: 1rem; }
   .cover-picker .image-frame > img { width: 100%; height: 100%; margin: 0; max-height: none; }
   .media-grid .image-frame { --image-surface: var(--media-thumbnail-bg); width: 100%; height: auto; aspect-ratio: 1; border-radius: var(--shape-medium); }
-  .dock-favicon-frame { width: 28px; height: 28px; border-radius: 8px; background: transparent; }
+  .dock-favicon-frame { width: 28px; height: 28px; border-radius: var(--shape-small); background: transparent; }
   @media (scripting: enabled) {
     .image-frame:not(.dock-favicon-frame, [data-state=error], [data-state=preview-error])::before {
       content: '';

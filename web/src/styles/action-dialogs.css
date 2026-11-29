@@ -21,7 +21,7 @@
   font-size: .75rem; line-height: 1rem; font-weight: 500; letter-spacing: .02em;
 }
 .comment-field :is(input, select, textarea) {
-  display: block; border-radius: 4px; background: transparent; border-color: var(--outline);
+  display: block; border-radius: var(--shape-extra-small); background: transparent; border-color: var(--outline);
   font-size: 1rem; line-height: 1.5rem; padding: .875rem 1rem;
 }
 .comment-field select option { color: var(--on-surface); background: var(--surface-container); }
@@ -39,7 +39,7 @@
 .comment-actions:has(.quote-menu:popover-open) .menu-arrow { rotate: none; }
 .selected-quotes { flex-wrap: wrap; gap: 0 .5rem; max-height: 9.5rem; overflow: auto; padding: 4px; margin: -4px; }
 .quote-chip {
-  min-width: 0; max-width: 100%; min-height: 48px; border-radius: 8px; padding: .25rem .625rem;
+  min-width: 0; max-width: 100%; min-height: 48px; border-radius: var(--shape-small); padding: .25rem .625rem;
   border: 0; color: var(--on-surface-variant);
 }
 .quote-chip::before, .quote-chip::after { inset: 8px 0; border-radius: inherit; }
@@ -47,11 +47,11 @@
 .quote-chip span, .quote-preview > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer-popover {
   position: fixed; inset: auto; width: min(19rem, calc(100vw - 1rem)); margin: 0; padding: .5rem 0;
-  overflow-y: auto; overscroll-behavior: contain; border: 0; border-radius: 4px;
+  overflow-y: auto; overscroll-behavior: contain; border: 0; border-radius: var(--shape-extra-small);
   color: var(--on-surface); background: var(--surface-container); box-shadow: var(--elevation-2);
 }
 .quote-menu .quote-option {
-  justify-content: space-between; width: 100%; min-height: 64px; text-align: start; border-radius: 0;
+  justify-content: space-between; width: 100%; min-height: 64px; text-align: start; border-radius: var(--shape-none);
   padding: .5rem 1rem; color: var(--on-surface);
 }
 .quote-preview { display: grid; min-width: 0; }
@@ -60,8 +60,8 @@
 .quote-option .icon { visibility: hidden; }
 .quote-option[aria-checked="true"] .icon { visibility: visible; color: var(--primary); }
 .quote-option:focus-visible, .face-palette button:focus-visible { outline-offset: -3px; }
-.face-palette:popover-open { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: .5rem; border-radius: 12px; }
-.face-palette button { min-width: 0; padding-inline: .25rem; border-radius: 8px; color: var(--on-surface); }
+.face-palette:popover-open { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: .5rem; border-radius: var(--shape-medium); }
+.face-palette button { min-width: 0; padding-inline: .25rem; border-radius: var(--shape-small); color: var(--on-surface); }
 @media (max-width: 30rem) {
   .action-dialog { padding: 1.25rem; }
   .comment-field textarea { max-height: 36dvh; }

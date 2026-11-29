@@ -7,7 +7,7 @@
     padding: 1rem;
     background: var(--surface-container);
     border: 0;
-    border-radius: 24px;
+    border-radius: var(--shape-extra-large);
   }
   .mermaid-viewport {
     position: relative;
@@ -29,12 +29,12 @@
     block-size: auto;
     pointer-events: none;
   }
-  .mermaid-pan { position: absolute; inset-block-end: 1rem; inset-inline-start: 1rem; display: inline-flex; gap: .5rem; min-width: 0; min-height: 48px; padding: .625rem .875rem; border: 0; border-radius: 999px; background: var(--surface-high); color: var(--on-surface-variant); cursor: grab; touch-action: none; user-select: none; }
+  .mermaid-pan { position: absolute; inset-block-end: 1rem; inset-inline-start: 1rem; display: inline-flex; gap: .5rem; min-width: 0; min-height: 48px; padding: .625rem .875rem; border: 0; border-radius: var(--shape-full); background: var(--surface-high); color: var(--on-surface-variant); cursor: grab; touch-action: none; user-select: none; }
   .mermaid-pan[data-dragging] { cursor: grabbing; }
   .mermaid-placeholder {
     position: absolute;
     inset: 20% 15%;
-    border-radius: 24px;
+    border-radius: var(--shape-extra-large);
     background: linear-gradient(135deg, var(--primary-container), var(--surface-high));
     filter: blur(24px);
     pointer-events: none;
