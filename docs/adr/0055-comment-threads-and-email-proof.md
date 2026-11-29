@@ -1,6 +1,6 @@
 # ADR-0055　引用讨论串与评论邮箱认证
 
-- 状态　已接受，发言入口部分由 [ADR-0057](0057-invisible-comments-and-site-accounts.md) 取代
+- 状态　已接受，发言入口部分由 [ADR-0057](0057-invisible-comments-and-site-accounts.md) 取代，头像来源与对勾位置由 [ADR-0058](0058-domestic-comment-avatars.md) 取代
 - 日期　2026-11-29
 - 取代 ADR-0015 的评论纯文本策略和 ADR-0023 的回复对象交互
 

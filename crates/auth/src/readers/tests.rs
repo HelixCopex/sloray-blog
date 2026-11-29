@@ -66,7 +66,10 @@ async fn selects_only_verified_addresses_after_code_exchange() {
     assert!(reader.verified_mailbox("other@example.org").is_none());
     let qq = reader.verified_mailbox("42@QQ.com").unwrap();
     assert_eq!(qq.qq_number.as_deref(), Some("42"));
-    assert_eq!(qq.digest, Mailbox::guest(" 42@qq.com ").unwrap().digest);
+    let guest = Mailbox::guest(" 42@qq.com ").unwrap();
+    assert_eq!(qq.digest, guest.digest);
+    assert_eq!(qq.cravatar_hash, md5::Md5::digest(b"42@qq.com").to_vec());
+    assert_eq!(qq.cravatar_hash, guest.cravatar_hash);
     assert!(
         reader
             .verified_mailbox("alias@example.org")

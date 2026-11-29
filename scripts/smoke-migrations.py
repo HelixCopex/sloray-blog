@@ -2,43 +2,46 @@
 """隔离数据库验证所有新增迁移的逆序、重放与空库 fresh。"""
 import subprocess
 from smoke_support import App, ROOT
+from comment_fixtures import reader_session
 with App() as app:
     # 停 API，避免在刻意移除 schema 时后台连接重载制造噪声。
     app.processes[0].terminate(); app.processes[0].wait(timeout=15)
     def cli(*args):
         return subprocess.check_output([str(ROOT/'target/debug/sloray'),'migrate',*args],env=app.env,text=True)
+    def down_to(version):
+        cli('down', str(cli('status').count('Applied') - version))
     status=cli('status')
-    assert status.count('Applied')==14,status
-    cli('down','14')
+    assert status.count('Applied')==15,status
+    down_to(0)
     assert app.sql("SELECT count(*) FROM pg_tables WHERE schemaname='public'")=='1'
     cli('up')
     assert app.sql("SELECT count(*) FROM pg_tables WHERE schemaname='public'")=='27'
     assert app.sql("SELECT column_default FROM information_schema.columns WHERE table_name='pages' AND column_name='dock_icon'") == "'article'::text"
     assert app.sql("SELECT count(*) FROM information_schema.columns WHERE column_name IN ('editor_note','mobile_dock')") == '4'
     # Existing data before retention, with identical timestamps in each article.
-    cli('down','6')
+    down_to(8)
     app.sql("INSERT INTO users(id,email,password_hash,display_name,role) VALUES('00000000-0000-0000-0002-000000000001','migration@example.com','test-only','迁移测试','admin')")
     app.sql("INSERT INTO posts(id,slug,title,body_md,status,author_id) SELECT ('00000000-0000-0000-0000-'||lpad(n::text,12,'0'))::uuid,'migration-revisions-'||n,'测试','当前','draft',users.id FROM users CROSS JOIN generate_series(1,2) n LIMIT 2")
     app.sql("INSERT INTO post_revisions(id,post_id,title,body_md,created_at) SELECT ('00000000-0000-0000-0001-'||lpad((p.n*10+r.n)::text,12,'0'))::uuid,('00000000-0000-0000-0000-'||lpad(p.n::text,12,'0'))::uuid,'测试',r.n::text,'2026-10-01' FROM generate_series(1,2) p(n) CROSS JOIN generate_series(1,9) r(n)")
     cli('up')
     assert app.sql("SELECT count(*) FROM post_revisions") == '10'
     assert app.sql("SELECT string_agg(body_md,',' ORDER BY id DESC) FROM post_revisions WHERE post_id='00000000-0000-0000-0000-000000000001'") == '9,8,7,6,5'
-    cli('down','6')
+    down_to(8)
     assert app.sql("SELECT count(*) FROM post_revisions") == '10', 'down cannot recreate pruned history'
     cli('up')
     assert app.sql("SELECT count(*) FROM post_revisions") == '10'
-    cli('down','3')
+    down_to(11)
     assert app.sql("SELECT to_regclass('media_upload_manifests') IS NULL") == 't'
     cli('down','1')
     assert app.sql("SELECT count(*) FROM information_schema.columns WHERE table_name='pages' AND column_name='search_vector'") == '0'
     assert app.sql("SELECT count(*) FROM pages WHERE slug='about'") == '1'
     cli('up')
     assert app.sql("SELECT to_regclass('pages_search_idx') IS NOT NULL") == 't'
-    cli('down','7')
+    down_to(7)
     assert app.sql("SELECT count(*) FROM information_schema.columns WHERE table_name='pages' AND column_name='dock_icon'") == '0'
     cli('up')
     # A previous binary may keep inserting legacy parent_id records after an expand.
-    cli('down','2')
+    down_to(12)
     def legacy(label, status, parent=None):
         parent_id = f"'{parent}'" if parent else "NULL"
         return app.sql(f"""INSERT INTO comments(id,post_id,parent_id,guest_name,body_md,status)
@@ -54,6 +57,24 @@ with App() as app:
     during_rollback = legacy('old client', 'pending', child)
     assert app.sql(f"SELECT count(*) FROM comments c JOIN comment_quotes q ON q.comment_id=c.id WHERE c.id='{during_rollback}' AND c.thread_id='{root}' AND q.target_id='{child}'") == '1'
     print('PASS 旧评论树回填、纯文本、隐藏后代转待审和旧二进制兼容写入')
+    down_to(14)
+    reader_session(app)
+    qq = legacy('old QQ', 'approved')
+    site = legacy('old account', 'approved')
+    reader = legacy('old OAuth reader', 'pending')
+    unknown = legacy('old guest without address', 'approved')
+    app.sql(f"""UPDATE comments SET qq_number='10000',guest_email_hash=sha256('10000@qq.com'::bytea) WHERE id='{qq}';
+        UPDATE comments c SET user_id=u.id,site_role='admin',guest_email_hash=sha256(convert_to(u.email,'UTF8')),
+            avatar_bytes=decode('52494646','hex') FROM users u WHERE c.id='{site}' AND u.email='migration@example.com';
+        UPDATE comments SET github_id=11,email_verified_at=now(),guest_email_hash=sha256('reader@example.com'::bytea) WHERE id='{reader}';
+        UPDATE comments SET guest_email_hash=sha256('unavailable@example.com'::bytea) WHERE id='{unknown}'""")
+    cli('up')
+    for cid, address in ((qq,'10000@qq.com'),(site,'migration@example.com'),(reader,'reader@example.com')):
+        assert app.sql(f"SELECT encode(cravatar_hash,'hex')=md5('{address}') FROM comments WHERE id='{cid}'")=='t'
+    assert app.sql(f"SELECT cravatar_hash IS NULL FROM comments WHERE id='{unknown}'")=='t'
+    assert app.sql(f"SELECT encode(avatar_bytes,'hex') FROM comments WHERE id='{site}'")=='52494646'
+    assert app.sql(f"SELECT string_agg(payload->>'id',',') FROM outbox WHERE topic='comment.avatar' AND payload->>'id' IN ('{site}','{reader}','{qq}','{unknown}')")==qq
+    print('PASS 旧评论按原邮箱摘要回填 Cravatar，仅为缺头像的已公开评论补发任务')
     cli('fresh')
-    assert cli('status').count('Applied')==14
-    print('PASS 14 条迁移 Applied；旧修订裁剪、媒体清单与页面索引迁移、down all → up、down 6 → up、fresh，27 张表重建成功')
+    assert cli('status').count('Applied')==15
+    print('PASS 15 条迁移 Applied；旧修订裁剪、媒体清单与页面索引迁移、down all → up、回到第八版 → up、fresh，27 张表重建成功')

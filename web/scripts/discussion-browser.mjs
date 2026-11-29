@@ -16,7 +16,21 @@ try {
   await page.goto(origin + '/posts/browser-seed');
   const comments = page.locator('.discussion > ul > li');
   assert.equal(await comments.count(), 2);
-  assert.equal(await comments.locator('.comment-avatar [role=img][aria-label*="邮箱所有者"]').count(), 1);
+  const readerBadge = comments.getByRole('img', {name: /邮箱所有者/});
+  assert.equal(await readerBadge.count(), 1);
+  async function checkBadge(badge) {
+    await badge.waitFor();
+    assert.equal(await badge.locator('svg use').getAttribute('href'), '#mi-check');
+    const aligned = await badge.evaluate(node => {
+      const name = node.previousElementSibling;
+      const avatar = node.closest('.comment-identity').querySelector('.comment-avatar');
+      const mark = node.getBoundingClientRect(), text = name.getBoundingClientRect();
+      return name.tagName === 'STRONG' && avatar.getBoundingClientRect().right <= text.left &&
+        text.right <= mark.left && Math.min(text.bottom,mark.bottom) > Math.max(text.top,mark.top);
+    });
+    assert.ok(aligned, 'check must sit beside the nickname, clear of the avatar');
+  }
+  await checkBadge(readerBadge);
   assert.equal(await comments.locator('.comment-markdown strong').count(), 2);
   assert.equal(
     await comments
@@ -86,7 +100,7 @@ try {
   assert.equal(await dialog.locator('[data-site-email]').textContent(),'admin@example.com');
   await dialog.locator('textarea').fill('站长直接发布的评论');
   await dialog.getByRole('button',{name:'提交评论',exact:true}).click();
-  await page.locator('.discussion li').filter({hasText:'站长直接发布的评论'}).getByRole('img',{name:'站长',exact:true}).waitFor();
+  await checkBadge(page.locator('.discussion li').filter({hasText:'站长直接发布的评论'}).getByRole('img',{name:'站长',exact:true}));
   assert.deepEqual(challengeRequests, []);
   console.log('PASS silent guest check, retained rejected draft, authenticated owner publish, visible blue owner badge, zero verification requests');
   console.log(

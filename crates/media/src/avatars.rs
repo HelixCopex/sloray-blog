@@ -9,7 +9,7 @@ use uuid::Uuid;
 struct Sources {
     github_id: Option<i64>,
     qq_number: Option<String>,
-    guest_email_hash: Option<Vec<u8>>,
+    cravatar_hash: Option<Vec<u8>>,
 }
 impl Sources {
     fn urls(&self) -> Vec<String> {
@@ -17,19 +17,19 @@ impl Sources {
         if let Some(id) = self.github_id {
             urls.push(format!("https://avatars.githubusercontent.com/u/{id}?s=96"));
         }
+        if let Some(hash) = &self.cravatar_hash
+            && hash.len() == 16
+        {
+            urls.push(format!(
+                "https://cn.cravatar.com/avatar/{}?s=96&d=404",
+                hex::encode(hash)
+            ));
+        }
         if let Some(qq) = &self.qq_number
-            && !qq.is_empty()
+            && (1..=20).contains(&qq.len())
             && qq.bytes().all(|b| b.is_ascii_digit())
         {
             urls.push(format!("https://q1.qlogo.cn/g?b=qq&nk={qq}&s=100"));
-        }
-        if let Some(hash) = &self.guest_email_hash
-            && hash.len() == 32
-        {
-            urls.push(format!(
-                "https://gravatar.com/avatar/{}?s=96&d=404&r=g",
-                hex::encode(hash)
-            ));
         }
         urls
     }
@@ -69,7 +69,7 @@ fn thumbnail(bytes: Vec<u8>) -> Option<Vec<u8>> {
 pub(super) async fn fetch<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<()> {
     let row = query::one::<Sources, _>(
         db,
-        "SELECT github_id,qq_number,guest_email_hash FROM comments
+        "SELECT github_id,qq_number,cravatar_hash FROM comments
          WHERE id=$1 AND status='approved' AND avatar_bytes IS NULL",
         vec![id.into()],
     )
@@ -87,9 +87,7 @@ pub(super) async fn fetch<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<()> {
                 && matches!(
                     url.host_str(),
                     Some(
-                        "gravatar.com"
-                            | "www.gravatar.com"
-                            | "secure.gravatar.com"
+                        "cn.cravatar.com"
                             | "q1.qlogo.cn"
                             | "thirdqq.qlogo.cn"
                             | "avatars.githubusercontent.com"
@@ -116,7 +114,12 @@ pub(super) async fn fetch<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<()> {
 async fn first_thumbnail(client: &reqwest::Client, urls: Vec<String>) -> Result<Option<Vec<u8>>> {
     let mut transient = false;
     for url in urls {
-        let Ok(mut response) = client.get(url).send().await else {
+        let Ok(mut response) = client
+            .get(url)
+            .header(reqwest::header::ACCEPT, "image/webp,image/png,image/jpeg")
+            .send()
+            .await
+        else {
             transient = true;
             continue;
         };

@@ -21,6 +21,7 @@ with App() as app:
     assert app.json("/api/v1/posts/activity/comments",cookie=False)[2]["items"]==[]
     queued=app.json("/api/v1/admin/comments")[2]["items"]
     cid=queued[0]["id"]
+    assert app.sql(f"SELECT encode(cravatar_hash,'hex')=md5('reader@example.com') FROM comments WHERE id='{cid}'")=='t'
     assert app.json(f"/api/v1/admin/comments/{cid}","PUT",{"status":"approved"})[0]==204
     first=app.json("/api/v1/posts/activity/comments",cookie=False)[2]["items"][0]
     assert first["site_role"] is None and first["thread_id"]==cid and not first["email_verified"]
@@ -33,6 +34,7 @@ with App() as app:
     assert submit(app,"activity",reply|{"verified_email":"another@example.com"},reader)[0]==403
     queued=app.json("/api/v1/admin/comments")[2]["items"]
     rid=queued[0]["id"]
+    assert app.sql(f"SELECT encode(cravatar_hash,'hex')=md5('reader@example.com') FROM comments WHERE id='{rid}'")=='t'
     assert queued[0]["site_role"] is None and queued[0]["email_verified"] and queued[0]["author_name"]=="reader"
     assert app.json(f"/api/v1/admin/comments/{rid}","PUT",{"status":"approved"})[0]==204
     thread=app.json(f"/api/v1/posts/activity/comments?thread={cid}")[2]["items"]
@@ -76,6 +78,7 @@ with App() as app:
         public = app.json(path+'?thread='+published['thread_id'],cookie=False)[2]['items'][0]
         assert public['site_role'] == role and public['author_name']==who['display_name'] and not public['email_verified']
         cid = published['id']
+        assert app.sql(f"SELECT encode(cravatar_hash,'hex')=md5('admin@example.com') FROM comments WHERE id='{cid}'")=='t'
         assert app.sql(f"SELECT encode(guest_email_hash,'hex') FROM comments WHERE id='{cid}'") == digest(who['email'])
         assert app.sql(f"SELECT count(*) FROM outbox WHERE topic='comment.avatar' AND payload->>'id'='{cid}'") == '1'
     app.sql(f"UPDATE users SET role='admin' WHERE id='{who['id']}'")

@@ -1,15 +1,18 @@
 ---
 import type { components } from '../lib/schema';
+import Icon from './ui/Icon.astro';
 const { comment } = Astro.props as {comment: components['schemas']['Comment']};
 const role = comment.site_role === 'admin' ? '站长' : comment.site_role === 'author' ? '本站作者' : '';
-const verified = '本条评论由经 GitHub 验证的邮箱所有者发表';
+const proof = role || (comment.email_verified ? '本条评论由经 GitHub 验证的邮箱所有者发表' : '');
 ---
 <span class="comment-identity">
   <span class="comment-avatar">
     <span aria-hidden="true">{Array.from(comment.author_name)[0]}</span>
     {comment.has_avatar && <img width="40" height="40" loading="lazy" src={`/api/v1/comments/${comment.id}/avatar`} alt="" />}
-    {role && <span class="email-proof site-proof" role="img" aria-label={role} title={role}>✓</span>}
-    {!role && comment.email_verified && <span class="email-proof" role="img" aria-label={verified} title={verified}>✓</span>}
   </span>
-  <strong>{comment.author_name}</strong>{role && <small>{role}</small>}
+  <span class="comment-byline">
+    <strong>{comment.author_name}</strong>
+    {proof && <span class:list={['email-proof', { 'site-proof': role }]} role="img" aria-label={proof} title={proof}><Icon name="check" /></span>}
+    {role && <small>{role}</small>}
+  </span>
 </span>

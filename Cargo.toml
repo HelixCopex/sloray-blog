@@ -113,6 +113,7 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json", "fm
 uuid = { version = "1.27.0", features = ["v7", "v4", "serde"] }
 argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "getrandom", "password-hash"] }
 sha2 = "0.11.0"
+md-5 = "0.11.0"
 hex = "0.4.3"
 subtle = "2.6.1"
 url = "2.5.8"

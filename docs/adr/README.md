@@ -64,6 +64,7 @@
 | [0055](0055-comment-threads-and-email-proof.md) | 引用讨论串、受限 Markdown 与邮箱所有权标记 | 已接受 |
 | [0056](0056-native-comment-captcha.md) | Axum 内验证 FCaptcha 评论复选框 | 已接受 |
 | [0057](0057-invisible-comments-and-site-accounts.md) | 访客无感验证与本站账号直接发布 | 已接受 |
+| [0058](0058-domestic-comment-avatars.md) | 评论头像的国内回退顺序与昵称认证标记 | 已接受 |
 
 配套文档：[deployment.md](../deployment.md)（部署手册）、
 [search.md](../search.md)（检索设计）、[media.md](../media.md)（媒体设计）。

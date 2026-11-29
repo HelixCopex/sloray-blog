@@ -131,6 +131,7 @@ pub struct Byline {
     pub site_role: Option<String>,
     pub name: String,
     pub email_hash: Vec<u8>,
+    pub cravatar_hash: Vec<u8>,
     pub qq_number: Option<String>,
     pub github_id: Option<i64>,
     pub verified_at: Option<chrono::DateTime<chrono::Utc>>,
@@ -215,8 +216,8 @@ pub async fn create(
     query::exec(
         txn,
         "INSERT INTO comments(id,post_id,thread_id,user_id,guest_name,guest_email_hash,
-                 qq_number,github_id,email_verified_at,body_md,body_format,ip_hash,site_role)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'markdown_v1',$11,$12)",
+                 qq_number,github_id,email_verified_at,body_md,body_format,ip_hash,site_role,cravatar_hash)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'markdown_v1',$11,$12,$13)",
         vec![
             id.into(),
             post.id.into(),
@@ -230,6 +231,7 @@ pub async fn create(
             body.to_owned().into(),
             ip_hash.into(),
             author.site_role.into(),
+            author.cravatar_hash.into(),
         ],
     )
     .await?;

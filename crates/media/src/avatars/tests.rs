@@ -7,14 +7,24 @@ fn orders_sources_by_identity_and_mailbox() {
     let mut sources = Sources {
         github_id: Some(42),
         qq_number: Some("10000".into()),
-        guest_email_hash: Some(vec![1; 32]),
+        cravatar_hash: Some(vec![1; 16]),
     };
     let urls = sources.urls();
-    assert!(urls[0].starts_with("https://avatars.githubusercontent.com/u/42?"));
-    assert!(urls[1].contains("q1.qlogo.cn/g?b=qq&nk=10000"));
-    assert!(urls[2].starts_with("https://gravatar.com/avatar/0101"));
+    assert_eq!(
+        urls,
+        [
+            "https://avatars.githubusercontent.com/u/42?s=96",
+            "https://cn.cravatar.com/avatar/01010101010101010101010101010101?s=96&d=404",
+            "https://q1.qlogo.cn/g?b=qq&nk=10000&s=100",
+        ]
+    );
     sources.github_id = None;
+    assert_eq!(sources.urls(), urls[1..]);
     sources.qq_number = None;
+    assert_eq!(sources.urls(), urls[1..2]);
+    sources.cravatar_hash = None;
+    assert!(sources.urls().is_empty());
+    sources.qq_number = Some("10000".into());
     assert_eq!(sources.urls(), urls[2..]);
 }
 

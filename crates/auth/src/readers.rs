@@ -55,6 +55,7 @@ fn stmt(sql: &str, values: Vec<sea_orm::Value>) -> Statement {
 /// Identifiers needed to resolve an avatar without persisting the full address on a comment.
 pub struct Mailbox {
     pub digest: Vec<u8>,
+    pub cravatar_hash: Vec<u8>,
     pub qq_number: Option<String>,
 }
 
@@ -67,6 +68,7 @@ impl Mailbox {
             .map(str::to_owned);
         Self {
             digest: crate::token_hash(&normalized),
+            cravatar_hash: md5::Md5::digest(normalized.as_bytes()).to_vec(),
             qq_number,
         }
     }
