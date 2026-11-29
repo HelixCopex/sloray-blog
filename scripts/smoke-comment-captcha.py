@@ -30,30 +30,32 @@ with App() as a:
     assert b.request(challenge_path, headers={'Origin':'http://127.0.0.1:9999'})[0] == 403
     # Use the pinned client protocol harness with labelled captures in an isolated database.
     def capture(filename, action=''):
+        sample = json.loads((upstream / 'bench/corpus/captured' / (filename + '.json')).read_text())[0]
+        user_agent = next((v for k, v in sample.get('headers', {}).items() if k.lower() == 'user-agent'), '')
         run = subprocess.run(['node','-e',"""
           const fs=require('node:fs');
-          const [root,port,filename,action]=process.argv.slice(1);
-          const sample=JSON.parse(fs.readFileSync(root+'/bench/corpus/captured/'+filename+'.json'))[0];
-          const signals=sample.signals;
+          const [root,port,action]=process.argv.slice(1);
+          const signals=JSON.parse(fs.readFileSync(0,'utf8'));
           if(action) signals.meta={...signals.meta,siteKey:'sloray-comments',action};
           require(root+'/bench/lib/pow.js').buildVerifyBody('http://127.0.0.1:'+port+'/api/v1/comment-captcha',
             'sloray-comments',signals,{Origin:'http://localhost:4321'}).then(x=>process.stdout.write(JSON.stringify(x.body)));
-        """, str(upstream),str(a.api_port),filename,action],check=True,capture_output=True)
-        return json.loads(run.stdout) | {'action':action}
+        """, str(upstream),str(a.api_port),action],input=json.dumps(sample['signals']).encode(),
+            check=True,capture_output=True)
+        return json.loads(run.stdout) | {'action':action}, user_agent
 
-    def verify(node, body, route='/api/verify'):
-        status, _, raw = node.request(endpoint+route, 'POST', body, headers=headers)
+    def verify(node, body, user_agent, route='/api/verify'):
+        status, _, raw = node.request(endpoint+route, 'POST', body, headers=headers | {'User-Agent': user_agent})
         assert status == 200, status
         return json.loads(raw)
 
-    widget = capture('human-trackpad')
-    assert verify(a,widget)['success']
-    proof = capture('human-browser-internal-control-invisible-0000', 'comment_submit')
-    assert not verify(b, proof | {'action':'wrong'}, '/api/score')['success']
+    widget, widget_ua = capture('human-trackpad')
+    assert verify(a,widget,widget_ua)['success']
+    proof, proof_ua = capture('human-browser-internal-control-invisible-0000', 'comment_submit')
+    assert not verify(b, proof | {'action':'wrong'}, proof_ua, '/api/score')['success']
     invalid = proof | {'signalsJson':proof['signalsJson']+' '}
-    assert not verify(b,invalid,'/api/score')['success']
+    assert not verify(b,invalid,proof_ua,'/api/score')['success']
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
-        verdicts = list(pool.map(lambda app:verify(app,proof,'/api/score'),(b,a)))
+        verdicts = list(pool.map(lambda app:verify(app,proof,proof_ua,'/api/score'),(b,a)))
     assert sorted(v['success'] for v in verdicts)==[False, True]
     token = next(v['token'] for v in verdicts if v['success'])
     comment={'guest_name':'访客','guest_email':'reader@example.com','body_md':'你好','captcha_token':token}
@@ -63,6 +65,25 @@ with App() as a:
     assert sorted(statuses)==[202,422],statuses
     assert a.sql("SELECT count(*) FROM comments") == '1'
     print('PASS official invisible and checkbox proof, development loopback origin, wrong origin, commitment integrity, cross-replica challenge consumption, rollback-safe ticket and single comment')
+
+    # These pinned captures are also scored in the offline corpus comparison.
+    def expect_no_ticket(filename, route, reason):
+        issued = a.sql('SELECT count(*) FROM comment_tickets')
+        action = 'comment_submit' if route == '/api/score' else ''
+        body, user_agent = capture(filename, action)
+        result = verify(b, body, user_agent, route)
+        assert result == {'success': False, 'reason': reason}, (filename, result.get('reason'))
+        assert a.sql('SELECT count(*) FROM comment_tickets') == issued
+
+    expect_no_ticket('agent-browser-harness-macbook-cdp-invisible-0000', '/api/score',
+                     'additional_verification_required')
+    human_widget, human_ua = capture('human-trackpad')
+    checked = verify(b, human_widget, human_ua)
+    assert checked['success'] and checked['token']
+    assert submit(a, 'replicas', comment | {'captcha_token': checked['token']})[0] == 202
+    expect_no_ticket('agent-browser-harness-macbook-cdp-widget-0000', '/api/verify',
+                     'verification_failed')
+    print('PASS 无感补验与复选框拒绝均不发票；正常复选框票据跨实例提交后进入审核')
     # No credentials or external requests are needed to exercise binding and denial.
     url='/api/v1/comment-auth/github?return_to=/posts/replicas'
     settings = '/api/v1/admin/settings'

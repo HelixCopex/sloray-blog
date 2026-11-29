@@ -1,5 +1,7 @@
 //! Comment browser evidence, ported from WebDecoy v1.53.0 (LICENSE.upstream).
+mod guest;
 mod input;
+pub(super) use guest::assessment;
 #[cfg(test)]
 mod tests;
 use serde_json::Value;

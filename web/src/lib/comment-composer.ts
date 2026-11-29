@@ -1,5 +1,6 @@
 import { clientGet, clientWrite } from './api';
-import { guestTicket, loadCaptcha, type SilentCheck } from './comment-captcha';
+import { GuestCheckTimeout, loadCaptcha } from './comment-captcha';
+import { GuestVerification } from './comment-guest-verification';
 import { bindCommentPickers } from './comment-pickers';
 import { commentQuotes } from './comment-quotes';
 import { notify } from './toast';
@@ -17,7 +18,7 @@ export function commentComposer(form: HTMLFormElement, signal: AbortSignal) {
   const error = el<HTMLElement>('#comment-field-error');
   const submitLabel = el<HTMLElement>('[data-submit-label]');
   const facePalette = el<HTMLElement>('#comment-faces');
-  let check: SilentCheck | undefined;
+  let check: GuestVerification | undefined;
   let identity: 'guest' | 'reader' | 'site' | undefined;
   let activating: Promise<void> | undefined;
   let generation = 0;
@@ -79,7 +80,9 @@ export function commentComposer(form: HTMLFormElement, signal: AbortSignal) {
     check = undefined;
   }
   function activate(show?: () => void) {
-    const task = loadIdentity(show);
+    const task = loadIdentity(show).finally(() => {
+      if (activating === task) activating = undefined;
+    });
     activating = task;
     return task;
   }
@@ -123,7 +126,7 @@ export function commentComposer(form: HTMLFormElement, signal: AbortSignal) {
       if (guest) {
         const api = await loadCaptcha();
         if (run !== generation || signal.aborted) return;
-        check = api.invisible({ siteKey: 'sloray-comments', serverUrl: '/api/v1/comment-captcha', autoScore: false });
+        check = new GuestVerification(api, el('[data-guest-verification]'));
       }
       identity = account ? 'site' : reader ? 'reader' : 'guest';
       form.dataset.identity = identity;
@@ -192,14 +195,23 @@ export function commentComposer(form: HTMLFormElement, signal: AbortSignal) {
     deactivate,
     redirecting: () => redirecting,
     async ready() {
-      if (!identity) await activating;
-      if (!identity) await activate();
+      if (!identity) await (activating ?? activate());
       if (!identity || signal.aborted) throw new Error('无法确认发言身份，请重试。');
       return validate();
     },
     async submit(slug: string) {
-      const token = check ? await guestTicket(check, !el('[data-github-login]').hidden) : undefined;
-      if (signal.aborted) throw new Error('已离开评论页面。');
+      const run = generation;
+      let token;
+      if (check) {
+        try {
+          token = await check.ticket(!el('[data-github-login]').hidden);
+          if (!token) return 'verification-required' as const;
+        } catch (error) {
+          if (error instanceof GuestCheckTimeout && run === generation) deactivate();
+          throw error;
+        }
+      }
+      if (signal.aborted || run !== generation) throw new Error('评论会话已关闭。');
       return clientWrite<components['schemas']['PublishedComment'] | undefined>('/posts/' + encodeURIComponent(slug) + '/comments', 'POST', {
         as_site_account: identity === 'site',
         body_md: body.value,
@@ -210,7 +222,10 @@ export function commentComposer(form: HTMLFormElement, signal: AbortSignal) {
         thread_id: quotes.thread() || section?.dataset.thread || null,
         quote_ids: quotes.ids(),
         website: el<HTMLInputElement>('[name=website]').value,
-      }, signal);
+      }, signal).catch(error => {
+        if (run === generation) check?.discardSubmittedTicket();
+        throw error;
+      });
     },
   };
 }

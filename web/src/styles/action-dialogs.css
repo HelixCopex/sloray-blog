@@ -7,7 +7,8 @@
 .comment-heading { justify-content: space-between; gap: .75rem; margin: -.375rem -.375rem 1rem 0; }
 .comment-heading h2 { font-size: 1.5rem; line-height: 2rem; font-weight: 400; margin: 0; }
 .comment-heading button, .comment-actions .icon-button { color: var(--on-surface-variant); }
-.action-dialog form { display: grid; gap: 1rem; }
+.action-dialog form, .comment-fields { display: grid; gap: 1rem; }
+.comment-step { position: relative; min-width: 0; }
 .comment-guest { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: .25rem .75rem; }
 .comment-guest .identity-action { grid-column: 1 / -1; justify-self: start; margin-inline-start: -.75rem; }
 .composer-byline { gap: .375rem; min-width: 0; font-size: .875rem; line-height: 1.25rem; }
@@ -32,6 +33,13 @@
 .comment-field:focus-within label { color: var(--primary); }
 .comment-field [aria-invalid="true"], .comment-field:has([aria-invalid="true"]) label { border-color: var(--error); outline-color: var(--error); color: var(--error); }
 .comment-field-error { color: var(--error); margin: -.625rem 0 0; padding-inline: 1rem; font-size: .75rem; line-height: 1rem; }
+/* Swap the verification step into the space already occupied by the draft. */
+[data-guest-verification] { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; padding: .25rem; }
+[data-guest-verification] p { margin: 0 0 .75rem; }
+.verification-actions { display: flex; flex-wrap: wrap; }
+.comment-step:has(> [data-guest-verification]:not([hidden])) .comment-fields,
+form:has([data-guest-verification]:not([hidden])) :is(#comment-quote-trigger, #comment-face-trigger) { visibility: hidden; }
+[data-checkbox-host] { contain: layout style; }
 .comment-guest .comment-field-error { grid-column: 1 / -1; grid-row: 2; margin-top: 0; }
 .comment-actions { gap: .25rem; flex-wrap: wrap; }
 .comment-actions button[type="submit"] { margin-inline-start: auto; }

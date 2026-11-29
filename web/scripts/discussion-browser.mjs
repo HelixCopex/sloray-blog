@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import axe from 'axe-core';
+import { checkGuestVerification } from './comment-verification-browser.mjs';
 
 const origin = process.env.SLORAY_BROWSER_URL;
 const browser = await chromium.launch({ headless: true });
@@ -62,6 +63,7 @@ try {
   assert.equal(scored.status(), 200);
   assert.equal((await scored.json()).success, false, 'headless submission should be refused');
   await page.getByText(/自动验证未通过/).waitFor();
+  assert.equal(await dialog.getByRole('checkbox').count(), 0);
   assert.equal(await dialog.locator('textarea').inputValue(), '自动验证回归');
   const quoteTrigger = dialog.locator('#comment-quote-trigger');
   const menu = dialog.getByRole('menu', { name: '引用本页评论' });
@@ -185,6 +187,7 @@ try {
   console.log('PASS 队列切换、人工覆盖、空状态、保存和重载规则、历史判定、320px 和桌面规则表单 axe');
   console.log('PASS quote menu keyboard selection and focus, removable quotes, inline errors, mobile/light and desktop/dark menu geometry and axe');
   console.log('PASS silent guest check, retained rejected draft, authenticated owner publish, visible blue owner badge, zero verification requests');
+  await checkGuestVerification(browser, origin);
   console.log(
     'PASS mobile SSR Markdown, no image requests, cross-thread quote cards, kaomoji caret, preserved draft, GitHub email selection, single-thread navigation',
   );

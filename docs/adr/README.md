@@ -66,6 +66,7 @@
 | [0057](0057-invisible-comments-and-site-accounts.md) | 访客无感验证与本站账号直接发布 | 已接受 |
 | [0058](0058-domestic-comment-avatars.md) | 评论头像的国内回退顺序与昵称认证标记 | 已接受 |
 | [0059](0059-comment-moderation-policy.md) | 可调的新评论自动放行规则及提交时判定记录 | 已接受 |
+| [0060](0060-guest-comment-step-up.md) | 访客无感验证按需补验 | 已接受 |
 
 配套文档：[deployment.md](../deployment.md)（部署手册）、
 [search.md](../search.md)（检索设计）、[media.md](../media.md)（媒体设计）。

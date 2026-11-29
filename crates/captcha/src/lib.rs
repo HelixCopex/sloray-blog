@@ -123,11 +123,20 @@ pub async fn verify(
     {
         return Ok(fail("invalid_request"));
     }
-    if mode == Mode::Invisible
-        && (body.action.as_deref() != Some("comment_submit")
-            || signals["meta"]["action"] != "comment_submit"
-            || signals["meta"]["siteKey"] != SITE_KEY)
-    {
+    let meta = &signals["meta"];
+    let matches_mode = match mode {
+        Mode::Invisible => {
+            body.action.as_deref() == Some("comment_submit")
+                && meta["action"] == "comment_submit"
+                && meta["siteKey"] == SITE_KEY
+                && meta["invisible"] == true
+                && meta["sessionId"].as_str().is_some_and(|s| !s.is_empty())
+        }
+        Mode::Checkbox => {
+            meta["invisible"] != true && meta["widgetId"].as_str().is_some_and(|s| !s.is_empty())
+        }
+    };
+    if !matches_mode {
         return Ok(fail("invalid_request"));
     }
     let txn = db.begin().await?;
@@ -156,11 +165,22 @@ pub async fn verify(
     {
         return Ok(fail("pow_not_satisfied"));
     }
-    let score = scoring::score(&signals, ua, body.pow_timing.as_ref(), mode);
-    let device_allowed = state::record(&txn, proof.challenge_id, &signals, subject, score).await?;
-    if !device_allowed || score >= 0.5 {
+    let assessment = scoring::assessment(&signals, ua, body.pow_timing.as_ref(), mode);
+    let device_allowed = state::record(
+        &txn,
+        proof.challenge_id,
+        &signals,
+        subject,
+        assessment.score,
+    )
+    .await?;
+    if !device_allowed || assessment.rejects() {
         txn.commit().await?;
         return Ok(fail("verification_failed"));
+    }
+    if assessment.requires_step_up() {
+        txn.commit().await?;
+        return Ok(fail("additional_verification_required"));
     }
     let token = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
     txn.execute_raw(sql(

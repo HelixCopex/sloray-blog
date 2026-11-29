@@ -1,5 +1,6 @@
 // Compare the Rust comment verification profiles with the pinned upstream browser engine.
 import { createRequire } from 'node:module';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
@@ -12,8 +13,11 @@ const core = upstream('./engine');
 const { detectInputForensics } = upstream('./inputforensics');
 const corpus = join(root, 'bench/corpus/captured');
 const samples = [];
-for (const file of readdirSync(corpus).filter((f) => f.endsWith('.json'))) {
-  for (const row of JSON.parse(readFileSync(join(corpus, file), 'utf8'))) {
+const fingerprint = createHash('sha256');
+for (const file of readdirSync(corpus).filter((f) => f.endsWith('.json')).sort()) {
+  const raw = readFileSync(join(corpus, file), 'utf8').replaceAll('\r\n', '\n');
+  fingerprint.update(file + '\0' + raw + '\0');
+  for (const row of JSON.parse(raw)) {
     const widget = row.capture?.endpoint !== '/api/score';
     const s = row.signals;
     const ua =
@@ -39,10 +43,14 @@ for (const file of readdirSync(corpus).filter((f) => f.endsWith('.json'))) {
       ),
       detections,
     );
-    samples.push({ id: row.id, label: row.label, widget, signals: s, ua, score });
+    const capture = widget ? 'checkbox' : row.capture.mode;
+    samples.push({ id: row.id, label: row.label, capture, signals: s, ua, score });
   }
 }
-if (!samples.length) throw new Error('No captures');
+// The CI checkout pins FCaptcha a6f4ac33. Also verify local exports and partial checkouts.
+if (fingerprint.digest('hex') !== '3b7cfcff794785ebf947b99648a296e6e098bc5f2604fcf8243afee958613475') {
+  throw new Error('Expected the complete, unmodified captured corpus from FCaptcha a6f4ac33');
+}
 const tmp = mkdtempSync(join(tmpdir(), 'sloray-corpus-'));
 try {
   const fixture = join(tmp, 'reference.json');

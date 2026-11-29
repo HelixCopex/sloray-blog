@@ -11,27 +11,39 @@ const faces = [['高兴','(ﾟ∀ﾟ)'],['微笑','( ´∀`)'],['开心','(*ﾟ�
         <button type="button" class="icon-button text" data-close-dialog aria-label="关闭评论"><Icon name="close" /></button>
       </header>
       <form data-comment novalidate>
-        <div class="comment-guest" data-guest-fields hidden>
-          <div class="comment-field"><label for="guest-name">昵称</label><input id="guest-name" name="guest_name" disabled required maxlength="80" autocomplete="nickname" /></div>
-          <div class="comment-field"><label for="guest-email">邮箱（不公开）</label><input id="guest-email" type="email" name="guest_email" disabled required maxlength="254" autocomplete="email" /></div>
-          <button class="text identity-action" type="button" data-github-login hidden>通过 GitHub 验证邮箱</button>
-        </div>
-        <div data-reader-fields hidden>
-          <div class="composer-byline">
-            <strong data-reader-name></strong><span class="email-proof" role="img" aria-label="GitHub 已验证邮箱" title="GitHub 已验证邮箱"><Icon name="check" /></span>
-            <button class="text identity-action" type="button" data-reader-logout>退出</button>
+        <div class="comment-step">
+          <div class="comment-fields">
+            <div class="comment-guest" data-guest-fields hidden>
+              <div class="comment-field"><label for="guest-name">昵称</label><input id="guest-name" name="guest_name" disabled required maxlength="80" autocomplete="nickname" /></div>
+              <div class="comment-field"><label for="guest-email">邮箱（不公开）</label><input id="guest-email" type="email" name="guest_email" disabled required maxlength="254" autocomplete="email" /></div>
+              <button class="text identity-action" type="button" data-github-login hidden>通过 GitHub 验证邮箱</button>
+            </div>
+            <div data-reader-fields hidden>
+              <div class="composer-byline">
+                <strong data-reader-name></strong><span class="email-proof" role="img" aria-label="GitHub 已验证邮箱" title="GitHub 已验证邮箱"><Icon name="check" /></span>
+                <button class="text identity-action" type="button" data-reader-logout>退出</button>
+              </div>
+              <div class="comment-field"><label for="verified-email">已验证邮箱</label><select id="verified-email" name="verified_email" required disabled></select></div>
+            </div>
+            <div class="composer-byline" data-site-fields hidden>
+              <strong data-site-name></strong><span class="email-proof site-proof" aria-hidden="true"><Icon name="check" /></span><small data-site-role></small>
+            </div>
+            <div class="selected-quotes" data-selected-quotes role="group" aria-label="已引用的评论" hidden></div>
+            <div class="comment-field comment-message">
+              <label for="comment-body">评论内容</label><textarea id="comment-body" name="body_md" required maxlength="4000" rows="4"></textarea>
+            </div>
+            <div id="comment-field-error" class="comment-field-error" aria-live="polite" hidden></div>
+            <div class="honeypot" aria-hidden="true"><label for="comment-website">Website</label><input id="comment-website" name="website" tabindex="-1" autocomplete="off" /></div>
           </div>
-          <div class="comment-field"><label for="verified-email">已验证邮箱</label><select id="verified-email" name="verified_email" required disabled></select></div>
+          <section data-guest-verification hidden aria-labelledby="comment-verification-help">
+            <p id="comment-verification-help">请完成复选框验证，然后再次提交评论。</p>
+            <div data-checkbox-host></div>
+            <div class="verification-actions">
+              <button type="button" class="text" data-checkbox-edit>返回编辑</button>
+              <button type="button" class="text" data-checkbox-reload>重新加载验证</button>
+            </div>
+          </section>
         </div>
-        <div class="composer-byline" data-site-fields hidden>
-          <strong data-site-name></strong><span class="email-proof site-proof" aria-hidden="true"><Icon name="check" /></span><small data-site-role></small>
-        </div>
-        <div class="selected-quotes" data-selected-quotes role="group" aria-label="已引用的评论" hidden></div>
-        <div class="comment-field comment-message">
-          <label for="comment-body">评论内容</label><textarea id="comment-body" name="body_md" required maxlength="4000" rows="4"></textarea>
-        </div>
-        <div id="comment-field-error" class="comment-field-error" aria-live="polite" hidden></div>
-        <div class="honeypot" aria-hidden="true"><label for="comment-website">Website</label><input id="comment-website" name="website" tabindex="-1" autocomplete="off" /></div>
         <footer class="comment-actions">
           <button type="button" class="text" id="comment-quote-trigger" popovertarget="comment-quote-menu" aria-haspopup="menu" hidden>
             <Icon name="format_quote" />引用<Icon class="menu-arrow" name="expand" />

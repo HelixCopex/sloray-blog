@@ -25,6 +25,19 @@ class UiAccessibility extends Accessibility {
         const search = !kind.startsWith('comment');
         await Promise.all([customElements.whenDefined('site-dock'), customElements.whenDefined(search ? 'dock-search' : 'action-dialogs')]);
         document.querySelector(search ? '[data-search-open]' : '[data-comment-open]')?.click();
+        if (kind === 'comment-step-up') {
+          for (let attempt = 0; attempt < 160; attempt++) {
+            const form = document.querySelector('[data-dialog-phase=open] form[data-identity=guest]');
+            if (form?.checkVisibility()) {
+              form.elements.guest_name.value = '测试访客';
+              form.elements.guest_email.value = 'reader@example.com';
+              form.querySelector('textarea').value = '河岸观测记录';
+              form.querySelector('button[type=submit]').click();
+              break;
+            }
+            await new Promise(resolve => setTimeout(resolve, 50));
+          }
+        }
         if (kind === 'comment-quotes' || kind === 'comment-faces') {
           const selector = kind === 'comment-quotes' ? '#comment-quote-trigger' : '#comment-face-trigger';
           for (let attempt = 0; attempt < 100; attempt++) {
@@ -44,7 +57,8 @@ class UiAccessibility extends Accessibility {
   }
   async getArtifact(context) {
     const state = await context.driver.executionContext.evaluate(async kind => {
-      for (let attempt=0;attempt<100;attempt++) {
+      const attempts = kind === 'comment-step-up' ? 600 : 100;
+      for (let attempt=0;attempt<attempts;attempt++) {
         if (kind.endsWith('lightbox')) {
           const modal = document.querySelector('.article-lightbox-dialog:modal');
           const picture = modal?.querySelector('img');
@@ -65,7 +79,15 @@ class UiAccessibility extends Accessibility {
           kind === 'comment-faces' ? node?.querySelector('#comment-faces:popover-open button')?.checkVisibility() :
           kind === 'comment-site' ? node?.querySelector('[data-site-name]')?.checkVisibility() :
           kind === 'comment-reader' ? node?.querySelector('#verified-email:enabled')?.checkVisibility() : true;
-        if (node?.checkVisibility() && phase === 'open' && ready && composerReady) return {kind,phase,visible:true,modal:!!document.querySelector('dialog:modal'),matches};
+        const stepUp = kind === 'comment-step-up';
+        const host = stepUp && node?.querySelector('[data-guest-verification]:not([hidden]) [data-checkbox-host]');
+        const checkbox = host && host.shadowRoot?.querySelector('[role=checkbox]');
+        if (node?.checkVisibility() && phase === 'open' && ready && composerReady &&
+            (!stepUp || (checkbox?.checkVisibility() && checkbox.getAttribute('aria-checked') === 'false' &&
+              node.querySelector('textarea')?.value === '河岸观测记录'))) {
+          return {kind,phase,visible:true,modal:!!document.querySelector('dialog:modal'),matches,
+            ...(stepUp ? {checkbox:'unchecked', fixture:'step-up-required'} : {})};
+        }
         await new Promise(resolve=>setTimeout(resolve,50));
       }
       throw new Error(`Lighthouse 未能打开 ${kind}，不得使用普通正文评分替代展开状态`);

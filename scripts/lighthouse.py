@@ -36,6 +36,18 @@ def proxy(app, web_port, *, admin=False, setup_port=None, comment_state=None):
 
         def forward(self):
             path = self.path.split("?", 1)[0]
+            if (comment_state == 'comment-step-up-open' and self.command == 'POST'
+                    and path == '/api/v1/comment-captcha/api/score'):
+                # Isolate the visible step-up UI from risk scoring. This fixture never issues a ticket.
+                self.rfile.read(int(self.headers.get("Content-Length", "0")))
+                data = b'{"success":false,"reason":"additional_verification_required"}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
             native = path in ("/login", "/logout", "/setup", "/healthz", "/readyz") or path.startswith("/api/")
             target = (setup_port or app.api_port) if native else web_port
             conn = http.client.HTTPConnection("127.0.0.1", target, timeout=30)
@@ -70,7 +82,7 @@ def proxy(app, web_port, *, admin=False, setup_port=None, comment_state=None):
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     config_path = app.root / 'config.json'
-    previous = config_path.read_text() if comment_state == 'comment-open' else None
+    previous = config_path.read_text() if comment_state in ('comment-open', 'comment-step-up-open') else None
     try:
         if previous:
             origin = f"http://127.0.0.1:{server.server_port}"
@@ -193,6 +205,7 @@ def seed(app, objects, theme_file=None):
         ("search-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
         ("find-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
         ("comment-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
+        ("comment-step-up-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
         ("comment-site-open", "/posts/lighthouse-sample", "河岸观测手记", True, 200),
         ("comment-quotes-open", "/posts/lighthouse-sample", "河岸观测手记", True, 200),
         ("comment-faces-open", "/posts/lighthouse-sample", "河岸观测手记", True, 200),
@@ -298,7 +311,7 @@ def main():
                                 "--chrome-flags=--headless --disable-dev-shm-usage", "--quiet",
                                 "--only-categories=performance,accessibility,best-practices,seo",
                                 "--output=json", "--output=html", f"--output-path={prefix}"]
-                            ui_state = name.removesuffix("-open") if name in ("search-open", "find-open", "comment-open", "comment-reader-open", "comment-site-open", "comment-quotes-open", "comment-faces-open",
+                            ui_state = name.removesuffix("-open") if name in ("search-open", "find-open", "comment-open", "comment-step-up-open", "comment-reader-open", "comment-site-open", "comment-quotes-open", "comment-faces-open",
                                 "image-lightbox-open", "gallery-lightbox-open", "gallery-info-lightbox-open") else None
                             if ui_state:
                                 command.append(f"--config-path={ROOT / 'scripts/lighthouse-ui-state.mjs'}")
@@ -333,6 +346,8 @@ def main():
                                 if ui_state == "find":
                                     assert state.get("matches", 0) > 0, state
                                     expected["matches"] = state["matches"]
+                                if ui_state == "comment-step-up":
+                                    expected.update(checkbox="unchecked", fixture="step-up-required")
                                 assert state == expected, state
                             audits = report["audits"]
                             excluded = {}
