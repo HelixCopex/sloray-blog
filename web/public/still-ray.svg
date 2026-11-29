@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"
+     viewBox="-96 -96 192 192" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
+  <title id="title">静线数据库 · 驻光</title>
+  <desc id="desc">两道钴蓝色圆弧围着一颗静止的光点。光从左下入射，在圆心折向右上。</desc>
+  <!-- The horizontal normal passes through the particle at (0, 0).
+       Snell's law gives sin(45°) = (4/3) sin(32.02776°).
+       Each ray-facing edge passes through the origin when extended.
+       The inside curves have radius 27. Their tangent cuts parallel the opposite ray. -->
+  <g fill="#465DD4">
+    <path id="incident" d="M -76.3675 76.3675
+      L -45.4896 -15.3197 A 48 48 0 0 1 19.3268 -43.9372
+      L -14.3189 -22.8904 A 27 27 0 0 0 -19.0919 19.0919 Z"/>
+    <path id="refracted" d="M 81.3880 -50.9117
+      L 32.3314 21.8101 A 39 39 0 0 1 -0.8079 38.9916
+      L 19.0919 19.0919 A 27 27 0 0 0 22.8904 -14.3189 Z"/>
+    <circle id="particle" cx="0" cy="0" r="12"/>
+  </g>
+</svg>
