@@ -1,0 +1,44 @@
+---
+import Icon from './ui/Icon.astro';
+---
+<comment-help>
+  <dialog id="comment-help" data-comment-help aria-labelledby="comment-help-title">
+    <header>
+      <h2 id="comment-help-title">评论帮助</h2>
+      <form method="dialog"><button type="submit" class="icon-button text" aria-label="关闭评论帮助" autofocus><Icon name="close" /></button></form>
+    </header>
+    <dl>
+      <dt>评论格式</dt>
+      <dd>支持 Markdown 粗体、斜体、引用、列表、行内代码、代码块和 HTTP(S) 链接。图片只显示替代文字。
+        <div class="comment-help-examples"><code>**重点**</code><code>[链接文字](https://example.com)</code></div>
+      </dd>
+      <dt>评论头像</dt>
+      <dd>GitHub 读者优先用 GitHub 头像。按邮箱匹配 Cravatar，数字 QQ 邮箱还会尝试 QQ 头像。无图时显示昵称首字，邮箱不公开。</dd>
+      <dt>个人网站</dt>
+      <dd>留下网址后，其他读者可以点你的头像，在新标签页打开你的个人网站。</dd>
+    </dl>
+  </dialog>
+</comment-help>
+<script>
+  class CommentHelp extends HTMLElement {
+    private controller?: AbortController;
+    connectedCallback() {
+      const controller = new AbortController();
+      this.controller = controller;
+      const dialog = this.querySelector('dialog')!;
+      let opener: HTMLElement | null = null;
+      document.addEventListener('click', event => {
+        const trigger = (event.target as Element).closest<HTMLElement>('[data-comment-help-open]');
+        if (!trigger || dialog.open) return;
+        opener = trigger;
+        dialog.showModal();
+      }, { signal: controller.signal });
+      dialog.addEventListener('close', () => {
+        if (opener?.isConnected) opener.focus({ preventScroll: true });
+        opener = null;
+      }, { signal: controller.signal });
+    }
+    disconnectedCallback() { this.controller?.abort(); }
+  }
+  if (!customElements.get('comment-help')) customElements.define('comment-help', CommentHelp);
+</script>

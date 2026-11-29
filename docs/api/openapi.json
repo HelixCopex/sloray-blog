@@ -8071,7 +8071,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/WriteComment"
+                "$ref": "#/components/schemas/CommentSubmission"
               }
             }
           },
@@ -8877,6 +8877,13 @@
             "format": "uuid",
             "description": "Legacy response field. Flat discussions always return null."
           },
+          "personal_website_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional public website supplied by this guest or verified reader for this comment."
+          },
           "post_id": {
             "type": "string",
             "format": "uuid"
@@ -8902,6 +8909,18 @@
             "format": "uuid"
           }
         }
+      },
+      "CommentEnvelope": {
+        "type": "object",
+        "required": [
+          "comment"
+        ],
+        "properties": {
+          "comment": {
+            "$ref": "#/components/schemas/WriteComment"
+          }
+        },
+        "additionalProperties": false
       },
       "CommentPage": {
         "type": "object",
@@ -8987,6 +9006,17 @@
             ]
           }
         }
+      },
+      "CommentSubmission": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/WriteComment"
+          },
+          {
+            "$ref": "#/components/schemas/CommentEnvelope"
+          }
+        ],
+        "description": "Use the envelope when an older server must reject the submission rather than drop its website."
       },
       "CreateUser": {
         "type": "object",
@@ -10707,6 +10737,13 @@
             ],
             "format": "uuid",
             "description": "Legacy input, interpreted as the first quote."
+          },
+          "personal_website_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Public HTTP(S) website for this comment. Ignored when posting as a site account."
           },
           "quote_ids": {
             "type": "array",

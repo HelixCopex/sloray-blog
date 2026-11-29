@@ -36,6 +36,8 @@ export async function checkGuestVerification(browser, origin) {
     const body = dialog.locator('textarea');
     await dialog.locator('#guest-name').fill('测试读者');
     await dialog.locator('#guest-email').fill('widget@example.com');
+    const website = dialog.getByLabel('个人网站（选填，公开）');
+    await website.fill('https://guest.example/profile');
     await body.fill('保留本段草稿');
     const host = dialog.locator('[data-checkbox-host]');
     assert.equal(await host.evaluate(el => Boolean(el.shadowRoot)), false);
@@ -84,6 +86,7 @@ export async function checkGuestVerification(browser, origin) {
     assert.deepEqual(await dialog.boundingBox(), draftBounds, 'verification moved or resized the dialog');
     assert.deepEqual(await footer.boundingBox(), footerBounds, 'verification moved the action row');
     await dialog.getByRole('button', { name: '返回编辑' }).click();
+    assert.equal(await website.inputValue(), 'https://guest.example/profile');
     assert.equal(await body.evaluate(el => el === document.activeElement), true);
     await body.fill('保留本段草稿，已编辑');
     await post.click();
@@ -101,7 +104,8 @@ export async function checkGuestVerification(browser, origin) {
     await dialog.locator('[role=checkbox][aria-checked=true]').waitFor();
     await post.click();
     await dialog.waitFor({ state: 'hidden' });
-    assert.deepEqual(writes.map(w => [w.captcha_token, w.body_md]), [['checkbox-ui-fixture', '保留本段草稿，已编辑']]);
+    assert.deepEqual(writes.map(w => [w.comment.captcha_token, w.comment.body_md]), [['checkbox-ui-fixture', '保留本段草稿，已编辑']]);
+    assert.equal(writes[0].comment.personal_website_url, 'https://guest.example/profile');
     await page.getByRole('button', { name: '引用', exact: true }).first().click();
     await dialog.locator('form[data-identity=guest]').waitFor();
     assert.equal(await dialog.getByRole('checkbox').count(), 0);

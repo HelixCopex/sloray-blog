@@ -109,6 +109,7 @@ Astro 开发模式由 Node 加载依赖，生产 build 才启用完整打包，�
 systemd 单元引用稳定的 `current` 路径。发布失败会恢复 symlink 和旧单元，
 重新加载 systemd 并启动旧服务。首次发布失败则停止新服务。worker.service/timer 随版本安装；迁移前暂停 timer 与正在运行的 worker，成功或回滚后恢复。正常使用 activate-release.sh，不单独调用 rollout.sh。
 数据库 schema 不回滚，因此所有发布迁移必须遵守 expand / contract。
+第 17 条迁移为评论添加可空的个人网站字段。回滚后，旧 API 可继续读写旧格式评论。尚未关闭的新表单提交含网址的评论时会收到 422，草稿可在恢复新版本后重试。
 
 ## 4. 安装向导
 

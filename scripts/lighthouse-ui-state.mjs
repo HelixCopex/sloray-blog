@@ -24,6 +24,11 @@ class UiAccessibility extends Accessibility {
         }
         const search = !kind.startsWith('comment');
         await Promise.all([customElements.whenDefined('site-dock'), customElements.whenDefined(search ? 'dock-search' : 'action-dialogs')]);
+        if (kind === 'comment-help') {
+          await customElements.whenDefined('comment-help');
+          document.querySelector('.discussion [data-comment-help-open]')?.click();
+          return;
+        }
         document.querySelector(search ? '[data-search-open]' : '[data-comment-open]')?.click();
         if (kind === 'comment-step-up') {
           for (let attempt = 0; attempt < 160; attempt++) {
@@ -38,8 +43,9 @@ class UiAccessibility extends Accessibility {
             await new Promise(resolve => setTimeout(resolve, 50));
           }
         }
-        if (kind === 'comment-quotes' || kind === 'comment-faces') {
-          const selector = kind === 'comment-quotes' ? '#comment-quote-trigger' : '#comment-face-trigger';
+        if (['comment-quotes', 'comment-faces', 'comment-guest-faces', 'comment-composer-help'].includes(kind)) {
+          const selector = kind === 'comment-quotes' ? '#comment-quote-trigger' :
+            kind.endsWith('faces') ? '#comment-face-trigger' : '[data-comment-help-open]';
           for (let attempt = 0; attempt < 100; attempt++) {
             const trigger = document.querySelector('[data-dialog-phase=open] ' + selector);
             if (trigger?.checkVisibility()) { trigger.click(); break; }
@@ -59,6 +65,14 @@ class UiAccessibility extends Accessibility {
     const state = await context.driver.executionContext.evaluate(async kind => {
       const attempts = kind === 'comment-step-up' ? 600 : 100;
       for (let attempt=0;attempt<attempts;attempt++) {
+        if (kind === 'comment-help' || kind === 'comment-composer-help') {
+          const help = document.querySelector('dialog[data-comment-help]:modal');
+          const composerOpen = !!document.querySelector('[data-comment-dialog]:modal');
+          if (help?.checkVisibility() && help.textContent.includes('Cravatar') &&
+              composerOpen === (kind === 'comment-composer-help')) return {kind,phase:'open',visible:true,modal:true};
+          await new Promise(resolve=>setTimeout(resolve,50));
+          continue;
+        }
         if (kind.endsWith('lightbox')) {
           const modal = document.querySelector('.article-lightbox-dialog:modal');
           const picture = modal?.querySelector('img');
@@ -76,7 +90,8 @@ class UiAccessibility extends Accessibility {
         const ready = kind !== 'find' || (node?.dataset.scope === 'page' && Number(matches) > 0);
         const composerReady = kind === 'comment' ? node?.querySelector('form[data-identity=guest] #guest-email')?.checkVisibility() :
           kind === 'comment-quotes' ? node?.querySelector('#comment-quote-menu:popover-open button')?.checkVisibility() :
-          kind === 'comment-faces' ? node?.querySelector('#comment-faces:popover-open button')?.checkVisibility() :
+          kind === 'comment-guest-faces' ? node?.querySelector('form[data-identity=guest] #comment-faces:popover-open [data-face]')?.checkVisibility() :
+          kind === 'comment-faces' ? node?.querySelector('form[data-identity=site] #comment-faces:popover-open [data-face]')?.checkVisibility() :
           kind === 'comment-site' ? node?.querySelector('[data-site-name]')?.checkVisibility() :
           kind === 'comment-reader' ? node?.querySelector('#verified-email:enabled')?.checkVisibility() : true;
         const stepUp = kind === 'comment-step-up';

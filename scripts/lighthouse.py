@@ -82,7 +82,8 @@ def proxy(app, web_port, *, admin=False, setup_port=None, comment_state=None):
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     config_path = app.root / 'config.json'
-    previous = config_path.read_text() if comment_state in ('comment-open', 'comment-step-up-open') else None
+    previous = config_path.read_text() if comment_state in (
+        'comment-open', 'comment-step-up-open', 'comment-composer-help-open', 'comment-guest-faces-open') else None
     try:
         if previous:
             origin = f"http://127.0.0.1:{server.server_port}"
@@ -205,10 +206,13 @@ def seed(app, objects, theme_file=None):
         ("search-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
         ("find-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
         ("comment-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
+        ("comment-help-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
+        ("comment-composer-help-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
         ("comment-step-up-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
         ("comment-site-open", "/posts/lighthouse-sample", "河岸观测手记", True, 200),
         ("comment-quotes-open", "/posts/lighthouse-sample", "河岸观测手记", True, 200),
         ("comment-faces-open", "/posts/lighthouse-sample", "河岸观测手记", True, 200),
+        ("comment-guest-faces-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
         ("comment-reader-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
         ("image-lightbox-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
         ("gallery", "/posts/lighthouse-gallery", 'class="article-gallery"', False, 200),
@@ -311,7 +315,7 @@ def main():
                                 "--chrome-flags=--headless --disable-dev-shm-usage", "--quiet",
                                 "--only-categories=performance,accessibility,best-practices,seo",
                                 "--output=json", "--output=html", f"--output-path={prefix}"]
-                            ui_state = name.removesuffix("-open") if name in ("search-open", "find-open", "comment-open", "comment-step-up-open", "comment-reader-open", "comment-site-open", "comment-quotes-open", "comment-faces-open",
+                            ui_state = name.removesuffix("-open") if name in ("search-open", "find-open", "comment-open", "comment-step-up-open", "comment-reader-open", "comment-site-open", "comment-quotes-open", "comment-faces-open", "comment-guest-faces-open", "comment-help-open", "comment-composer-help-open",
                                 "image-lightbox-open", "gallery-lightbox-open", "gallery-info-lightbox-open") else None
                             if ui_state:
                                 command.append(f"--config-path={ROOT / 'scripts/lighthouse-ui-state.mjs'}")

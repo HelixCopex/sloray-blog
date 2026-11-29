@@ -17,6 +17,8 @@ pub struct Comment {
     /// Local account role at submission. Historical and reader comments have no site role.
     pub site_role: Option<String>,
     pub has_avatar: bool,
+    /// Optional public website supplied by this guest or verified reader for this comment.
+    pub personal_website_url: Option<String>,
     #[sea_orm(skip)]
     pub quotes: Vec<CommentQuote>,
     pub author_name: String,
@@ -73,6 +75,8 @@ pub struct WriteComment {
     /// Legacy input, interpreted as the first quote.
     pub parent_id: Option<Uuid>,
     pub guest_email: Option<String>,
+    /// Public HTTP(S) website for this comment. Ignored when posting as a site account.
+    pub personal_website_url: Option<String>,
     /// Must match a GitHub-verified address in the current reader session.
     pub verified_email: Option<String>,
     pub captcha_token: Option<String>,

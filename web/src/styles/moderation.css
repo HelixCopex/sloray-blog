@@ -12,6 +12,7 @@
 .review-item time, .review-post, .review-reason, .policy-hint, .policy-header p { color: var(--fg-muted); font-size: .875rem; }
 .review-post { display: inline-flex; align-items: center; gap: .375rem; min-height: 48px; overflow-wrap: anywhere; }
 .review-post .icon { width: 18px; height: 18px; flex: none; }
+.review-website { overflow-wrap: anywhere; font-size: .875rem; }
 .review-item :is(.comment-body, .quote-card) { overflow-wrap: anywhere; }
 .review-item .comment-markdown > :first-child, .review-item .comment-body { margin-top: 0; }
 .review-item footer { padding-top: .75rem; border-top: 1px solid var(--outline-variant); }

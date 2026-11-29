@@ -745,6 +745,8 @@ export interface components {
              * @description Legacy response field. Flat discussions always return null.
              */
             parent_id?: string | null;
+            /** @description Optional public website supplied by this guest or verified reader for this comment. */
+            personal_website_url?: string | null;
             /** Format: uuid */
             post_id: string;
             quotes: components["schemas"]["CommentQuote"][];
@@ -753,6 +755,9 @@ export interface components {
             status: string;
             /** Format: uuid */
             thread_id: string;
+        };
+        CommentEnvelope: {
+            comment: components["schemas"]["WriteComment"];
         };
         CommentPage: {
             items: components["schemas"]["Comment"][];
@@ -772,6 +777,8 @@ export interface components {
             login?: string | null;
             site_account?: null | components["schemas"]["SessionUser"];
         };
+        /** @description Use the envelope when an older server must reject the submission rather than drop its website. */
+        CommentSubmission: components["schemas"]["WriteComment"] | components["schemas"]["CommentEnvelope"];
         CreateUser: {
             display_name: string;
             email: string;
@@ -1252,6 +1259,8 @@ export interface components {
              * @description Legacy input, interpreted as the first quote.
              */
             parent_id?: string | null;
+            /** @description Public HTTP(S) website for this comment. Ignored when posting as a site account. */
+            personal_website_url?: string | null;
             quote_ids?: string[];
             /** Format: uuid */
             thread_id?: string | null;
@@ -7915,7 +7924,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["WriteComment"];
+                "application/json": components["schemas"]["CommentSubmission"];
             };
         };
         responses: {

@@ -96,7 +96,14 @@ pub struct Decision {
 }
 
 impl ModerationPolicy {
-    fn evaluate(&self, reader: bool, name: &str, body: &str, quotes: usize) -> Decision {
+    fn evaluate(
+        &self,
+        reader: bool,
+        name: &str,
+        body: &str,
+        quotes: usize,
+        has_website: bool,
+    ) -> Decision {
         let reason = if !self.enabled {
             "manual"
         } else if (reader && !self.allow_readers) || (!reader && !self.allow_guests) {
@@ -111,7 +118,9 @@ impl ModerationPolicy {
                 "term"
             } else if body.chars().count() > self.max_chars as usize {
                 "length"
-            } else if body_lower.matches("https://").count() + body_lower.matches("http://").count()
+            } else if body_lower.matches("https://").count()
+                + body_lower.matches("http://").count()
+                + usize::from(has_website)
                 > self.max_urls as usize
             {
                 "urls"
@@ -134,6 +143,7 @@ pub async fn decide(
     author: &crate::comments::Byline,
     body: &str,
     quotes: usize,
+    has_website: bool,
 ) -> Result<Decision> {
     if author.site_role.is_some() {
         return Ok(Decision {
@@ -147,5 +157,6 @@ pub async fn decide(
         &author.name,
         body,
         quotes,
+        has_website,
     ))
 }

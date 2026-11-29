@@ -99,6 +99,7 @@ fn capture_reference() {
     let mut invisible = Panel::default();
     let mut forms = Panel::default();
     let mut standalone = Panel::default();
+    let mut results = Vec::new();
     for row in rows {
         let mode = match row.capture {
             Capture::Checkbox => Mode::Checkbox,
@@ -118,6 +119,14 @@ fn capture_reference() {
         let decision = super::assessment(&row.signals, &row.ua, timing.as_ref(), mode);
         let step_up = decision.requires_step_up();
         let hard_rejected = decision.rejects();
+        let result = if hard_rejected {
+            "rejected"
+        } else if step_up {
+            "step_up"
+        } else {
+            "issued"
+        };
+        results.push(serde_json::json!({ "id": row.id, "score": score, "result": result }));
         assert!(
             !(step_up && hard_rejected),
             "overlapping outcomes for {}",
@@ -153,4 +162,7 @@ fn capture_reference() {
     checkbox.check("checkbox", 24, 24, 0);
     assert_eq!(invisible.agents.old_rejected, 0);
     assert_eq!(checkbox.agents.old_rejected, 9);
+    if let Some(path) = std::env::var_os("SLORAY_CAPTCHA_RESULTS") {
+        std::fs::write(path, serde_json::to_vec_pretty(&results).unwrap()).unwrap();
+    }
 }

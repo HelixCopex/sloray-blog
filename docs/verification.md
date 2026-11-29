@@ -2425,3 +2425,72 @@ Lighthouse 13.6.0 在生产构建上检查新增的 `comment-step-up-open` 状�
 | 桌面 | 92 | 100 | 100 | 100 | 0.0002 |
 
 真实接口的逐条结果位于 `.dev-cache/comment-invisible-http-20261129-194346/`。Lighthouse 的最终报告、状态记录和 trace 位于 `.dev-cache/lighthouse-comment-step-up-shadow-20261129/`。
+
+## 评论者网站、评论帮助与颜文字（2026-11-29）
+
+访客与 GitHub 验证读者可逐条选填个人网站。回归覆盖了旧客户端省略字段、空值、非法地址、带凭据地址、蜜罐、CSRF、网址计数恰好达限和超限、审核通过及撤审。新表单遇到旧 API 时可继续编辑并重试。第 17 条迁移保留原有行，旧二进制在迁移后的数据库读写正常。[接口与回滚回归](../scripts/smoke-comment-policy.py)
+
+生产构建在 320、390 和 1280 px 的浅深两种主题通过 Chromium 和 axe 检查。测试从评论标题和编辑器分别打开帮助，检查回焦、选区和草稿，验证阅读帮助产生零验证码请求。首页与后台审核页省去评论编辑器，文章上首次打开选择器才下载 48 项目录。长度测试包括 4000 个汉字和 4000 个辅助平面字符。头像跳转、GitHub 授权往返、补验返回编辑和回滚重试均使用同一份草稿。GitHub 使用本地身份提供方夹具，软键盘空间使用缩小的可视区域测试。[交互回归](../web/scripts/discussion-browser.mjs) · [帮助与选择器](../web/scripts/comment-tools-browser.mjs)
+
+```text
+PASS 真实旧 API 拒绝网站外层（422，新增 0 行），裸请求 202 且网址为空
+PASS 17 条迁移 Applied；旧修订裁剪、媒体清单与页面索引迁移、down all → up、回到第八版 → up、fresh，28 张表重建成功
+PASS 真实 Nginx HTTPS 设置原生提交、Secure CSRF Cookie、非标准公网端口、恶意 Origin/转发头拦截
+PASS 阅读与编辑帮助、焦点/草稿、48 项颜文字分类搜索、键盘选区插入、长度上限、320/390/1280px 明暗主题 axe
+advisories ok, bans ok, licenses ok, sources ok
+```
+
+在 `1c6c913` 源码归档和本轮评分代码上运行相同的固定 95 条输入，输出每条的 ID、基础分与裁决。两个 JSON 文件逐字节相同，SHA-256 均为 `1359f165571d4bf4985367c47a4f647b55b0f87b44f64ae8f45d487c04ef8a06`。无感阶段 11/21 条自动化要求补验（52.4%），10/21 条直接放行，26 条标记为真人的记录全部直接放行。独立复选框组直接拒绝 9/24 条自动化，真人 24/24 条通过。两组记录之间没有可配对的第二阶段作答，无法推算这 21 条自动化的最终拦截率。
+
+```bash
+SLORAY_CAPTCHA_RESULTS=/tmp/comment-scores.json node scripts/check-comment-scoring.mjs "$FCAPTCHA_CHECKOUT"
+SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-comment-captcha.py "$FCAPTCHA_CHECKOUT"
+```
+
+同轮还跑了隔离 HTTP 验证。95 次 API 的评分与离线终版逐条相差小于 `1e-8`，95 次签票、补验或拒绝的裁决相同。HTTP 记录见 `.dev-cache/comment-performance-20261129/corpus.jsonl`。该轮仅在末尾记录了二进制摘要，版本间的逐条比较以上述两个独立源码构建的离线输出为准。
+
+六次隔离分段计时前，用官方源码和 esbuild 0.28.2 重建 FCaptcha 1.53.0，确认与仓库内发布文件逐字节一致，再向诊断副本加入时钟读数。未限速 Chromium 上，同步环境采集耗时 127–136 ms。异步采集耗时 137–142 ms，与连续十帧的 125–222 ms 观察窗口重叠。表单和输入分析各低于 1 ms，序列化约 0.1 ms，摘要 0.2–0.3 ms，工作量证明 26–439 ms，验证 HTTP 12–15 ms。其中一次快速键盘提交还需等待 1879 ms 才满足最短采集时间。旧手机报告在默认移动端模拟下的最长任务约 391 ms，与未限速分段耗时不能直接相减。
+
+同步采集中的主要慢项各执行一次，连续帧和工作量证明都产生验证证据。此次测量没有找到结果已得到后仍重复执行的昂贵操作，也没有验证拆开同步探针仍能得到等价的时序证据。生产构建沿用官方客户端，文件 SHA-256 为 `0ddd3ce8aaf4a035df589de8abf21f9ebe0d1dad1e12806682106bcde81f546f`。分段记录在 `.dev-cache/comment-performance-20261129/stage-profiles.jsonl`，固定语料的对照在 `.dev-cache/comment-features-20261129/scoring-{baseline,final}.json`。
+
+### 实际提交与补验等待
+
+同一台主机的 Chromium 151.0.7922.34 交替运行冻结的基线与终版。键盘、触屏、粘贴、浏览器原生自动填充和既有自动化表单五种方式，每种各测立即提交与停留 8 秒再提交。两版各 10 次均由实际 API 拒绝，数据库均未签票。输入方式由浏览器自动化驱动，真人误判率仍使用前述 26 条带真人标签的记录。复选框时延另用只指定补验裁决的隔离夹具测量，计时终点是官方控件可见且取得键盘焦点。以下均为未限速本机实测。
+
+| 从点击提交开始计时 | 基线 | 终版 | 每版次数 |
+|---|---:|---:|---:|
+| 立即提交，到表单恢复操作 | 1943 ms | 2088 ms | 5，中位数 |
+| 已填写 8 秒，到表单恢复操作 | 425 ms | 415 ms | 5，中位数 |
+| 立即用键盘提交，到补验框可操作 | 2284 ms | 2528 ms | 1 |
+| 已填写 8 秒，原生自动填充后提交，到补验框可操作 | 599 ms | 438 ms | 1 |
+
+另测终版填写个人网站的两次提交，使用粘贴和原生自动填充的流程都保留了公开网址，隐藏蜜罐为空，实际 API 仍拒绝自动化。两种补验路径的耗时变化方向不同，样本不足以确认终版更快。26 次逐次浏览器记录、两版构建摘要见 `.dev-cache/comment-performance-20261129/paired.jsonl` 和 `versions.sha256`。可用[本地计时方法](development.md#5-本地验证)复测。
+
+原始手机 77 分报告中，总阻塞时间为 785.6 ms，在满分 30 分的 TBT 项扣了 18.9 分。LCP、首次内容绘制和速度指数分别扣了 3.0、1.1 和 0.3 分，CLS 为 0.001，该项满分。终版普通评论三次手机 TBT 均为 0 ms，补验三次分别为 423、470 和 376 ms，CLS 三次均约为 0.001。三次分数高于原来的单次 77 分，但仍未满足逐次 90 分的门槛，且不同挑战的工作量证明耗时会波动。
+
+### 最终构建的 Lighthouse 结果
+
+Lighthouse 13.6.0、Chromium 151、冷缓存及默认网络和 CPU 模拟。每格依次列出性能、无障碍、最佳实践和 SEO。补验使用本地裁决夹具，检查真实官方复选框已显示且未勾选，评论正文仍在。三次手机补验是本轮登录前评论流程中未达标的状态。
+
+| 状态 | 次数 | 手机 | 桌面 |
+|---|---:|---|---|
+| 访客评论框 | 1 | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 访客评论框 | 2 | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 访客评论框 | 3 | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 复选框补验 | 1 | 87 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 复选框补验 | 2 | 86 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 复选框补验 | 3 | 89 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 阅读评论帮助 | 1 | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 从访客编辑器打开帮助 | 1 | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 从本站账号编辑器打开颜文字 | 1 | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 从访客编辑器打开颜文字 | 1 | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+
+终版共 20 份报告，其中 3 份手机补验性能低于 90，所有无障碍、最佳实践和 SEO 评分均为 100。原始 HTML、JSON 以及弹窗状态证明位于 `.dev-cache/comment-features-20261129/` 下的 `lighthouse-composer/`、`lighthouse-panels/`、`lighthouse-guest-faces/`。使用生产构建复测可执行以下命令。
+
+```bash
+export SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)"
+python3 scripts/lighthouse.py --profiles mobile desktop --pages comment-open comment-step-up-open \
+  --runs 3 --minimum 90 --output .dev-cache/comment-audit/composer
+python3 scripts/lighthouse.py --profiles mobile desktop --pages comment-help-open comment-composer-help-open \
+  comment-faces-open comment-guest-faces-open --minimum 90 --output .dev-cache/comment-audit/panels
+```

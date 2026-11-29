@@ -107,9 +107,15 @@ with objects_module.Objects() as objects, App() as app:
                  SELECT gen_random_uuid(),p.id,'测试读者','**引用测试** ![替代文本](https://image.invalid/test) <img src=x> [链接](javascript:alert)','markdown_v1','approved'
                  FROM posts p CROSS JOIN generate_series(1,2) WHERE p.slug='browser-seed'""")
             app.sql("""UPDATE comments SET guest_email_hash=decode(repeat('01',32),'hex');
-                UPDATE comments SET github_id=11,email_verified_at=now()
+                UPDATE comments SET github_id=11,email_verified_at=now(),personal_website_url='https://visitor.example/notes'
                 WHERE id=(SELECT id FROM comments ORDER BY id LIMIT 1)""")
+            # A separate article has an actual 2×2 WebP avatar in local storage.
+            app.sql("""INSERT INTO comments(id,post_id,guest_name,body_md,status,personal_website_url,avatar_bytes)
+                SELECT gen_random_uuid(),id,'摄影读者','摄影笔记','approved','https://visitor.example/photos',
+                decode('UklGRhwAAABXRUJQVlA4TBAAAAAvAUAAAAdQsihy/wMR0f8A','base64')
+                FROM posts WHERE slug='image-focus'""")
             config['public_site_url'] = env['SLORAY_BROWSER_URL']
+            config['github_oauth'] = {'client_id': 'browser-fixture', 'client_secret': 'browser-fixture'}
             (app.root/'config.json').write_text(json.dumps(config))
             time.sleep(2.2)
             subprocess.run([os.environ.get('NODE_BIN','node'),str(ROOT/'web/scripts/discussion-browser.mjs')],env=env,check=True)

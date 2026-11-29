@@ -55,8 +55,9 @@ const queueUrl = '?status=' + current.id;
         <ul class="review-list" data-moderation data-queue={current.id}>{comments.items.map(comment => {
           const detail = comments.context?.[comment.id];
           return <li class="review-surface review-item" data-id={comment.id}>
-            <header><CommentAuthor comment={comment} /><time datetime={comment.created_at}>{dates.format(new Date(comment.created_at))}</time></header>
+            <header><CommentAuthor comment={comment} review /><time datetime={comment.created_at}>{dates.format(new Date(comment.created_at))}</time></header>
             {detail && <a class="review-post" href={'/admin/posts/'+comment.post_id}><Icon name="article" />{detail.post_title}</a>}
+            {comment.personal_website_url && <p class="review-website">个人网站 · {comment.personal_website_url}</p>}
             {comment.quotes.map(q => <blockquote class="quote-card">{q.target_id ? q.author_name+'：'+q.excerpt : '引用的评论已不可见'}</blockquote>)}
             <CommentBody comment={comment} />
             <footer>

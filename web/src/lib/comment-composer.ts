@@ -1,8 +1,9 @@
-import { clientGet, clientWrite } from './api';
+import { ApiRequestError, clientGet, clientWrite } from './api';
 import { GuestCheckTimeout, loadCaptcha } from './comment-captcha';
 import { GuestVerification } from './comment-guest-verification';
 import { bindCommentPickers } from './comment-pickers';
 import { commentQuotes } from './comment-quotes';
+import { commentWebsite } from './comment-website';
 import { notify } from './toast';
 import type { components } from './schema';
 
@@ -10,6 +11,7 @@ export function commentComposer(form: HTMLFormElement, signal: AbortSignal) {
   const el = <T extends HTMLElement>(selector: string) => form.querySelector<T>(selector)!;
   const name = el<HTMLInputElement>('[name=guest_name]');
   const email = el<HTMLInputElement>('[name=guest_email]');
+  const website = el<HTMLInputElement>('[name=personal_website_url]');
   const verified = el<HTMLSelectElement>('[name=verified_email]');
   const body = el<HTMLTextAreaElement>('textarea');
   const section = document.querySelector<HTMLElement>('.discussion');
@@ -17,7 +19,6 @@ export function commentComposer(form: HTMLFormElement, signal: AbortSignal) {
   bindCommentPickers(form, signal);
   const error = el<HTMLElement>('#comment-field-error');
   const submitLabel = el<HTMLElement>('[data-submit-label]');
-  const facePalette = el<HTMLElement>('#comment-faces');
   let check: GuestVerification | undefined;
   let identity: 'guest' | 'reader' | 'site' | undefined;
   let activating: Promise<void> | undefined;
@@ -25,7 +26,7 @@ export function commentComposer(form: HTMLFormElement, signal: AbortSignal) {
   let redirecting = false;
   const draftKey = 'comment-oauth:' + location.pathname + location.search;
   const snapshot = () =>
-    JSON.stringify([name.value, email.value, body.value, quotes.thread(), quotes.ids()]);
+    JSON.stringify([name.value, email.value, body.value, quotes.thread(), quotes.ids(), website.value]);
   function clearError() {
     const previous = form.querySelector('[aria-invalid="true"]');
     previous?.removeAttribute('aria-invalid');
@@ -35,14 +36,19 @@ export function commentComposer(form: HTMLFormElement, signal: AbortSignal) {
   }
   function validate() {
     clearError();
-    for (const field of [name, email, verified, body]) {
-      if (field.disabled || (field.validity.valid && field.value.trim())) continue;
+    const tooLong = Array.from(body.value.trim()).length > Number(body.dataset.maxChars);
+    for (const field of [name, email, verified, website, body]) {
+      if (field.disabled) continue;
+      if (field === website ? (!website.value.trim() || commentWebsite(website.value)) :
+          (field.validity.valid && field.value.trim() && (field !== body || !tooLong))) continue;
       field.setAttribute('aria-invalid', 'true');
       field.setAttribute('aria-describedby', error.id);
       field.closest('.comment-field')!.after(error);
       error.hidden = false;
       error.textContent = field === name ? '请填写昵称。' : field === email ? '请填写有效邮箱。' :
-        field === verified ? '请选择已验证邮箱。' : '请填写评论内容。';
+        field === verified ? '请选择已验证邮箱。' : field === website ?
+        '请填写不含账号密码的完整 http:// 或 https:// 网址，最长 2048 字节。' :
+        tooLong ? `评论最多可填写 ${body.dataset.maxChars} 字。` : '请填写评论内容。';
       field.focus();
       return false;
     }
@@ -51,23 +57,6 @@ export function commentComposer(form: HTMLFormElement, signal: AbortSignal) {
   form.addEventListener('input', event => {
     if ((event.target as HTMLElement).getAttribute('aria-invalid') === 'true') clearError();
   }, { signal });
-  form.addEventListener(
-    'click',
-    (e) => {
-      const button = (e.target as Element).closest<HTMLButtonElement>('button');
-      const face = button?.dataset.face;
-      if (face) {
-        const { selectionStart: start, selectionEnd: end } = body;
-        if (body.value.length - end + start + face.length <= body.maxLength) {
-          body.setRangeText(face, start, end, 'end');
-          body.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-        facePalette.hidePopover();
-        body.focus();
-      }
-    },
-    { signal },
-  );
   function deactivate() {
     generation++;
     identity = undefined;
@@ -101,6 +90,8 @@ export function commentComposer(form: HTMLFormElement, signal: AbortSignal) {
       el('[data-guest-fields]').hidden = !guest;
       email.disabled = !guest;
       name.disabled = !guest;
+      website.disabled = Boolean(account);
+      el('[data-personal-website]').hidden = website.disabled;
       el('[data-reader-fields]').hidden = !reader;
       el('[data-site-fields]').hidden = !account;
       submitLabel.textContent = account ? '发布' : '提交审核';
@@ -169,10 +160,11 @@ export function commentComposer(form: HTMLFormElement, signal: AbortSignal) {
       const raw = sessionStorage.getItem(draftKey);
       if (!raw) return false;
       sessionStorage.removeItem(draftKey);
-      const [n, e, b, t, items] = JSON.parse(raw);
+      const [n, e, b, t, items, site = ''] = JSON.parse(raw);
       name.value = n;
       email.value = e;
       body.value = b;
+      website.value = site;
       // Earlier OAuth drafts stored whole entries. Only restore IDs visible on this page.
       quotes.restore(t, items.map((item: string | { id: string }) => typeof item === 'string' ? item : item.id));
       return true;
@@ -212,18 +204,28 @@ export function commentComposer(form: HTMLFormElement, signal: AbortSignal) {
         }
       }
       if (signal.aborted || run !== generation) throw new Error('评论会话已关闭。');
-      return clientWrite<components['schemas']['PublishedComment'] | undefined>('/posts/' + encodeURIComponent(slug) + '/comments', 'POST', {
+      const comment = {
         as_site_account: identity === 'site',
         body_md: body.value,
         guest_name: identity === 'guest' ? name.value : undefined,
         guest_email: identity === 'guest' ? email.value : null,
         verified_email: identity === 'reader' ? verified.value : null,
+        personal_website_url: identity === 'site' ? undefined : commentWebsite(website.value),
         captcha_token: token,
         thread_id: quotes.thread() || section?.dataset.thread || null,
         quote_ids: quotes.ids(),
         website: el<HTMLInputElement>('[name=website]').value,
-      }, signal).catch(error => {
+      } satisfies components['schemas']['WriteComment'];
+      // An older API rejects this envelope instead of publishing without the website.
+      const payload = comment.personal_website_url ? { comment } : comment;
+      return clientWrite<components['schemas']['PublishedComment'] | undefined>(
+        '/posts/' + encodeURIComponent(slug) + '/comments', 'POST', payload, signal,
+      ).catch(error => {
         if (run === generation) check?.discardSubmittedTicket();
+        if (comment.personal_website_url && error instanceof ApiRequestError &&
+            error.status === 422 && error.code === 'unknown_error') {
+          throw new Error('当前服务未接受带个人网站的评论。草稿已保留，请稍后重试。');
+        }
         throw error;
       });
     },

@@ -25,6 +25,7 @@ with App() as app:
     assert app.json(f"/api/v1/admin/comments/{cid}","PUT",{"status":"approved"})[0]==204
     first=app.json("/api/v1/posts/activity/comments",cookie=False)[2]["items"][0]
     assert first["site_role"] is None and first["thread_id"]==cid and not first["email_verified"]
+    assert first["personal_website_url"] is None
     assert submit(app,"activity",comment|{"captcha_token":ticket})[0]==422
     reader=reader_session(app)
     reply=comment|{"quote_ids":[cid],"thread_id":cid,"verified_email":"reader@example.com"}

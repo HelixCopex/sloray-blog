@@ -8,7 +8,7 @@ const PUBLIC_POST_ID: &str = "SELECT id FROM posts WHERE slug=$1 AND status='pub
 
 const FIELDS: &str = "c.id,c.post_id,NULL::uuid AS parent_id,c.thread_id,
     c.site_role,coalesce(CASE WHEN c.site_role IS NOT NULL THEN c.guest_name END,u.display_name,c.guest_name,'访客') AS author_name,c.body_md,c.body_format,
-    c.status,c.created_at,c.email_verified_at IS NOT NULL AS email_verified,
+    c.status,c.created_at,c.personal_website_url,c.email_verified_at IS NOT NULL AS email_verified,
     (c.avatar_bytes IS NOT NULL AND c.status='approved' AND p.status='published'
      AND p.published_at<=now() AND p.deleted_at IS NULL) AS has_avatar";
 
@@ -162,6 +162,35 @@ struct Id {
     id: Uuid,
 }
 
+fn personal_website(input: Option<&str>) -> Result<Option<String>> {
+    let Some(raw) = input.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    let invalid =
+        || Error::Validation("个人网站须为不含账号密码的完整 HTTP(S) 地址，最多 2048 字节".into());
+    if raw.len() > 2048
+        || raw
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || c == '\\')
+    {
+        return Err(invalid());
+    }
+    // URL parsers can repair a missing authority (e.g. https:///example.com).
+    let (scheme, rest) = raw.split_once("://").ok_or_else(invalid)?;
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if !(scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("http"))
+        || authority.is_empty()
+        || authority.contains('@')
+    {
+        return Err(invalid());
+    }
+    let parsed = url::Url::parse(raw).map_err(|_| invalid())?;
+    if !parsed.has_host() || parsed.as_str().len() > 2048 {
+        return Err(invalid());
+    }
+    Ok(Some(parsed.into()))
+}
+
 pub async fn create(
     txn: &DatabaseTransaction,
     slug: &str,
@@ -179,6 +208,11 @@ pub async fn create(
             "评论正文限 1–4000 字，昵称限 1–80 字".into(),
         ));
     }
+    let website = if author.site_role.is_none() {
+        personal_website(input.personal_website_url.as_deref())?
+    } else {
+        None
+    };
     let post = query::one::<Id, _>(
         txn,
         &format!("{PUBLIC_POST_ID} FOR SHARE"),
@@ -235,12 +269,13 @@ pub async fn create(
             return Err(Error::Validation("讨论串已不可用".into()));
         }
     }
-    let decision = crate::moderation::decide(txn, &author, body, quotes.len()).await?;
+    let decision =
+        crate::moderation::decide(txn, &author, body, quotes.len(), website.is_some()).await?;
     query::exec(
         txn,
         "INSERT INTO comments(id,post_id,thread_id,user_id,guest_name,guest_email_hash,
-                 qq_number,github_id,email_verified_at,body_md,body_format,ip_hash,site_role,cravatar_hash,submission_reason,policy_version)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'markdown_v1',$11,$12,$13,$14,$15)",
+                 qq_number,github_id,email_verified_at,body_md,body_format,ip_hash,site_role,cravatar_hash,submission_reason,policy_version,personal_website_url)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'markdown_v1',$11,$12,$13,$14,$15,$16)",
         vec![
             id.into(),
             post.id.into(),
@@ -257,6 +292,7 @@ pub async fn create(
             author.cravatar_hash.into(),
             decision.reason.into(),
             decision.version.into(),
+            website.into(),
         ],
     )
     .await?;

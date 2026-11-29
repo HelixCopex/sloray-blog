@@ -39,4 +39,28 @@ class Compatibility(unittest.TestCase):
         old['paths']['/items/{id}']['put']={'requestBody':{'$ref':'#/components/requestBodies/write'},'responses':{'204':{}}}
         new=copy.deepcopy(old); new['components']['requestBodies']['write']['required']=True
         self.assertTrue(api.compatible(old,new))
+
+    def test_request_accepts_disjoint_envelope_alongside_previous_schema(self):
+        old = document()
+        plain = {'$ref':'#/components/schemas/Plain'}
+        old['components']['schemas'] = {'Plain':{'type':'object', 'required':['name'],
+                                                  'properties':{'name':{'type':'string'}}}}
+        write = {'content':{'application/json':{'schema':plain}}}
+        old['paths']['/items/{id}']['put'] = {'requestBody':write, 'responses':{'204':{}}}
+        new = copy.deepcopy(old)
+        envelope = {'type':'object', 'required':['item'], 'properties':{'item':plain},
+                    'additionalProperties':False}
+        union = {'oneOf':[plain, envelope]}
+        new['paths']['/items/{id}']['put']['requestBody']['content']['application/json']['schema'] = union
+        self.assertEqual(api.compatible(old, new), [])
+        envelope['additionalProperties'] = True
+        self.assertTrue(api.compatible(old, new))
+        envelope['additionalProperties'] = False
+        envelope['patternProperties'] = {'^name$':{}}
+        self.assertTrue(api.compatible(old, new))
+        del envelope['patternProperties']
+        previous_union = copy.deepcopy(new)
+        new['components']['schemas']['Plain']['properties']['name']['type'] = 'boolean'
+        self.assertTrue(api.compatible(old, new))
+        self.assertTrue(api.compatible(previous_union, new))
 if __name__=='__main__': unittest.main()

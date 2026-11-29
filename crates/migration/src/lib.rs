@@ -30,6 +30,7 @@ mod m20261129_000013_discussion;
 mod m20261129_000014_comment_site_role;
 mod m20261129_000015_comment_cravatar;
 mod m20261129_000016_comment_moderation;
+mod m20261129_000017_comment_website;
 
 /// 迁移用的咨询锁 key：`0x736C6F726179` 就是 ASCII 的 "sloray"。
 ///
@@ -61,6 +62,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261129_000014_comment_site_role::Migration),
             Box::new(m20261129_000015_comment_cravatar::Migration),
             Box::new(m20261129_000016_comment_moderation::Migration),
+            Box::new(m20261129_000017_comment_website::Migration),
         ]
     }
 }

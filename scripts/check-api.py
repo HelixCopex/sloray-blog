@@ -25,6 +25,7 @@ def compatible(old, new):
 
     visited = set()
     def schema(before, after, direction, location):
+        previous_ref = before if isinstance(before, dict) and set(before) == {"$ref"} else None
         before, after = resolve(before, old), resolve(after, new)
         if not isinstance(before, dict) or not isinstance(after, dict):
             if before != after: errors.append(f"{location}: 布尔 schema 变化")
@@ -33,6 +34,20 @@ def compatible(old, new):
         if identity in visited:
             return
         visited.add(identity)
+        # A previous object remains valid in oneOf if exactly its original branch
+        # accepts it. A closed sibling that forbids an old required key cannot overlap.
+        if (direction == "request" and previous_ref and before.get("type") == "object"
+                and "oneOf" in after and set(after) <= {"oneOf", "description", "title"}):
+            branches = after["oneOf"]
+            required = set(before.get("required", []))
+            others = [resolve(branch, new) for branch in branches if branch != previous_ref]
+            if branches.count(previous_ref) == 1 and all(
+                isinstance(other, dict) and other.get("type") == "object"
+                and other.get("additionalProperties") is False and "patternProperties" not in other
+                and required.difference(other.get("properties", {})) for other in others
+            ):
+                schema(before, previous_ref, direction, location)
+                return
         btypes, atypes = before.get("type"), after.get("type")
         if btypes != atypes:
             errors.append(f"{location}: 类型变化 {btypes} → {atypes}")
@@ -63,6 +78,9 @@ def compatible(old, new):
         for key in ("oneOf", "anyOf", "allOf", "not", "additionalProperties", "pattern", "format", "minimum", "maximum", "minLength", "maxLength"):
             if before.get(key) != after.get(key):
                 errors.append(f"{location}: {key} 约束变化，需人工确认新契约版本")
+            elif key in ("oneOf", "anyOf", "allOf"):
+                for i, (left, right) in enumerate(zip(before.get(key, []), after.get(key, []))):
+                    schema(left, right, direction, f"{location}.{key}[{i}]")
 
     def content(before, after, direction, location):
         for mime, value in before.items():

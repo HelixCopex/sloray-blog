@@ -51,6 +51,20 @@ fn default_status() -> String {
     "pending".into()
 }
 
+/// Use the envelope when an older server must reject the submission rather than drop its website.
+#[derive(Deserialize, utoipa::ToSchema)]
+#[serde(untagged)]
+pub enum CommentSubmission {
+    Plain(WriteComment),
+    Wrapped(CommentEnvelope),
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CommentEnvelope {
+    comment: WriteComment,
+}
+
 #[utoipa::path(operation_id="activity_list", get,path="/api/v1/posts/{slug}/comments",params(("slug"=String,Path),("thread"=Option<Uuid>,Query),("focus"=Option<Uuid>,Query),("cursor"=Option<String>,Query),("limit"=Option<u32>,Query)),responses((status=200,body=CommentPage)))]
 pub async fn list(
     State(state): State<AppState>,
@@ -71,18 +85,22 @@ pub async fn list(
 }
 
 /// Site accounts publish immediately. Reader and guest visibility follows the current moderation policy.
-#[utoipa::path(operation_id="activity_create", post,path="/api/v1/posts/{slug}/comments",params(("slug"=String,Path)),request_body=WriteComment,responses((status=201,body=PublishedComment),(status=202),(status=403),(status=429)))]
+#[utoipa::path(operation_id="activity_create", post,path="/api/v1/posts/{slug}/comments",params(("slug"=String,Path)),request_body=CommentSubmission,responses((status=201,body=PublishedComment),(status=202),(status=403),(status=422),(status=429)))]
 pub async fn create(
     State(state): State<AppState>,
     Path(slug): Path<String>,
     headers: HeaderMap,
     Extension(hash): Extension<ClientHash>,
-    Json(input): Json<WriteComment>,
+    Json(submission): Json<CommentSubmission>,
 ) -> Result<Response> {
     session::verify_csrf(&headers)?;
     use crate::AppError;
     use sea_orm::TransactionTrait;
     use sloray_auth::readers;
+    let input = match submission {
+        CommentSubmission::Plain(comment)
+        | CommentSubmission::Wrapped(CommentEnvelope { comment }) => comment,
+    };
     if !input.website.is_empty() {
         return Ok(StatusCode::ACCEPTED.into_response());
     }

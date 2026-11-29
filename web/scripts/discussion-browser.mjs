@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import axe from 'axe-core';
 import { checkGuestVerification } from './comment-verification-browser.mjs';
+import { checkCommentTools } from './comment-tools-browser.mjs';
 
 const origin = process.env.SLORAY_BROWSER_URL;
 const browser = await chromium.launch({ headless: true });
@@ -33,6 +34,18 @@ try {
     assert.ok(aligned, 'check must sit beside the nickname, clear of the avatar');
   }
   await checkBadge(readerBadge);
+  const homepage = 'https://visitor.example/notes';
+  await context.route(homepage, route => route.fulfill({ contentType: 'text/plain', body: 'Website fixture' }));
+  const avatar = comments.getByRole('link', { name: '访问测试读者的个人网站' });
+  assert.equal(await avatar.locator('img').count(), 0);
+  assert.equal(await avatar.innerText(), '测');
+  assert.equal(await avatar.getAttribute('href'), homepage);
+  assert.equal(await avatar.getAttribute('rel'), 'ugc nofollow noopener noreferrer');
+  assert.equal(await comments.locator('span.comment-avatar').count(), 1);
+  const [websiteTab] = await Promise.all([page.waitForEvent('popup'), avatar.click()]);
+  await websiteTab.waitForURL(homepage);
+  assert.equal(await websiteTab.evaluate(() => Boolean(window.opener)), false);
+  await websiteTab.close();
   assert.equal(await comments.locator('.comment-markdown strong').count(), 2);
   assert.equal(
     await comments
@@ -54,6 +67,11 @@ try {
   assert.equal(await dialog.locator('#guest-name:focus[aria-invalid="true"]').count(), 1);
   await dialog.locator('#guest-name').fill('读者');
   await dialog.locator('#guest-email').fill('guest@example.com');
+  const website = dialog.getByLabel('个人网站（选填，公开）');
+  await website.fill('https://reader:password@example.com');
+  await submitGuest.click();
+  assert.equal(await website.getAttribute('aria-invalid'), 'true');
+  await website.fill('https://reader.example/about');
   await submitGuest.click();
   assert.equal(await dialog.locator('textarea:focus[aria-invalid="true"]').count(), 1);
   await dialog.locator('textarea').fill('自动验证回归');
@@ -94,18 +112,33 @@ try {
   await dialog.getByRole('button', { name: '围观 |∀ﾟ)' }).click();
   assert.equal(await text.inputValue(), '前|∀ﾟ)后');
   await dialog.getByRole('button', { name: '关闭评论', exact: true }).click();
-  await context.addCookies([
-    {
+  await dialog.waitFor({ state: 'hidden' });
+  await page.getByRole('button', { name: '评论', exact: true }).click();
+  assert.equal(await website.inputValue(), 'https://reader.example/about');
+  // Exercise the real draft save/reload while keeping the identity provider local.
+  await page.route('**/api/v1/comment-auth/github?*', async route => {
+    await context.addCookies([{
       name: 'sloray_reader',
       value: process.env.SLORAY_TEST_COMMENT_READER,
       url: origin,
       httpOnly: true,
       sameSite: 'Lax',
-    },
-  ]);
-  await page.getByRole('button', { name: '评论', exact: true }).click();
+    }]);
+    await route.fulfill({status: 303, headers: {location: origin + '/posts/browser-seed'}});
+  });
+  await dialog.getByRole('button', { name: '通过 GitHub 验证邮箱' }).click();
+  await dialog.locator('form[data-identity=reader]').waitFor();
   await dialog.locator('#verified-email').selectOption('123456@qq.com');
+  assert.equal(await website.inputValue(), 'https://reader.example/about');
   assert.equal(await text.inputValue(), '前|∀ﾟ)后');
+  const commentEndpoint = '**/api/v1/posts/browser-seed/comments';
+  const oldApi = route => route.fulfill({ status: 422, contentType: 'text/plain', body: 'Missing field body_md' });
+  await page.route(commentEndpoint, oldApi);
+  await submitGuest.click();
+  await page.getByText(/当前服务未接受带个人网站的评论/).waitFor();
+  assert.equal(await website.inputValue(), 'https://reader.example/about');
+  assert.equal(await text.inputValue(), '前|∀ﾟ)后');
+  await page.unroute(commentEndpoint, oldApi);
   await submitGuest.click();
   await page.getByText('评论已提交，审核通过后显示。', { exact: true }).waitFor();
   await dialog.waitFor({ state: 'hidden' });
@@ -126,6 +159,7 @@ try {
   await page.getByRole('button', {name:'评论',exact:true}).click();
   await dialog.locator('form[data-identity=site]').waitFor();
   assert.equal(await dialog.locator('#guest-name').isVisible(), false);
+  assert.equal(await website.isVisible(), false);
   assert.equal(await dialog.locator('[data-site-role]').textContent(), '站长');
   assert.ok(!(await dialog.innerText()).includes('admin@example.com'));
   await page.addScriptTag({ content: axe.source });
@@ -150,9 +184,11 @@ try {
   await checkBadge(page.locator('.discussion li').filter({hasText:'站长直接发布的评论'}).getByRole('img',{name:'站长',exact:true}));
   assert.deepEqual(challengeRequests, []);
   await page.goto(origin + '/admin/comments?status=pending');
+  assert.equal(await page.locator('action-dialogs').count(), 0);
   const queue = page.locator('[data-moderation]');
   const held = queue.locator('li[data-id]').filter({hasText:'前|∀ﾟ)后'});
   await held.getByText(/已转人工审核/).waitFor();
+  await held.getByText('个人网站 · https://reader.example/about', {exact:true}).waitFor();
   assert.equal(await held.getByRole('button', {name:'移回待审核'}).count(), 0);
   await held.getByRole('button', {name:'通过',exact:true}).click();
   await page.getByText('没有待审核的评论').waitFor();
@@ -188,6 +224,7 @@ try {
   console.log('PASS quote menu keyboard selection and focus, removable quotes, inline errors, mobile/light and desktop/dark menu geometry and axe');
   console.log('PASS silent guest check, retained rejected draft, authenticated owner publish, visible blue owner badge, zero verification requests');
   await checkGuestVerification(browser, origin);
+  await checkCommentTools(browser, origin);
   console.log(
     'PASS mobile SSR Markdown, no image requests, cross-thread quote cards, kaomoji caret, preserved draft, GitHub email selection, single-thread navigation',
   );

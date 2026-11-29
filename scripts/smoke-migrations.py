@@ -11,7 +11,7 @@ with App() as app:
     def down_to(version):
         cli('down', str(cli('status').count('Applied') - version))
     status=cli('status')
-    assert status.count('Applied')==16,status
+    assert status.count('Applied')==17,status
     down_to(0)
     assert app.sql("SELECT count(*) FROM pg_tables WHERE schemaname='public'")=='1'
     cli('up')
@@ -75,6 +75,12 @@ with App() as app:
     assert app.sql(f"SELECT encode(avatar_bytes,'hex') FROM comments WHERE id='{site}'")=='52494646'
     assert app.sql(f"SELECT string_agg(payload->>'id',',') FROM outbox WHERE topic='comment.avatar' AND payload->>'id' IN ('{site}','{reader}','{qq}','{unknown}')")==qq
     print('PASS 旧评论按原邮箱摘要回填 Cravatar，仅为缺头像的已公开评论补发任务')
+    down_to(16)
+    before = legacy('before website migration', 'pending')
+    cli('up')
+    after = legacy('old writer after migration', 'approved')
+    assert app.sql(f"SELECT count(*) FROM comments WHERE id IN ('{before}','{after}') AND personal_website_url IS NULL") == '2'
+    print('PASS 个人网站 expand 迁移保留历史评论，旧写入无需新列')
     cli('fresh')
-    assert cli('status').count('Applied')==16
-    print('PASS 16 条迁移 Applied；旧修订裁剪、媒体清单与页面索引迁移、down all → up、回到第八版 → up、fresh，28 张表重建成功')
+    assert cli('status').count('Applied')==17
+    print('PASS 17 条迁移 Applied；旧修订裁剪、媒体清单与页面索引迁移、down all → up、回到第八版 → up、fresh，28 张表重建成功')

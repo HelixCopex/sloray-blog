@@ -6,6 +6,16 @@
 .comment-heading, .composer-byline, .comment-actions, .selected-quotes { display: flex; align-items: center; }
 .comment-heading { justify-content: space-between; gap: .75rem; margin: -.375rem -.375rem 1rem 0; }
 .comment-heading h2 { font-size: 1.5rem; line-height: 2rem; font-weight: 400; margin: 0; }
+.comment-heading [data-comment-help-open] { margin-inline-start: auto; }
+.discussion-heading, [data-comment-help] header { display: flex; align-items: center; gap: .5rem; margin-bottom: 1rem; }
+.discussion-heading h2, [data-comment-help] h2 { margin: 0; }
+[data-comment-help] { width: min(32rem, calc(100% - 2rem)); }
+[data-comment-help] header { justify-content: space-between; }
+[data-comment-help] dl { margin: 0; }
+[data-comment-help] dt { font-weight: 600; }
+[data-comment-help] dd { margin: .25rem 0 1rem; }
+[data-comment-help] dd:last-child { margin-bottom: 0; }
+.comment-help-examples { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; overflow-wrap: anywhere; }
 .comment-heading button, .comment-actions .icon-button { color: var(--on-surface-variant); }
 .action-dialog form, .comment-fields { display: grid; gap: 1rem; }
 .comment-step { position: relative; min-width: 0; }
@@ -68,8 +78,16 @@ form:has([data-guest-verification]:not([hidden])) :is(#comment-quote-trigger, #c
 .quote-option .icon { visibility: hidden; }
 .quote-option[aria-checked="true"] .icon { visibility: visible; color: var(--primary); }
 .quote-option:focus-visible, .face-palette button:focus-visible { outline-offset: -3px; }
-.face-palette:popover-open { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: .5rem; border-radius: var(--shape-medium); }
-.face-palette button { min-width: 0; padding-inline: .25rem; border-radius: var(--shape-small); color: var(--on-surface); }
+.face-palette:popover-open { display: flex; flex-direction: column; gap: .5rem; width: min(24rem, calc(100vw - 1rem)); padding: .75rem; border-radius: var(--shape-medium); }
+.face-filters { display: grid; grid-template-columns: minmax(0, 2fr) minmax(5rem, 1fr); gap: .5rem; }
+.face-filters label { margin: 0; font-size: .8125rem; }
+.face-filters :is(input, select) { margin: .125rem 0 0; padding: .5rem; }
+.face-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(5rem, 100%), 1fr)); gap: .125rem; min-height: 48px; overflow-y: auto; overscroll-behavior: contain; }
+.face-options:empty, [data-face-status]:empty { display: none; }
+[data-face-status] { margin: 0; color: var(--on-surface-variant); font-size: .8125rem; }
+.face-options button { display: grid; justify-items: center; align-content: center; gap: 0; min-width: 0; padding: .25rem; border-radius: var(--shape-small); color: var(--on-surface); }
+.face-options button span { overflow-wrap: anywhere; }
+.face-options small { font-size: .75rem; color: var(--on-surface-variant); }
 @media (max-width: 30rem) {
   .action-dialog { padding: 1.25rem; }
   .comment-field textarea { max-height: 36dvh; }

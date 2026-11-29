@@ -237,6 +237,11 @@ pnpm --dir web run build
 SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-pages.py
 ```
 
+手动复测访客评论延迟时，在本机测试站用日常浏览器打开测试文章，在开发者工具的代码段中运行
+[评论计时脚本](../web/scripts/comment-timing-snippet.js)。用同一设备、浏览器和网络分别在开框后尽快提交、
+正常填写后提交，交替比较两个版本。每次记录实际输入方式、打开到提交和提交到表单恢复操作的时间。
+出现补验框时另记其可见且获得焦点的时间。脚本仅观察界面和耗时。分别记录真人复测、自动化浏览器流程与固定语料的评分。
+
 仓库所有者明确要求完整浏览器回归或全量 Lighthouse 审计时，执行对应命令：
 
 ```bash

@@ -25,7 +25,7 @@ const { policy } = Astro.props;
       <label>网址数量上限<input type="number" name="max_urls" min="0" max="100" required value={policy.max_urls} aria-describedby="url-help" /></label>
       <label>引用评论上限<input type="number" name="max_quotes" min="0" max="50" required value={policy.max_quotes} /></label>
     </div>
-    <p class="policy-hint" id="url-help">每处 http:// 或 https:// 计一个网址。</p>
+    <p class="policy-hint" id="url-help">正文每处 http:// 或 https:// 计一个网址。填写个人网站另计一个。</p>
     <label for="hold-terms">留审词</label><textarea id="hold-terms" name="hold_terms" rows="3" aria-describedby="term-help">{policy.hold_terms.join('\n')}</textarea>
     <p class="policy-hint" id="term-help">每行一个，按包含匹配，忽略大小写。</p>
   </fieldset>

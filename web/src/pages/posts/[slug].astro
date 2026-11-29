@@ -10,6 +10,7 @@ import { renderArticle } from '../../lib/render-markdown';
 import type { components } from '../../lib/schema';
 let cover: components['schemas']['Media'] | undefined;
 import Discussion from '../../components/Discussion.astro';
+import ActionDialogs from '../../components/ActionDialogs.astro';
 import ReadingProgress from '../../components/islands/ReadingProgress.astro';
 import ReadingToc from '../../components/islands/ReadingToc.astro';
 let post: Post | undefined;
@@ -34,6 +35,7 @@ const articleUrl = new URL(Astro.url.pathname, Astro.locals.publicSiteUrl ?? Ast
 const jsonLd = post && JSON.stringify({ '@context': 'https://schema.org', '@type': 'BlogPosting', headline: post.title, description: post.summary, datePublished: post.published_at, dateModified: post.updated_at, author: { '@type': 'Person', name: post.author_name }, image: cover?.variants.at(-1)?.url, url: articleUrl }).replace(/</g, '\\u003c');
 ---
 <BaseLayout title={post ? `${post.title} · 静线数据库` : '文章不可用'} description={post?.summary} dockContext={post ? { kind: 'post', id: post.id, slug: post.slug, author_id: post.author_id } : undefined}>
+  <Fragment slot="dialogs">{post && <ActionDialogs />}</Fragment>
   {post ? <article class="reading-page" data-defer-prose>
     <header class="reading-header">
     <h1>{post.title}</h1>

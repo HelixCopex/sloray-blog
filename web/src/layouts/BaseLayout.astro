@@ -10,7 +10,6 @@ import '../styles/page-motion.css';
 import '../styles/images.css';
 import '../styles/toasts.css';
 import '../styles/overlay-scrollbar.css';
-import ActionDialogs from '../components/ActionDialogs.astro';
 import type { DockContext } from '../lib/dock-context';
 
 interface Props {
@@ -82,7 +81,7 @@ const pageTitle = title.includes('静线数据库') ? title.replaceAll('静线�
       <div id="page-content"><slot /></div>
     </main>
 
-    <ActionDialogs />
+    <slot name="dialogs" />
     <toast-stack class="toast-stack" popover="manual" aria-label="操作通知" transition:persist="site-toasts" transition:animate="none"></toast-stack>
     {dockContext.kind !== 'admin' && <footer class="site">{theme.layout.footer || siteName}</footer>}
   </body>

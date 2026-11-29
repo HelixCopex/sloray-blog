@@ -1,13 +1,14 @@
 ---
 import Icon from './ui/Icon.astro';
+import CommentWebsiteField from './CommentWebsiteField.astro';
 import '../styles/action-dialogs.css';
-const faces = [['高兴','(ﾟ∀ﾟ)'],['微笑','( ´∀`)'],['开心','(*ﾟ∇ﾟ)'],['震惊','Σ(ﾟдﾟ)'],['疑惑','(ﾟДﾟ≡ﾟДﾟ)'],['围观','|∀ﾟ)'],['无奈','( ´_ゝ`)'],['哭泣','(つд⊂)'],['期待','(〃∀〃)'],['呆滞','( ﾟдﾟ)'],['举手','(・ω・)ノ'],['岛民','(ﾟ∀。)']];
 ---
 <action-dialogs>
   <dialog class="action-dialog" data-comment-dialog aria-labelledby="comment-dialog-title">
     <div class="action-dialog-content">
       <header class="comment-heading">
         <h2 id="comment-dialog-title">写评论</h2>
+        <button type="button" class="icon-button text" data-comment-help-open aria-controls="comment-help" aria-haspopup="dialog" aria-label="评论帮助" title="评论帮助"><Icon name="help" /></button>
         <button type="button" class="icon-button text" data-close-dialog aria-label="关闭评论"><Icon name="close" /></button>
       </header>
       <form data-comment novalidate>
@@ -28,9 +29,10 @@ const faces = [['高兴','(ﾟ∀ﾟ)'],['微笑','( ´∀`)'],['开心','(*ﾟ�
             <div class="composer-byline" data-site-fields hidden>
               <strong data-site-name></strong><span class="email-proof site-proof" aria-hidden="true"><Icon name="check" /></span><small data-site-role></small>
             </div>
+            <CommentWebsiteField />
             <div class="selected-quotes" data-selected-quotes role="group" aria-label="已引用的评论" hidden></div>
             <div class="comment-field comment-message">
-              <label for="comment-body">评论内容</label><textarea id="comment-body" name="body_md" required maxlength="4000" rows="4"></textarea>
+              <label for="comment-body">评论内容</label><textarea id="comment-body" name="body_md" required data-max-chars="4000" maxlength="8000" rows="4"></textarea>
             </div>
             <div id="comment-field-error" class="comment-field-error" aria-live="polite" hidden></div>
             <div class="honeypot" aria-hidden="true"><label for="comment-website">Website</label><input id="comment-website" name="website" tabindex="-1" autocomplete="off" /></div>
@@ -50,8 +52,13 @@ const faces = [['高兴','(ﾟ∀ﾟ)'],['微笑','( ´∀`)'],['开心','(*ﾟ�
           </button>
           <div id="comment-quote-menu" class="composer-popover quote-menu" popover="auto" role="menu" aria-label="引用本页评论"></div>
           <button type="button" class="icon-button text" id="comment-face-trigger" popovertarget="comment-faces" aria-label="颜文字" title="颜文字"><Icon name="mood" /></button>
-          <div id="comment-faces" class="composer-popover face-palette" popover="auto" role="group" aria-label="选择颜文字">
-            {faces.map(([label, face]) => <button type="button" class="text" data-face={face} aria-label={label+' '+face} title={label}>{face}</button>)}
+          <div id="comment-faces" class="composer-popover face-palette" popover="auto" role="group" aria-label="选择颜文字" tabindex="-1">
+            <div class="face-filters">
+              <label>查找颜文字<input type="search" data-face-search placeholder="名称或表情" autocomplete="off" disabled /></label>
+              <label>分类<select data-face-category disabled><option value="">全部</option></select></label>
+            </div>
+            <p data-face-status role="status"></p>
+            <div class="face-options" data-face-options></div>
           </div>
           <button type="submit" class="filled"><span data-submit-label>提交审核</span></button>
         </footer>
