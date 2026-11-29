@@ -1,7 +1,10 @@
 //! Flat timelines, independent moderation and ordered references.
-use crate::{Actor, Error, Result, activity_dto::*, pagination, posts, query};
+use crate::{Actor, Error, Result, activity_dto::*, pagination, query};
 use sea_orm::{DatabaseConnection, DatabaseTransaction, FromQueryResult};
 use uuid::Uuid;
+
+const PUBLIC_POST_ID: &str = "SELECT id FROM posts WHERE slug=$1 AND status='published'
+    AND published_at<=now() AND deleted_at IS NULL";
 
 const FIELDS: &str = "c.id,c.post_id,NULL::uuid AS parent_id,c.thread_id,
     c.site_role,coalesce(CASE WHEN c.site_role IS NOT NULL THEN c.guest_name END,u.display_name,c.guest_name,'访客') AS author_name,c.body_md,c.body_format,
@@ -17,7 +20,9 @@ pub async fn list(
     cursor: Option<&str>,
     limit: u32,
 ) -> Result<CommentPage> {
-    let post = posts::by_slug(db, slug).await?;
+    let post = query::one::<Id, _>(db, PUBLIC_POST_ID, vec![slug.to_owned().into()])
+        .await?
+        .ok_or(Error::NotFound)?;
     let mut filter = "c.post_id=$1 AND c.status='approved' AND p.status='published' AND p.published_at<=now() AND p.deleted_at IS NULL".to_string();
     let mut vals = vec![post.id.into()];
     let mut scope = format!("post:{}", post.id);
@@ -176,8 +181,7 @@ pub async fn create(
     }
     let post = query::one::<Id, _>(
         txn,
-        "SELECT id FROM posts WHERE slug=$1 AND status='published'
-         AND published_at<=now() AND deleted_at IS NULL FOR SHARE",
+        &format!("{PUBLIC_POST_ID} FOR SHARE"),
         vec![slug.to_owned().into()],
     )
     .await?
@@ -196,13 +200,17 @@ pub async fn create(
         id: Uuid,
         thread_id: Uuid,
     }
-    let targets: Vec<Target> = query::all(
-        txn,
-        "SELECT id,thread_id FROM comments WHERE post_id=$1 AND status='approved'
-         AND id=ANY($2) ORDER BY id FOR SHARE",
-        vec![post.id.into(), quotes.clone().into()],
-    )
-    .await?;
+    let targets: Vec<Target> = if quotes.is_empty() {
+        Vec::new()
+    } else {
+        query::all(
+            txn,
+            "SELECT id,thread_id FROM comments WHERE post_id=$1 AND status='approved'
+             AND id=ANY($2) ORDER BY id FOR SHARE",
+            vec![post.id.into(), quotes.clone().into()],
+        )
+        .await?
+    };
     if targets.len() != quotes.len() {
         return Err(Error::Validation("引用的评论已不可见，请移除后重试".into()));
     }
@@ -252,13 +260,15 @@ pub async fn create(
         ],
     )
     .await?;
-    query::exec(
-        txn,
-        "INSERT INTO comment_quotes(comment_id,target_id,position)
-         SELECT $1,t.id,t.ord-1 FROM unnest($2::uuid[]) WITH ORDINALITY AS t(id,ord)",
-        vec![id.into(), quotes.into()],
-    )
-    .await?;
+    if !quotes.is_empty() {
+        query::exec(
+            txn,
+            "INSERT INTO comment_quotes(comment_id,target_id,position)
+             SELECT $1,t.id,t.ord-1 FROM unnest($2::uuid[]) WITH ORDINALITY AS t(id,ord)",
+            vec![id.into(), quotes.into()],
+        )
+        .await?;
+    }
     if decision.publish {
         // Reuse the moderation transition so avatar and cache jobs commit with the comment.
         query::exec(

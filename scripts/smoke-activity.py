@@ -104,6 +104,7 @@ with App() as app:
     print("PASS 24 次并发浏览仅计一次，重复点赞/取消幂等，计数可从权威记录重建")
     app.sql("UPDATE posts SET status='scheduled',published_at=now()-interval '1 second' WHERE slug='activity'")
     assert app.json("/api/v1/posts/activity",cookie=False)[0]==404
+    assert app.json("/api/v1/posts/activity/comments",cookie=False)[0]==404
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
         list(pool.map(lambda _:subprocess.check_call([str(ROOT/"target/debug/sloray"),"worker","--once"],env=app.env),range(2)))
     assert app.json("/api/v1/posts/activity",cookie=False)[2]["version"]==2
