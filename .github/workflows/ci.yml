@@ -160,6 +160,7 @@ jobs:
           python3 scripts/smoke-experience.py
           python3 scripts/smoke-settings.py
           python3 scripts/smoke-activity.py
+          python3 scripts/smoke-comment-policy.py
           python3 scripts/smoke-search.py
           python3 scripts/smoke-media.py
           python3 scripts/smoke-backup.py

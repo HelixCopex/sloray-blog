@@ -8,7 +8,12 @@ use axum::{
     routing::get,
 };
 use serde::Deserialize;
-use sloray_content::{activity_dto::*, comments, stats};
+use sloray_content::{
+    activity_dto::*,
+    comments,
+    moderation::{self, ModerationPolicy},
+    stats,
+};
 use uuid::Uuid;
 
 pub fn router() -> Router<AppState> {
@@ -22,6 +27,10 @@ pub fn router() -> Router<AppState> {
             axum::routing::put(like).delete(unlike),
         )
         .route("/api/v1/admin/comments", get(queue))
+        .route(
+            "/api/v1/admin/comments/policy",
+            get(read_policy).put(save_policy),
+        )
         .route("/api/v1/admin/comments/{id}", axum::routing::put(moderate))
 }
 
@@ -61,7 +70,7 @@ pub async fn list(
     ))
 }
 
-/// Site accounts publish immediately. Guests and GitHub readers submit for moderation.
+/// Site accounts publish immediately. Reader and guest visibility follows the current moderation policy.
 #[utoipa::path(operation_id="activity_create", post,path="/api/v1/posts/{slug}/comments",params(("slug"=String,Path)),request_body=WriteComment,responses((status=201,body=PublishedComment),(status=202),(status=403),(status=429)))]
 pub async fn create(
     State(state): State<AppState>,
@@ -154,12 +163,33 @@ pub async fn avatar(
     Ok(([(axum::http::header::CONTENT_TYPE, "image/webp")], bytes))
 }
 
-#[utoipa::path(operation_id="activity_queue", get,path="/api/v1/admin/comments",params(("status"=Option<String>,Query),("cursor"=Option<String>,Query),("limit"=Option<u32>,Query)),responses((status=200,body=CommentPage),(status=401)))]
+#[utoipa::path(operation_id="comment_policy_read", get,path="/api/v1/admin/comments/policy",responses((status=200,body=ModerationPolicy)))]
+pub async fn read_policy(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<ModerationPolicy>> {
+    let actor = actor(&state, &headers, false).await?;
+    Ok(Json(moderation::get(&state.db().await?, actor).await?))
+}
+
+#[utoipa::path(operation_id="comment_policy_save", put,path="/api/v1/admin/comments/policy",request_body=ModerationPolicy,responses((status=200,body=ModerationPolicy)))]
+pub async fn save_policy(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(policy): Json<ModerationPolicy>,
+) -> Result<Json<ModerationPolicy>> {
+    let actor = actor(&state, &headers, true).await?;
+    Ok(Json(
+        moderation::save(&state.db().await?, actor, policy).await?,
+    ))
+}
+
+#[utoipa::path(operation_id="activity_queue", get,path="/api/v1/admin/comments",params(("status"=Option<String>,Query),("cursor"=Option<String>,Query),("limit"=Option<u32>,Query)),responses((status=200,body=ReviewPage),(status=401)))]
 pub async fn queue(
     State(state): State<AppState>,
     headers: HeaderMap,
     Query(q): Query<PageQuery>,
-) -> Result<Json<CommentPage>> {
+) -> Result<Json<ReviewPage>> {
     let actor = actor(&state, &headers, false).await?;
     Ok(Json(
         comments::queue(

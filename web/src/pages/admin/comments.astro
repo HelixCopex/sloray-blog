@@ -3,45 +3,77 @@ import { serverSession } from '../../lib/server-session';
 import PageHeader from '../../components/ui/PageHeader.astro';
 import CommentBody from '../../components/CommentBody.astro';
 import CommentAuthor from '../../components/CommentAuthor.astro';
+import CommentModerationPolicy from '../../components/CommentModerationPolicy.astro';
 import Icon from '../../components/ui/Icon.astro';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { serverGet } from '../../lib/api';
 import type { components } from '../../lib/schema';
-type CommentPage = components['schemas']['CommentPage'];
-Astro.response.headers.set('Cache-Control', 'no-store');
-const cookie = Astro.request.headers.get('cookie') ?? '';
-const status = Astro.url.searchParams.get('status') ?? 'pending';
+import '../../styles/moderation.css';
+const states = [
+  { id: 'pending', label: '待审核', empty: '没有待审核的评论' },
+  { id: 'approved', label: '已通过', empty: '还没有已通过的评论' },
+  { id: 'spam', label: '垃圾评论', empty: '没有垃圾评论' },
+];
+const reasons: Record<string, string> = {
+  site_account: '本站账号直接发布', auto_approved: '符合规则，自动放行', manual: '已转人工审核',
+  identity: '发言身份需人工审核', length: '正文字数超限', urls: '网址数量超限',
+  quotes: '引用评论数量超限', term: '命中留审词',
+};
+const current = states.find(s => s.id === Astro.url.searchParams.get('status')) ?? states[0];
+const rules = Astro.url.searchParams.get('view') === 'rules';
 const cursor = Astro.url.searchParams.get('cursor');
-let comments: CommentPage | undefined;
+Astro.response.headers.set('Cache-Control', 'no-store');
+const headers = { cookie: Astro.request.headers.get('cookie') ?? '' };
+let comments: components['schemas']['ReviewPage'] | undefined;
+let policy: components['schemas']['ModerationPolicy'] | undefined;
+let admin = false;
 try {
   const session = await serverSession(Astro);
   if (!session.user) return Astro.redirect('/login');
-  comments = await serverGet<CommentPage>(`/admin/comments?status=${encodeURIComponent(status)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, { headers: { cookie } });
+  admin = session.user.role === 'admin';
+  if (rules && !admin) return new Response('权限不足', { status: 403, headers: { 'Cache-Control': 'no-store' } });
+  if (rules) policy = await serverGet('/admin/comments/policy', { headers });
+  else {
+    const params = new URLSearchParams({ status: current.id });
+    if (cursor) params.set('cursor', cursor);
+    comments = await serverGet('/admin/comments?' + params, { headers });
+  }
 } catch { Astro.response.status = 503; }
+const dates = new Intl.DateTimeFormat('zh-CN', {timeZone:'Asia/Shanghai', dateStyle:'medium', timeStyle:'short'});
+const queueUrl = '?status=' + current.id;
 ---
-<AdminLayout title="评论审核">
-  <PageHeader title="评论审核" />
-  <nav aria-label="评论状态"><a href="?status=pending">待审核</a> · <a href="?status=approved">已通过</a> · <a href="?status=spam">垃圾评论</a></nav>
-  {comments ? <ul data-moderation>{comments.items.map(comment => <li data-id={comment.id}>
-    <p><CommentAuthor comment={comment} /> · {comment.status}</p>
-    {comment.quotes.map(q => <blockquote>{q.target_id ? `${q.author_name}：${q.excerpt}` : '引用的评论已不可见'}</blockquote>)}
-    <CommentBody comment={comment} />
-    <button type="button" class="text" data-status="approved"><Icon name="check" />通过</button> <button type="button" class="text danger" data-status="spam"><Icon name="delete" />标记垃圾</button> <button type="button" class="text" data-status="pending"><Icon name="comment" />移回待审核</button>
-  </li>)}</ul> : <p role="alert">评论暂时不可用。</p>}
-  {comments?.next_cursor && <a href={`?status=${encodeURIComponent(status)}&cursor=${encodeURIComponent(comments.next_cursor)}`}>下一页</a>}
+<AdminLayout title={rules ? '自动审核规则' : '评论审核'}>
+  <div class="moderation">
+    <PageHeader title={rules ? '自动审核规则' : '评论审核'}>
+      {rules ? <a class="text button-link" href={queueUrl}>返回评论审核</a> :
+        admin && <a class="tonal button-link" href={queueUrl+'&view=rules'}><Icon name="settings" />自动审核规则</a>}
+    </PageHeader>
+    {rules ? (policy ? <CommentModerationPolicy {policy} /> : <p role="alert">审核规则暂时不可用。</p>) : <>
+      <nav class="review-tabs" aria-label="评论状态">{states.map(s =>
+        <a href={'?status='+s.id} aria-current={s === current ? 'page' : undefined}>{s.label}</a>)}</nav>
+      {comments ? <>
+        <ul class="review-list" data-moderation data-queue={current.id}>{comments.items.map(comment => {
+          const detail = comments.context?.[comment.id];
+          return <li class="review-surface review-item" data-id={comment.id}>
+            <header><CommentAuthor comment={comment} /><time datetime={comment.created_at}>{dates.format(new Date(comment.created_at))}</time></header>
+            {detail && <a class="review-post" href={'/admin/posts/'+comment.post_id}><Icon name="article" />{detail.post_title}</a>}
+            {comment.quotes.map(q => <blockquote class="quote-card">{q.target_id ? q.author_name+'：'+q.excerpt : '引用的评论已不可见'}</blockquote>)}
+            <CommentBody comment={comment} />
+            <footer>
+              {detail?.submission_reason && <small class="review-reason">提交时 · {reasons[detail.submission_reason] ?? '已记录审核决定'}{detail.policy_version && <span> · 规则 v{detail.policy_version}</span>}</small>}
+              <div class="review-actions">
+                {current.id !== 'approved' && <button type="button" class="tonal" data-status="approved"><Icon name="check" />通过</button>}
+                {current.id !== 'pending' && <button type="button" class="text" data-status="pending">移回待审核</button>}
+                {current.id !== 'spam' && <button type="button" class="text danger" data-status="spam">标记垃圾</button>}
+              </div>
+            </footer>
+          </li>;
+        })}</ul>
+        <div class="review-empty" data-review-empty hidden={comments.items.length > 0}><Icon name="comment" /><p>{cursor ? '本页没有更多评论' : current.empty}</p></div>
+        {comments.next_cursor && <a class="button-link outlined" data-review-next href={queueUrl+'&cursor='+encodeURIComponent(comments.next_cursor)}>下一页</a>}
+        {cursor && <a class="button-link text" href={queueUrl}>返回第一页</a>}
+      </> : <p role="alert">评论暂时不可用。</p>}
+    </>}
+  </div>
 </AdminLayout>
-<script>
-  import { clientWrite } from '../../lib/api';
-  import { notify } from '../../lib/toast';
-  document.addEventListener('astro:page-load', () => {
-    const list = document.querySelector<HTMLElement>('[data-moderation]');
-    if (!list || list.dataset.bound) return;
-    list.dataset.bound = 'true';
-    list.querySelectorAll<HTMLButtonElement>('button[data-status]').forEach(button => button.addEventListener('click', async () => {
-      button.disabled = true;
-      const item = button.closest<HTMLElement>('li')!;
-      try { await clientWrite(`/admin/comments/${item.dataset.id}`, 'PUT', { status: button.dataset.status }); item.remove(); notify('评论状态已更新。', 'success'); }
-      catch (error) { notify(String(error), 'error'); button.disabled = false; }
-    }));
-  });
-</script>
+<script>import '../../lib/moderation';</script>

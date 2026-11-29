@@ -11,11 +11,11 @@ with App() as app:
     def down_to(version):
         cli('down', str(cli('status').count('Applied') - version))
     status=cli('status')
-    assert status.count('Applied')==15,status
+    assert status.count('Applied')==16,status
     down_to(0)
     assert app.sql("SELECT count(*) FROM pg_tables WHERE schemaname='public'")=='1'
     cli('up')
-    assert app.sql("SELECT count(*) FROM pg_tables WHERE schemaname='public'")=='27'
+    assert app.sql("SELECT count(*) FROM pg_tables WHERE schemaname='public'")=='28'
     assert app.sql("SELECT column_default FROM information_schema.columns WHERE table_name='pages' AND column_name='dock_icon'") == "'article'::text"
     assert app.sql("SELECT count(*) FROM information_schema.columns WHERE column_name IN ('editor_note','mobile_dock')") == '4'
     # Existing data before retention, with identical timestamps in each article.
@@ -76,5 +76,5 @@ with App() as app:
     assert app.sql(f"SELECT string_agg(payload->>'id',',') FROM outbox WHERE topic='comment.avatar' AND payload->>'id' IN ('{site}','{reader}','{qq}','{unknown}')")==qq
     print('PASS 旧评论按原邮箱摘要回填 Cravatar，仅为缺头像的已公开评论补发任务')
     cli('fresh')
-    assert cli('status').count('Applied')==15
-    print('PASS 15 条迁移 Applied；旧修订裁剪、媒体清单与页面索引迁移、down all → up、回到第八版 → up、fresh，27 张表重建成功')
+    assert cli('status').count('Applied')==16
+    print('PASS 16 条迁移 Applied；旧修订裁剪、媒体清单与页面索引迁移、down all → up、回到第八版 → up、fresh，28 张表重建成功')

@@ -63,7 +63,7 @@ Rust 网络依赖统一走 rustls；不用 OpenSSL/native-tls，也没有 git �
 第九条为数据保留迁移，仅裁剪各文章第五版之后的修订，不改变表结构。
 第十条 expand 迁移为文章和页面增加私有编辑备注，在主题库与启用快照中增加手机 Dock 分组。
 第十一条 expand 迁移为独立页面增加可重建的全文检索字段和 GIN 索引。
-第十二条 expand 迁移增加浏览器成品清单和媒体库索引。第十三条追加评论讨论串、引用关系、OAuth 与验证码状态。第十四条为评论增加发表时的本站账号角色，第十五条增加仅用于 Cravatar 的邮箱摘要。含迁移记录共 27 张表。
+第十二条 expand 迁移增加浏览器成品清单和媒体库索引。第十三条追加评论讨论串、引用关系、OAuth 与验证码状态。第十四条为评论增加发表时的本站账号角色，第十五条增加仅用于 Cravatar 的邮箱摘要。第十六条增加站点审核规则和评论提交时的判定记录。含迁移记录共 28 张表。
 
 | 数据 | 实现 |
 |---|---|
@@ -74,6 +74,7 @@ Rust 网络依赖统一走 rustls；不用 OpenSSL/native-tls，也没有 git �
 | pages | 管理员维护独立页面；草稿/发布、导航显示与排序、版本条件更新和软删除 |
 | tags / post_tags | 稳定 slug、文章标签关联；不使用第二个权威索引 |
 | comments / comment_quotes | 每条评论独立审核，稳定讨论串与有序引用，逐条保存邮箱认证快照 |
+| comment_moderation_policy | 站点自动放行规则与乐观版本，仅站长可编辑 |
 | comment_oauth_flows / comment_readers | 一次性 OAuth state 与短期读者会话 |
 | comment_challenges / comment_tickets | 两个实例共享的短期验证状态，票据与评论在同一事务核销 |
 | post_view_daily / likes | 复合唯一键作为去重权威；相应聚合计数与记录在同一事务更新 |

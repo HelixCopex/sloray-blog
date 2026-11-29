@@ -41,6 +41,23 @@ pub struct CommentPage {
     pub next_cursor: Option<String>,
 }
 
+/// Queue-only context, keyed by comment id. Historical rows have no submission decision.
+#[derive(Debug, Serialize, ToSchema, FromQueryResult)]
+pub struct ReviewContext {
+    #[serde(skip)]
+    pub id: Uuid,
+    pub post_title: String,
+    pub submission_reason: Option<String>,
+    pub policy_version: Option<i32>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ReviewPage {
+    pub items: Vec<Comment>,
+    pub next_cursor: Option<String>,
+    pub context: std::collections::BTreeMap<String, ReviewContext>,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct PublishedComment {
     pub id: Uuid,
@@ -73,6 +90,7 @@ pub struct WriteComment {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct ModerateComment {
     pub status: String,
+    pub expected_status: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema, FromQueryResult)]

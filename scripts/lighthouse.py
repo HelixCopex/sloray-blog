@@ -180,6 +180,9 @@ def seed(app, objects, theme_file=None):
         assert app.json("/api/v1/admin/themes/active", "PUT", {
             "theme_id": theme["id"], "theme_version": theme["version"], "version": 1})[0] == 200
     thread = app.sql("INSERT INTO comments(id,post_id,guest_name,body_md,status) SELECT gen_random_uuid(),id,'读者','感谢这份观测记录。','approved' FROM posts WHERE slug='lighthouse-sample' RETURNING id").splitlines()[0]
+    app.sql("""INSERT INTO comments(id,post_id,guest_name,body_md,status,submission_reason,policy_version)
+        SELECT gen_random_uuid(),id,'访客','想了解这张照片的拍摄时间。','pending','manual',1
+        FROM posts WHERE slug='lighthouse-sample'""")
     # Rebuild derived search data through the normal worker, never write a second authority.
     subprocess.run([str(ROOT / "target/debug/sloray"), "worker", "--once"], env=app.env,
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -214,6 +217,7 @@ def seed(app, objects, theme_file=None):
         ("pages", "/admin/pages", "阅读指南", True, 200),
         ("page-new", "/admin/pages/new", 'id="editor"', True, 200),
         ("page-edit", f"/admin/pages/{page['id']}", 'data-markdown-preview', True, 200),
+        ("comment-policy", "/admin/comments?view=rules", "data-policy-form", True, 200),
         ("comments", "/admin/comments", "data-moderation", True, 200),
         ("media", "/admin/media", "媒体管理", True, 200),
         ("themes", "/admin/themes", "主题", True, 200),

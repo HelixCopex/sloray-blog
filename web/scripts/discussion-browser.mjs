@@ -147,6 +147,42 @@ try {
   await dialog.getByRole('button',{name:'发布',exact:true}).click();
   await checkBadge(page.locator('.discussion li').filter({hasText:'站长直接发布的评论'}).getByRole('img',{name:'站长',exact:true}));
   assert.deepEqual(challengeRequests, []);
+  await page.goto(origin + '/admin/comments?status=pending');
+  const queue = page.locator('[data-moderation]');
+  const held = queue.locator('li[data-id]').filter({hasText:'前|∀ﾟ)后'});
+  await held.getByText(/已转人工审核/).waitFor();
+  assert.equal(await held.getByRole('button', {name:'移回待审核'}).count(), 0);
+  await held.getByRole('button', {name:'通过',exact:true}).click();
+  await page.getByText('没有待审核的评论').waitFor();
+  await page.getByRole('link', {name:'已通过',exact:true}).click();
+  await held.getByRole('button', {name:'移回待审核'}).waitFor();
+  await page.getByRole('link', {name:'自动审核规则'}).click();
+  const policyForm = page.locator('[data-policy-form][data-bound=true]');
+  await policyForm.waitFor();
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({width, height:800});
+    const overflow = await policyForm.evaluate(n => n.getBoundingClientRect().right > document.documentElement.clientWidth);
+    assert.equal(overflow, false, 'policy fits narrow and wide viewports');
+    await page.addScriptTag({content:axe.source});
+    const violations = await page.evaluate(async () => (await window.axe.run(document.querySelector('main'), {
+      runOnly: {type:'tag',values:['wcag2a','wcag2aa','wcag21aa']},
+    })).violations.map(v => ({id:v.id, targets:v.nodes.map(n=>n.target)})));
+    assert.deepEqual(violations, []);
+  }
+  await policyForm.getByRole('switch', {name:'自动放行'}).check();
+  await policyForm.getByLabel('正文字数上限').fill('240');
+  await policyForm.getByLabel('留审词', {exact:true}).fill('推广');
+  await policyForm.getByRole('button', {name:'保存规则'}).click();
+  await page.getByText('自动审核规则已保存。').waitFor();
+  await page.reload();
+  assert.equal(await policyForm.getByRole('switch').isChecked(),true);
+  assert.equal(await policyForm.getByLabel('正文字数上限').inputValue(),'240');
+  assert.equal(await policyForm.getByLabel('留审词', {exact:true}).inputValue(),'推广');
+  await page.getByRole('link', {name:'返回评论审核'}).click();
+  await held.getByRole('button', {name:'移回待审核'}).click();
+  await page.getByRole('link', {name:'待审核', exact:true}).click();
+  await held.getByText(/规则 v1/).waitFor();
+  console.log('PASS 队列切换、人工覆盖、空状态、保存和重载规则、历史判定、320px 和桌面规则表单 axe');
   console.log('PASS quote menu keyboard selection and focus, removable quotes, inline errors, mobile/light and desktop/dark menu geometry and axe');
   console.log('PASS silent guest check, retained rejected draft, authenticated owner publish, visible blue owner badge, zero verification requests');
   console.log(

@@ -43,11 +43,11 @@ pub async fn queue(
     status: &str,
     cursor: Option<&str>,
     limit: u32,
-) -> Result<CommentPage> {
+) -> Result<ReviewPage> {
     if !["pending", "approved", "spam"].contains(&status) {
         return Err(Error::Validation("评论状态无效".into()));
     }
-    page(
+    let page = page(
         db,
         &format!("queue:{}:{}:{status}", actor.id, actor.admin),
         cursor,
@@ -60,7 +60,22 @@ pub async fn queue(
         ],
         false,
     )
-    .await
+    .await?;
+    let mut context = std::collections::BTreeMap::new();
+    if !page.items.is_empty() {
+        let ids: Vec<_> = page.items.iter().map(|c| c.id).collect();
+        for detail in query::all::<ReviewContext, _>(db,
+            "SELECT c.id,p.title AS post_title,c.submission_reason,c.policy_version FROM comments c
+             JOIN posts p ON p.id=c.post_id WHERE c.id=ANY($1) AND ($2 OR p.author_id=$3) AND p.deleted_at IS NULL",
+            vec![ids.into(),actor.admin.into(),actor.id.into()]).await? {
+            context.insert(detail.id.to_string(), detail);
+        }
+    }
+    Ok(ReviewPage {
+        items: page.items,
+        next_cursor: page.next_cursor,
+        context,
+    })
 }
 
 async fn page(
@@ -212,12 +227,12 @@ pub async fn create(
             return Err(Error::Validation("讨论串已不可用".into()));
         }
     }
-    let publish = author.site_role.is_some();
+    let decision = crate::moderation::decide(txn, &author, body, quotes.len()).await?;
     query::exec(
         txn,
         "INSERT INTO comments(id,post_id,thread_id,user_id,guest_name,guest_email_hash,
-                 qq_number,github_id,email_verified_at,body_md,body_format,ip_hash,site_role,cravatar_hash)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'markdown_v1',$11,$12,$13)",
+                 qq_number,github_id,email_verified_at,body_md,body_format,ip_hash,site_role,cravatar_hash,submission_reason,policy_version)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'markdown_v1',$11,$12,$13,$14,$15)",
         vec![
             id.into(),
             post.id.into(),
@@ -232,6 +247,8 @@ pub async fn create(
             ip_hash.into(),
             author.site_role.into(),
             author.cravatar_hash.into(),
+            decision.reason.into(),
+            decision.version.into(),
         ],
     )
     .await?;
@@ -242,7 +259,7 @@ pub async fn create(
         vec![id.into(), quotes.into()],
     )
     .await?;
-    if publish {
+    if decision.publish {
         // Reuse the moderation transition so avatar and cache jobs commit with the comment.
         query::exec(
             txn,
@@ -270,16 +287,23 @@ pub async fn moderate(
     let n = query::exec(
         db,
         "UPDATE comments c SET status=$1 FROM posts p WHERE c.id=$2
-         AND p.id=c.post_id AND p.deleted_at IS NULL AND ($3 OR p.author_id=$4)",
+         AND p.id=c.post_id AND p.deleted_at IS NULL AND ($3 OR p.author_id=$4)
+         AND ($5::text IS NULL OR c.status=$5)",
         vec![
             input.status.into(),
             id.into(),
             actor.admin.into(),
             actor.id.into(),
+            input.expected_status.clone().into(),
         ],
     )
     .await?;
     if n == 0 {
+        if input.expected_status.is_some() && query::one::<Id, _>(db,
+            "SELECT c.id FROM comments c JOIN posts p ON p.id=c.post_id WHERE c.id=$1 AND p.deleted_at IS NULL AND ($2 OR p.author_id=$3)",
+            vec![id.into(),actor.admin.into(),actor.id.into()]).await?.is_some() {
+            return Err(Error::Conflict);
+        }
         return Err(Error::NotFound);
     }
     Ok(())

@@ -46,6 +46,8 @@ use utoipa::OpenApi;
         activity::create,
         activity::queue,
         activity::moderate,
+        activity::read_policy,
+        activity::save_policy,
         activity::get_stats,
         activity::view,
         activity::like,
