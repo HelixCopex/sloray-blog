@@ -1,5 +1,6 @@
 use crate::routes::{
-    activity, content, media, search, session, settings, site, site_pages, themes, users,
+    activity, captcha, comment_auth, content, media, search, session, settings, site, site_pages,
+    themes, users,
 };
 use utoipa::OpenApi;
 
@@ -33,6 +34,13 @@ use utoipa::OpenApi;
         settings::read,
         settings::update,
         settings::update_site,
+        captcha::challenge,
+        captcha::verify,
+        comment_auth::start,
+        comment_auth::callback,
+        comment_auth::session_info,
+        comment_auth::logout,
+        activity::avatar,
         activity::list,
         activity::create,
         activity::queue,
@@ -63,17 +71,23 @@ pub struct ApiDoc;
 pub fn document() -> utoipa::openapi::OpenApi {
     let mut document = serde_json::to_value(ApiDoc::openapi()).expect("OpenAPI serializes");
     document["components"]["securitySchemes"] = serde_json::json!({
-        "session": {"type":"apiKey","in":"cookie","name":"sloray_session"}
+        "session": {"type":"apiKey","in":"cookie","name":"sloray_session"},
+        "commentReader": {"type":"apiKey","in":"cookie","name":"sloray_reader"}
     });
     for (path, item) in document["paths"].as_object_mut().expect("OpenAPI paths") {
         for (method, operation) in item.as_object_mut().expect("path item") {
             if !["get", "post", "put", "delete", "patch"].contains(&method.as_str()) {
                 continue;
             }
+            if path == "/api/v1/comment-auth/session" {
+                operation["security"] = serde_json::json!([{}, {"commentReader":[]}]);
+            }
             if path.starts_with("/api/v1/admin/") || path.ends_with("/like") {
                 operation["security"] = serde_json::json!([{"session":[]}]);
             }
-            if ["post", "put", "delete", "patch"].contains(&method.as_str()) {
+            if ["post", "put", "delete", "patch"].contains(&method.as_str())
+                && !path.starts_with("/api/v1/comment-captcha/")
+            {
                 let parameters = operation
                     .as_object_mut()
                     .expect("operation")

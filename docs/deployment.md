@@ -181,6 +181,14 @@ Nginx 覆盖 `X-Real-IP` 与转发协议，转交实际 `Host`（含端口），
 若启用 CDN 动态缓存，需要配套验证发布、修改、撤回和删除的 purge。
 应用发布不会覆盖主机上的 Nginx 配置和 TLS 证书；设置字段与绑定清单见 [settings.md](settings.md)。
 
+### 评论认证与旧版本升级
+
+1. 在后台「设置」填写浏览器实际使用的公开站点 URL。FCaptcha 由本站 API 验证这个 Origin，站点本地提供脚本，无需额外验证码服务或密钥。
+2. 如需显示 GitHub 验证入口，在 GitHub 创建 OAuth App。Homepage URL 填本站地址，Authorization callback URL 填同一地址下的 `/api/v1/comment-auth/github/callback`。将 `SLORAY_GITHUB_CLIENT_ID` 和 `SLORAY_GITHUB_CLIENT_SECRET` 写入两份 API 共用的 `/etc/sloray/api.env`，重启 API 实例后生效。缺少配置时访客仍可发言。授权只申请 `user:email`，读者会话持续 15 分钟，访问令牌只用于本次授权查询。[GitHub OAuth 流程](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps)
+3. 现有部署先同步本仓库 Nginx 模板的评论提交和 OAuth 回调规则，测试并 reload。默认发布根为 `/srv/sloray`，自定义根目录须同步修改 Nginx 中的 `.comment-cutover` 路径。首次从旧评论升级时，发布脚本在迁移和服务切换期间生成此标记，Nginx 对评论提交返回 503，读取仍可用。两份 API 与 Web 切换完成或恢复旧版后，发布脚本清除标记。回调路径关闭访问日志。
+4. 迁移追加列、引用表和旧写入兼容触发器。回滚应用使用旧发布目录，保留已迁移的数据库。升级前因祖先被隐藏的旧回复转入待审，可在审核页逐条处理。
+5. 头像由现有 worker 获取，生产网络按需放行 GitHub 头像、QQ 头像和 Gravatar。第三方请求失败时读者看到昵称首字。邮件地址、授权票据和 OAuth 密钥均不出现在公开评论接口中。
+
 ## 6. 后续发布、回滚与离线安装
 
 ```bash

@@ -4,6 +4,7 @@ import concurrent.futures
 import json
 import subprocess
 from smoke_support import App, ROOT
+from comment_fixtures import reader_session, submit, visitor_ticket
 
 with App() as app:
     article = {"slug":"activity","title":"活动测试","body_md":"正文","status":"published"}
@@ -14,16 +15,53 @@ with App() as app:
     assert app.json("/api/v1/posts/activity/comments","POST",comment,csrf=False)[0]==403
     assert app.json("/api/v1/posts/activity/comments","POST",comment|{"website":"spam"})[0]==202
     assert app.json("/api/v1/admin/comments")[2]["items"]==[]
-    assert app.json("/api/v1/posts/activity/comments","POST",comment)[0]==202
+    comment["guest_email"]="reader@example.com"
+    ticket=visitor_ticket(app)
+    assert submit(app,"activity",comment|{"captcha_token":ticket})[0]==202
     assert app.json("/api/v1/posts/activity/comments",cookie=False)[2]["items"]==[]
     queued=app.json("/api/v1/admin/comments")[2]["items"]
     cid=queued[0]["id"]
     assert app.json(f"/api/v1/admin/comments/{cid}","PUT",{"status":"approved"})[0]==204
-    assert len(app.json("/api/v1/posts/activity/comments",cookie=False)[2]["items"])==1
-    assert app.json("/api/v1/posts/activity/comments","POST",comment|{"parent_id":cid})[0]==202
-    assert app.json("/api/v1/posts/activity/comments","POST",comment)[0]==202
-    assert app.json("/api/v1/posts/activity/comments","POST",comment)[0]==429
-    print("PASS 评论先审后发、蜜罐丢弃、回复校验、CSRF 和共享数据库限流")
+    first=app.json("/api/v1/posts/activity/comments",cookie=False)[2]["items"][0]
+    assert first["thread_id"]==cid and not first["email_verified"]
+    assert submit(app,"activity",comment|{"captcha_token":ticket})[0]==422
+    reader=reader_session(app)
+    reply=comment|{"quote_ids":[cid],"thread_id":cid,"verified_email":"reader@example.com"}
+    assert submit(app,"activity",reply,reader)[0]==202
+    assert submit(app,"activity",reply,reader)[0]==429
+    app.sql("DELETE FROM request_limits WHERE scope='comments'")
+    assert submit(app,"activity",reply|{"verified_email":"another@example.com"},reader)[0]==403
+    queued=app.json("/api/v1/admin/comments")[2]["items"]
+    rid=queued[0]["id"]
+    assert queued[0]["email_verified"] and queued[0]["author_name"]=="reader"
+    assert app.json(f"/api/v1/admin/comments/{rid}","PUT",{"status":"approved"})[0]==204
+    thread=app.json(f"/api/v1/posts/activity/comments?thread={cid}")[2]["items"]
+    assert [c["id"] for c in thread]==[cid,rid] and thread[1]["quotes"][0]["target_id"]==cid
+    assert app.json(f"/api/v1/admin/comments/{cid}","PUT",{"status":"spam"})[0]==204
+    public=app.json(f"/api/v1/posts/activity/comments?thread={cid}&focus={rid}")[2]["items"]
+    assert [c["id"] for c in public]==[rid] and all(v is None for v in public[0]["quotes"][0].values())
+    assert app.json("/api/v1/admin/posts","POST",article|{"slug":"other-discussion"})[0] == 201
+    def seed(slug):
+        return app.sql(f"""INSERT INTO comments(id,post_id,guest_name,body_md,status)
+            SELECT gen_random_uuid(),id,'访客','另一个话题','approved' FROM posts
+            WHERE slug='{slug}' RETURNING id""").splitlines()[0]
+    other = seed("other-discussion")
+    second_thread = seed("activity")
+    app.sql("DELETE FROM request_limits WHERE scope='comments'")
+    assert submit(app,"activity",reply|{"quote_ids":[other]},reader)[0] == 422
+    assert submit(app,"activity",reply|{"quote_ids":[rid,second_thread]},reader)[0] == 202
+    multi = app.json("/api/v1/admin/comments")[2]["items"][0]
+    assert multi["thread_id"] == cid
+    assert [q["target_id"] for q in multi["quotes"]] == [rid,second_thread]
+    assert app.json(f"/api/v1/admin/comments/{multi['id']}","PUT",{"status":"approved"})[0] == 204
+    assert len(app.json(f"/api/v1/posts/activity/comments?thread={second_thread}")[2]["items"]) == 1
+    app.sql(f"UPDATE comments SET avatar_bytes=decode('52494646','hex') WHERE id='{multi['id']}'")
+    assert app.request(f"/api/v1/comments/{multi['id']}/avatar")[0] == 200
+    assert app.json(f"/api/v1/admin/comments/{multi['id']}","PUT",{"status":"spam"})[0] == 204
+    assert app.request(f"/api/v1/comments/{multi['id']}/avatar")[0] == 404
+    # Keep this DB/worker test independent of public avatar providers.
+    app.sql("UPDATE outbox SET processed_at=now() WHERE topic='comment.avatar'")
+    print("PASS 评论先审后发、访客单次核销、同邮箱绿勾隔离、引用撤审、CSRF 和共享限流")
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
         results=list(pool.map(lambda _:app.json(f"/api/v1/posts/{pid}/view","POST",{})[0],range(24)))
     assert results==[204]*24,results
@@ -37,9 +75,9 @@ with App() as app:
     assert app.json(f"/api/v1/posts/{pid}/stats")[2]["like_count"]==0
     app.sql("UPDATE post_stats SET view_count=999,like_count=999")
     output=subprocess.check_output([str(ROOT/"target/debug/sloray"),"rebuild-stats"],env=app.env,text=True)
-    assert "1" in output and app.json(f"/api/v1/posts/{pid}/stats")[2]["view_count"]==1
+    assert "2" in output and app.json(f"/api/v1/posts/{pid}/stats")[2]["view_count"]==1
     print("PASS 24 次并发浏览仅计一次，重复点赞/取消幂等，计数可从权威记录重建")
-    app.sql("UPDATE posts SET status='scheduled',published_at=now()-interval '1 second'")
+    app.sql("UPDATE posts SET status='scheduled',published_at=now()-interval '1 second' WHERE slug='activity'")
     assert app.json("/api/v1/posts/activity",cookie=False)[0]==404
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
         list(pool.map(lambda _:subprocess.check_call([str(ROOT/"target/debug/sloray"),"worker","--once"],env=app.env),range(2)))

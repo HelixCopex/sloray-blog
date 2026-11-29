@@ -22,7 +22,7 @@ class UiAccessibility extends Accessibility {
           }
           return;
         }
-        const search = kind !== 'comment';
+        const search = !kind.startsWith('comment');
         await Promise.all([customElements.whenDefined('site-dock'), customElements.whenDefined(search ? 'dock-search' : 'action-dialogs')]);
         document.querySelector(search ? '[data-search-open]' : '[data-comment-open]')?.click();
         if (kind === 'find') {
@@ -47,16 +47,19 @@ class UiAccessibility extends Accessibility {
           await new Promise(resolve => setTimeout(resolve, 50));
           continue;
         }
-        const node=document.querySelector(kind !== 'comment' ? '#dock-search-form' : '[data-comment-dialog]');
-        const phase=kind !== 'comment' ? node?.dataset.searchPhase : node?.dataset.dialogPhase;
+        const comment = kind.startsWith('comment');
+        const node=document.querySelector(comment ? '[data-comment-dialog]' : '#dock-search-form');
+        const phase=comment ? node?.dataset.dialogPhase : node?.dataset.searchPhase;
         const matches = kind === 'find' ? CSS.highlights?.get('dock-search-match')?.size : undefined;
         const ready = kind !== 'find' || (node?.dataset.scope === 'page' && Number(matches) > 0);
-        if (node?.checkVisibility() && phase === 'open' && ready) return {kind,phase,visible:true,modal:!!document.querySelector('dialog:modal'),matches};
+        const composerReady = kind === 'comment' ? node?.querySelector('[data-captcha] [role=checkbox]')?.checkVisibility() :
+          kind === 'comment-reader' ? node?.querySelector('#verified-email:enabled')?.checkVisibility() : true;
+        if (node?.checkVisibility() && phase === 'open' && ready && composerReady) return {kind,phase,visible:true,modal:!!document.querySelector('dialog:modal'),matches};
         await new Promise(resolve=>setTimeout(resolve,50));
       }
       throw new Error(`Lighthouse 未能打开 ${kind}，不得使用普通正文评分替代展开状态`);
     }, {args:[process.env.SLORAY_LIGHTHOUSE_UI_STATE],useIsolation:false});
-    if (state.modal !== (state.kind === 'comment' || state.kind.endsWith('lightbox'))) throw new Error('UI 模态状态与预期不符');
+    if (state.modal !== (state.kind.startsWith('comment') || state.kind.endsWith('lightbox'))) throw new Error('UI 模态状态与预期不符');
     await fs.writeFile(process.env.SLORAY_LIGHTHOUSE_UI_STATE_OUTPUT, JSON.stringify(state,null,2)+'\n');
     return super.getArtifact(context);
   }

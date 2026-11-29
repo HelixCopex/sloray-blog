@@ -22,8 +22,9 @@ pub async fn tick(db: &DatabaseConnection, config: &Config) -> Result<u64> {
     let mut completed = 0;
     for _ in 0..20 {
         let txn = db.begin().await?;
-        let Some(job)=query::one::<Job,_>(&txn,"SELECT id,topic,payload,attempts FROM outbox WHERE processed_at IS NULL AND available_at<=now() AND topic IN ('media.generate','media.delete','cdn.purge') ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED",vec![]).await? else {break};
+        let Some(job)=query::one::<Job,_>(&txn,"SELECT id,topic,payload,attempts FROM outbox WHERE processed_at IS NULL AND available_at<=now() AND topic IN ('media.generate','media.delete','cdn.purge','comment.avatar') ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED",vec![]).await? else {break};
         let result = match job.topic.as_str() {
+            "comment.avatar" => crate::avatars::fetch(&txn, identifier(&job.payload)?).await,
             "media.generate" => generate(&txn, config, &job.payload).await,
             "media.delete" => delete(config, &job.payload).await,
             "cdn.purge" => purge(config, &job.payload).await,

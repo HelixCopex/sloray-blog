@@ -122,11 +122,14 @@ try {
   check(await page.locator('link[rel=canonical]').getAttribute('href') === 'http://localhost:4321/posts/browser-seed', 'runtime canonical');
   check(await page.locator('script[type="application/ld+json"]').count() === 1, 'JSON-LD missing');
   await page.getByRole('button', {name:'评论',exact:true}).click();
-  await page.locator('#guest-name').fill('浏览器读者');
+  await context.addCookies([{name:'sloray_reader',value:process.env.SLORAY_TEST_COMMENT_READER,url:origin,httpOnly:true,sameSite:'Lax'}]);
+  await page.getByRole('button', {name:'关闭评论',exact:true}).click();
+  await page.getByRole('button', {name:'评论',exact:true}).click();
+  await page.locator('#verified-email').selectOption('reader@example.com');
   await page.locator('#comment-body').fill('浏览器提交的评论');
   await page.getByRole('button', {name:'提交评论',exact:true}).click();
   await page.getByText('评论已提交，审核通过后显示。', {exact:true}).waitFor();
-  await page.getByRole('button', {name:'关闭评论',exact:true}).click();
+  await page.locator('[data-comment-dialog]').waitFor({state:'hidden'});
   await page.goBack();
   await page.getByRole('link', { name:'浏览器测试文章', exact:true }).waitFor();
   await page.goForward();

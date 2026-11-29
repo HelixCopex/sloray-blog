@@ -43,6 +43,7 @@ members = [
     "crates/config",
     "crates/store",
     "crates/auth",
+    "crates/captcha",
     "crates/setup",
     "crates/web",
     "crates/content",
@@ -67,6 +68,7 @@ sloray-config = { path = "crates/config", version = "0.1.0" }
 sloray-store = { path = "crates/store", version = "0.1.0" }
 sloray-auth = { path = "crates/auth", version = "0.1.0" }
 sloray-setup = { path = "crates/setup", version = "0.1.0" }
+sloray-captcha = { path = "crates/captcha", version = "0.1.0" }
 sloray-content = { path = "crates/content", version = "0.1.0" }
 sloray-media = { path = "crates/media", version = "0.1.0" }
 sloray-web = { path = "crates/web", version = "0.1.0" }

@@ -19,7 +19,7 @@
 | [0012](0012-setup-wizard-and-single-binary.md) | Web 安装向导 + 单一二进制 + 内置 systemd 单元 | 已接受 |
 | [0013](0013-nginx-reverse-proxy.md) | 目标部署使用 Nginx，同源分流与被动故障切换 | 已接受 |
 | [0014](0014-content-contract-and-ssr-build.md) | 内容业务边界、接口契约、SSR 依赖打包与缓存重验证 | 已接受 |
-| [0015](0015-background-work-and-shared-limits.md) | 数据库共享限流与单二进制后台任务 | 已接受 |
+| [0015](0015-background-work-and-shared-limits.md) | 数据库共享限流与单二进制后台任务 | 评论展示由 ADR-0055 取代 |
 | [0016](0016-search-extension-fallback.md) | 中文扩展探测与应用分词兜底 | 已接受 |
 | [0017](0017-media-pipeline.md) | 媒体流水线与可恢复对象操作 | 已接受 |
 | [0018](0018-private-and-public-media-buckets.md) | 原图与公开派生图使用不同 bucket | 已接受 |
@@ -29,7 +29,7 @@
 | [0021](0021-responsive-dock-and-home-composition.md) | 响应式 Dock、可编排首页群岛与数据库站点标识 | 已接受 |
 | [0022](0022-icon-dock-following-toc-and-background.md) | 纯图标 Dock、响应式随动目录与可配置背景 | 已接受 |
 
-| [0023](0023-contextual-dock-and-action-dialogs.md) | 页面上下文 Dock、动作弹窗与持久切页 | 已接受 |
+| [0023](0023-contextual-dock-and-action-dialogs.md) | 页面上下文 Dock、动作弹窗与持久切页 | 评论引用交互由 ADR-0055 取代 |
 | [0024](0024-material-motion-and-content-image-dimensions.md) | MD3 滑移淡入淡出、Dock 新动作与正文图片尺寸/聚焦加载 | 已接受 |
 | [0025](0025-persistent-admin-chrome-and-operation-toasts.md) | 后台持久 Tab、固定快照比例、图片保存退路与统一 Toast | 已接受 |
 | [0026](0026-sequential-live-content-motion.md) | 正文串行退出/进入、跳过快照与过渡中间帧验证 | 已接受 |
@@ -61,6 +61,8 @@
 | [0052](0052-explicit-lightbox-gestures.md) | 灯箱的缩放与平移由访客显式开启 | 已接受 |
 | [0053](0053-mermaid-placeholder-dimensions.md) | 从 Mermaid 成图计算占位尺寸 | 已接受 |
 | [0054](0054-browser-rendered-media-and-galleries.md) | 摄影成品直传与 Markdown 相册 | 已接受 |
+| [0055](0055-comment-threads-and-email-proof.md) | 引用讨论串、受限 Markdown 与邮箱所有权标记 | 已接受 |
+| [0056](0056-native-comment-captcha.md) | Axum 内验证 FCaptcha 评论复选框 | 已接受 |
 
 配套文档：[deployment.md](../deployment.md)（部署手册）、
 [search.md](../search.md)（检索设计）、[media.md](../media.md)（媒体设计）。

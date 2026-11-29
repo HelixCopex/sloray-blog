@@ -1,4 +1,5 @@
-import { clientWrite } from './api';
+import { ApiRequestError } from './api';
+import { commentComposer } from './comment-composer';
 import type { DockContext } from './dock-context';
 import { notify } from './toast';
 import { bindDialogMotion } from './dialog-motion';
@@ -13,25 +14,30 @@ class ActionDialogs extends HTMLElement {
     const openComment = (origin = document.querySelector<HTMLElement>('[data-comment-open]') ?? undefined) => motion.open(origin);
     const form = comment.querySelector<HTMLFormElement>('form')!;
     const text = form.elements.namedItem('body_md') as HTMLTextAreaElement;
-    const parent = form.elements.namedItem('parent_id') as HTMLSelectElement;
+    const composer = commentComposer(form, signal);
     const nickname = form.elements.namedItem('guest_name') as HTMLInputElement;
-    let baseline = JSON.stringify([...new FormData(form)]), submitting = false;
+    let baseline = composer.snapshot(), submitting = false;
     const closeComment = () => { if (!submitting) motion.close(); };
-    const dirty = () => JSON.stringify([...new FormData(form)]) !== baseline;
+    const dirty = () => composer.snapshot() !== baseline;
     const dockContext = (): DockContext => JSON.parse(document.querySelector<HTMLElement>('site-dock')?.dataset.context ?? '{"kind":"other"}');
     const approve = () => !submitting && (!dirty() || confirm('有尚未提交的评论，确定放弃并离开？'));
     document.addEventListener('click', event => {
-      const button = (event.target as Element).closest<HTMLElement>('[data-comment-open]'); if (!button) return;
+      const button = (event.target as Element).closest<HTMLElement>('[data-comment-open], [data-quote]'); if (!button) return;
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
       event.preventDefault();
       if (dockContext().kind === 'post') {
-        if (parent.options.length === 1) {
-          const entries = JSON.parse(document.querySelector('[data-comment-parents]')?.textContent ?? '[]') as { id: string; label: string }[];
-          entries.forEach(entry => parent.add(new Option(entry.label, entry.id)));
-        }
-        openComment(button); (nickname.value ? text : nickname).focus();
+        if (button.dataset.quote) composer.add(button.dataset.quote);
+        openComment(button);
+        void composer.activate();
+        (button.dataset.quote || nickname.value || nickname.disabled ? text : nickname).focus();
       }
     }, { capture: true, signal });
+    if (dockContext().kind === 'post' && composer.restore()) {
+      if (location.hash === '#comment-auth-incomplete') notify('未取得已验证邮箱，可重试或以访客身份提交。','error');
+      openComment();
+      void composer.activate();
+    }
+    comment.addEventListener('close', composer.destroyWidget, {signal});
     this.addEventListener('click', event => {
       const close = (event.target as Element).closest('[data-close-dialog]');
       if (close) closeComment();
@@ -55,30 +61,45 @@ class ActionDialogs extends HTMLElement {
       if (!approve()) {
         event.preventDefault(); restoring = true; history.go(historyIndex - next);
         openComment();
-      } else { historyIndex = next; baseline = JSON.stringify([...new FormData(form)]); }
+      } else { historyIndex = next; baseline = composer.snapshot(); }
     }, { signal });
     document.addEventListener('click', event => {
       const link = (event.target as Element).closest<HTMLAnchorElement>('a[href]');
       if (!link || link.hasAttribute('data-search-open') || link.target === '_blank' || link.hasAttribute('download') || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       if (new URL(link.href).pathname === location.pathname && new URL(link.href).search === location.search) return;
       if (!approve()) { event.preventDefault(); event.stopImmediatePropagation(); openComment(); }
-      else baseline = JSON.stringify([...new FormData(form)]);
+      else baseline = composer.snapshot();
     }, { capture: true, signal });
-    window.addEventListener('beforeunload', event => { if (dirty() || submitting) { openComment(); event.preventDefault(); } }, { signal });
+    window.addEventListener('beforeunload', event => { if (!composer.redirecting() && (dirty() || submitting)) { openComment(); event.preventDefault(); } }, { signal });
     document.addEventListener('sloray:before-search-navigation', event => {
       if (!approve()) { event.preventDefault(); openComment(); return; }
-      baseline = JSON.stringify([...new FormData(form)]);
+      baseline = composer.snapshot();
     }, { signal });
     form.addEventListener('submit', async event => {
       event.preventDefault(); const context = dockContext(); if (submitting || context.kind !== 'post' || !context.slug) return;
       const submit = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
-      const controls = [...form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input,select,textarea')];
-      const data = new FormData(form); submitting = true; submit.disabled = true; controls.forEach(control => control.disabled = true);
+      submitting = true;
+      submit.disabled = true;
+      form.inert = true;
       try {
-        await clientWrite(`/posts/${encodeURIComponent(context.slug)}/comments`, 'POST', { guest_name: data.get('guest_name'), body_md: data.get('body_md'), parent_id: data.get('parent_id') || null, website: data.get('website') });
-        form.reset(); controls.forEach(control => control.disabled = false); baseline = JSON.stringify([...new FormData(form)]); notify('评论已提交，审核通过后显示。', 'success');
-      } catch (error) { notify(String(error), 'error'); }
-      finally { submitting = false; submit.disabled = false; controls.forEach(control => control.disabled = false); }
+        await composer.submit(context.slug);
+        composer.reset();
+        baseline = composer.snapshot();
+        notify('评论已提交，审核通过后显示。', 'success');
+        motion.close();
+      } catch (error) {
+        if (error instanceof ApiRequestError && error.status === 401) {
+          await composer.activate();
+          notify('读者会话已过期，草稿已保留。请重新验证邮箱，或填写访客信息。', 'error');
+        } else {
+          composer.retry();
+          notify(String(error), 'error');
+        }
+      } finally {
+        submitting = false;
+        form.inert = false;
+        submit.disabled = false;
+      }
     }, { signal });
   }
   disconnectedCallback() { this.controller?.abort(); this.disposeMotion?.(); }

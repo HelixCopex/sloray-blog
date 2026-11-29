@@ -1,0 +1,186 @@
+//! FCaptcha v1 comment widget protocol. The database is the issuance authority.
+#![forbid(unsafe_code)]
+
+mod scoring;
+mod state;
+use chrono::Utc;
+use sea_orm::{
+    ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend, DbErr, Statement,
+    TransactionTrait,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+pub const SITE_KEY: &str = "sloray-comments";
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Challenge {
+    protocol_version: u8,
+    challenge_id: Uuid,
+    prefix: String,
+    nonce: Uuid,
+    difficulty: usize,
+    min_age_ms: i64,
+    expires_at: i64,
+}
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Submission {
+    pub site_key: String,
+    signals_json: String,
+    pow_solution: Proof,
+    pow_timing: Option<Timing>,
+}
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Proof {
+    challenge_id: Uuid,
+    nonce: u64,
+    hash: String,
+    signals_hash: String,
+}
+#[derive(Deserialize, ToSchema)]
+pub struct Timing {
+    pub duration: f64,
+    pub iterations: u64,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct Verdict {
+    success: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    token: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<&'static str>,
+}
+
+fn sql(text: &str, values: Vec<sea_orm::Value>) -> Statement {
+    Statement::from_sql_and_values(DbBackend::Postgres, text, values)
+}
+
+pub async fn issue(
+    db: &DatabaseConnection,
+    subject: &[u8],
+    origin: &str,
+) -> Result<Challenge, DbErr> {
+    let id = Uuid::new_v4();
+    let nonce = Uuid::new_v4();
+    let now = Utc::now().timestamp_millis();
+    let (difficulty, min_age_ms) = state::cost(db, subject, origin).await?;
+    let prefix = format!("{id}:{now}:{difficulty}");
+    db.execute_raw(sql(
+        "INSERT INTO comment_challenges(id,nonce,prefix,subject,origin,difficulty,min_age_ms,expires_at)
+         VALUES($1,$2,$3,$4,$5,$6,$7,now()+interval '5 minutes')",
+        vec![id.into(),nonce.into(),prefix.clone().into(),subject.to_owned().into(),origin.to_owned().into(),(difficulty as i16).into(),min_age_ms.into()],
+    )).await?;
+    Ok(Challenge {
+        protocol_version: 1,
+        challenge_id: id,
+        prefix,
+        nonce,
+        difficulty,
+        min_age_ms,
+        expires_at: now + 300_000,
+    })
+}
+
+pub async fn verify(
+    db: &DatabaseConnection,
+    subject: &[u8],
+    origin: &str,
+    ua: &str,
+    body: Submission,
+) -> Result<Verdict, DbErr> {
+    let fail = |reason| Verdict {
+        success: false,
+        token: None,
+        reason: Some(reason),
+    };
+    let proof = body.pow_solution;
+    if body.site_key != SITE_KEY
+        || hex::encode(Sha256::digest(body.signals_json.as_bytes())) != proof.signals_hash
+    {
+        return Ok(fail("pow_not_satisfied"));
+    }
+    let Ok(signals) = serde_json::from_str::<Value>(&body.signals_json) else {
+        return Ok(fail("invalid_request"));
+    };
+    if !["behavioral", "environmental", "meta"]
+        .iter()
+        .all(|key| signals[key].is_object())
+    {
+        return Ok(fail("invalid_request"));
+    }
+    let txn = db.begin().await?;
+    let row = txn.query_one_raw(sql(
+        "UPDATE comment_challenges SET consumed_at=now() WHERE id=$1 AND subject=$2 AND origin=$3
+         AND consumed_at IS NULL AND expires_at>now() AND issued_at<=clock_timestamp()-min_age_ms*interval '1 millisecond'
+         RETURNING nonce,prefix,difficulty",
+        vec![proof.challenge_id.into(),subject.to_owned().into(),origin.to_owned().into()],
+    )).await?;
+    let Some(row) = row else {
+        return Ok(fail("pow_not_satisfied"));
+    };
+    let nonce: Uuid = row.try_get("", "nonce")?;
+    let prefix: String = row.try_get("", "prefix")?;
+    let hash = hex::encode(Sha256::digest(format!(
+        "{prefix}:{}:{}",
+        proof.signals_hash, proof.nonce
+    )));
+    let difficulty: i16 = row.try_get("", "difficulty")?;
+    if hash != proof.hash
+        || !hash.starts_with(&"0".repeat(difficulty as usize))
+        || signals
+            .pointer("/meta/challengeNonce")
+            .and_then(Value::as_str)
+            != Some(nonce.to_string().as_str())
+    {
+        return Ok(fail("pow_not_satisfied"));
+    }
+    let score = scoring::score(&signals, ua, body.pow_timing.as_ref());
+    let device_allowed = state::record(&txn, proof.challenge_id, &signals, subject, score).await?;
+    if !device_allowed || score >= 0.5 {
+        txn.commit().await?;
+        return Ok(fail("verification_failed"));
+    }
+    let token = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+    txn.execute_raw(sql(
+        "INSERT INTO comment_tickets(digest,subject,origin,expires_at)
+         VALUES($1,$2,$3,now()+interval '5 minutes')",
+        vec![
+            Sha256::digest(token.as_bytes()).to_vec().into(),
+            subject.to_vec().into(),
+            origin.to_owned().into(),
+        ],
+    ))
+    .await?;
+    txn.commit().await?;
+    Ok(Verdict {
+        success: true,
+        token: Some(token),
+        reason: None,
+    })
+}
+
+pub async fn redeem(
+    txn: &DatabaseTransaction,
+    token: &str,
+    subject: &[u8],
+    origin: &str,
+) -> Result<bool, DbErr> {
+    if token.len() != 64 {
+        return Ok(false);
+    }
+    let result = txn.execute_raw(sql(
+        "DELETE FROM comment_tickets WHERE digest=$1 AND subject=$2 AND origin=$3 AND expires_at>now()",
+        vec![
+            Sha256::digest(token.as_bytes()).to_vec().into(),
+            subject.to_vec().into(), origin.to_owned().into(),
+        ],
+    )).await?;
+    Ok(result.rows_affected() == 1)
+}

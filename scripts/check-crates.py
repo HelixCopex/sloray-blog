@@ -10,10 +10,11 @@ ALLOWED = {
     "sloray-content": {"sloray-store"},
     "sloray-config": set(),
     "sloray-store": {"sloray-config"},
+    "sloray-captcha": set(),
     "sloray-auth": {"sloray-store"},
     "sloray-setup": {"sloray-config", "sloray-auth", "sloray-migration"},
     "sloray-migration": set(),
-    "sloray-web": {"sloray-config", "sloray-store", "sloray-auth", "sloray-setup", "sloray-migration", "sloray-content", "sloray-media"},
+    "sloray-web": {"sloray-captcha", "sloray-config", "sloray-store", "sloray-auth", "sloray-setup", "sloray-migration", "sloray-content", "sloray-media"},
 }
 
 

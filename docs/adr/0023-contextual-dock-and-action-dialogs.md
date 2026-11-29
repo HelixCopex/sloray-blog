@@ -2,6 +2,7 @@
 
 - 状态：已接受
 - 动效部分 Superseded by ADR-0024；页面上下文 Dock 和动作弹窗决策继续适用。
+- 回复对象交互部分 Superseded by [ADR-0055](0055-comment-threads-and-email-proof.md)。
 - 日期：2026-10-10
 - 取代 ADR-0021 的独立品牌首页入口和阅读工具；扩展 ADR-0022 的图标导航。
 

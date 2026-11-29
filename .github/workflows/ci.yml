@@ -163,13 +163,28 @@ jobs:
           python3 scripts/smoke-search.py
           python3 scripts/smoke-media.py
           python3 scripts/smoke-backup.py
+      - name: 获取固定版本的 FCaptcha 对照样本
+        uses: actions/checkout@v4
+        with:
+          repository: WebDecoy/FCaptcha
+          ref: a6f4ac33c4eb7f0b149810344d8cafa0455e3dd3
+          path: .fcaptcha-reference
+          persist-credentials: false
+      - name: 评论验证码上游评分和双实例协议
+        env:
+          SLORAY_TEST_DATABASE_URL: postgres://sloray:sloray@localhost:5432/sloray
+        run: |
+          node scripts/check-comment-scoring.mjs .fcaptcha-reference
+          python3 scripts/smoke-comment-captcha.py .fcaptcha-reference
       - name: 安装浏览器
         working-directory: web
         run: pnpm exec playwright install --with-deps chromium
       - name: 浏览器交互与无障碍审计
         env:
           SLORAY_TEST_DATABASE_URL: postgres://sloray:sloray@localhost:5432/sloray
-        run: python3 scripts/smoke-browser.py
+        run: |
+          python3 scripts/smoke-browser.py
+          SLORAY_TEST_DISCUSSION=only python3 scripts/smoke-browser.py
 
   web:
     name: Astro（check / build）

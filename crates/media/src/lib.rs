@@ -1,6 +1,7 @@
 //! 媒体业务与后台对象操作，不依赖 HTTP。
 #![forbid(unsafe_code)]
 
+pub mod avatars;
 pub mod dto;
 pub mod gc;
 pub mod manifests;

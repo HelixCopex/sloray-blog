@@ -13,6 +13,7 @@ use uuid::Uuid;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/posts/{slug}/comments", get(list).post(create))
+        .route("/api/v1/comments/{id}/avatar", get(avatar))
         .route("/api/v1/posts/{id}/stats", get(get_stats))
         .route("/api/v1/posts/{id}/view", axum::routing::post(view))
         .route(
@@ -25,6 +26,8 @@ pub fn router() -> Router<AppState> {
 
 #[derive(Deserialize)]
 pub struct PageQuery {
+    thread: Option<Uuid>,
+    focus: Option<Uuid>,
     cursor: Option<String>,
     #[serde(default = "default_limit")]
     limit: u32,
@@ -38,17 +41,26 @@ fn default_status() -> String {
     "pending".into()
 }
 
-#[utoipa::path(operation_id="activity_list", get,path="/api/v1/posts/{slug}/comments",params(("slug"=String,Path),("cursor"=Option<String>,Query),("limit"=Option<u32>,Query)),responses((status=200,body=CommentPage)))]
+#[utoipa::path(operation_id="activity_list", get,path="/api/v1/posts/{slug}/comments",params(("slug"=String,Path),("thread"=Option<Uuid>,Query),("focus"=Option<Uuid>,Query),("cursor"=Option<String>,Query),("limit"=Option<u32>,Query)),responses((status=200,body=CommentPage)))]
 pub async fn list(
     State(state): State<AppState>,
     Path(slug): Path<String>,
     Query(q): Query<PageQuery>,
 ) -> Result<Json<CommentPage>> {
     Ok(Json(
-        comments::list(&state.db().await?, &slug, q.cursor.as_deref(), q.limit).await?,
+        comments::list(
+            &state.db().await?,
+            &slug,
+            q.thread,
+            q.focus,
+            q.cursor.as_deref(),
+            q.limit,
+        )
+        .await?,
     ))
 }
 
+/// Submit a guest comment with a captcha ticket, or use the reader session cookie and one of its verified email addresses.
 #[utoipa::path(operation_id="activity_create", post,path="/api/v1/posts/{slug}/comments",params(("slug"=String,Path)),request_body=WriteComment,responses((status=202),(status=403),(status=429)))]
 pub async fn create(
     State(state): State<AppState>,
@@ -58,9 +70,66 @@ pub async fn create(
     Json(input): Json<WriteComment>,
 ) -> Result<StatusCode> {
     session::verify_csrf(&headers)?;
-    let user = session::optional_user(&state, &headers).await?;
-    comments::create(&state.db().await?, &slug, user, hash.0, input).await?;
+    use crate::AppError;
+    use sea_orm::TransactionTrait;
+    use sloray_auth::readers;
+    if !input.website.is_empty() {
+        return Ok(StatusCode::ACCEPTED);
+    }
+    let db = state.db().await?;
+    let user_id = session::optional_user(&state, &headers).await?;
+    let txn = db.begin().await?;
+    let author = if let Some(selected) = &input.verified_email {
+        let token = sloray_auth::read_cookie(&headers, readers::READER_COOKIE)
+            .ok_or(AppError::Unauthorized)?;
+        let reader = readers::current(&txn, &token)
+            .await?
+            .ok_or(AppError::Unauthorized)?;
+        let mailbox = reader
+            .verified_mailbox(selected)
+            .ok_or(AppError::Forbidden)?;
+        comments::Byline {
+            user_id: None,
+            name: reader.login,
+            email_hash: mailbox.digest,
+            qq_number: mailbox.qq_number,
+            github_id: Some(reader.github_id),
+            verified_at: Some(reader.verified_at),
+        }
+    } else {
+        let mailbox = input
+            .guest_email
+            .as_deref()
+            .and_then(readers::Mailbox::guest)
+            .ok_or_else(|| AppError::Validation("请填写有效邮箱".into()))?;
+        let origin = super::captcha::origin(&state, &headers).await?;
+        let token = input.captcha_token.as_deref().unwrap_or("");
+        if !sloray_captcha::redeem(&txn, token, &hash.0, &origin).await? {
+            return Err(AppError::Validation("请重新完成人机验证".into()));
+        }
+        comments::Byline {
+            user_id,
+            name: input.guest_name.clone(),
+            email_hash: mailbox.digest,
+            qq_number: mailbox.qq_number,
+            github_id: None,
+            verified_at: None,
+        }
+    };
+    comments::create(&txn, &slug, author, hash.0, input).await?;
+    txn.commit().await?;
     Ok(StatusCode::ACCEPTED)
+}
+
+#[utoipa::path(get,path="/api/v1/comments/{id}/avatar",params(("id"=Uuid,Path)),responses((status=200,content_type="image/webp"),(status=404)))]
+pub async fn avatar(
+    State(s): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Result<impl axum::response::IntoResponse> {
+    let bytes = sloray_media::avatars::public(&s.db().await?, id)
+        .await?
+        .ok_or(crate::AppError::NotFound)?;
+    Ok(([(axum::http::header::CONTENT_TYPE, "image/webp")], bytes))
 }
 
 #[utoipa::path(operation_id="activity_queue", get,path="/api/v1/admin/comments",params(("status"=Option<String>,Query),("cursor"=Option<String>,Query),("limit"=Option<u32>,Query)),responses((status=200,body=CommentPage),(status=401)))]

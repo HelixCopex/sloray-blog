@@ -19,6 +19,7 @@ import urllib.parse
 import urllib.request
 import zlib
 
+from comment_fixtures import reader_session
 from smoke_support import App, ROOT, port
 
 objects_spec = importlib.util.spec_from_file_location("fake_objects", ROOT / "scripts/fake-objects.py")
@@ -27,7 +28,8 @@ objects_spec.loader.exec_module(objects_module)
 
 
 @contextlib.contextmanager
-def proxy(app, web_port, *, admin=False, setup_port=None):
+def proxy(app, web_port, *, admin=False, setup_port=None, comment_state=None):
+    reader = reader_session(app) if comment_state == 'comment-reader-open' else None
     class Proxy(http.server.BaseHTTPRequestHandler):
         def log_message(self, *_args):
             pass
@@ -38,10 +40,12 @@ def proxy(app, web_port, *, admin=False, setup_port=None):
             target = (setup_port or app.api_port) if native else web_port
             conn = http.client.HTTPConnection("127.0.0.1", target, timeout=30)
             headers = {k: v for k, v in self.headers.items() if k.lower() not in ("connection", "accept-encoding")}
-            # Only the isolated admin origin authenticates requests, including server islands.
+            # Isolated audit origins supply only the identity required for their UI state.
             # Keep credentials out of CLI arguments and Lighthouse configuration/reports.
             if admin:
                 headers["Cookie"] = app.cookie
+            elif reader and path.startswith("/api/v1/comment-auth/"):
+                headers["Cookie"] = "sloray_reader=" + reader
             body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
             try:
                 conn.request(self.command, self.path, body, headers)
@@ -65,9 +69,17 @@ def proxy(app, web_port, *, admin=False, setup_port=None):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Proxy)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
+    config_path = app.root / 'config.json'
+    previous = config_path.read_text() if comment_state == 'comment-open' else None
     try:
+        if previous:
+            origin = f"http://127.0.0.1:{server.server_port}"
+            config_path.write_text(json.dumps(json.loads(previous) | {'public_site_url':origin}))
+            app.wait(lambda: app.json('/api/v1/site', cookie=False)[2].get('public_site_url') == origin)
         yield server.server_port
     finally:
+        if previous:
+            config_path.write_text(previous)
         server.shutdown()
         server.server_close()
         thread.join()
@@ -167,17 +179,18 @@ def seed(app, objects, theme_file=None):
     if theme_file:
         assert app.json("/api/v1/admin/themes/active", "PUT", {
             "theme_id": theme["id"], "theme_version": theme["version"], "version": 1})[0] == 200
-    assert app.json("/api/v1/posts/lighthouse-sample/comments", "POST", {
-        "guest_name": "读者", "body_md": "感谢这份观测记录。"})[0] == 202
+    thread = app.sql("INSERT INTO comments(id,post_id,guest_name,body_md,status) SELECT gen_random_uuid(),id,'读者','感谢这份观测记录。','approved' FROM posts WHERE slug='lighthouse-sample' RETURNING id").splitlines()[0]
     # Rebuild derived search data through the normal worker, never write a second authority.
     subprocess.run([str(ROOT / "target/debug/sloray"), "worker", "--once"], env=app.env,
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return [
         ("home", "/", "河岸观测手记", False, 200),
         ("article", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
+        ("comment-thread", f"/posts/lighthouse-sample?thread={thread}", "感谢这份观测记录", False, 200),
         ("search-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
         ("find-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
         ("comment-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
+        ("comment-reader-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
         ("image-lightbox-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
         ("gallery", "/posts/lighthouse-gallery", 'class="article-gallery"', False, 200),
         ("gallery-lightbox-open", "/posts/lighthouse-gallery", 'class="article-gallery"', False, 200),
@@ -257,7 +270,7 @@ def main():
                 for run in range(1, args.runs + 1):
                     prefix = args.output / f"{profile}-{name}-{run}"
                     with cold_web(app, args.dist.resolve(), prefix.with_suffix(".server.log")) as web_port:
-                        with proxy(app, web_port, admin=admin, setup_port=setup_port if name == "setup" else None) as public_port:
+                        with proxy(app, web_port, admin=admin, comment_state=name, setup_port=setup_port if name == "setup" else None) as public_port:
                             encoded = urllib.parse.quote(path, safe="/%?=&+")
                             url = f"http://127.0.0.1:{public_port}{encoded}"
                             # Lighthouse rejects error documents without assigning scores. Keep the
@@ -278,7 +291,7 @@ def main():
                                 "--chrome-flags=--headless --disable-dev-shm-usage", "--quiet",
                                 "--only-categories=performance,accessibility,best-practices,seo",
                                 "--output=json", "--output=html", f"--output-path={prefix}"]
-                            ui_state = name.removesuffix("-open") if name in ("search-open", "find-open", "comment-open",
+                            ui_state = name.removesuffix("-open") if name in ("search-open", "find-open", "comment-open", "comment-reader-open",
                                 "image-lightbox-open", "gallery-lightbox-open", "gallery-info-lightbox-open") else None
                             if ui_state:
                                 command.append(f"--config-path={ROOT / 'scripts/lighthouse-ui-state.mjs'}")
@@ -309,7 +322,7 @@ def main():
                             if ui_state:
                                 state = json.loads(prefix.with_suffix(".state.json").read_text())
                                 expected = {"kind": ui_state, "phase": "open", "visible": True,
-                                            "modal": ui_state == "comment" or ui_state.endswith("lightbox")}
+                                            "modal": ui_state.startswith("comment") or ui_state.endswith("lightbox")}
                                 if ui_state == "find":
                                     assert state.get("matches", 0) > 0, state
                                     expected["matches"] = state["matches"]

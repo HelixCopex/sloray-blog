@@ -8,11 +8,29 @@ use uuid::Uuid;
 pub struct Comment {
     pub id: Uuid,
     pub post_id: Uuid,
+    /// Legacy response field. Flat discussions always return null.
     pub parent_id: Option<Uuid>,
+    pub thread_id: Uuid,
+    pub body_format: String,
+    /// GitHub verified the selected address for this specific comment.
+    pub email_verified: bool,
+    pub has_avatar: bool,
+    #[sea_orm(skip)]
+    pub quotes: Vec<CommentQuote>,
     pub author_name: String,
     pub body_md: String,
     pub status: String,
     pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Serialize, ToSchema, FromQueryResult)]
+pub struct CommentQuote {
+    #[serde(skip)]
+    pub comment_id: Uuid,
+    pub target_id: Option<Uuid>,
+    pub thread_id: Option<Uuid>,
+    pub author_name: Option<String>,
+    pub excerpt: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -23,9 +41,19 @@ pub struct CommentPage {
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct WriteComment {
+    /// Required for guest submissions. Authenticated readers use their GitHub login.
+    #[serde(default)]
     pub guest_name: String,
     pub body_md: String,
+    /// Legacy input, interpreted as the first quote.
     pub parent_id: Option<Uuid>,
+    pub guest_email: Option<String>,
+    /// Must match a GitHub-verified address in the current reader session.
+    pub verified_email: Option<String>,
+    pub captcha_token: Option<String>,
+    pub thread_id: Option<Uuid>,
+    #[serde(default)]
+    pub quote_ids: Vec<Uuid>,
     /// 蜜罐，正常访客必须留空。
     #[serde(default)]
     pub website: String,

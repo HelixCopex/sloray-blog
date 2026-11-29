@@ -1,0 +1,78 @@
+use super::*;
+use axum::{
+    Form, Json, Router,
+    http::HeaderMap,
+    routing::{get, post},
+};
+use serde_json::json;
+use std::collections::HashMap;
+
+#[tokio::test]
+async fn selects_only_verified_addresses_after_code_exchange() {
+    let app = Router::new()
+        .route(
+            "/token",
+            post(|Form(body): Form<HashMap<String, String>>| async move {
+                assert_eq!(body["code_verifier"], "browser-proof");
+                assert_eq!(body["code"], "test-code");
+                assert_eq!(body["redirect_uri"], "https://blog.invalid/callback");
+                Json(json!({"access_token":"test-token"}))
+            }),
+        )
+        .route(
+            "/user",
+            get(|headers: HeaderMap| async move {
+                assert_eq!(headers["authorization"], "Bearer test-token");
+                Json(json!({"id":42,"login":"reader"}))
+            }),
+        )
+        .route(
+            "/user/emails",
+            get(|| async {
+                Json(json!([
+                    {"email":"other@example.org","verified":false,"primary":false},
+                    {"email":"42@QQ.com","verified":true,"primary":true},
+                    {"email":"alias@example.org","verified":true,"primary":false}
+                ]))
+            }),
+        );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let oauth = Github {
+        client_id: "app".into(),
+        secret: "fixture".into(),
+        callback: "https://blog.invalid/callback".into(),
+    };
+    let (profile, emails) = oauth
+        .identity(
+            "test-code",
+            "browser-proof",
+            &format!("{base}/token"),
+            &base,
+        )
+        .await
+        .unwrap();
+    server.abort();
+    let reader = Reader {
+        github_id: profile.id,
+        login: profile.login,
+        verified_at: Utc::now(),
+        emails,
+    };
+    assert_eq!(reader.emails.len(), 2);
+    assert!(reader.emails[0].primary);
+    assert!(reader.verified_mailbox("other@example.org").is_none());
+    let qq = reader.verified_mailbox("42@QQ.com").unwrap();
+    assert_eq!(qq.qq_number.as_deref(), Some("42"));
+    assert_eq!(qq.digest, Mailbox::guest(" 42@qq.com ").unwrap().digest);
+    assert!(
+        reader
+            .verified_mailbox("alias@example.org")
+            .unwrap()
+            .qq_number
+            .is_none()
+    );
+    assert!(Mailbox::guest("address with spaces@qq.com").is_none());
+    assert!(Mailbox::guest("alias@qq.com").unwrap().qq_number.is_none());
+}

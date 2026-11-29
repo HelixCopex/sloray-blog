@@ -54,6 +54,10 @@ pub async fn protect(State(state): State<AppState>, mut request: Request, next: 
         Some(("media", 60, 30))
     } else if writing && path == "/login" {
         Some(("login", 900, 10))
+    } else if path.starts_with("/api/v1/comment-captcha/") {
+        Some(("comment-captcha", 60, 40))
+    } else if path == "/api/v1/comment-auth/github" {
+        Some(("comment-oauth", 600, 20))
     } else if writing && path.ends_with("/comments") && !path.contains("/admin/") {
         Some(("comments", 600, 5))
     } else if writing && path.ends_with("/view") {

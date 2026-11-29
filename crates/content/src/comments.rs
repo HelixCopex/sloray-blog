@@ -1,19 +1,40 @@
-//! 评论默认 pending；授权和楼中楼约束在同一业务层。
+//! Flat timelines, independent moderation and ordered references.
 use crate::{Actor, Error, Result, activity_dto::*, pagination, posts, query};
-use sea_orm::{DatabaseConnection, TransactionTrait};
+use sea_orm::{DatabaseConnection, DatabaseTransaction, FromQueryResult};
 use uuid::Uuid;
 
-const FIELDS: &str = "c.id,c.post_id,c.parent_id,coalesce(u.display_name,c.guest_name,'访客') AS author_name,c.body_md,c.status,c.created_at";
+const FIELDS: &str = "c.id,c.post_id,NULL::uuid AS parent_id,c.thread_id,
+    coalesce(u.display_name,c.guest_name,'访客') AS author_name,c.body_md,c.body_format,
+    c.status,c.created_at,c.email_verified_at IS NOT NULL AS email_verified,
+    (c.avatar_bytes IS NOT NULL AND c.status='approved' AND p.status='published'
+     AND p.published_at<=now() AND p.deleted_at IS NULL) AS has_avatar";
 
 pub async fn list(
     db: &DatabaseConnection,
     slug: &str,
+    thread: Option<Uuid>,
+    focus: Option<Uuid>,
     cursor: Option<&str>,
     limit: u32,
 ) -> Result<CommentPage> {
     let post = posts::by_slug(db, slug).await?;
-    page(db, &format!("post:{}",post.id), cursor, limit,
-        "c.post_id=$1 AND c.status='approved' AND NOT EXISTS(WITH RECURSIVE ancestors AS (SELECT id,parent_id,status FROM comments WHERE id=c.parent_id UNION ALL SELECT p.id,p.parent_id,p.status FROM comments p JOIN ancestors a ON p.id=a.parent_id) SELECT 1 FROM ancestors WHERE status<>'approved')", vec![post.id.into()]).await
+    let mut filter = "c.post_id=$1 AND c.status='approved' AND p.status='published' AND p.published_at<=now() AND p.deleted_at IS NULL".to_string();
+    let mut vals = vec![post.id.into()];
+    let mut scope = format!("post:{}", post.id);
+    if let Some(thread) = thread {
+        scope.push_str(&format!(":thread:{thread}"));
+        filter.push_str(" AND c.thread_id=$2");
+        vals.push(thread.into());
+    }
+    if let Some(focus) = focus {
+        if cursor.is_some() || thread.is_none() {
+            return Err(Error::Validation("定位评论需要指定讨论串".into()));
+        }
+        let n = vals.len() + 1;
+        filter.push_str(&format!(" AND (c.created_at,c.id)>=(SELECT t.created_at,t.id FROM comments t WHERE t.id=${n} AND t.post_id=$1 AND t.thread_id=$2 AND t.status='approved')"));
+        vals.push(focus.into());
+    }
+    page(db, &scope, cursor, limit, &filter, vals, thread.is_some()).await
 }
 
 pub async fn queue(
@@ -37,6 +58,7 @@ pub async fn queue(
             actor.admin.into(),
             actor.id.into(),
         ],
+        false,
     )
     .await
 }
@@ -48,6 +70,7 @@ async fn page(
     limit: u32,
     filter: &str,
     mut values: Vec<sea_orm::Value>,
+    ascending: bool,
 ) -> Result<CommentPage> {
     let cursor = pagination::decode(cursor, scope)?;
     let limit = limit.clamp(1, 50) as usize;
@@ -57,7 +80,20 @@ async fn page(
         cursor.as_ref().map(|c| c.id).into(),
         ((limit + 1) as i64).into(),
     ]);
-    let mut items: Vec<Comment> = query::all(db, &format!("SELECT {FIELDS} FROM comments c JOIN posts p ON p.id=c.post_id LEFT JOIN users u ON u.id=c.user_id WHERE {filter} AND (${n}::timestamptz IS NULL OR (c.created_at,c.id) < (${n},${}::uuid)) ORDER BY c.created_at DESC,c.id DESC LIMIT ${}",n+1,n+2),values).await?;
+    let (op, order) = if ascending {
+        (">", "ASC")
+    } else {
+        ("<", "DESC")
+    };
+    let query = format!(
+        "SELECT {FIELDS} FROM comments c JOIN posts p ON p.id=c.post_id
+         LEFT JOIN users u ON u.id=c.user_id WHERE {filter}
+         AND (${n}::timestamptz IS NULL OR (c.created_at,c.id) {op} (${n},${}::uuid))
+         ORDER BY c.created_at {order},c.id {order} LIMIT ${}",
+        n + 1,
+        n + 2
+    );
+    let mut items: Vec<Comment> = query::all(db, &query, values).await?;
     let next_cursor = if items.len() > limit {
         items.truncate(limit);
         let last = items.last().ok_or(Error::NotFound)?;
@@ -69,50 +105,138 @@ async fn page(
     } else {
         None
     };
+    if !items.is_empty() {
+        let ids = items.iter().map(|c| c.id).collect::<Vec<_>>();
+        let refs: Vec<CommentQuote> = query::all(db,
+            "SELECT q.comment_id,t.id AS target_id,t.thread_id,
+                    coalesce(u.display_name,t.guest_name) AS author_name,left(t.body_md,100) AS excerpt
+             FROM comment_quotes q
+             LEFT JOIN comments t ON q.target_id=t.id AND t.status='approved'
+             LEFT JOIN users u ON u.id=t.user_id
+             WHERE q.comment_id=ANY($1) ORDER BY q.position",
+            vec![ids.into()],
+        ).await?;
+        for quote in refs {
+            if let Some(c) = items.iter_mut().find(|c| c.id == quote.comment_id) {
+                c.quotes.push(quote);
+            }
+        }
+    }
     Ok(CommentPage { items, next_cursor })
 }
 
-/// 蜜罐请求不入库，返回 None；外部统一返回 accepted。
+/// Values are derived from the authenticated request, never from public DTO claims.
+pub struct Byline {
+    pub user_id: Option<Uuid>,
+    pub name: String,
+    pub email_hash: Vec<u8>,
+    pub qq_number: Option<String>,
+    pub github_id: Option<i64>,
+    pub verified_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+#[derive(FromQueryResult)]
+struct Id {
+    id: Uuid,
+}
+
 pub async fn create(
-    db: &DatabaseConnection,
+    txn: &DatabaseTransaction,
     slug: &str,
-    user: Option<Uuid>,
+    author: Byline,
     ip_hash: Vec<u8>,
     input: WriteComment,
 ) -> Result<()> {
-    if !input.website.is_empty() {
-        return Ok(());
-    }
-    if input.body_md.trim().is_empty()
+    let body = input.body_md.trim();
+    if body.is_empty()
         || input.body_md.chars().count() > 4000
-        || input.guest_name.trim().is_empty()
-        || input.guest_name.chars().count() > 80
+        || author.name.trim().is_empty()
+        || author.name.chars().count() > 80
     {
         return Err(Error::Validation(
             "评论正文限 1–4000 字，昵称限 1–80 字".into(),
         ));
     }
-    let txn = db.begin().await?;
-    #[derive(sea_orm::FromQueryResult)]
-    struct PostId {
+    let post = query::one::<Id, _>(
+        txn,
+        "SELECT id FROM posts WHERE slug=$1 AND status='published'
+         AND published_at<=now() AND deleted_at IS NULL FOR SHARE",
+        vec![slug.to_owned().into()],
+    )
+    .await?
+    .ok_or(Error::NotFound)?;
+    let mut quotes = input.quote_ids;
+    if let Some(old) = input.parent_id {
+        quotes.insert(0, old);
+    }
+    let mut unique = std::collections::HashSet::new();
+    quotes.retain(|id| unique.insert(*id));
+    if quotes.len() > 50 {
+        return Err(Error::Validation("最多引用 50 条评论".into()));
+    }
+    #[derive(FromQueryResult)]
+    struct Target {
         id: Uuid,
+        thread_id: Uuid,
     }
-    let post = query::one::<PostId, _>(&txn, "SELECT id FROM posts WHERE slug=$1 AND status='published' AND published_at<=now() AND deleted_at IS NULL FOR SHARE", vec![slug.to_owned().into()]).await?.ok_or(Error::NotFound)?;
-    if let Some(parent) = input.parent_id {
-        #[derive(sea_orm::FromQueryResult)]
-        struct Parent {
-            depth: i64,
-            valid: bool,
-        }
-        let parent = query::one::<Parent,_>(&txn,
-            "WITH RECURSIVE ancestors AS (SELECT id,parent_id,post_id,status FROM comments WHERE id=$1 UNION ALL SELECT c.id,c.parent_id,c.post_id,c.status FROM comments c JOIN ancestors a ON c.id=a.parent_id) SELECT count(*)::bigint AS depth,coalesce(bool_and(post_id=$2 AND status='approved'),false) AS valid FROM ancestors",
-            vec![parent.into(),post.id.into()]).await?.ok_or(Error::NotFound)?;
-        if !parent.valid || parent.depth >= 5 {
-            return Err(Error::Validation("回复对象不可用或层级过深".into()));
+    let targets: Vec<Target> = query::all(
+        txn,
+        "SELECT id,thread_id FROM comments WHERE post_id=$1 AND status='approved'
+         AND id=ANY($2) ORDER BY id FOR SHARE",
+        vec![post.id.into(), quotes.clone().into()],
+    )
+    .await?;
+    if targets.len() != quotes.len() {
+        return Err(Error::Validation("引用的评论已不可见，请移除后重试".into()));
+    }
+    let id = Uuid::now_v7();
+    let thread = input
+        .thread_id
+        .or_else(|| {
+            quotes
+                .first()
+                .and_then(|q| targets.iter().find(|t| t.id == *q).map(|t| t.thread_id))
+        })
+        .unwrap_or(id);
+    if thread != id && !targets.iter().any(|t| t.thread_id == thread) {
+        let member = query::one::<Id, _>(
+            txn,
+            "SELECT id FROM comments WHERE post_id=$1 AND thread_id=$2 AND status='approved'
+             LIMIT 1 FOR SHARE",
+            vec![post.id.into(), thread.into()],
+        )
+        .await?;
+        if member.is_none() {
+            return Err(Error::Validation("讨论串已不可用".into()));
         }
     }
-    query::exec(&txn,"INSERT INTO comments(id,post_id,parent_id,user_id,guest_name,body_md,ip_hash) VALUES($1,$2,$3,$4,$5,$6,$7)", vec![Uuid::now_v7().into(),post.id.into(),input.parent_id.into(),user.into(),input.guest_name.trim().to_owned().into(),input.body_md.trim().to_owned().into(),ip_hash.into()]).await?;
-    txn.commit().await?;
+    query::exec(
+        txn,
+        "INSERT INTO comments(id,post_id,thread_id,user_id,guest_name,guest_email_hash,
+                 qq_number,github_id,email_verified_at,body_md,body_format,ip_hash)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'markdown_v1',$11)",
+        vec![
+            id.into(),
+            post.id.into(),
+            thread.into(),
+            author.user_id.into(),
+            author.name.trim().to_owned().into(),
+            author.email_hash.into(),
+            author.qq_number.into(),
+            author.github_id.into(),
+            author.verified_at.into(),
+            body.to_owned().into(),
+            ip_hash.into(),
+        ],
+    )
+    .await?;
+    query::exec(
+        txn,
+        "INSERT INTO comment_quotes(comment_id,target_id,position)
+         SELECT $1,t.id,t.ord-1 FROM unnest($2::uuid[]) WITH ORDINALITY AS t(id,ord)",
+        vec![id.into(), quotes.into()],
+    )
+    .await?;
     Ok(())
 }
 
@@ -125,8 +249,19 @@ pub async fn moderate(
     if !["pending", "approved", "spam"].contains(&input.status.as_str()) {
         return Err(Error::Validation("评论状态无效".into()));
     }
-    let affected = query::exec(db,"UPDATE comments c SET status=$1 FROM posts p WHERE c.id=$2 AND p.id=c.post_id AND p.deleted_at IS NULL AND ($3 OR p.author_id=$4)",vec![input.status.into(),id.into(),actor.admin.into(),actor.id.into()]).await?;
-    if affected == 0 {
+    let n = query::exec(
+        db,
+        "UPDATE comments c SET status=$1 FROM posts p WHERE c.id=$2
+         AND p.id=c.post_id AND p.deleted_at IS NULL AND ($3 OR p.author_id=$4)",
+        vec![
+            input.status.into(),
+            id.into(),
+            actor.admin.into(),
+            actor.id.into(),
+        ],
+    )
+    .await?;
+    if n == 0 {
         return Err(Error::NotFound);
     }
     Ok(())

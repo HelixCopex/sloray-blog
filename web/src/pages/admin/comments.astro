@@ -1,6 +1,8 @@
 ---
 import { serverSession } from '../../lib/server-session';
 import PageHeader from '../../components/ui/PageHeader.astro';
+import CommentBody from '../../components/CommentBody.astro';
+import CommentAuthor from '../../components/CommentAuthor.astro';
 import Icon from '../../components/ui/Icon.astro';
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import { serverGet } from '../../lib/api';
@@ -21,7 +23,9 @@ try {
   <PageHeader title="评论审核" />
   <nav aria-label="评论状态"><a href="?status=pending">待审核</a> · <a href="?status=approved">已通过</a> · <a href="?status=spam">垃圾评论</a></nav>
   {comments ? <ul data-moderation>{comments.items.map(comment => <li data-id={comment.id}>
-    <p><strong>{comment.author_name}</strong> · {comment.status}</p><p class="comment-body">{comment.body_md}</p>
+    <p><CommentAuthor comment={comment} /> · {comment.status}</p>
+    {comment.quotes.map(q => <blockquote>{q.target_id ? `${q.author_name}：${q.excerpt}` : '引用的评论已不可见'}</blockquote>)}
+    <CommentBody comment={comment} />
     <button type="button" class="text" data-status="approved"><Icon name="check" />通过</button> <button type="button" class="text danger" data-status="spam"><Icon name="delete" />标记垃圾</button> <button type="button" class="text" data-status="pending"><Icon name="comment" />移回待审核</button>
   </li>)}</ul> : <p role="alert">评论暂时不可用。</p>}
   {comments?.next_cursor && <a href={`?status=${encodeURIComponent(status)}&cursor=${encodeURIComponent(comments.next_cursor)}`}>下一页</a>}

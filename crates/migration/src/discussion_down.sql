@@ -1,0 +1,10 @@
+DROP TRIGGER comment_avatar_job ON comments;
+DROP FUNCTION sloray_comment_avatar_job();
+DELETE FROM outbox WHERE topic='comment.avatar';
+DROP TABLE comment_tickets,comment_challenges,comment_readers,comment_oauth_flows;
+DROP TRIGGER comment_quote_old_parent ON comments;
+DROP FUNCTION sloray_comment_quote_old_parent();
+DROP TRIGGER comment_set_thread ON comments;
+DROP FUNCTION sloray_comment_set_thread();
+DROP TABLE comment_quotes;
+ALTER TABLE comments DROP COLUMN thread_id,DROP COLUMN body_format,DROP COLUMN github_id,DROP COLUMN email_verified_at,DROP COLUMN qq_number,DROP COLUMN avatar_bytes;

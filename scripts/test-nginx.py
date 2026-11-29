@@ -71,12 +71,13 @@ def main():
             config = (ROOT / "deploy/nginx/sloray.conf").read_text()
             for old, server in zip((8080, 8081, 4321), servers):
                 config = config.replace(f"127.0.0.1:{old}", f"127.0.0.1:{server.server_port}")
+            config = config.replace("/srv/sloray/.comment-cutover", str(root / ".comment-cutover"))
             config = config.replace("listen 80;", f"listen 127.0.0.1:{http_port};")
             config = config.replace("listen 443 ssl;", f"listen 127.0.0.1:{port} ssl;")
             config = config.replace("listen [::]:80;", "").replace("listen [::]:443 ssl;", "")
             config = config.replace("/etc/letsencrypt/live/blog.example.com/fullchain.pem", str(root / "cert.pem"))
             config = config.replace("/etc/letsencrypt/live/blog.example.com/privkey.pem", str(root / "key.pem"))
-            top = f"daemon off; master_process off; pid {root}/nginx.pid; error_log stderr; events {{}} http {{ access_log off; client_body_temp_path {root}/body; proxy_temp_path {root}/proxy; {config} }}"
+            top = f"daemon off; master_process off; pid {root}/nginx.pid; error_log stderr; events {{}} http {{ access_log off; client_body_temp_path {root}/body; proxy_temp_path {root}/proxy; fastcgi_temp_path {root}/fastcgi; scgi_temp_path {root}/scgi; uwsgi_temp_path {root}/uwsgi; {config} }}"
             (root / "nginx.conf").write_text(top)
             args = [nginx, "-p", f"{root}/", "-c", str(root / "nginx.conf")]
             subprocess.run(args + ["-t"], check=True)
@@ -104,6 +105,16 @@ def main():
                 assert request('/api/v1/admin/posts', 'POST')[0] == 503
                 assert sum(server.posts for server in servers[:2]) == 1
                 print('PASS POST 失败仅投递一次，未重放到另一 API')
+                gate = root / ".comment-cutover"
+                gate.touch()
+                posts = sum(s.posts for s in servers[:2])
+                assert request('/api/v1/posts/example/comments','POST')[0] == 503
+                assert sum(s.posts for s in servers[:2]) == posts
+                assert request('/api/v1/posts/example/comments')[0] == 200
+                gate.unlink()
+                request('/api/v1/posts/example/comments','POST')
+                assert sum(s.posts for s in servers[:2]) == posts + 1
+                print('PASS 评论升级窗口只暂停提交，解除后恢复投递')
                 conn=http.client.HTTPConnection('127.0.0.1',http_port,timeout=3)
                 conn.request('GET','/posts/test?q=1'); result=conn.getresponse()
                 assert result.status==308 and result.getheader('Location').endswith('/posts/test?q=1')

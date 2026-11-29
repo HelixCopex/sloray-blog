@@ -54,6 +54,7 @@ config  ←  store  ←  auth  ←  setup  ←  web
 | `sloray-store` | SeaORM 实体与连接池 | `config` |
 | `sloray-auth` | argon2id 密码、会话、Cookie | `store` |
 | `sloray-setup` | setup token、数据库探测、迁移调用、systemd 单元 | `config` `auth` `migration` |
+| `sloray-captcha` | 评论验证码协议、评分与一次性票据（依据 2.2 新增） | 无内部依赖 |
 | `sloray-content` | 内容业务：文章、标签、修订、评论、搜索与计数（依据 2.2 新增） | `store` |
 | `sloray-media` | 预签名上传、对象验证、派生图与对象任务（依据 2.2 新增） | `config` `store` |
 | `sloray-web` | 路由、HTML 渲染、服务启动、日志 | 以上全部 |

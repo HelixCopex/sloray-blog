@@ -10,6 +10,7 @@ import subprocess
 import threading
 import time
 from smoke_support import App, ROOT
+from comment_fixtures import reader_session
 from search_fixtures import seed_search_content
 
 def load(name, file):
@@ -95,12 +96,24 @@ with objects_module.Objects() as objects, App() as app:
                      'SLORAY_TEST_DOCK':os.environ.get('SLORAY_TEST_DOCK',''),
                      'SLORAY_TEST_MOTION':os.environ.get('SLORAY_TEST_MOTION',''),
                      'SLORAY_TEST_SETTINGS':os.environ.get('SLORAY_TEST_SETTINGS','')}
+        env['SLORAY_TEST_COMMENT_READER'] = reader_session(app)
         env['SLORAY_TEST_DIALOGS'] = os.environ.get('SLORAY_TEST_DIALOGS', '')
         env['SLORAY_TEST_MARKDOWN'] = os.environ.get('SLORAY_TEST_MARKDOWN', '')
         env['SLORAY_TEST_PERFORMANCE'] = os.environ.get('SLORAY_TEST_PERFORMANCE', '')
         env['SLORAY_TEST_SEARCH'] = os.environ.get('SLORAY_TEST_SEARCH', '')
         env['SLORAY_TEST_MEDIA'] = os.environ.get('SLORAY_TEST_MEDIA', '')
-        if os.environ.get('SLORAY_TEST_ZEN') != 'only':
+        if os.environ.get('SLORAY_TEST_DISCUSSION') == 'only':
+            app.sql("""INSERT INTO comments(id,post_id,guest_name,body_md,body_format,status)
+                 SELECT gen_random_uuid(),p.id,'测试读者','**引用测试** ![替代文本](https://image.invalid/test) <img src=x> [链接](javascript:alert)','markdown_v1','approved'
+                 FROM posts p CROSS JOIN generate_series(1,2) WHERE p.slug='browser-seed'""")
+            app.sql("""UPDATE comments SET guest_email_hash=decode(repeat('01',32),'hex');
+                UPDATE comments SET github_id=11,email_verified_at=now()
+                WHERE id=(SELECT id FROM comments ORDER BY id LIMIT 1)""")
+            config['public_site_url'] = env['SLORAY_BROWSER_URL']
+            (app.root/'config.json').write_text(json.dumps(config))
+            time.sleep(2.2)
+            subprocess.run([os.environ.get('NODE_BIN','node'),str(ROOT/'web/scripts/discussion-browser.mjs')],env=env,check=True)
+        elif os.environ.get('SLORAY_TEST_ZEN') != 'only':
             subprocess.run([os.environ.get('NODE_BIN','node'),str(ROOT/'web/scripts/browser-test.mjs')],env=env,check=True)
         if os.environ.get('SLORAY_TEST_ZEN') in ('1', 'only'):
             subprocess.run([os.environ.get('NODE_BIN','node'),str(ROOT/'web/scripts/zen-browser.mjs')],env=env,check=True)

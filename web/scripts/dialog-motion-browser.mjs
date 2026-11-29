@@ -89,8 +89,10 @@ export async function testDialogMotion(browser, origin, axeSource) {
       const interrupted = await sample(dialog, 'enter', .25);
       await page.keyboard.press('Escape');
       const resumed = await sample(dialog, 'exit', 0);
-      assert.deepEqual([resumed.y, resumed.opacity, resumed.filter, resumed.scrim],
-        [interrupted.y, interrupted.opacity, interrupted.filter, interrupted.scrim]);
+      // Chromium rounds the recomposed transform differently on a tall, centered dialog.
+      assert.ok(Math.abs(resumed.y - interrupted.y) < 0.0001, 'interrupted dialog moved on reversal');
+      assert.deepEqual([resumed.opacity, resumed.filter, resumed.scrim],
+        [interrupted.opacity, interrupted.filter, interrupted.scrim]);
       await finish(dialog, 'exit');
       await dialog.waitFor({ state: 'hidden' });
 

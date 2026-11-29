@@ -17,6 +17,7 @@ hex.workspace = true
 sloray-config.workspace = true
 sloray-store.workspace = true
 sloray-auth.workspace = true
+sloray-captcha.workspace = true
 sloray-content.workspace = true
 sloray-media.workspace = true
 utoipa.workspace = true

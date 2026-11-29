@@ -39,7 +39,8 @@ Astro session 显式关闭，SSR 发布包自包含，不依赖构建机的 node
 | auth | 密码、数据库会话、Cookie、用户与共享限流 | store |
 | setup | token、部署配置合并校验、数据库探测、迁移调用、嵌入的 systemd 单元 | config、auth、migration |
 | content | 文章、标签、修订、评论、搜索、计数与到期发布 | store |
-| media | 上传许可、对象校验、派生、清理与 CDN 投递 | config、store |
+| captcha | 评论挑战、评分与共享票据 | 无 |
+| media | 上传许可、对象校验、派生、评论头像、清理与 CDN 投递 | config、store |
 | web | HTTP 编排、DTO 响应、安装 HTML、日志与服务启动 | 以上各层 |
 | migration | PostgreSQL DDL | 无 |
 | sloray 根二进制 | CLI 分发 | 各层 |
@@ -62,7 +63,7 @@ Rust 网络依赖统一走 rustls；不用 OpenSSL/native-tls，也没有 git �
 第九条为数据保留迁移，仅裁剪各文章第五版之后的修订，不改变表结构。
 第十条 expand 迁移为文章和页面增加私有编辑备注，在主题库与启用快照中增加手机 Dock 分组。
 第十一条 expand 迁移为独立页面增加可重建的全文检索字段和 GIN 索引。
-第十二条 expand 迁移增加浏览器成品清单和媒体库索引。含迁移记录共 22 张表。
+第十二条 expand 迁移增加浏览器成品清单和媒体库索引。第十三条追加评论讨论串、引用关系、OAuth 与验证码状态。含迁移记录共 27 张表。
 
 | 数据 | 实现 |
 |---|---|
@@ -72,7 +73,9 @@ Rust 网络依赖统一走 rustls；不用 OpenSSL/native-tls，也没有 git �
 | site_identity | 站点名称/Favicon、独立内容设置、乐观版本与 outbox purge（ADR-0021） |
 | pages | 管理员维护独立页面；草稿/发布、导航显示与排序、版本条件更新和软删除 |
 | tags / post_tags | 稳定 slug、文章标签关联；不使用第二个权威索引 |
-| comments | 默认 pending；审核后公开；父评论同文章且祖先已通过，最大 5 层 |
+| comments / comment_quotes | 每条评论独立审核，稳定讨论串与有序引用，逐条保存邮箱认证快照 |
+| comment_oauth_flows / comment_readers | 一次性 OAuth state 与短期读者会话 |
+| comment_challenges / comment_tickets | 两个实例共享的短期验证状态，票据与评论在同一事务核销 |
 | post_view_daily / likes | 复合唯一键作为去重权威；相应聚合计数与记录在同一事务更新 |
 | post_stats | 派生聚合，`rebuild-stats` 可从明细重建 |
 | media / media_upload_manifests | 到期上传许可、成品档位及 SHA-256、登记幂等 |
@@ -106,8 +109,8 @@ Rust 网络依赖统一走 rustls；不用 OpenSSL/native-tls，也没有 git �
 作者只能编辑自己的文章及审核自己文章的评论；用户和媒体管理仅管理员可用。
 并发编辑提交旧版本返回 409，前端提示保留当前内容再重新加载。
 
-公开页面提供文章、标签、中文搜索、评论与点赞。评论暂按纯文本显示；
-Markdown 正文经 `rehype-sanitize` 清洗，内部标题从 h2 起，文章页只有一个 h1。
+公开文章使用平铺评论列表和可单独访问的讨论串。新评论使用独立 Markdown 白名单，图片仅展示替代文本，旧评论沿用纯文本。访客验证和 GitHub 邮箱认证的边界见 [ADR-0055](adr/0055-comment-threads-and-email-proof.md) 与 [ADR-0056](adr/0056-native-comment-captcha.md)。
+文章 Markdown 正文经 `rehype-sanitize` 清洗，内部标题从 h2 起，文章页只有一个 h1。
 文章、独立页面与需登录/CSRF 的 `/admin/preview` 使用同一服务端渲染流程；预览不存正文。
 浏览按 UTC 日、文章与脱敏 IP + 有界 User-Agent 去重，避免长期访客 Cookie。
 这不是精确独立访客统计：相同 NAT 与浏览器可能合并。
@@ -193,7 +196,7 @@ PITR 另需物理基础备份和完整连续 WAL；隔离演练验证恢复目�
 | M0 | 分层、配置、日志、错误、探针、迁移、Astro、Nginx/systemd/CI | 已实现 |
 | M1 | 内容读路径、契约、SSR、SEO、缓存重验证与 purge 投递 | 已实现 |
 | M2 | 登录、后台写作、修订、乐观锁、直传与派生图 | 已实现 |
-| M3 | 评论审核、回复、限流、蜜罐 | 已实现 |
+| M3 | 评论审核、引用讨论串、访客验证、邮箱认证与限流 | 已实现 |
 | M4 | 中文 FTS、触发器、GIN、SearchIndex 接缝与重建 | 已实现 |
 | M5 | 浏览去重、幂等点赞与聚合重建 | 已实现 |
 | M6 | 备份/PITR 演练、搜索压测、浏览器 a11y/SEO 与 purge 重试检查 | 已实现并完成本地验证，记录见 verification.md |

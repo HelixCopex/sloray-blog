@@ -50,6 +50,13 @@ if [[ "$LAYOUT_ONLY" != 1 ]]; then
     if [[ -f "$UNIT_DIR/$name" ]]; then cp -a "$UNIT_DIR/$name" "$SNAPSHOT/$name"; fi
   done
 fi
+# Both API replicas and the SSR form must agree on the guest proof protocol.
+# The host's Nginx reads this file only for POSTs to public comment collections.
+comment_gate="$ROOT/.comment-cutover"
+cutover=0
+if [[ "$LAYOUT_ONLY" != 1 && -n "$PREV" && -d "$SRC/web/dist/client/vendor/fcaptcha" && ! -d "$PREV/web/dist/client/vendor/fcaptcha" ]]; then
+  cutover=1
+fi
 changed_current=0
 changed_units=0
 rollback() {
@@ -83,6 +90,7 @@ rollback() {
       systemctl stop "${API_INSTANCES[@]}" sloray-web sloray-worker.timer
     fi
   fi
+  if (( cutover )); then rm -f -- "$comment_gate"; fi
   (( rc != 0 )) || rc=1
   exit "$rc"
 }
@@ -115,12 +123,14 @@ if [[ "$LAYOUT_ONLY" != 1 ]]; then
   systemctl enable "${API_INSTANCES[@]}" sloray-web sloray-worker.timer
 fi
 
+if (( cutover )); then touch "$comment_gate"; fi
 ln -sfn "$DEST" "$ROOT/.current.new"
 # 设置标志先于 mv：即使 mv 被信号打断也能恢复到已知状态。
 changed_current=1
 mv -Tf "$ROOT/.current.new" "$ROOT/current"
 log "current → $VERSION"
 if [[ "$LAYOUT_ONLY" != 1 ]]; then "$ROOT/current/deploy/scripts/rollout.sh"; fi
+if (( cutover )); then rm -f -- "$comment_gate"; fi
 trap - ERR INT TERM
 
 # 保留当前与上一版本；清理失败不影响已成功上线的服务。

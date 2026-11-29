@@ -1,0 +1,8 @@
+---
+import { commentMarkdown } from '../lib/comment-markdown';
+import type { components } from '../lib/schema';
+const { comment } = Astro.props as {comment: components['schemas']['Comment']};
+---
+{comment.body_format === 'markdown_v1'
+  ? <div class="comment-markdown" set:html={commentMarkdown(comment.body_md)} />
+  : <p class="comment-body">{comment.body_md}</p>}

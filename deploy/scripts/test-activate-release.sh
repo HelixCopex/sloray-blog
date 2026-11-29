@@ -104,11 +104,15 @@ check "v1 仍在 releases 里"  "yes"              "$([[ -d "$ROOT/releases/v1" 
 echo
 echo "== 3) v3 的 rollout 失败 → 必须自动回滚到 v2 =="
 release3="$(make_release v3 1)"
+mkdir -p "$release3/web/dist/client/vendor/fcaptcha"
+sed -i '2i test -f "$SLORAY_ROOT/.comment-cutover" && touch "$SLORAY_ROOT/gate-observed"' "$release3/deploy/scripts/rollout.sh"
 if run_activate "$release3" > "$WORK/out3.log" 2>&1; then
   printf '  FAIL  失败的发布竟然返回了 0\n'; FAILED=1
 else
   printf '  PASS  失败的发布返回非 0\n'
 fi
+check "旧协议切换期间已暂停评论写入" yes "$(test -f "$ROOT/gate-observed" && echo yes || echo no)"
+check "回滚后已恢复评论写入" no "$(test -f "$ROOT/.comment-cutover" && echo yes || echo no)"
 check "current 已回滚到 v2"   "$ROOT/releases/v2" "$(readlink -f "$ROOT/current")"
 check "v2 的产物完好"         "v2"               "$(cat "$ROOT/current/VERSION")"
 check "v3 目录保留以便排查"   "yes"              "$([[ -d "$ROOT/releases/v3" ]] && echo yes || echo no)"

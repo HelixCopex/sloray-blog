@@ -1,25 +1,35 @@
 ---
 import { serverGet } from '../lib/api';
 import type { components } from '../lib/schema';
-type CommentPage = components['schemas']['CommentPage'];
+import CommentBody from './CommentBody.astro';
+import CommentAuthor from './CommentAuthor.astro';
 const { id, slug } = Astro.props;
-let comments: CommentPage | undefined;
-try {
-  const cursor = Astro.url.searchParams.get('comments');
-  comments = await serverGet<CommentPage>(`/posts/${encodeURIComponent(slug)}/comments${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`);
-} catch { /* 正文仍可读，评论区单独显示不可用。 */ }
-const parents = JSON.stringify(comments?.items.map(comment => ({ id: comment.id, label: `${comment.author_name}：${comment.body_md.slice(0, 50)}` })) ?? []).replace(/</g, '\\u003c');
+const params = new URLSearchParams();
+const thread = Astro.url.searchParams.get('thread');
+if (thread) params.set('thread', thread);
+const cursor = Astro.url.searchParams.get('comments');
+if (cursor) params.set('cursor', cursor);
+const focus = Astro.url.searchParams.get('focus');
+if (focus && !cursor) params.set('focus', focus);
+let comments: components['schemas']['CommentPage'] | undefined;
+try { comments = await serverGet(`/posts/${encodeURIComponent(slug)}/comments?${params}`); } catch { /* Keep the article readable. */ }
+const entries = comments?.items.map(c => ({ id: c.id, thread: c.thread_id, label: c.author_name + '：' + Array.from(c.body_md).slice(0,50).join('') })) ?? [];
+const next = new URLSearchParams();
+if (thread) next.set('thread', thread);
+if (comments?.next_cursor) next.set('comments', comments.next_cursor);
 ---
-<section class="discussion" data-post-id={id} data-post-slug={slug} aria-label="读者讨论">
-  <h2>评论</h2>
-  {comments ? <>{comments.items.length === 0 && <p>还没有评论，点击 Dock 中的评论图标参与讨论。</p>}<ul>{comments.items.map(comment => <li id={`comment-${comment.id}`}>
-    <p class="comment-meta">
-      <strong>{comment.author_name}</strong>
-      <time datetime={comment.created_at}>{new Date(comment.created_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}</time>
-      {comment.parent_id && <span>回复评论</span>}
-    </p>
-    <p class="comment-body">{comment.body_md}</p>
-  </li>)}</ul></> : <p>评论暂时不可用。</p>}
-  {comments?.next_cursor && <a href={`?comments=${encodeURIComponent(comments.next_cursor)}`}>更早的评论</a>}
-  <script type="application/json" data-comment-parents set:html={parents} />
+<section id="discussion" class="discussion" data-post-id={id} data-post-slug={slug} data-thread={thread} aria-label="读者讨论">
+  <h2>{thread ? '讨论串' : '评论'}</h2>
+  {thread && <a href={Astro.url.pathname + '#discussion'}>返回全部评论</a>}
+  {comments ? <>{!comments.items.length && <p>{thread ? '此处没有可见评论。' : '还没有评论，点击 Dock 中的评论图标参与讨论。'}</p>}
+    <ul>{comments.items.map(c => <li id={`comment-${c.id}`}>
+      <p class="comment-meta"><CommentAuthor comment={c} /> <time datetime={c.created_at}>{new Date(c.created_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}</time></p>
+      {c.quotes.map(q => <blockquote class="quote-card">{q.target_id ?
+        <a href={`?thread=${q.thread_id}&focus=${q.target_id}#comment-${q.target_id}`}>{q.author_name}：{q.excerpt}</a> : '引用的评论已不可见'}</blockquote>)}
+      <CommentBody comment={c} />
+      <footer><button type="button" class="text" data-quote={c.id}>引用</button>
+        {!thread && <a href={`?thread=${c.thread_id}#discussion`}>只看此串</a>}</footer>
+    </li>)}</ul></> : <p>评论暂时不可用。</p>}
+  {comments?.next_cursor && <a href={`?${next}#discussion`}>{thread ? '更多讨论' : '更早的评论'}</a>}
+  <script type="application/json" data-comment-entries set:html={JSON.stringify(entries).replace(/</g, '\\u003c')} />
 </section>

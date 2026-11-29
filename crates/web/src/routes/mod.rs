@@ -1,4 +1,6 @@
 pub mod activity;
+pub mod captcha;
+pub mod comment_auth;
 pub mod content;
 pub mod health;
 pub mod media;
@@ -46,6 +48,8 @@ pub fn build(state: AppState) -> Router {
         .merge(site_pages::router())
         .merge(themes::router())
         .merge(activity::router())
+        .merge(captcha::router())
+        .merge(comment_auth::router())
         .merge(media::router())
         .merge(settings::router())
         .route("/api/v1/site", get(site::site))
@@ -82,7 +86,9 @@ pub fn build(state: AppState) -> Router {
             ServiceBuilder::new()
                 // 请求 ID 必须在 TraceLayer 之前注入，否则日志里没有它。
                 .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))
-                .layer(TraceLayer::new_for_http())
+                .layer(TraceLayer::new_for_http().make_span_with(|request: &Request| {
+                    tracing::debug_span!("request", method=%request.method(), path=request.uri().path())
+                }))
                 // 回写 X-Request-Id，方便把浏览器报错和日志对上。
                 .layer(PropagateRequestIdLayer::x_request_id())
                 .layer(CompressionLayer::new())

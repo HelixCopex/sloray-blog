@@ -3561,14 +3561,32 @@ dependencies = [
  "anyhow",
  "argon2",
  "axum",
+ "base64 0.22.1",
  "chrono",
+ "reqwest",
  "sea-orm",
  "serde",
+ "serde_json",
  "sha2 0.11.0",
  "sloray-store",
  "subtle",
  "tokio",
  "tracing",
+ "url",
+ "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "sloray-captcha"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "hex",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
  "utoipa",
  "uuid",
 ]
@@ -3607,6 +3625,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "aws-sdk-s3",
+ "axum",
  "base64 0.22.1",
  "chrono",
  "hex",
@@ -3668,6 +3687,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sloray-auth",
+ "sloray-captcha",
  "sloray-config",
  "sloray-content",
  "sloray-media",

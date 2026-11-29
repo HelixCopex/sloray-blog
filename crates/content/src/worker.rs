@@ -19,6 +19,19 @@ pub async fn tick(db: &DatabaseConnection) -> Result<u64> {
         vec![],
     )
     .await?;
+    for table in [
+        "comment_oauth_flows",
+        "comment_readers",
+        "comment_challenges",
+        "comment_tickets",
+    ] {
+        query::exec(
+            &txn,
+            &format!("DELETE FROM {table} WHERE expires_at < now()"),
+            vec![],
+        )
+        .await?;
+    }
     txn.commit().await?;
     Ok(published)
 }
