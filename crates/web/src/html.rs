@@ -11,6 +11,15 @@
 //! Nginx/域名/TLS"的时刻，此时唯一确定可用的进程就是 API 自己。
 //! 把它做成零依赖的自包含页面，才谈得上"打开 http://<ip>:8080/setup 就能配"。
 
+use std::sync::LazyLock;
+
+static ENCODED_FAVICON: LazyLock<String> = LazyLock::new(|| {
+    // data URL 的空格用 %20，表单编码的 + 会被 SVG 解析成字面字符。
+    url::form_urlencoded::byte_serialize(include_bytes!("../../../web/public/favicon.svg"))
+        .collect::<String>()
+        .replace('+', "%20")
+});
+
 /// 把任意字符串安全地放进 HTML 文本节点或双引号属性值里。
 ///
 /// 单引号也一并转义：很多属性坑（例如某天有人写成 `attr='...'`）
@@ -51,7 +60,7 @@ pub fn page(title: &str, body: &str) -> String {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="description" content="{title} · sloray-blog 站点管理。">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='20' fill='%23adc6ff'/%3E%3Cpath d='M18 17h28v30H18z' fill='%23001a41'/%3E%3Cpath d='M24 25h16m-16 7h16m-16 7h10' stroke='%23adc6ff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,{favicon}">
 <title>{title}</title>
 <script>try {{ const appearance = localStorage.getItem('sloray-appearance'); if (appearance === 'light' || appearance === 'dark') document.documentElement.dataset.appearance = appearance; }} catch {{}}</script>
 <style>{css}
@@ -74,6 +83,7 @@ document.querySelector('.skip-link').addEventListener('click', event => {{
 }});
 </script>
 </body></html>"#,
+        favicon = ENCODED_FAVICON.as_str(),
         css = include_str!("../../../web/src/styles/material.css"),
         icons = include_str!("../../../web/src/assets/material-icons.svg"),
         toast_css = include_str!("../../../web/src/styles/toasts.css"),

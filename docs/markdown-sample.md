@@ -124,7 +124,7 @@ sequenceDiagram
 
 # 阅读核对
 
-![浅蓝色圆角方块内的深蓝色笔记本图标](/favicon.svg){width=64 height=64}
+![圆形衬底上围绕中心光点折转的驻光徽标](/favicon.svg){width=64 height=64}
 
 <details>
 <summary>展开现场速记</summary>

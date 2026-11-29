@@ -1,1 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="20" fill="#adc6ff"/><path d="M18 17h28v30H18z" fill="#001a41"/><path d="M24 25h16m-16 7h16m-16 7h10" stroke="#adc6ff" stroke-width="3" stroke-linecap="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"
+     viewBox="-76 -68 160 160" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
+  <title id="title">静线数据库 · 驻光</title>
+  <desc id="desc">光点与小圆衬底同心，两道弧线的尖端伸出圆外，分别指向左下与右上。</desc>
+  <style>
+    @media (prefers-color-scheme: dark) {
+      #disc { fill: #002e69; }
+      #ray { fill: #adc6ff; }
+    }
+  </style>
+  <!-- Rotating the rays about the particle puts their tips on a 45° diagonal. -->
+  <circle id="disc" cx="0" cy="0" r="54" fill="#d8e2ff"/>
+  <g id="ray" fill="#004494" transform="rotate(-6.103)">
+    <path d="M -76.3675 76.3675
+      L -45.4896 -15.3197 A 48 48 0 0 1 19.3268 -43.9372
+      L -14.3189 -22.8904 A 27 27 0 0 0 -19.0919 19.0919 Z"/>
+    <path d="M 81.3880 -50.9117
+      L 32.3314 21.8101 A 39 39 0 0 1 -0.8079 38.9916
+      L 19.0919 19.0919 A 27 27 0 0 0 22.8904 -14.3189 Z"/>
+    <circle id="particle" cx="0" cy="0" r="12"/>
+  </g>
+</svg>
