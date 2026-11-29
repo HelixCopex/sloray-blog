@@ -44,6 +44,24 @@ git pull --ff-only origin dev
 重新整理提交后必须重跑对应验证。不要重写已共享的 `dev` / `main` 历史，
 也不要强推它们；共享分支分叉时先协调，不能用强推覆盖他人的提交。
 
+## 提交信息格式
+
+提交标题使用 `type(scope): summary`。涉及全项目或没有明确范围时省略括号，写成
+`type: summary`。类型和范围使用小写英文，冒号后留一个空格。摘要沿用仓库惯例，
+以小写英文动词原形开头，写清这次改动带来的结果。
+
+| 改动 | 标题示例 |
+|---|---|
+| 新功能 | `feat(comments): add personal websites to comments` |
+| 修复缺陷 | `fix(deploy): keep comment writes paused on failed recovery` |
+| 性能优化 | `perf(comments): avoid fetching article bodies for comments` |
+| 界面样式 | `style(web): use Material shape tokens in admin controls` |
+| 文档、测试或依赖维护 | `docs: document commit message format`、`test(web): cover keyboard navigation`、`chore(deps): update Astro` |
+
+标题与正文之间空一行。需要解释原因、兼容性或验证结果时，在正文记录背景和实际证据，
+也可引用随提交更新的验证记录。推送前用 `git log --reverse --oneline origin/dev..HEAD`
+逐条检查待推送的标题。发现格式遗漏时，在本地整理尚未共享的提交，然后按快进方式推送。
+
 ## 提交前的验证
 
 按改动范围选择检查和回归测试。本地全量测试仅在仓库所有者明确要求时执行。
