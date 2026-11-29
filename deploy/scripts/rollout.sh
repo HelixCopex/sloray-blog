@@ -20,18 +20,18 @@ READY_TIMEOUT_SECS="${READY_TIMEOUT_SECS:-30}"
 log() { printf '[rollout] %s\n' "$*"; }
 
 wait_ready() {
-  local port="$1" unit="$2" waited=0
-  until curl -fsS "http://127.0.0.1:${port}/${PROBE}" >/dev/null 2>&1; do
-    if (( waited >= READY_TIMEOUT_SECS )); then
-      log "实例 ${port} 在 ${READY_TIMEOUT_SECS}s 内未就绪，中止发布"
-      systemctl status "$unit" --no-pager -l || true
-      journalctl -u "$unit" -n 40 --no-pager || true
-      return 1
+  local port="$1" unit="$2" path="$3" remaining deadline=$((SECONDS + READY_TIMEOUT_SECS))
+  while (( (remaining = deadline - SECONDS) > 0 )); do
+    if curl -fsS --max-time "$remaining" "http://127.0.0.1:${port}${path}" >/dev/null 2>&1; then
+      log "实例 ${port} 已就绪"
+      return 0
     fi
-    sleep 1
-    waited=$((waited + 1))
+    if (( SECONDS < deadline )); then sleep 1; fi
   done
-  log "实例 ${port} 已就绪"
+  log "实例 ${port} 在 ${READY_TIMEOUT_SECS}s 内未就绪，中止发布"
+  systemctl status "$unit" --no-pager -l || true
+  journalctl -u "$unit" -n 40 --no-pager || true
+  return 1
 }
 
 systemctl stop sloray-worker.timer
@@ -67,7 +67,7 @@ for unit in "${API_INSTANCES[@]}"; do
   port="${unit##*@}"
   log "重启 ${unit}"
   systemctl restart "$unit"
-  wait_ready "$port" "$unit"
+  wait_ready "$port" "$unit" "/$PROBE"
 done
 
 # 3) 重启 Web（单实例，有秒级窗口）。
@@ -76,15 +76,9 @@ systemctl restart sloray-web
 
 # 4) 最后确认一次服务真的起来了。
 #    探针虽然也对公网开放，但脚本从本机校验更快，也不受 DNS 与证书影响。
-sleep 1
-if ! curl -fsS "http://127.0.0.1:8080/${PROBE}" >/dev/null 2>&1; then
-  log "发布后 /readyz 校验失败"
-  exit 1
-fi
-if ! curl -fsS -o /dev/null "http://127.0.0.1:4321/about"; then
-  log "发布后 Astro 静态页校验失败"
-  exit 1
-fi
+# SSR 首页在新站初始化前及普通页面撤回后均可响应。
+wait_ready 4321 sloray-web /
+wait_ready 8080 sloray@8080 "/$PROBE"
 
 systemctl start sloray-worker.timer
 log "滚动发布完成"

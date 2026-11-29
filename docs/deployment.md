@@ -185,7 +185,7 @@ Nginx 覆盖 `X-Real-IP` 与转发协议，转交实际 `Host`（含端口），
 
 1. 在后台「设置」填写浏览器实际使用的公开站点 URL。FCaptcha 由本站 API 验证这个 Origin，站点本地提供脚本，无需额外验证码服务或密钥。
 2. 在后台「设置 → GitHub 评论认证」复制回调地址，打开「创建 GitHub OAuth App」。Homepage URL 填本站对外地址，Authorization callback URL 粘贴刚复制的完整地址。将 GitHub 提供的 Client ID 和 Client Secret 填回后台并保存，再打开文章评论框选择「通过 GitHub 验证邮箱」。后台保存的凭据随共享配置热加载。已有部署在 `/etc/sloray/api.env` 同时配置 `SLORAY_GITHUB_CLIENT_ID` 和 `SLORAY_GITHUB_CLIENT_SECRET` 时，环境变量中的整对凭据优先；切换到后台管理时移除这两项并重启 API。缺少 OAuth 凭据时访客仍可发言。授权只申请 `user:email`，读者会话持续 15 分钟，访问令牌只用于本次授权查询。[GitHub OAuth 流程](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps)
-3. 现有部署先同步本仓库 Nginx 模板的评论提交和 OAuth 回调规则，测试并 reload。默认发布根为 `/srv/sloray`，自定义根目录须同步修改 Nginx 中的 `.comment-cutover` 路径。首次从旧评论升级时，发布脚本在迁移和服务切换期间生成此标记，Nginx 对评论提交返回 503，读取仍可用。两份 API 与 Web 切换完成或恢复旧版后，发布脚本清除标记。回调路径关闭访问日志。
+3. 现有部署先同步本仓库 Nginx 模板的评论提交和 OAuth 回调规则，测试并 reload。默认发布根为 `/srv/sloray`，自定义根目录须同步修改 Nginx 中的 `.comment-cutover` 路径。首次从旧评论升级时，发布脚本在迁移和服务切换期间生成此标记，Nginx 对评论提交返回 503，读取仍可用。两份 API 与 Web 切换完成或恢复旧版后，发布脚本清除标记。若旧版本或服务恢复失败，评论提交继续返回 503。修复服务后，使用本版发布脚本再次成功激活即可清除保留的标记。回调路径关闭访问日志。
 4. 迁移追加列、引用表和旧写入兼容触发器。回滚应用使用旧发布目录，保留已迁移的数据库。升级前因祖先被隐藏的旧回复转入待审，可在审核页逐条处理。
 5. 头像由现有 worker 获取。邮箱头像依次使用 `cn.cravatar.com`、数字 QQ 邮箱的 `q1.qlogo.cn`（含跳转目标 `thirdqq.qlogo.cn`）。GitHub 认证评论首先尝试 `avatars.githubusercontent.com`，不可达时继续尝试邮箱头像。第三方请求失败时读者看到昵称首字。邮件地址、授权票据和 OAuth 密钥均不出现在公开评论接口中。
 
@@ -198,7 +198,7 @@ sudo /srv/sloray/src/deploy/scripts/install-release.sh /tmp/sloray-v0.2.0.tar.gz
 
 `rollout.sh` 通过 transient systemd 服务读取与 API 相同的 EnvironmentFile，
 执行一次带咨询锁的迁移，等待 8080 就绪后才重启 8081。
-首次安装尚未配置时检查进程存活；已配置发布必须检查数据库就绪。
+首次安装尚未配置时检查 API 的 `/healthz`，已配置发布检查 `/readyz`。Web 重启后等待 SSR 首页 `/` 响应成功，再启动 worker timer。
 
 迁移纪律：只增加可空列/索引 → 新代码切换 → 下一个稳定版本移除旧结构。
 不要在同一个发布里删旧列并依赖 `down` 救场。

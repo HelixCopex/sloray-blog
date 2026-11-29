@@ -24,6 +24,14 @@ SH
 cat > "$WORK/bin/curl" <<'SH'
 #!/usr/bin/env bash
 printf 'curl %s\n' "$*" >> "$TEST_LOG"
+case "${!#}" in
+  http://127.0.0.1:4321/)
+    if [[ "${WEB_FAIL:-0}" == 1 ]]; then exit 22; fi
+    # 首次请求到达时 SSR 可能还没启动。
+    if [[ ! -f "$TEST_COUNTER.web" ]]; then touch "$TEST_COUNTER.web"; exit 7; fi
+    ;;
+  http://127.0.0.1:4321/*) exit 22 ;; # 普通内容页可以未发布。
+esac
 n=0
 if [[ -f "$TEST_COUNTER" ]]; then n=$(cat "$TEST_COUNTER"); fi
 n=$((n + 1)); printf '%s' "$n" > "$TEST_COUNTER"
@@ -35,6 +43,7 @@ export PATH="$WORK/bin:$PATH"
 
 "$SCRIPT_DIR/rollout.sh" > "$WORK/first.log"
 grep -q '/healthz' "$TEST_LOG"
+[[ "$(grep -c 'http://127.0.0.1:4321/$' "$TEST_LOG")" == 2 ]]
 if grep -q 'systemd-run' "$TEST_LOG"; then echo 'FAIL 初次启动不应提前迁移'; exit 1; fi
 echo 'PASS 首次启动检查 healthz；第一次探测失败后仍等待成功'
 
@@ -47,6 +56,7 @@ grep -q "EnvironmentFile=-$SLORAY_ENV_FILE" "$TEST_LOG"
 grep -q '/readyz' "$TEST_LOG"
 grep -q 'systemctl restart sloray@8081' "$TEST_LOG"
 echo 'PASS 已配置发布沿用 API 环境文件，逐个等待 readyz'
+echo 'PASS SSR 首页启动延迟后重试成功，发布不依赖可撤回的页面'
 
 : > "$TEST_LOG"
 if MIGRATION_RC=1 "$SCRIPT_DIR/rollout.sh" > "$WORK/migration.log" 2>&1; then
@@ -61,4 +71,11 @@ if PROBE_ALWAYS_FAIL=1 "$SCRIPT_DIR/rollout.sh" > "$WORK/timeout.log" 2>&1; then
 fi
 if grep -q 'systemctl restart sloray@8081' "$TEST_LOG"; then echo 'FAIL 第一实例失败后重启了第二实例'; exit 1; fi
 echo 'PASS 第一实例就绪超时后保留第二实例'
+
+: > "$TEST_LOG"
+if WEB_FAIL=1 "$SCRIPT_DIR/rollout.sh" > "$WORK/web-timeout.log" 2>&1; then
+  echo 'FAIL Web 未就绪却报告发布成功'; exit 1
+fi
+if grep -q 'systemctl start sloray-worker.timer' "$TEST_LOG"; then echo 'FAIL Web 失败后启动了 worker'; exit 1; fi
+echo 'PASS SSR 首页持续不可用时中止发布'
 echo '结果：全部通过'

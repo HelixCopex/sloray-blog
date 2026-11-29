@@ -54,43 +54,54 @@ fi
 # The host's Nginx reads this file only for POSTs to public comment collections.
 comment_gate="$ROOT/.comment-cutover"
 cutover=0
-if [[ "$LAYOUT_ONLY" != 1 && -n "$PREV" && -d "$SRC/web/dist/client/vendor/fcaptcha" && ! -d "$PREV/web/dist/client/vendor/fcaptcha" ]]; then
-  cutover=1
+if [[ "$LAYOUT_ONLY" != 1 ]]; then
+  if [[ -f "$comment_gate" ]]; then
+    cutover=1
+  elif [[ -d "$PREV" && -d "$SRC/web/dist/client/vendor/fcaptcha" && ! -d "$PREV/web/dist/client/vendor/fcaptcha" ]]; then
+    cutover=1
+  fi
 fi
 changed_current=0
 changed_units=0
 rollback() {
-  local rc=$?
+  local rc=$? restored=1
   trap - ERR INT TERM
   set +e
   log "发布失败，恢复上一版本与 systemd 单元"
   if (( changed_current )); then
     if [[ -n "$PREV" && -d "$PREV" ]]; then
-      ln -sfn "$PREV" "$ROOT/.current.new"
-      mv -Tf "$ROOT/.current.new" "$ROOT/current"
+      if ! ln -sfn "$PREV" "$ROOT/.current.new" || ! mv -Tf "$ROOT/.current.new" "$ROOT/current"; then
+        restored=0
+      fi
     else
-      rm -f "$ROOT/current"
+      rm -f "$ROOT/current" || restored=0
     fi
   fi
   if [[ "$LAYOUT_ONLY" != 1 ]]; then
     if (( changed_units )); then
       for name in "${UNIT_NAMES[@]}"; do
         if [[ -f "$SNAPSHOT/$name" ]]; then
-          cp -a "$SNAPSHOT/$name" "$UNIT_DIR/$name"
+          cp -a "$SNAPSHOT/$name" "$UNIT_DIR/$name" || restored=0
         else
-          rm -f "$UNIT_DIR/$name"
+          rm -f "$UNIT_DIR/$name" || restored=0
         fi
       done
-      systemctl daemon-reload
+      systemctl daemon-reload || restored=0
     fi
     if [[ -n "$PREV" && -d "$PREV" ]]; then
-      systemctl restart "${API_INSTANCES[@]}" sloray-web
+      systemctl restart "${API_INSTANCES[@]}" sloray-web || restored=0
       if [[ -f "$UNIT_DIR/sloray-worker.timer" ]]; then systemctl start sloray-worker.timer; fi
     else
-      systemctl stop "${API_INSTANCES[@]}" sloray-web sloray-worker.timer
+      systemctl stop "${API_INSTANCES[@]}" sloray-web sloray-worker.timer || restored=0
     fi
   fi
-  if (( cutover )); then rm -f -- "$comment_gate"; fi
+  if (( cutover )); then
+    if (( restored )); then
+      rm -f -- "$comment_gate"
+    elif [[ -f "$comment_gate" ]]; then
+      log "回滚未完成，评论提交继续暂停；请恢复 API 和 Web，再重新激活版本"
+    fi
+  fi
   (( rc != 0 )) || rc=1
   exit "$rc"
 }

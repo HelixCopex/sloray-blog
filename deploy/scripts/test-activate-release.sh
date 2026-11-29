@@ -22,6 +22,7 @@ BIN="$WORK/bin"; mkdir -p "$BIN"
 cat > "$BIN/systemctl" <<'SH'
 #!/usr/bin/env bash
 printf 'systemctl %s\n' "$*" >> "${SYSTEMCTL_LOG:-/dev/null}"
+if [[ "$1" == restart && "${RESTART_FAIL:-0}" == 1 ]]; then exit 1; fi
 exit 0
 SH
 chmod +x "$BIN/systemctl"
@@ -105,7 +106,11 @@ echo
 echo "== 3) v3 的 rollout 失败 → 必须自动回滚到 v2 =="
 release3="$(make_release v3 1)"
 mkdir -p "$release3/web/dist/client/vendor/fcaptcha"
-sed -i '2i test -f "$SLORAY_ROOT/.comment-cutover" && touch "$SLORAY_ROOT/gate-observed"' "$release3/deploy/scripts/rollout.sh"
+cat > "$release3/deploy/scripts/rollout.sh" <<'SH'
+#!/bin/sh
+test -f "$SLORAY_ROOT/.comment-cutover" && touch "$SLORAY_ROOT/gate-observed"
+exit 1
+SH
 if run_activate "$release3" > "$WORK/out3.log" 2>&1; then
   printf '  FAIL  失败的发布竟然返回了 0\n'; FAILED=1
 else
@@ -149,6 +154,29 @@ else
   printf '  PASS  重复版本被拒绝\n'
 fi
 check "当前版本仍完好" "v2" "$(cat "$ROOT/current/VERSION")"
+
+echo
+echo "== 7) 回滚的服务重启失败，评论暂停直到下次成功激活 =="
+release4="$(make_release v4 1)"
+mkdir -p "$release4/web/dist/client/vendor/fcaptcha"
+if RESTART_FAIL=1 run_activate "$release4" > "$WORK/out4.log" 2>&1; then
+  echo '  FAIL  回滚未完成却报告成功'; FAILED=1
+fi
+check "恢复服务失败时保留暂停标记" yes "$(test -f "$ROOT/.comment-cutover" && echo yes || echo no)"
+# 管理员重新部署相同旧协议的干净副本时，也应处理上次留下的标记。
+recovery="$(make_release recovered 0)"
+cat > "$recovery/deploy/scripts/rollout.sh" <<'SH'
+#!/bin/sh
+test -f "$SLORAY_ROOT/.comment-cutover"
+SH
+run_activate "$recovery" > "$WORK/recovery.log" 2>&1
+check "成功恢复后重新接受评论" no "$(test -f "$ROOT/.comment-cutover" && echo yes || echo no)"
+
+release5="$(make_release v5 0)"
+mkdir -p "$release5/web/dist/client/vendor/fcaptcha"
+cp "$recovery/deploy/scripts/rollout.sh" "$release5/deploy/scripts/rollout.sh"
+run_activate "$release5" > "$WORK/out5.log" 2>&1
+check "新评论协议上线后重新接受评论" no "$(test -f "$ROOT/.comment-cutover" && echo yes || echo no)"
 
 echo
 if (( FAILED )); then
