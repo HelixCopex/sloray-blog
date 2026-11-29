@@ -1,4 +1,4 @@
-//! Comment-checkbox browser evidence, ported from WebDecoy v1.53.0 (LICENSE.upstream).
+//! Comment browser evidence, ported from WebDecoy v1.53.0 (LICENSE.upstream).
 mod input;
 #[cfg(test)]
 mod tests;
@@ -47,7 +47,8 @@ fn keyboard_only(s: &Value) -> bool {
     samples < 3.0 || sum / samples >= 20.0
 }
 
-pub(super) fn score(s: &Value, ua: &str, timing: Option<&crate::Timing>) -> f64 {
+pub(super) fn score(s: &Value, ua: &str, timing: Option<&crate::Timing>, mode: crate::Mode) -> f64 {
+    let widget = mode == crate::Mode::Checkbox;
     let e = &s["environmental"];
     let b = &s["behavioral"];
     let f = &b["inputForensics"];
@@ -73,8 +74,12 @@ pub(super) fn score(s: &Value, ua: &str, timing: Option<&crate::Timing>) -> f64 
     let natural = tremor >= 0.5 && (overshoots >= 1.0 || number(b, "directionChanges") >= 10.0);
 
     let mut vision = Evidence::default();
-    vision.add(mouse && points < 5.0 && path < 10.0, 0.9, 0.85);
-    vision.add(mouse && number(b, "approachPoints") == 0.0, 0.7, 0.8);
+    vision.add(widget && mouse && points < 5.0 && path < 10.0, 0.9, 0.85);
+    vision.add(
+        widget && mouse && number(b, "approachPoints") == 0.0,
+        0.7,
+        0.8,
+    );
     vision.add(mouse && points >= 5.0 && tremor < 0.15, 0.7, 0.6);
     vision.add(
         mouse
@@ -85,7 +90,7 @@ pub(super) fn score(s: &Value, ua: &str, timing: Option<&crate::Timing>) -> f64 
         0.5,
     );
     vision.add(
-        b["explorationRatio"].as_f64().unwrap_or(0.3) < 0.05 && path > 50.0,
+        widget && b["explorationRatio"].as_f64().unwrap_or(0.3) < 0.05 && path > 50.0,
         0.4,
         0.4,
     );
@@ -118,7 +123,11 @@ pub(super) fn score(s: &Value, ua: &str, timing: Option<&crate::Timing>) -> f64 
         0.6,
         0.6,
     );
-    behavior.add(overshoots == 0.0 && path > 200.0 && !natural, 0.4, 0.4);
+    behavior.add(
+        widget && overshoots == 0.0 && path > 200.0 && !natural,
+        0.4,
+        0.4,
+    );
     let duration = number(b, "interactionDuration");
     behavior.add(duration > 0.0 && duration < 200.0, 0.7, 0.7);
     let rate = number(b, "mouseEventRate");

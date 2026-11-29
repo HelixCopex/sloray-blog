@@ -36,7 +36,7 @@ sudo apt install build-essential pkg-config cmake python3 ripgrep postgresql-18 
 ```
 
 本地无需中文扩展或对象存储即可写文章；缺少中文扩展时使用应用分词。
-本地不需要 Nginx，Astro 自带同源开发代理。
+本地不需要 Nginx，Astro 自带同源开发代理。通过 `scripts/dev-start.sh` 启动时，开发模式还接受所选前端端口上的 HTTP 回环地址进行评论验证。可以保留用于生成 canonical 的对外站点地址。
 
 ## 2. 启动项目专用数据库
 

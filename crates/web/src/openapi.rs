@@ -36,6 +36,7 @@ use utoipa::OpenApi;
         settings::update_site,
         captcha::challenge,
         captcha::verify,
+        captcha::score,
         comment_auth::start,
         comment_auth::callback,
         comment_auth::session_info,

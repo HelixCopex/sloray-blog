@@ -4,7 +4,7 @@ use sea_orm::{DatabaseConnection, DatabaseTransaction, FromQueryResult};
 use uuid::Uuid;
 
 const FIELDS: &str = "c.id,c.post_id,NULL::uuid AS parent_id,c.thread_id,
-    coalesce(u.display_name,c.guest_name,'访客') AS author_name,c.body_md,c.body_format,
+    c.site_role,coalesce(CASE WHEN c.site_role IS NOT NULL THEN c.guest_name END,u.display_name,c.guest_name,'访客') AS author_name,c.body_md,c.body_format,
     c.status,c.created_at,c.email_verified_at IS NOT NULL AS email_verified,
     (c.avatar_bytes IS NOT NULL AND c.status='approved' AND p.status='published'
      AND p.published_at<=now() AND p.deleted_at IS NULL) AS has_avatar";
@@ -109,7 +109,7 @@ async fn page(
         let ids = items.iter().map(|c| c.id).collect::<Vec<_>>();
         let refs: Vec<CommentQuote> = query::all(db,
             "SELECT q.comment_id,t.id AS target_id,t.thread_id,
-                    coalesce(u.display_name,t.guest_name) AS author_name,left(t.body_md,100) AS excerpt
+                    coalesce(CASE WHEN t.site_role IS NOT NULL THEN t.guest_name END,u.display_name,t.guest_name) AS author_name,left(t.body_md,100) AS excerpt
              FROM comment_quotes q
              LEFT JOIN comments t ON q.target_id=t.id AND t.status='approved'
              LEFT JOIN users u ON u.id=t.user_id
@@ -128,6 +128,7 @@ async fn page(
 /// Values are derived from the authenticated request, never from public DTO claims.
 pub struct Byline {
     pub user_id: Option<Uuid>,
+    pub site_role: Option<String>,
     pub name: String,
     pub email_hash: Vec<u8>,
     pub qq_number: Option<String>,
@@ -146,12 +147,12 @@ pub async fn create(
     author: Byline,
     ip_hash: Vec<u8>,
     input: WriteComment,
-) -> Result<()> {
+) -> Result<Option<PublishedComment>> {
     let body = input.body_md.trim();
     if body.is_empty()
         || input.body_md.chars().count() > 4000
         || author.name.trim().is_empty()
-        || author.name.chars().count() > 80
+        || (author.site_role.is_none() && author.name.chars().count() > 80)
     {
         return Err(Error::Validation(
             "评论正文限 1–4000 字，昵称限 1–80 字".into(),
@@ -210,11 +211,12 @@ pub async fn create(
             return Err(Error::Validation("讨论串已不可用".into()));
         }
     }
+    let publish = author.site_role.is_some();
     query::exec(
         txn,
         "INSERT INTO comments(id,post_id,thread_id,user_id,guest_name,guest_email_hash,
-                 qq_number,github_id,email_verified_at,body_md,body_format,ip_hash)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'markdown_v1',$11)",
+                 qq_number,github_id,email_verified_at,body_md,body_format,ip_hash,site_role)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'markdown_v1',$11,$12)",
         vec![
             id.into(),
             post.id.into(),
@@ -227,6 +229,7 @@ pub async fn create(
             author.verified_at.into(),
             body.to_owned().into(),
             ip_hash.into(),
+            author.site_role.into(),
         ],
     )
     .await?;
@@ -237,7 +240,20 @@ pub async fn create(
         vec![id.into(), quotes.into()],
     )
     .await?;
-    Ok(())
+    if publish {
+        // Reuse the moderation transition so avatar and cache jobs commit with the comment.
+        query::exec(
+            txn,
+            "UPDATE comments SET status='approved' WHERE id=$1",
+            vec![id.into()],
+        )
+        .await?;
+        return Ok(Some(PublishedComment {
+            id,
+            thread_id: thread,
+        }));
+    }
+    Ok(None)
 }
 
 pub async fn moderate(

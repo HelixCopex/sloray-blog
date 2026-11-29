@@ -5,5 +5,4 @@
 .action-dialog form > small { display: block; color: var(--fg-muted); margin-block: .5rem; }
 .action-dialog [hidden] { display: none !important; }
 .comment-faces button { min-height: 2.75rem; }
-.action-dialog [data-captcha] { display: grid; align-content: center; min-block-size: 5rem; margin-block: .75rem; }
-.action-dialog [data-captcha] .fcaptcha-widget { min-width: min(280px, 100%); }
+.action-dialog [data-site-fields] small { display: block; color: var(--fg-muted); }

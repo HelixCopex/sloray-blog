@@ -4,7 +4,7 @@ import concurrent.futures
 import json
 import subprocess
 from smoke_support import App, ROOT
-from comment_fixtures import reader_session, submit, visitor_ticket
+from comment_fixtures import digest, reader_session, submit, visitor_ticket
 
 with App() as app:
     article = {"slug":"activity","title":"活动测试","body_md":"正文","status":"published"}
@@ -23,7 +23,7 @@ with App() as app:
     cid=queued[0]["id"]
     assert app.json(f"/api/v1/admin/comments/{cid}","PUT",{"status":"approved"})[0]==204
     first=app.json("/api/v1/posts/activity/comments",cookie=False)[2]["items"][0]
-    assert first["thread_id"]==cid and not first["email_verified"]
+    assert first["site_role"] is None and first["thread_id"]==cid and not first["email_verified"]
     assert submit(app,"activity",comment|{"captcha_token":ticket})[0]==422
     reader=reader_session(app)
     reply=comment|{"quote_ids":[cid],"thread_id":cid,"verified_email":"reader@example.com"}
@@ -33,7 +33,7 @@ with App() as app:
     assert submit(app,"activity",reply|{"verified_email":"another@example.com"},reader)[0]==403
     queued=app.json("/api/v1/admin/comments")[2]["items"]
     rid=queued[0]["id"]
-    assert queued[0]["email_verified"] and queued[0]["author_name"]=="reader"
+    assert queued[0]["site_role"] is None and queued[0]["email_verified"] and queued[0]["author_name"]=="reader"
     assert app.json(f"/api/v1/admin/comments/{rid}","PUT",{"status":"approved"})[0]==204
     thread=app.json(f"/api/v1/posts/activity/comments?thread={cid}")[2]["items"]
     assert [c["id"] for c in thread]==[cid,rid] and thread[1]["quotes"][0]["target_id"]==cid
@@ -59,6 +59,28 @@ with App() as app:
     assert app.request(f"/api/v1/comments/{multi['id']}/avatar")[0] == 200
     assert app.json(f"/api/v1/admin/comments/{multi['id']}","PUT",{"status":"spam"})[0] == 204
     assert app.request(f"/api/v1/comments/{multi['id']}/avatar")[0] == 404
+    # Site session takes precedence over reader cookies and submitted identity fields.
+    app.sql("DELETE FROM request_limits WHERE scope='comments'")
+    who = app.json('/api/v1/comment-auth/session')[2]['site_account']
+    assert who['email']=='admin@example.com' and who['role']=='admin'
+    assert app.json('/api/v1/comment-auth/session', cookie=False)[2]['site_account'] is None
+    path = '/api/v1/posts/activity/comments'
+    staff_body = {'as_site_account':True, 'body_md':'站长直接发布', 'guest_name':'错误昵称',
+                  'guest_email':'123@qq.com', 'verified_email':'reader@example.com'}
+    assert submit(app, 'activity', staff_body, reader)[0] == 401
+    for role in ('admin','author'):
+        app.sql(f"UPDATE users SET role='{role}' WHERE id='{who['id']}'")
+        status, _, result = app.request(path, 'POST', staff_body, cookie=app.cookie+'; sloray_reader='+reader, csrf=app.csrf)
+        assert status == 201
+        published = json.loads(result)
+        public = app.json(path+'?thread='+published['thread_id'],cookie=False)[2]['items'][0]
+        assert public['site_role'] == role and public['author_name']==who['display_name'] and not public['email_verified']
+        cid = published['id']
+        assert app.sql(f"SELECT encode(guest_email_hash,'hex') FROM comments WHERE id='{cid}'") == digest(who['email'])
+        assert app.sql(f"SELECT count(*) FROM outbox WHERE topic='comment.avatar' AND payload->>'id'='{cid}'") == '1'
+    app.sql(f"UPDATE users SET role='admin' WHERE id='{who['id']}'")
+    assert app.json(path+'?thread='+published['thread_id'],cookie=False)[2]['items'][0]['site_role']=='author'
+    print("PASS 本站两种角色直接发布、角色快照、账号昵称和邮箱、头像任务及失效会话")
     # Keep this DB/worker test independent of public avatar providers.
     app.sql("UPDATE outbox SET processed_at=now() WHERE topic='comment.avatar'")
     print("PASS 评论先审后发、访客单次核销、同邮箱绿勾隔离、引用撤审、CSRF 和共享限流")

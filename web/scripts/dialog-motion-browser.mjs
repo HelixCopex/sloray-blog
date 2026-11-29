@@ -45,6 +45,7 @@ export async function testDialogMotion(browser, origin, axeSource) {
       const dialog = page.locator('[data-comment-dialog]');
       const draft = page.locator('#comment-body');
       await trigger.click();
+      await dialog.waitFor({state: 'visible'});
       const start = await sample(dialog, 'enter', 0);
       const middle = await sample(dialog, 'enter', .25);
       const end = await sample(dialog, 'enter', 1);
@@ -86,6 +87,7 @@ export async function testDialogMotion(browser, origin, axeSource) {
       await dialog.waitFor({ state: 'hidden' });
 
       await trigger.click();
+      await dialog.waitFor({state: 'visible'});
       const interrupted = await sample(dialog, 'enter', .25);
       await page.keyboard.press('Escape');
       const resumed = await sample(dialog, 'exit', 0);
@@ -97,6 +99,7 @@ export async function testDialogMotion(browser, origin, axeSource) {
       await dialog.waitFor({ state: 'hidden' });
 
       await trigger.click();
+      await dialog.waitFor({state: 'visible'});
       await page.setViewportSize({ ...viewport, height: viewport.height + 20 });
       await page.locator('[data-comment-dialog][data-dialog-phase=open]').waitFor();
       assert.equal(await draft.inputValue(), '取消后保留的评论草稿');
@@ -106,6 +109,7 @@ export async function testDialogMotion(browser, origin, axeSource) {
       await page.setViewportSize(viewport);
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await trigger.click();
+      await dialog.waitFor({state: 'visible'});
       assert.equal(await dialog.evaluate(node => node.matches(':modal') && node.getAnimations().length === 0), true);
       await page.keyboard.press('Escape');
       assert.equal(await dialog.evaluate(node => node.open), false);

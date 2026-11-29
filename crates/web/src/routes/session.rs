@@ -24,11 +24,12 @@ pub(super) fn csrf_cookie(token: &str, secure: bool) -> String {
     )
 }
 
-pub(super) async fn optional_user(state: &AppState, headers: &HeaderMap) -> Result<Option<Uuid>> {
+pub(super) async fn optional_user(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<Option<sloray_store::entity::users::Model>> {
     match sloray_auth::read_cookie(headers, sloray_auth::SESSION_COOKIE) {
-        Some(token) => Ok(sloray_auth::user_for_session(&state.db().await?, &token)
-            .await?
-            .map(|u| u.id)),
+        Some(token) => Ok(sloray_auth::user_for_session(&state.db().await?, &token).await?),
         None => Ok(None),
     }
 }
@@ -40,6 +41,17 @@ pub struct User {
     display_name: String,
     email: String,
     role: String,
+}
+
+impl From<sloray_store::entity::users::Model> for User {
+    fn from(user: sloray_store::entity::users::Model) -> Self {
+        Self {
+            id: user.id,
+            display_name: user.display_name,
+            email: user.email,
+            role: user.role,
+        }
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -62,19 +74,7 @@ pub(super) fn verify_csrf(headers: &HeaderMap) -> Result<()> {
 
 #[utoipa::path(operation_id="session_session", get, path="/api/v1/auth/session", responses((status=200,body=Session)))]
 pub async fn session(State(state): State<AppState>, headers: HeaderMap) -> Result<Response> {
-    let user = if let Some(token) = sloray_auth::read_cookie(&headers, sloray_auth::SESSION_COOKIE)
-    {
-        sloray_auth::user_for_session(&state.db().await?, &token)
-            .await?
-            .map(|user| User {
-                id: user.id,
-                display_name: user.display_name,
-                email: user.email,
-                role: user.role,
-            })
-    } else {
-        None
-    };
+    let user = optional_user(&state, &headers).await?.map(User::from);
     let csrf_token = sloray_auth::read_cookie(&headers, CSRF_COOKIE)
         .filter(|v| v.len() == 64 && v.bytes().all(|c| c.is_ascii_hexdigit()))
         .unwrap_or_else(sloray_auth::generate_token);

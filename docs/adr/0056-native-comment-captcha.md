@@ -1,6 +1,6 @@
 # ADR-0056　Axum 内验证 FCaptcha 评论复选框
 
-- 状态　已接受
+- 状态　已接受，发言入口部分由 [ADR-0057](0057-invisible-comments-and-site-accounts.md) 取代
 - 日期　2026-11-29
 
 博客已有两份无状态 API 和一份 Postgres。评论需要在任一实例签发、验证和核销。同一访客使用几份实例时仍应受同一配额约束。维护者选定 WebDecoy FCaptcha 官方复选框，并要求在既有 Rust 进程完成评论验证。

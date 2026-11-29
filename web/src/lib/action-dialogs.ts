@@ -27,17 +27,17 @@ class ActionDialogs extends HTMLElement {
       event.preventDefault();
       if (dockContext().kind === 'post') {
         if (button.dataset.quote) composer.add(button.dataset.quote);
-        openComment(button);
-        void composer.activate();
-        (button.dataset.quote || nickname.value || nickname.disabled ? text : nickname).focus();
+        void composer.activate(() => {
+          openComment(button);
+          (button.dataset.quote || nickname.disabled || nickname.value || text.value ? text : nickname).focus();
+        });
       }
     }, { capture: true, signal });
     if (dockContext().kind === 'post' && composer.restore()) {
       if (location.hash === '#comment-auth-incomplete') notify('未取得已验证邮箱，可重试或以访客身份提交。','error');
-      openComment();
-      void composer.activate();
+      void composer.activate(() => { openComment(); text.focus(); });
     }
-    comment.addEventListener('close', composer.destroyWidget, {signal});
+    comment.addEventListener('close', composer.deactivate, {signal});
     this.addEventListener('click', event => {
       const close = (event.target as Element).closest('[data-close-dialog]');
       if (close) closeComment();
@@ -82,23 +82,41 @@ class ActionDialogs extends HTMLElement {
       submit.disabled = true;
       form.inert = true;
       try {
-        await composer.submit(context.slug);
+        const label = submit.querySelector('[data-submit-label]')!;
+        label.textContent = form.dataset.identity === 'guest' ? '正在自动验证…' : '正在提交…';
+        const published = await composer.submit(context.slug);
+        if (published === false) return;
         composer.reset();
         baseline = composer.snapshot();
-        notify('评论已提交，审核通过后显示。', 'success');
+        notify(published ? '评论已发布。' : '评论已提交，审核通过后显示。', 'success');
+        if (published) {
+          submitting = false;
+          const url = new URL(location.href);
+          url.searchParams.delete('comments');
+          if (url.searchParams.has('thread')) {
+            url.searchParams.set('thread', published.thread_id);
+            url.searchParams.set('focus', published.id);
+          } else url.searchParams.delete('focus');
+          url.hash = 'comment-' + published.id;
+          // A fragment-only navigation would keep the old server-rendered timeline.
+          if (url.pathname + url.search === location.pathname + location.search) {
+            history.replaceState(history.state, '', url);
+            location.reload();
+          } else location.assign(url);
+        }
         motion.close();
       } catch (error) {
         if (error instanceof ApiRequestError && error.status === 401) {
           await composer.activate();
-          notify('读者会话已过期，草稿已保留。请重新验证邮箱，或填写访客信息。', 'error');
+          notify('登录已过期，草稿已保留。请重新确认发言身份。', 'error');
         } else {
-          composer.retry();
           notify(String(error), 'error');
         }
       } finally {
         submitting = false;
         form.inert = false;
         submit.disabled = false;
+        submit.querySelector('[data-submit-label]')!.textContent = '提交评论';
       }
     }, { signal });
   }

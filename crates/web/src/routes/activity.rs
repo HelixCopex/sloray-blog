@@ -4,6 +4,7 @@ use axum::{
     Extension, Json, Router,
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
     routing::get,
 };
 use serde::Deserialize;
@@ -60,26 +61,39 @@ pub async fn list(
     ))
 }
 
-/// Submit a guest comment with a captcha ticket, or use the reader session cookie and one of its verified email addresses.
-#[utoipa::path(operation_id="activity_create", post,path="/api/v1/posts/{slug}/comments",params(("slug"=String,Path)),request_body=WriteComment,responses((status=202),(status=403),(status=429)))]
+/// Site accounts publish immediately. Guests and GitHub readers submit for moderation.
+#[utoipa::path(operation_id="activity_create", post,path="/api/v1/posts/{slug}/comments",params(("slug"=String,Path)),request_body=WriteComment,responses((status=201,body=PublishedComment),(status=202),(status=403),(status=429)))]
 pub async fn create(
     State(state): State<AppState>,
     Path(slug): Path<String>,
     headers: HeaderMap,
     Extension(hash): Extension<ClientHash>,
     Json(input): Json<WriteComment>,
-) -> Result<StatusCode> {
+) -> Result<Response> {
     session::verify_csrf(&headers)?;
     use crate::AppError;
     use sea_orm::TransactionTrait;
     use sloray_auth::readers;
     if !input.website.is_empty() {
-        return Ok(StatusCode::ACCEPTED);
+        return Ok(StatusCode::ACCEPTED.into_response());
     }
     let db = state.db().await?;
-    let user_id = session::optional_user(&state, &headers).await?;
+    let account = session::optional_user(&state, &headers).await?;
     let txn = db.begin().await?;
-    let author = if let Some(selected) = &input.verified_email {
+    let author = if let Some(account) = account {
+        let mailbox = readers::Mailbox::from_address(&account.email);
+        comments::Byline {
+            user_id: Some(account.id),
+            site_role: Some(account.role),
+            name: account.display_name,
+            email_hash: mailbox.digest,
+            qq_number: mailbox.qq_number,
+            github_id: None,
+            verified_at: None,
+        }
+    } else if input.as_site_account {
+        return Err(AppError::Unauthorized);
+    } else if let Some(selected) = &input.verified_email {
         let token = sloray_auth::read_cookie(&headers, readers::READER_COOKIE)
             .ok_or(AppError::Unauthorized)?;
         let reader = readers::current(&txn, &token)
@@ -90,6 +104,7 @@ pub async fn create(
             .ok_or(AppError::Forbidden)?;
         comments::Byline {
             user_id: None,
+            site_role: None,
             name: reader.login,
             email_hash: mailbox.digest,
             qq_number: mailbox.qq_number,
@@ -108,7 +123,8 @@ pub async fn create(
             return Err(AppError::Validation("请重新完成人机验证".into()));
         }
         comments::Byline {
-            user_id,
+            user_id: None,
+            site_role: None,
             name: input.guest_name.clone(),
             email_hash: mailbox.digest,
             qq_number: mailbox.qq_number,
@@ -116,9 +132,12 @@ pub async fn create(
             verified_at: None,
         }
     };
-    comments::create(&txn, &slug, author, hash.0, input).await?;
+    let published = comments::create(&txn, &slug, author, hash.0, input).await?;
     txn.commit().await?;
-    Ok(StatusCode::ACCEPTED)
+    Ok(match published {
+        Some(comment) => (StatusCode::CREATED, Json(comment)).into_response(),
+        None => StatusCode::ACCEPTED.into_response(),
+    })
 }
 
 #[utoipa::path(get,path="/api/v1/comments/{id}/avatar",params(("id"=Uuid,Path)),responses((status=200,content_type="image/webp"),(status=404)))]
@@ -170,7 +189,9 @@ pub async fn get_stats(
     headers: HeaderMap,
 ) -> Result<Json<Stats>> {
     let user = session::optional_user(&state, &headers).await?;
-    Ok(Json(stats::get(&state.db().await?, id, user).await?))
+    Ok(Json(
+        stats::get(&state.db().await?, id, user.map(|u| u.id)).await?,
+    ))
 }
 
 #[utoipa::path(operation_id="activity_view", post,path="/api/v1/posts/{id}/view",params(("id"=Uuid,Path)),responses((status=204),(status=403),(status=429)))]

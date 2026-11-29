@@ -30,12 +30,18 @@ try {
   const quote = comments.first().getByRole('button', { name: '引用', exact: true });
   await quote.click();
   const dialog = page.locator('[data-comment-dialog]');
-  await dialog
-    .locator(
-      '[data-captcha] [role=checkbox], [data-captcha] input[type=checkbox], [data-captcha] button',
-    )
-    .first()
-    .waitFor({ timeout: 10000 });
+  await dialog.locator('form[data-identity=guest]').waitFor();
+  assert.equal(await dialog.getByRole('checkbox').count(), 0);
+  await dialog.locator('#guest-name').fill('读者');
+  await dialog.locator('#guest-email').fill('guest@example.com');
+  await dialog.locator('textarea').fill('自动验证回归');
+  const evaluation = page.waitForResponse(r => r.url().endsWith('/comment-captcha/api/score'));
+  await dialog.getByRole('button', {name:'提交评论', exact:true}).click();
+  const scored = await evaluation;
+  assert.equal(scored.status(), 200);
+  assert.equal((await scored.json()).success, false, 'headless submission should be refused');
+  await page.getByText(/自动验证未通过/).waitFor();
+  assert.equal(await dialog.locator('textarea').inputValue(), '自动验证回归');
   await dialog.locator('[data-quote-picker]').selectOption({ index: 1 });
   assert.equal(await dialog.locator('[data-remove-quote]').count(), 2);
   const text = dialog.locator('textarea');
@@ -65,6 +71,24 @@ try {
   assert.equal(new URL(page.url()).searchParams.get('thread'), root);
   assert.equal(await comments.count(), 1);
   assert.deepEqual(external, []);
+  // A real local account must win even when the browser still has a reader session.
+  await page.goto(origin + '/login');
+  await page.locator('[name=email]').fill('admin@example.com');
+  await page.locator('[name=password]').fill('a-test-only-password');
+  await page.locator('button[type=submit]').click();
+  await page.waitForURL('**/admin/posts');
+  await page.goto(origin + '/posts/browser-seed');
+  const challengeRequests = [];
+  page.on('request', r => { if (r.url().includes('/comment-captcha/') || r.url().includes('/vendor/fcaptcha/')) challengeRequests.push(r.url()); });
+  await page.getByRole('button', {name:'评论',exact:true}).click();
+  await dialog.locator('form[data-identity=site]').waitFor();
+  assert.equal(await dialog.locator('#guest-name').isVisible(), false);
+  assert.equal(await dialog.locator('[data-site-email]').textContent(),'admin@example.com');
+  await dialog.locator('textarea').fill('站长直接发布的评论');
+  await dialog.getByRole('button',{name:'提交评论',exact:true}).click();
+  await page.locator('.discussion li').filter({hasText:'站长直接发布的评论'}).getByRole('img',{name:'站长',exact:true}).waitFor();
+  assert.deepEqual(challengeRequests, []);
+  console.log('PASS silent guest check, retained rejected draft, authenticated owner publish, visible blue owner badge, zero verification requests');
   console.log(
     'PASS mobile SSR Markdown, no image requests, cross-thread quote cards, kaomoji caret, preserved draft, GitHub email selection, single-thread navigation',
   );

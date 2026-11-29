@@ -20,6 +20,7 @@ pub fn router() -> Router<AppState> {
 }
 #[derive(Serialize, ToSchema)]
 pub struct CommentSession {
+    site_account: Option<session::User>,
     github_available: bool,
     login: Option<String>,
     emails: Vec<Email>,
@@ -55,17 +56,23 @@ fn cookie(response: &mut Response, name: &str, value: &str, age: i32, secure: bo
     Ok(())
 }
 
+/// Returns the current site account when a valid site session cookie is present.
+/// Otherwise the optional reader cookie supplies the GitHub login and verified email choices.
 #[utoipa::path(get,path="/api/v1/comment-auth/session",responses((status=200,body=CommentSession)))]
 pub async fn session_info(
     State(s): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<CommentSession>> {
+    let site_account = session::optional_user(&s, &headers)
+        .await?
+        .map(session::User::from);
     let reader = match sloray_auth::read_cookie(&headers, READER_COOKIE) {
-        Some(t) => readers::current(&s.db().await?, &t).await?,
-        None => None,
+        Some(t) if site_account.is_none() => readers::current(&s.db().await?, &t).await?,
+        _ => None,
     };
     let (login, emails) = reader.map_or((None, vec![]), |r| (Some(r.login), r.emails));
     Ok(Json(CommentSession {
+        site_account,
         github_available: github(&s.config().await).is_some(),
         login,
         emails,

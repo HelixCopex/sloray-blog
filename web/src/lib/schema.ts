@@ -379,6 +379,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * Returns the current site account when a valid site session cookie is present.
+         *     Otherwise the optional reader cookie supplies the GitHub login and verified email choices.
+         */
         get: operations["session_info"];
         put?: never;
         post?: never;
@@ -398,6 +402,22 @@ export interface paths {
         get: operations["challenge"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/comment-captcha/api/score": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["score"];
         delete?: never;
         options?: never;
         head?: never;
@@ -589,7 +609,7 @@ export interface paths {
         };
         get: operations["activity_list"];
         put?: never;
-        /** Submit a guest comment with a captcha ticket, or use the reader session cookie and one of its verified email addresses. */
+        /** Site accounts publish immediately. Guests and GitHub readers submit for moderation. */
         post: operations["activity_create"];
         delete?: never;
         options?: never;
@@ -712,6 +732,8 @@ export interface components {
             /** Format: uuid */
             post_id: string;
             quotes: components["schemas"]["CommentQuote"][];
+            /** @description Local account role at submission. Historical and reader comments have no site role. */
+            site_role?: string | null;
             status: string;
             /** Format: uuid */
             thread_id: string;
@@ -732,6 +754,7 @@ export interface components {
             emails: components["schemas"]["Email"][];
             github_available: boolean;
             login?: string | null;
+            site_account?: null | components["schemas"]["SessionUser"];
         };
         CreateUser: {
             display_name: string;
@@ -924,6 +947,12 @@ export interface components {
             nonce: number;
             signalsHash: string;
         };
+        PublishedComment: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            thread_id: string;
+        };
         RegisterInput: {
             /** Format: uuid */
             upload_id: string;
@@ -1050,6 +1079,7 @@ export interface components {
             view_count: number;
         };
         Submission: {
+            action?: string | null;
             powSolution: components["schemas"]["Proof"];
             powTiming?: null | components["schemas"]["Timing"];
             signalsJson: string;
@@ -1165,6 +1195,8 @@ export interface components {
             token?: string | null;
         };
         WriteComment: {
+            /** @description Refuse submission if the site session displayed in the composer has expired. */
+            as_site_account?: boolean;
             body_md: string;
             captcha_token?: string | null;
             guest_email?: string | null;
@@ -5879,6 +5911,128 @@ export interface operations {
             };
         };
     };
+    score: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Submission"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Verdict"];
+                };
+            };
+            /** @description 统一错误信封 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 统一错误信封 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 统一错误信封 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 统一错误信封 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 统一错误信封 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 统一错误信封 */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 统一错误信封 */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 统一错误信封 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 统一错误信封 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 统一错误信封 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 统一错误信封 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     verify: {
         parameters: {
             query?: never;
@@ -7477,6 +7631,14 @@ export interface operations {
             };
         };
         responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishedComment"];
+                };
+            };
             202: {
                 headers: {
                     [name: string]: unknown;

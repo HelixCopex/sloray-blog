@@ -1,39 +1,8 @@
 import { clientGet, clientWrite } from './api';
+import { guestTicket, loadCaptcha, type SilentCheck } from './comment-captcha';
 import { notify } from './toast';
 import type { components } from './schema';
 
-interface Widget {
-  configure(options: { serverUrl: string }): void;
-  render(container: HTMLElement, options: { siteKey: string; responseField: boolean }): string;
-  getResponse(id: string): string | null;
-  reset(id: string): void;
-  destroy(id: string): void;
-}
-declare global {
-  interface Window {
-    FCaptcha?: Widget;
-  }
-}
-let loading: Promise<Widget> | undefined;
-function captcha(): Promise<Widget> {
-  if (window.FCaptcha) return Promise.resolve(window.FCaptcha);
-  if (!loading)
-    loading = new Promise<Widget>((resolve, reject) => {
-      const script = document.createElement('script');
-      script.src = '/vendor/fcaptcha/fcaptcha-1.53.0.min.js';
-      script.onload = () =>
-        window.FCaptcha ? resolve(window.FCaptcha) : reject(new Error('验证码加载失败'));
-      script.onerror = () => {
-        script.remove();
-        reject(new Error('验证码加载失败，请重新打开评论框'));
-      };
-      document.head.append(script);
-    }).catch((error) => {
-      loading = undefined;
-      throw error;
-    });
-  return loading;
-}
 interface Entry {
   id: string;
   thread: string;
@@ -53,7 +22,9 @@ export function commentComposer(form: HTMLFormElement, signal: AbortSignal) {
   );
   const quotes = new Map<string, Entry>();
   let thread = '';
-  let widgetId: string | undefined;
+  let check: SilentCheck | undefined;
+  let identity: 'guest' | 'reader' | 'site' | undefined;
+  let activating: Promise<void> | undefined;
   let generation = 0;
   let redirecting = false;
   const draftKey = 'comment-oauth:' + location.pathname + location.search;
@@ -102,54 +73,69 @@ export function commentComposer(form: HTMLFormElement, signal: AbortSignal) {
     },
     { signal },
   );
-  function destroyWidget() {
+  function deactivate() {
     generation++;
-    if (widgetId) window.FCaptcha?.destroy(widgetId);
-    widgetId = undefined;
-    el('[data-captcha]').replaceChildren();
+    identity = undefined;
+    delete form.dataset.identity;
+    el('[data-site-fields]').hidden = true;
+    el('[data-site-name]').textContent = '';
+    el('[data-site-email]').textContent = '';
+    check?.destroy();
+    check = undefined;
   }
-  async function activate() {
-    const run = ++generation;
+  function activate(show?: () => void) {
+    const task = loadIdentity(show);
+    activating = task;
+    return task;
+  }
+  async function loadIdentity(show?: () => void) {
+    deactivate();
+    const run = generation;
     try {
       const session = await clientGet<components['schemas']['CommentSession']>(
-        '/comment-auth/session',
-        { signal },
+        '/comment-auth/session', { signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]) },
       );
       if (run !== generation || signal.aborted) return;
-      const signed = Boolean(session.login && session.emails.length);
-      verified.disabled = !signed;
-      el('[data-captcha]').hidden = signed;
-      el('[data-guest-fields]').hidden = signed;
-      email.disabled = signed;
-      name.disabled = signed;
-      el('[data-reader-fields]').hidden = !signed;
-      el('[data-github-login]').hidden = signed || !session.github_available;
+      const account = session.site_account;
+      const reader = !account && Boolean(session.login && session.emails.length);
+      const guest = !account && !reader;
+      verified.disabled = !reader;
+      el('[data-guest-fields]').hidden = !guest;
+      email.disabled = !guest;
+      name.disabled = !guest;
+      el('[data-reader-fields]').hidden = !reader;
+      el('[data-site-fields]').hidden = !account;
+      el('[data-moderation-note]').hidden = Boolean(account);
+      if (account) {
+        el('[data-site-name]').textContent = account.display_name + (account.role === 'admin' ? '（站长）' : '（本站作者）');
+        el('[data-site-email]').textContent = account.email;
+      }
+      el('[data-github-login]').hidden = !guest || !session.github_available;
       el('[data-reader-name]').textContent = session.login ?? '';
       const oldEmail = verified.value;
       verified.replaceChildren(
         ...session.emails.map((e) => new Option(e.email, e.email, false, e.primary)),
       );
-      if (signed && !session.emails.some((e) => e.primary)) {
+      if (reader && !session.emails.some((e) => e.primary)) {
         const placeholder = new Option('选择已验证邮箱', '', true, true);
         placeholder.disabled = true;
         verified.prepend(placeholder);
       }
       if (session.emails.some((e) => e.email === oldEmail)) verified.value = oldEmail;
-      if (signed) {
-        destroyWidget();
-        return;
-      }
-      if (!widgetId) {
-        const api = await captcha();
+      // Resolve identity before opening so the modal has its final size on the first frame.
+      show?.();
+      show = undefined;
+      if (guest) {
+        const api = await loadCaptcha();
         if (run !== generation || signal.aborted) return;
-        api.configure({ serverUrl: '/api/v1/comment-captcha' });
-        widgetId = api.render(el('[data-captcha]'), {
-          siteKey: 'sloray-comments',
-          responseField: false,
-        });
+        check = api.invisible({ siteKey: 'sloray-comments', serverUrl: '/api/v1/comment-captcha', autoScore: false });
       }
+      identity = account ? 'site' : reader ? 'reader' : 'guest';
+      form.dataset.identity = identity;
     } catch (error) {
-      if (!signal.aborted) notify(String(error), 'error');
+      if (run !== generation || signal.aborted) return;
+      show?.();
+      notify(String(error), 'error');
     }
   }
   el('[data-github-login]').addEventListener(
@@ -206,9 +192,8 @@ export function commentComposer(form: HTMLFormElement, signal: AbortSignal) {
     quotes.clear();
     thread = '';
     draw();
-    if (widgetId) window.FCaptcha?.reset(widgetId);
   }
-  signal.addEventListener('abort', destroyWidget, { once: true });
+  signal.addEventListener('abort', deactivate, { once: true });
   draw();
   return {
     add,
@@ -216,24 +201,26 @@ export function commentComposer(form: HTMLFormElement, signal: AbortSignal) {
     restore,
     reset,
     snapshot,
-    destroyWidget,
+    deactivate,
     redirecting: () => redirecting,
     async submit(slug: string) {
-      const token = widgetId ? window.FCaptcha?.getResponse(widgetId) : undefined;
-      if (verified.disabled && !token) throw new Error('请先完成人机验证。');
-      await clientWrite('/posts/' + encodeURIComponent(slug) + '/comments', 'POST', {
+      if (!identity) await activating;
+      if (!identity) await activate();
+      if (!identity || signal.aborted) throw new Error('无法确认发言身份，请重试。');
+      if (!form.reportValidity()) return false;
+      const token = check ? await guestTicket(check, !el('[data-github-login]').hidden) : undefined;
+      if (signal.aborted) throw new Error('已离开评论页面。');
+      return clientWrite<components['schemas']['PublishedComment'] | undefined>('/posts/' + encodeURIComponent(slug) + '/comments', 'POST', {
+        as_site_account: identity === 'site',
         body_md: body.value,
-        guest_name: name.value,
-        guest_email: verified.disabled ? email.value : null,
-        verified_email: verified.disabled ? null : verified.value,
+        guest_name: identity === 'guest' ? name.value : undefined,
+        guest_email: identity === 'guest' ? email.value : null,
+        verified_email: identity === 'reader' ? verified.value : null,
         captcha_token: token,
         thread_id: thread || section?.dataset.thread || null,
         quote_ids: [...quotes.keys()],
         website: el<HTMLInputElement>('[name=website]').value,
-      });
-    },
-    retry() {
-      if (widgetId) window.FCaptcha?.reset(widgetId);
+      }, signal);
     },
   };
 }

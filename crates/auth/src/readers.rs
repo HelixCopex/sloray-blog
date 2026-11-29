@@ -59,7 +59,7 @@ pub struct Mailbox {
 }
 
 impl Mailbox {
-    fn from_address(address: &str) -> Self {
+    pub fn from_address(address: &str) -> Self {
         let normalized = address.trim().to_lowercase();
         let qq_number = normalized
             .strip_suffix("@qq.com")

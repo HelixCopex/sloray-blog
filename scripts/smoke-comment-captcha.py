@@ -17,29 +17,43 @@ with App() as a:
     b = copy.copy(a)
     b.api_port = port()
     b.spawn([str(ROOT/'target/debug/sloray'), 'serve', '--bind', f'127.0.0.1:{b.api_port}'],
-            a.env | {'SLORAY_GITHUB_CLIENT_ID': 'fixture', 'SLORAY_GITHUB_CLIENT_SECRET': 'fixture'})
+            a.env | {'SLORAY_DEV_WEB_PORT':'4329','SLORAY_GITHUB_CLIENT_ID': 'fixture', 'SLORAY_GITHUB_CLIENT_SECRET': 'fixture'})
     b.wait(lambda: b.request('/readyz')[0] == 200)
     assert a.json('/api/v1/admin/posts', 'POST', {'slug':'replicas','title':'测试','body_md':'正文','status':'published'})[0] == 201
     endpoint = '/api/v1/comment-captcha'
     headers = {'Origin':ORIGIN, 'Referer':ORIGIN+'/'}
     assert a.request(endpoint+'/api/pow/challenge?siteKey=sloray-comments',headers={'Origin':'https://other.invalid'})[0] == 403
-    # Use the release's unmodified browser-protocol harness; all traffic stays on loopback.
-    run = subprocess.run(['node','-e',"""
-      const fs=require('node:fs');
-      const root=process.argv[1];
-      const sample=JSON.parse(fs.readFileSync(root+'/bench/corpus/captured/human-trackpad.json'))[0];
-      require(root+'/bench/lib/pow.js').buildVerifyBody('http://127.0.0.1:'+process.argv[2]+'/api/v1/comment-captcha',
-        'sloray-comments',sample.signals,{Origin:'http://localhost:4321'}).then(x=>process.stdout.write(JSON.stringify(x.body)));
-    """, str(upstream),str(a.api_port)],check=True,capture_output=True)
-    proof = json.loads(run.stdout)
-    def verify(node, body):
-        status, _, raw = node.request(endpoint+'/api/verify', 'POST', body, headers=headers)
+    challenge_path = endpoint+'/api/pow/challenge?siteKey=sloray-comments'
+    for origin in ('http://localhost:4329', 'http://127.0.0.1:4329'):
+        assert b.request(challenge_path, headers={'Referer':origin+'/posts/replicas'})[0] == 200
+        assert a.request(challenge_path, headers={'Origin':origin})[0] == 403
+    assert b.request(challenge_path, headers={'Origin':'http://127.0.0.1:9999'})[0] == 403
+    # Use the pinned client protocol harness with labelled captures in an isolated database.
+    def capture(filename, action=''):
+        run = subprocess.run(['node','-e',"""
+          const fs=require('node:fs');
+          const [root,port,filename,action]=process.argv.slice(1);
+          const sample=JSON.parse(fs.readFileSync(root+'/bench/corpus/captured/'+filename+'.json'))[0];
+          const signals=sample.signals;
+          if(action) signals.meta={...signals.meta,siteKey:'sloray-comments',action};
+          require(root+'/bench/lib/pow.js').buildVerifyBody('http://127.0.0.1:'+port+'/api/v1/comment-captcha',
+            'sloray-comments',signals,{Origin:'http://localhost:4321'}).then(x=>process.stdout.write(JSON.stringify(x.body)));
+        """, str(upstream),str(a.api_port),filename,action],check=True,capture_output=True)
+        return json.loads(run.stdout) | {'action':action}
+
+    def verify(node, body, route='/api/verify'):
+        status, _, raw = node.request(endpoint+route, 'POST', body, headers=headers)
         assert status == 200, status
         return json.loads(raw)
+
+    widget = capture('human-trackpad')
+    assert verify(a,widget)['success']
+    proof = capture('human-browser-internal-control-invisible-0000', 'comment_submit')
+    assert not verify(b, proof | {'action':'wrong'}, '/api/score')['success']
     invalid = proof | {'signalsJson':proof['signalsJson']+' '}
-    assert not verify(b,invalid)['success']
+    assert not verify(b,invalid,'/api/score')['success']
     with concurrent.futures.ThreadPoolExecutor(2) as pool:
-        verdicts = list(pool.map(lambda app:verify(app,proof),(b,a)))
+        verdicts = list(pool.map(lambda app:verify(app,proof,'/api/score'),(b,a)))
     assert sorted(v['success'] for v in verdicts)==[False, True]
     token = next(v['token'] for v in verdicts if v['success'])
     comment={'guest_name':'访客','guest_email':'reader@example.com','body_md':'你好','captcha_token':token}
@@ -48,7 +62,7 @@ with App() as a:
         statuses=list(pool.map(lambda node:submit(node,'replicas',comment)[0],(a,b)))
     assert sorted(statuses)==[202,422],statuses
     assert a.sql("SELECT count(*) FROM comments") == '1'
-    print('PASS official widget proof, wrong origin, commitment integrity, cross-replica challenge consumption, rollback-safe ticket and single comment')
+    print('PASS official invisible and checkbox proof, development loopback origin, wrong origin, commitment integrity, cross-replica challenge consumption, rollback-safe ticket and single comment')
     # No credentials or external requests are needed to exercise binding and denial.
     url='/api/v1/comment-auth/github?return_to=/posts/replicas'
     settings = '/api/v1/admin/settings'

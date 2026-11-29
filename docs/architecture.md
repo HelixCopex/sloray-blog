@@ -63,7 +63,7 @@ Rust 网络依赖统一走 rustls；不用 OpenSSL/native-tls，也没有 git �
 第九条为数据保留迁移，仅裁剪各文章第五版之后的修订，不改变表结构。
 第十条 expand 迁移为文章和页面增加私有编辑备注，在主题库与启用快照中增加手机 Dock 分组。
 第十一条 expand 迁移为独立页面增加可重建的全文检索字段和 GIN 索引。
-第十二条 expand 迁移增加浏览器成品清单和媒体库索引。第十三条追加评论讨论串、引用关系、OAuth 与验证码状态。含迁移记录共 27 张表。
+第十二条 expand 迁移增加浏览器成品清单和媒体库索引。第十三条追加评论讨论串、引用关系、OAuth 与验证码状态。第十四条为评论增加发表时的本站账号角色，含迁移记录共 27 张表。
 
 | 数据 | 实现 |
 |---|---|
@@ -109,7 +109,7 @@ Rust 网络依赖统一走 rustls；不用 OpenSSL/native-tls，也没有 git �
 作者只能编辑自己的文章及审核自己文章的评论；用户和媒体管理仅管理员可用。
 并发编辑提交旧版本返回 409，前端提示保留当前内容再重新加载。
 
-公开文章使用平铺评论列表和可单独访问的讨论串。新评论使用独立 Markdown 白名单，图片仅展示替代文本，旧评论沿用纯文本。访客验证和 GitHub 邮箱认证的边界见 [ADR-0055](adr/0055-comment-threads-and-email-proof.md) 与 [ADR-0056](adr/0056-native-comment-captcha.md)。
+公开文章使用平铺评论列表和可单独访问的讨论串。新评论使用独立 Markdown 白名单，图片仅展示替代文本，旧评论沿用纯文本。访客验证和 GitHub 邮箱认证的边界见 [ADR-0055](adr/0055-comment-threads-and-email-proof.md)、[ADR-0056](adr/0056-native-comment-captcha.md) 与 [ADR-0057](adr/0057-invisible-comments-and-site-accounts.md)。
 文章 Markdown 正文经 `rehype-sanitize` 清洗，内部标题从 h2 起，文章页只有一个 h1。
 文章、独立页面与需登录/CSRF 的 `/admin/preview` 使用同一服务端渲染流程；预览不存正文。
 浏览按 UTC 日、文章与脱敏 IP + 有界 User-Agent 去重，避免长期访客 Cookie。

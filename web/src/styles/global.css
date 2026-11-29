@@ -132,6 +132,7 @@ dialog::backdrop { background: rgb(0 0 0 / .4); }
 .comment-avatar { display: inline-grid; place-items: center; position: relative; width: 2.5rem; height: 2.5rem; border-radius: 50%; color: var(--on-secondary-container); background: var(--secondary-container); font-weight: 600; }
 .comment-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 .email-proof { position: absolute; bottom: -.1rem; right: -.2rem; display: grid; place-items: center; width: 1.1rem; height: 1.1rem; border: 2px solid var(--surface-high); border-radius: 50%; background: #176b43; color: white; font-size: .75rem; }
+.site-proof { background: #175ba2; }
 .discussion footer, .comment-faces, .selected-quotes { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .comment-markdown { overflow-wrap: anywhere; }
 .comment-markdown pre { overflow: auto; white-space: pre-wrap; }

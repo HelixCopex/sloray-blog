@@ -14,6 +14,8 @@ pub struct Comment {
     pub body_format: String,
     /// GitHub verified the selected address for this specific comment.
     pub email_verified: bool,
+    /// Local account role at submission. Historical and reader comments have no site role.
+    pub site_role: Option<String>,
     pub has_avatar: bool,
     #[sea_orm(skip)]
     pub quotes: Vec<CommentQuote>,
@@ -39,6 +41,12 @@ pub struct CommentPage {
     pub next_cursor: Option<String>,
 }
 
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PublishedComment {
+    pub id: Uuid,
+    pub thread_id: Uuid,
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct WriteComment {
     /// Required for guest submissions. Authenticated readers use their GitHub login.
@@ -51,6 +59,9 @@ pub struct WriteComment {
     /// Must match a GitHub-verified address in the current reader session.
     pub verified_email: Option<String>,
     pub captcha_token: Option<String>,
+    /// Refuse submission if the site session displayed in the composer has expired.
+    #[serde(default)]
+    pub as_site_account: bool,
     pub thread_id: Option<Uuid>,
     #[serde(default)]
     pub quote_ids: Vec<Uuid>,

@@ -14,6 +14,12 @@ use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    Checkbox,
+    Invisible,
+}
+
 pub const SITE_KEY: &str = "sloray-comments";
 
 #[derive(Serialize, ToSchema)]
@@ -31,6 +37,7 @@ pub struct Challenge {
 #[serde(rename_all = "camelCase")]
 pub struct Submission {
     pub site_key: String,
+    action: Option<String>,
     signals_json: String,
     pow_solution: Proof,
     pow_timing: Option<Timing>,
@@ -93,6 +100,7 @@ pub async fn verify(
     subject: &[u8],
     origin: &str,
     ua: &str,
+    mode: Mode,
     body: Submission,
 ) -> Result<Verdict, DbErr> {
     let fail = |reason| Verdict {
@@ -112,6 +120,13 @@ pub async fn verify(
     if !["behavioral", "environmental", "meta"]
         .iter()
         .all(|key| signals[key].is_object())
+    {
+        return Ok(fail("invalid_request"));
+    }
+    if mode == Mode::Invisible
+        && (body.action.as_deref() != Some("comment_submit")
+            || signals["meta"]["action"] != "comment_submit"
+            || signals["meta"]["siteKey"] != SITE_KEY)
     {
         return Ok(fail("invalid_request"));
     }
@@ -141,7 +156,7 @@ pub async fn verify(
     {
         return Ok(fail("pow_not_satisfied"));
     }
-    let score = scoring::score(&signals, ua, body.pow_timing.as_ref());
+    let score = scoring::score(&signals, ua, body.pow_timing.as_ref(), mode);
     let device_allowed = state::record(&txn, proof.challenge_id, &signals, subject, score).await?;
     if !device_allowed || score >= 0.5 {
         txn.commit().await?;

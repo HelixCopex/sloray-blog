@@ -52,7 +52,8 @@ class UiAccessibility extends Accessibility {
         const phase=comment ? node?.dataset.dialogPhase : node?.dataset.searchPhase;
         const matches = kind === 'find' ? CSS.highlights?.get('dock-search-match')?.size : undefined;
         const ready = kind !== 'find' || (node?.dataset.scope === 'page' && Number(matches) > 0);
-        const composerReady = kind === 'comment' ? node?.querySelector('[data-captcha] [role=checkbox]')?.checkVisibility() :
+        const composerReady = kind === 'comment' ? node?.querySelector('form[data-identity=guest] #guest-email')?.checkVisibility() :
+          kind === 'comment-site' ? node?.querySelector('[data-site-name]')?.checkVisibility() :
           kind === 'comment-reader' ? node?.querySelector('#verified-email:enabled')?.checkVisibility() : true;
         if (node?.checkVisibility() && phase === 'open' && ready && composerReady) return {kind,phase,visible:true,modal:!!document.querySelector('dialog:modal'),matches};
         await new Promise(resolve=>setTimeout(resolve,50));

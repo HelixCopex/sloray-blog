@@ -32,7 +32,7 @@ def reader_session(app):
 
 
 def submit(app, slug, data, reader=None):
-    cookie = app.cookie + ('; sloray_reader=' + reader if reader else '')
+    cookie = 'sloray_csrf=' + app.csrf + ('; sloray_reader=' + reader if reader else '')
     status, _, body = app.request('/api/v1/posts/' + slug + '/comments', 'POST', data,
         cookie=cookie, csrf=app.csrf, headers={'Origin': ORIGIN})
     return status, json.loads(body) if body else None

@@ -1,4 +1,4 @@
-// Compare the Rust comment widget profile with the pinned upstream browser engine.
+// Compare the Rust comment verification profiles with the pinned upstream browser engine.
 import { createRequire } from 'node:module';
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,11 +14,11 @@ const corpus = join(root, 'bench/corpus/captured');
 const samples = [];
 for (const file of readdirSync(corpus).filter((f) => f.endsWith('.json'))) {
   for (const row of JSON.parse(readFileSync(join(corpus, file), 'utf8'))) {
-    if (row.capture?.endpoint === '/api/score') continue;
+    const widget = row.capture?.endpoint !== '/api/score';
     const s = row.signals;
     const ua =
       Object.entries(row.headers || {}).find(([k]) => k.toLowerCase() === 'user-agent')?.[1] ?? '';
-    core.setInteractionMode(s, true);
+    core.setInteractionMode(s, widget);
     const detections = [
       ...core.detectVisionAI(s),
       ...core.detectHeadless(s, ua),
@@ -39,10 +39,10 @@ for (const file of readdirSync(corpus).filter((f) => f.endsWith('.json'))) {
       ),
       detections,
     );
-    samples.push({ id: row.id, label: row.label, signals: s, ua, score });
+    samples.push({ id: row.id, label: row.label, widget, signals: s, ua, score });
   }
 }
-if (!samples.length) throw new Error('No checkbox captures');
+if (!samples.length) throw new Error('No captures');
 const tmp = mkdtempSync(join(tmpdir(), 'sloray-corpus-'));
 try {
   const fixture = join(tmp, 'reference.json');
@@ -54,7 +54,7 @@ try {
       '--locked',
       '-p',
       'sloray-captcha',
-      'checkbox_reference',
+      'capture_reference',
       '--',
       '--ignored',
       '--nocapture',

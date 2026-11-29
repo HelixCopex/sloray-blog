@@ -5435,6 +5435,7 @@
         "tags": [
           "comment_auth"
         ],
+        "summary": "Returns the current site account when a valid site session cookie is present.\nOtherwise the optional reader cookie supplies the GitHub login and verified email choices.",
         "operationId": "session_info",
         "responses": {
           "200": {
@@ -5589,6 +5590,146 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Challenge"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "统一错误信封",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "统一错误信封",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "统一错误信封",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "统一错误信封",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "统一错误信封",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "统一错误信封",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "统一错误信封",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "统一错误信封",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "统一错误信封",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "统一错误信封",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "统一错误信封",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/comment-captcha/api/score": {
+      "post": {
+        "tags": [
+          "captcha"
+        ],
+        "operationId": "score",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Submission"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Verdict"
                 }
               }
             }
@@ -7616,7 +7757,7 @@
         "tags": [
           "activity"
         ],
-        "summary": "Submit a guest comment with a captcha ticket, or use the reader session cookie and one of its verified email addresses.",
+        "summary": "Site accounts publish immediately. Guests and GitHub readers submit for moderation.",
         "operationId": "activity_create",
         "parameters": [
           {
@@ -7648,6 +7789,16 @@
           "required": true
         },
         "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishedComment"
+                }
+              }
+            }
+          },
           "202": {
             "description": ""
           },
@@ -8447,6 +8598,13 @@
               "$ref": "#/components/schemas/CommentQuote"
             }
           },
+          "site_role": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Local account role at submission. Historical and reader comments have no site role."
+          },
           "status": {
             "type": "string"
           },
@@ -8527,6 +8685,16 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "site_account": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SessionUser"
+              }
             ]
           }
         }
@@ -9231,6 +9399,23 @@
           }
         }
       },
+      "PublishedComment": {
+        "type": "object",
+        "required": [
+          "id",
+          "thread_id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "thread_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "RegisterInput": {
         "type": "object",
         "required": [
@@ -9690,6 +9875,12 @@
           "powSolution"
         ],
         "properties": {
+          "action": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "powSolution": {
             "$ref": "#/components/schemas/Proof"
           },
@@ -10090,6 +10281,10 @@
           "body_md"
         ],
         "properties": {
+          "as_site_account": {
+            "type": "boolean",
+            "description": "Refuse submission if the site session displayed in the composer has expired."
+          },
           "body_md": {
             "type": "string"
           },

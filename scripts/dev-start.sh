@@ -44,6 +44,7 @@ for name, port in zip(('API', '前端'), ports):
             sys.exit(f'{name} 端口 {port} 不可用，请先停止旧开发终端或指定其它端口')
 PY
 )" || die "$port_error"
+export SLORAY_DEV_WEB_PORT="$WEB_PORT"
 export SLORAY_API_INTERNAL_URLS="http://127.0.0.1:$API_PORT"
 export ASTRO_TELEMETRY_DISABLED=1
 LOG_DIR="$REPO/.dev-cache/dev"
