@@ -1,6 +1,6 @@
 import { navigate } from 'astro:transitions/client';
 import { ApiRequestError, clientWrite } from './api';
-import { settingsInput, settingsPath, type SettingsSection } from './settings-model';
+import { settingsConflictMessage, settingsInput, settingsPath, type SettingsSection } from './settings-model';
 import { notify } from './toast';
 
 document.addEventListener('astro:page-load', () => {
@@ -35,7 +35,7 @@ document.addEventListener('astro:page-load', () => {
         form.querySelectorAll<HTMLInputElement>('[data-secret]').forEach(field => { field.value = ''; });
         await navigate(`/admin/settings?saved=${section}`, { history: 'replace' });
       } catch (error) {
-        if (form.isConnected) notify(error instanceof ApiRequestError && error.status === 409 ? '设置已被其他窗口修改；当前输入保留，请复制后重新打开设置页。' : error instanceof Error ? error.message : '保存失败，请稍后重试。', 'error');
+        if (form.isConnected) notify(error instanceof ApiRequestError && error.status === 409 ? settingsConflictMessage : error instanceof Error ? error.message : '保存失败，请稍后重试。', 'error');
       } finally { delete form.dataset.busy; buttons.forEach(button => { button.disabled = false; }); }
     });
   });

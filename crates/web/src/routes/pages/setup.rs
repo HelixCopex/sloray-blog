@@ -67,9 +67,7 @@ fn opt(s: &str) -> Option<String> {
 
 /// 渲染 setup 表单。`notice` 用于回显错误或提示。
 fn render_setup(mode: SetupMode, notice: Option<(&str, &str)>, form: Option<&SetupForm>) -> String {
-    let token_value = form.map(|f| f.token.as_str()).unwrap_or("");
     let site_url = form.map(|f| f.site_url.as_str()).unwrap_or("");
-    let db_url = form.map(|f| f.db_url.as_str()).unwrap_or("");
     let admin_email = form.map(|f| f.admin_email.as_str()).unwrap_or("");
     let admin_name = form.map(|f| f.admin_name.as_str()).unwrap_or("");
     let s3 = |f: Option<&SetupForm>, pick: fn(&SetupForm) -> &str| {
@@ -101,7 +99,7 @@ fn render_setup(mode: SetupMode, notice: Option<(&str, &str)>, form: Option<&Set
   <fieldset>
     <legend>部署凭据</legend>
     <label for="token">Setup token</label>
-    <input id="token" name="token" type="password" autocomplete="off" required value="{token}">
+    <input id="token" name="token" type="password" autocomplete="off" required>
     <p class="hint">
       从服务器上取：<code>sudo cat /srv/sloray/shared/setup-token</code>，
       或 <code>sudo journalctl -u sloray@8080 | grep setup</code>。
@@ -111,8 +109,8 @@ fn render_setup(mode: SetupMode, notice: Option<(&str, &str)>, form: Option<&Set
   <fieldset>
     <legend>数据库</legend>
     <label for="db_url">Postgres 连接串</label>
-    <input id="db_url" name="db_url" type="text" required
-           placeholder="postgres://sloray:密码@127.0.0.1:5432/sloray" value="{db_url}">
+    <input id="db_url" name="db_url" type="password" autocomplete="off" required
+           placeholder="postgres://sloray:密码@127.0.0.1:5432/sloray">
     <p class="hint">
       数据库服务必须已启动，角色与数据库需要事先建好。
       连接串需填写实际用户名、密码、地址与端口。
@@ -159,7 +157,7 @@ fn render_setup(mode: SetupMode, notice: Option<(&str, &str)>, form: Option<&Set
     <input id="s3_access_key_id" name="s3_access_key_id" type="text" value="{s3_access_key_id}">
     <label for="s3_secret_access_key">Secret Access Key</label>
     <input id="s3_secret_access_key" name="s3_secret_access_key" type="password"
-           autocomplete="off" value="{s3_secret_access_key}">
+           autocomplete="off">
     <p class="hint">
       启用成品上传需填写此组字段。也可以留空，安装后在设置中配置。
     </p>
@@ -169,8 +167,6 @@ fn render_setup(mode: SetupMode, notice: Option<(&str, &str)>, form: Option<&Set
 </form>"#,
         banner = banner,
         notice_html = notice_html,
-        token = html::escape(token_value),
-        db_url = html::escape(db_url),
         admin_email = html::escape(admin_email),
         admin_name = html::escape(admin_name),
         site_url = html::escape(site_url),
@@ -179,7 +175,6 @@ fn render_setup(mode: SetupMode, notice: Option<(&str, &str)>, form: Option<&Set
         media_public_bucket = html::escape(&s3(form, |f| &f.media_public_bucket)),
         media_public_base_url = html::escape(&s3(form, |f| &f.media_public_base_url)),
         s3_access_key_id = html::escape(&s3(form, |f| &f.s3_access_key_id)),
-        s3_secret_access_key = html::escape(&s3(form, |f| &f.s3_secret_access_key)),
     );
 
     html::page("初始化 sloray-blog", &body)

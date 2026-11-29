@@ -20,19 +20,19 @@ pub use config::{
 /// 设置页要显示"当前连的是哪个库"，但**绝不能在页面里回显密码** ——
 /// 那会让任何一次截屏、录屏、浏览器自动填充都变成凭据泄漏。
 pub fn mask_database_url(url: &str) -> String {
-    // 形如 postgres://user:password@host:port/db
-    let Some(scheme_end) = url.find("://") else {
+    let Ok(mut parsed) = url::Url::parse(url) else {
         return "***".to_owned();
     };
-    let (scheme, rest) = url.split_at(scheme_end + 3);
-    let Some(at) = rest.rfind('@') else {
-        return url.to_owned();
-    };
-    let (creds, host) = rest.split_at(at);
-    match creds.split_once(':') {
-        Some((user, _password)) => format!("{scheme}{user}:***{host}"),
-        None => format!("{scheme}{creds}{host}"),
+    if !matches!(parsed.scheme(), "postgres" | "postgresql") || parsed.cannot_be_a_base() {
+        return "***".to_owned();
     }
+    // 连接选项也可携带 password、证书路径等私密值，展示时仅保留目标地址。
+    parsed.set_query(None);
+    parsed.set_fragment(None);
+    if parsed.password().is_some() && parsed.set_password(Some("***")).is_err() {
+        return "***".to_owned();
+    }
+    parsed.into()
 }
 
 #[cfg(test)]
@@ -48,9 +48,20 @@ mod tests {
 
     #[test]
     fn mask_handles_password_containing_at_and_colon() {
-        // 密码里可以有 @ 和 :，所以必须从右边找最后一个 @。
         let masked = mask_database_url("postgres://u:p@ss:w0rd@host:5432/db");
         assert_eq!(masked, "postgres://u:***@host:5432/db");
+    }
+
+    #[test]
+    fn mask_omits_private_connection_options_with_or_without_userinfo() {
+        assert_eq!(
+            mask_database_url("postgresql://host/db?password=private#fragment"),
+            "postgresql://host/db"
+        );
+        assert_eq!(
+            mask_database_url("postgres://u:p@host/db?password=other@value"),
+            "postgres://u:***@host/db"
+        );
     }
 
     #[test]

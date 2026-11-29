@@ -53,7 +53,7 @@ pub enum LogFormat {
 ///
 /// 全部字段可空：媒体功能到 M2 才上线，向导允许先跳过，
 /// 之后再在 `/admin/settings` 里补。
-#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct S3Config {
     pub endpoint: Option<String>,
     pub region: Option<String>,
@@ -82,7 +82,7 @@ impl S3Config {
 }
 
 /// Credentials saved in the private config file are independent of deployment overrides.
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct GithubOAuthConfig {
     pub client_id: String,
     pub client_secret: String,
@@ -112,7 +112,7 @@ impl GithubOAuthConfig {
     }
 }
 
-#[derive(Debug, Clone, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Config {
     pub environment: Environment,
     pub log_format: LogFormat,
@@ -181,10 +181,22 @@ impl Config {
     /// 装配配置。`config_file` 不存在时静默跳过 —— 首次部署就是这种情况。
     pub fn load(config_file: impl Into<PathBuf>) -> anyhow::Result<Self> {
         let config_file = config_file.into();
-
-        let mut config: Config = Figment::new()
+        let source = Figment::new()
             .merge(Serialized::defaults(Config::default()))
-            .merge(Json::file(&config_file))
+            .merge(Json::file(&config_file));
+        Self::with_environment(source, config_file)
+    }
+
+    /// 刚保存的配置在下一次热加载前，可能还包含被环境覆盖的表单值。
+    pub fn effective_snapshot(&self) -> anyhow::Result<Self> {
+        Self::with_environment(
+            Figment::from(Serialized::defaults(self)),
+            self.config_file.clone(),
+        )
+    }
+
+    fn with_environment(source: Figment, config_file: PathBuf) -> anyhow::Result<Self> {
+        let mut config: Config = source
             .merge(Env::prefixed("SLORAY_").map(|key| {
                 // 保留 database_url 等字段的下划线，只对 S3 的扁平环境变量映射嵌套层。
                 if let Some(field) = key.as_str().to_ascii_lowercase().strip_prefix("s3_") {

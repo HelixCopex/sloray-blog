@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """隔离数据库验证设置契约、密钥保留、权限/CSRF 与 Astro 原生表单。"""
 import copy
+import fcntl
 import http.client
 import json
 import os
@@ -119,12 +120,24 @@ with App() as app:
     replica.wait(lambda: replica.json(session, cookie=False)[2]['github_available'])
     assert oauth_query(replica)['client_id'] == ['settings-fixture']
     blank = configured | {'s3_secret_access_key': '', 'cloudflare_api_token': '', 'github_client_secret':''}
-    assert app.json(path, 'PUT', blank)[0] == 200
+    lock_fd = os.open(app.root, os.O_RDONLY)
+    try:
+        fcntl.flock(lock_fd, fcntl.LOCK_EX)
+        for node in (app, replica):
+            assert node.json(path, 'PUT', blank)[0] == 409
+    finally:
+        os.close(lock_fd)
+    assert app.json(path, 'PUT', blank | {'github_client_secret': 'cross-instance-private'})[0] == 200
+    # 刚刷新过的副本可保存，仍持旧快照的副本返回冲突；两种情况均须保留新密钥。
+    assert replica.json(path, 'PUT', blank)[0] in (200, 409)
     config_path = app.root / 'config.json'
+    assert json.loads(config_path.read_bytes())['github_oauth']['client_secret'] == 'cross-instance-private'
+    assert app.json(path, 'PUT', blank)[0] == 200
     config = json.loads(config_path.read_text())
     assert config['s3']['secret_access_key'] == 'test-private' and config['cloudflare_api_token'] == 'test-cdn-private'
     assert config_path.stat().st_mode & 0o777 == 0o600
-    assert config['github_oauth']['client_secret'] == 'github-fixture-private'
+    assert config['github_oauth']['client_secret'] == 'cross-instance-private'
+    print('PASS 两个 API 共享部署配置写锁；另一实例保存时保留刚轮换的密钥')
     # Older forms omit both GitHub fields when saving unrelated settings.
     legacy = {k:v for k,v in blank.items() if not k.startswith('github_')}
     assert app.json(path, 'PUT', legacy)[2]['runtime']['github_client_id'] == 'settings-fixture'
@@ -153,9 +166,9 @@ with App() as app:
     assert status == 200 and '<site-dock ' in html and 'admin-chrome' in html
     assert 'settings-dock' not in html
     assert callback in html and 'name="github_client_secret"' in html
-    assert all(secret not in html for secret in ('test-private', 'test-cdn-private', 'github-fixture-private', app.url))
+    assert all(secret not in html for secret in ('test-private', 'test-cdn-private', 'cross-instance-private', app.url))
     native = app.request('/admin/settings', cookie=app.cookie)[2].decode()
-    assert callback in native and 'github-fixture-private' not in native
+    assert callback in native and 'cross-instance-private' not in native
     token = re.search(r'name="csrf_token"[^>]*value="([a-f0-9]{64})"', html).group(1)
     csrf_cookie = headers['set-cookie'].split(';', 1)[0]
     assert csrf_cookie == 'sloray_csrf=' + token, 'SSR did not forward the API CSRF cookie'

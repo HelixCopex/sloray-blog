@@ -1,7 +1,7 @@
 import type { APIContext } from 'astro';
 import { ApiRequestError, serverGet, serverWrite } from './api';
 import { serverSession } from './server-session';
-import { runtimeDraft, settingsInput, settingsPath, savedMessage, type SettingsSection, type SettingsState } from './settings-model';
+import { runtimeDraft, settingsConflictMessage, settingsInput, settingsPath, savedMessage, type SettingsSection, type SettingsState } from './settings-model';
 
 export interface SettingsPageModel {
   settings?: SettingsState;
@@ -42,7 +42,7 @@ export async function settingsPage(context: Pick<APIContext, 'request' | 'url' |
   } catch (error) {
     if (error instanceof ApiRequestError && error.status === 401) return context.redirect('/login');
     model.status = error instanceof ApiRequestError ? error.status : 503;
-    model.error = error instanceof ApiRequestError ? error.status === 409 ? '设置已被其他窗口修改；当前输入保留，请复制后重新打开设置页。' : error.message : '设置服务暂时不可用，请稍后重试。';
+    model.error = error instanceof ApiRequestError ? error.status === 409 ? settingsConflictMessage : error.message : '设置服务暂时不可用，请稍后重试。';
     model.notice = undefined;
     return model;
   }

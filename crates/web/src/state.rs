@@ -39,6 +39,27 @@ impl AppState {
         self.snapshot.read().await.db.clone()
     }
 
+    /// 写入者持有共享目录锁，直到校验、数据库准备和配置切换一起完成。
+    pub(crate) async fn begin_settings_update(
+        &self,
+    ) -> Result<(std::fs::File, Config, Option<DatabaseConnection>), AppError> {
+        let snapshot = self.snapshot.read().await;
+        let writer = sloray_config::atomic::try_lock_parent(&snapshot.config.config_file)
+            .map_err(anyhow::Error::from)?
+            .ok_or(AppError::Conflict)?;
+        let mut current = Config::load(&snapshot.config.config_file)?;
+        current.bind_addr = snapshot.config.bind_addr;
+        // 热加载前，旧连接池和表单不能覆盖另一实例刚保存的部署配置。
+        if current != snapshot.config {
+            let mut effective = snapshot.config.effective_snapshot()?;
+            effective.bind_addr = current.bind_addr;
+            if current != effective || current.database_url != snapshot.config.database_url {
+                return Err(AppError::Conflict);
+            }
+        }
+        Ok((writer, current, snapshot.db.clone()))
+    }
+
     pub async fn is_configured(&self) -> bool {
         self.snapshot.read().await.config.is_configured()
     }
@@ -84,7 +105,7 @@ impl AppState {
         };
         let mut snapshot = self.snapshot.write().await;
         // 等待新连接期间可能刚好完成设置写入；不以过时结果覆盖它。
-        if serde_json::to_value(&snapshot.config)? == serde_json::to_value(&previous)? {
+        if snapshot.config == previous {
             snapshot.config = config;
             snapshot.db = db;
         }

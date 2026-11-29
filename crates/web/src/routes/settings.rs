@@ -152,13 +152,10 @@ async fn admin(state: &AppState, headers: &HeaderMap, writing: bool) -> Result<A
 
 /// 原生救急表单和 JSON API 使用同一业务准备与原子切换。
 pub(crate) async fn save_runtime(state: &AppState, input: SettingsUpdate) -> Result<()> {
-    let prepared = sloray_setup::settings::prepare(
-        state.config().await,
-        state.db_optional().await,
-        input.into(),
-    )
-    .await
-    .map_err(AppError::BadRequest)?;
+    let (_writer, current, db) = state.begin_settings_update().await?;
+    let prepared = sloray_setup::settings::prepare(current, db, input.into())
+        .await
+        .map_err(AppError::BadRequest)?;
     state
         .reconfigure(prepared.config, prepared.database)
         .await?;

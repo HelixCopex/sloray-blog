@@ -119,7 +119,7 @@ fn render_settings(
     <h2 id="database-heading">数据库</h2>
     <p class="hint" id="database-current">当前：<code>{masked}</code></p>
     <label for="db_url">新的连接串</label>
-    <input id="db_url" name="db_url" type="text" autocomplete="off"
+    <input id="db_url" name="db_url" type="password" autocomplete="off"
            placeholder="留空保持当前连接" aria-describedby="database-current database-help">
     <p class="hint" id="database-help">留空保持当前连接。修改时需完整填写连接串；提交后先验证连接和迁移，成功才切换。</p>
   </section>
@@ -203,6 +203,10 @@ pub async fn settings_submit(
 
     if let Err(error) = save_runtime(&state, form).await {
         let (status, message) = match error {
+            crate::AppError::Conflict => (
+                StatusCode::CONFLICT,
+                "设置正在更新，请稍后刷新页面再保存。".to_owned(),
+            ),
             crate::AppError::BadRequest(message) | crate::AppError::Validation(message) => {
                 (StatusCode::BAD_REQUEST, message)
             }

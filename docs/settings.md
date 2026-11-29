@@ -24,6 +24,7 @@
 
 GitHub Client Secret、S3 密钥、CDN Token 和数据库连接串输入框始终为空，留空表示保留原值。更换 GitHub Client ID 时需同时填写新 App 的密钥。勾选移除并保存可清除后台保存的 GitHub 凭据。
 读取只显示脱敏连接串与密钥是否已配置；SSR 错误草稿只保留公开字段，私密输入需要重新填写。
+首次安装或恢复数据库时，如果向导提示提交失败，请重新填写 setup token、数据库连接串、密码和本次需要配置的对象存储密钥。
 环境变量继续高于配置文件，运维覆盖应和页面设置一致；worker 下次运行时重新读取配置，
 常驻的本地开发 worker 在存储配置变动后按开发指南重启。
 
@@ -40,7 +41,7 @@ GitHub Client Secret、S3 密钥、CDN Token 和数据库连接串输入框始�
 三个接口均要求管理员。JSON 写入校验既有 double-submit CSRF。读取 DTO 不包含完整连接串、
 GitHub Client Secret、S3 密钥或 CDN Token。GitHub 分组返回后台保存的 Client ID、密钥配置状态、环境变量覆盖状态和实际回调地址。
 `sloray-setup::settings` 负责合并、校验和数据库准备，HTTP handler 负责鉴权与调用原有原子配置切换。
-直接访问 Rust 的救急设置表单也调用同一业务函数。
+直接访问 Rust 的救急设置表单也调用同一业务函数。两个 API 保存运行配置时锁定共享配置目录并核对磁盘内容。已有写入进行中，或当前实例尚未载入其他实例的新配置时，保存返回 409，请稍后刷新再提交。
 
 前端 `settings-model.ts` 从生成类型派生模型，`settingsInput` 统一解析表单。
 启用 JavaScript 时，`astro:page-load` 按表单实例绑定一次，复用 `clientWrite` 和统一 Toast；

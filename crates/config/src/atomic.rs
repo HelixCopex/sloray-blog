@@ -9,6 +9,21 @@ use std::{
 
 static SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
+/// 配置会被 rename 替换，锁定稳定的父目录才能让两个实例协调写入。
+pub fn try_lock_parent(path: &Path) -> std::io::Result<Option<File>> {
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    std::fs::create_dir_all(parent)?;
+    let dir = File::open(parent)?;
+    match dir.try_lock() {
+        Ok(()) => Ok(Some(dir)),
+        Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+        Err(std::fs::TryLockError::Error(error)) => Err(error),
+    }
+}
+
 fn stage(path: &Path, bytes: &[u8]) -> anyhow::Result<PathBuf> {
     let parent = path
         .parent()

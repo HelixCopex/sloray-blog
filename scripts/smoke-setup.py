@@ -105,6 +105,10 @@ def main():
                     "site_url": "http://localhost:4321", "s3_endpoint": "https://r2.example.com", "s3_region": "auto",
                     "s3_access_key_id": "test-key", "s3_secret_access_key": "test-secret",
                     "media_public_bucket": "public", "media_public_base_url": "https://media.example.com"}
+            status, _, html = request(ports[0], "/setup", form | {"password2": ""})
+            assert status == 400 and b"admin@example.com" in html
+            for field in ("token", "db_url", "password", "s3_secret_access_key"):
+                assert form[field].encode() not in html, f"setup error page echoed {field}"
             with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
                 responses = list(pool.map(lambda port: request(port, "/setup", form), ports))
             assert all(response[0] == 303 for response in responses), [r[0] for r in responses]
