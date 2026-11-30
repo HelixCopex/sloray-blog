@@ -17,8 +17,9 @@ try {
     if (r.url().startsWith('https://image.invalid')) external.push(r.url());
   });
   await page.goto(origin + '/posts/browser-seed');
-  const comments = page.locator('.discussion > ul > li');
+  const comments = page.getByRole('region', { name: '读者讨论' }).getByRole('article');
   assert.equal(await comments.count(), 2);
+  assert.deepEqual(await comments.evaluateAll(rows => rows.map(row => getComputedStyle(row).borderBlockStartWidth)), ['0px', '1px']);
   const readerBadge = comments.getByRole('img', {name: /邮箱所有者/});
   assert.equal(await readerBadge.count(), 1);
   async function checkBadge(badge) {
@@ -181,7 +182,7 @@ try {
   }
   await dialog.locator('textarea').fill('站长直接发布的评论');
   await dialog.getByRole('button',{name:'发布',exact:true}).click();
-  await checkBadge(page.locator('.discussion li').filter({hasText:'站长直接发布的评论'}).getByRole('img',{name:'站长',exact:true}));
+  await checkBadge(comments.filter({hasText:'站长直接发布的评论'}).getByRole('img',{name:'站长',exact:true}));
   assert.deepEqual(challengeRequests, []);
   await page.goto(origin + '/admin/comments?status=pending');
   assert.equal(await page.locator('action-dialogs').count(), 0);

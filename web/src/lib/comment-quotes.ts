@@ -16,7 +16,7 @@ export function commentQuotes(form: HTMLFormElement, section: HTMLElement | null
   let thread = '';
 
   // Read the rendered comment so previews match both Markdown and older plain-text comments.
-  for (const row of section?.querySelectorAll<HTMLElement>('li[data-comment-id]') ?? []) {
+  for (const row of section?.querySelectorAll<HTMLElement>('[data-comment-id]') ?? []) {
     const id = row.dataset.commentId!;
     const author = row.querySelector('.comment-byline strong')!.textContent!;
     const content = row.querySelector<HTMLElement>('.comment-markdown, .comment-body')!;
