@@ -13,7 +13,7 @@ const titleId = wholeCard ? `post-title-${post.id}` : undefined;
 <article class="post-card card-filled">
   <Inner class="post-card-inner" href={wholeCard ? href : undefined} aria-labelledby={titleId}>
     <div class="post-card-text">
-      <Heading class="post-card-title" id={titleId}>{wholeCard ? post.title : <a href={href}>{post.title}</a>}</Heading>
+      <Heading class="post-card-title post-title" id={titleId}>{wholeCard ? post.title : <a href={href}>{post.title}</a>}</Heading>
       {summary && <p class="post-card-summary">{summary}</p>}
       {showDate && post.published_at && <p class="post-card-meta"><PostDate value={post.published_at} /></p>}
     </div>

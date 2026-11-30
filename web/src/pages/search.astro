@@ -31,7 +31,7 @@ const highlight = (text: string) => highlightSearchTerms(text, results?.highligh
   {results && (results.items.length ? <ul class="search-results">{results.items.map(hit => (
     <li><article class="post-card card-filled">
       <p class="search-result-type">{hit.kind === 'page' ? '页面' : '文章'}{hit.exact_match === false && ' · 部分匹配'}</p>
-      <h2><a href={hit.kind === 'page' ? `/${encodeURIComponent(hit.slug)}` : `/posts/${encodeURIComponent(hit.slug)}`}>
+      <h2 class:list={[{ 'post-title': hit.kind === 'post' }]}><a href={hit.kind === 'page' ? `/${encodeURIComponent(hit.slug)}` : `/posts/${encodeURIComponent(hit.slug)}`}>
         {highlight(hit.title).map(part => part.match ? <mark>{part.text}</mark> : part.text)}
       </a></h2>
       {(hit.excerpt ?? hit.summary) && <p class="search-excerpt">

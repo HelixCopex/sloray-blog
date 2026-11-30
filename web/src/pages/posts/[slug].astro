@@ -38,7 +38,7 @@ const jsonLd = post && JSON.stringify({ '@context': 'https://schema.org', '@type
   <Fragment slot="dialogs">{post && <ActionDialogs />}</Fragment>
   {post ? <article class="reading-page" data-defer-prose>
     <header class="reading-header">
-    <h1>{post.title}</h1>
+    <h1 class="post-title">{post.title}</h1>
     <p class="meta reading-meta">
       <PostDate value={post.published_at} />
       <span class="reading-stats" data-stats role="status">

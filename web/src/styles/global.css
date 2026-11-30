@@ -24,6 +24,7 @@ footer.site { width: min(calc(100% - 3rem), var(--content-width)); margin-inline
 .eyebrow { display: flex; align-items: center; gap: .5rem; color: var(--primary); font-size: .85rem; letter-spacing: .04em; }
 .post-list { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(var(--post-columns), minmax(0,1fr)); gap: 1.25rem; }
 .post-list li { min-width: 0; }
+.post-title { font-family: "Plus Jakarta Sans", var(--font); }
 body[data-post-style="list"] .post-list { grid-template-columns: 1fr; }
 .tag-list,.page-directory { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; padding: 0; }
 .tag-list { gap: 0 .5rem; }
