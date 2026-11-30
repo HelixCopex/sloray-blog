@@ -1,0 +1,25 @@
+diff --git a/dist/internal/server/render/server-islands.js b/dist/internal/server/render/server-islands.js
+index 79596db40a8e07edbed062bb5f6de62040dabc33..811087fdaae3fb8f2ffdc89b6c2f98131597c62b 100644
+--- a/dist/internal/server/render/server-islands.js
++++ b/dist/internal/server/render/server-islands.js
+@@ -64,8 +64,9 @@ export class ServerIslandComponent {
+ 		return createThinHead();
+ 	}
+ 	async render(destination) {
+-		const hostId = await this.getHostId();
+-		const islandContent = await this.getIslandContent();
++		// Head collection can run concurrently with body rendering. Share its URL and script.
++		await this.init();
++		const { hostId, islandContent } = this;
+ 		destination.write(createRenderInstruction({ type: "server-island-runtime" }));
+ 		destination.write(`<!--${SERVER_ISLAND_START}-->`);
+ 		// Render the slots
+@@ -156,7 +157,7 @@ export class ServerIslandComponent {
+ 		const useGETRequest = isWithinURLLimit(serverIslandUrl, potentialSearchParams);
+ 		if (useGETRequest) {
+ 			serverIslandUrl += "?" + potentialSearchParams.toString();
+-			this.result._metadata.extraHead.push(markHTMLString(`<link rel="preload" as="fetch" href="${toAttributeString(serverIslandUrl)}" crossorigin="anonymous">`));
++			this.result._metadata.extraHead.push(markHTMLString(`<link rel="preload" as="fetch" href="${toAttributeString(serverIslandUrl)}" crossorigin="anonymous" media="(scripting: enabled)">`));
+ 		}
+ 		// Get adapter headers for inline script
+ 		const adapterHeaders = this.result.internalFetchHeaders || {};

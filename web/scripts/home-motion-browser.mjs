@@ -212,11 +212,20 @@ async function checkHome(browser, fixture, options) {
   }
 }
 
+function recordIslandRequests(page) {
+  const requests = [];
+  page.on('request', request => {
+    if (new URL(request.url()).pathname.startsWith('/_server-islands/')) requests.push(request);
+  });
+  return requests;
+}
+
 async function checkStatic(browser, fixture, options) {
   fixture.theme.background.image_url = sky;
   const context = await browser.newContext(options);
   try {
     const page = await context.newPage();
+    const islandRequests = recordIslandRequests(page);
     if (options.reducedMotion) await page.addInitScript(observeFrames);
     await page.goto(fixture.origin);
     const staticPaint = el => {
@@ -226,6 +235,7 @@ async function checkStatic(browser, fixture, options) {
     assert.deepEqual(await page.locator(wallpaper).evaluate(staticPaint), ['1', '0s', 'blur(6px)', true]);
     assert.ok(await page.getByRole('link', { name: '订阅 RSS' }).isVisible());
     if (options.javaScriptEnabled === false) {
+      assert.equal(islandRequests.length, 0, 'a scriptless page should not preload server islands');
       assert.ok(await page.locator('.directory-loading').isHidden());
       assert.ok(await page.getByRole('link', { name: '带封面文章' }).isVisible());
     } else {
@@ -252,9 +262,47 @@ async function checkStatic(browser, fixture, options) {
   } finally { await context.close(); }
 }
 
+async function checkIslandPreloads(browser, fixture) {
+  const page = await browser.newPage();
+  const requests = recordIslandRequests(page);
+  async function checkRequests(expectedPostRequests) {
+    await page.locator('.home-directory a[href="/about"]').waitFor();
+    await page.waitForFunction(() => [...document.querySelectorAll('widget-card')].every(card =>
+      card.querySelector('[data-widget-loaded]:not([data-widget-error])')));
+    const islands = await page.locator('widget-card, .home-directory').count();
+    const preloads = await page.locator('link[rel="preload"][as="fetch"]').evaluateAll(links =>
+      links.filter(link => new URL(link.href).pathname.startsWith('/_server-islands/')).map(link => link.href));
+    const gets = requests.filter(request => request.method() === 'GET').map(request => request.url());
+    assert.equal(requests.length, islands, 'each rendered island should make exactly one network request');
+    assert.equal(requests.filter(request => request.method() === 'POST').length, expectedPostRequests);
+    assert.deepEqual(preloads.sort(), gets.sort(), 'each GET should consume its matching preload');
+  }
+  const note = fixture.theme.layout.home_rows.find(row => row.kind === 'widgets').widgets.find(widget => widget.kind === 'note');
+  const originalText = note.text;
+  try {
+    await page.goto(fixture.origin);
+    await checkRequests(0);
+    await page.locator('widget-card .tag-list a').click();
+    await page.getByRole('heading', { name: '标签：design' }).waitFor();
+    requests.length = 0;
+    await page.goBack();
+    await checkRequests(0);
+    // Longer props make Astro send a POST, which has no matching GET to preload.
+    note.text = '首页便笺'.repeat(200);
+    requests.length = 0;
+    await page.reload();
+    await checkRequests(1);
+    console.log('PASS 首页首次访问、返回及刷新时每个 GET 岛屿只请求一次，POST 岛屿无预加载');
+  } finally {
+    note.text = originalText;
+    await page.close();
+  }
+}
+
 const fixture = await homeFixture();
 const browser = await chromium.launch();
 try {
+  await checkIslandPreloads(browser, fixture);
   await testScrollHistory(browser, fixture.origin);
   for (const options of [
     { viewport: { width: 1440, height: 900 } },

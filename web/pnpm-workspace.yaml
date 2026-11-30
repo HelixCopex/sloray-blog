@@ -19,5 +19,7 @@ overrides:
   '@napi-rs/wasm-runtime@1.2.4>@emnapi/runtime': 1.11.3
 
 patchedDependencies:
+  # Share the rendered island URL with its preload and skip the hint when scripting is disabled.
+  '@astrojs/runtime@0.1.2': patches/@astrojs__runtime@0.1.2.patch
   # Keep until ClientRouter coalesces per-frame scrollend history writes.
   astro@7.4.13: patches/astro@7.4.13.patch
