@@ -1,2 +1,5 @@
 # Preserve the pinned upstream distribution and its checksum byte-for-byte.
 web/public/vendor/fcaptcha/fcaptcha-1.53.0.min.js -text -whitespace
+
+# Unified diff context adds a space before the upstream file's indentation.
+web/patches/*.patch whitespace=-space-before-tab

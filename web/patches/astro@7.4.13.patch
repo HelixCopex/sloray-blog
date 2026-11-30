@@ -1,0 +1,125 @@
+diff --git a/dist/transitions/router.js b/dist/transitions/router.js
+index ba84d344408c93523389baef3b664c2740955cb1..41241e13dfda391dcb027a7928a5d1b55253c65d 100644
+--- a/dist/transitions/router.js
++++ b/dist/transitions/router.js
+@@ -38,6 +38,9 @@ let parser;
+ // you can figure it using an index. On pushState the index is incremented so you
+ // can use that to determine popstate if going forward or back.
+ let currentHistoryIndex = 0;
++// Keep a scrolled entry restorable even if Back/Forward interrupts its pending save.
++const pendingScrollPositions = new Map();
++let scrollSaveTimer;
+ if (inBrowser) {
+ 	if (history.state) {
+ 		// Here we reloaded a page with history state
+@@ -134,6 +137,9 @@ function runScripts() {
+ // Add a new entry to the browser history. This also sets the new page in the browser address bar.
+ // Sets the scroll position according to the hash fragment of the new location.
+ const moveToLocation = (to, from, options, pageTitleForBrowserHistory, historyState) => {
++	clearTimeout(scrollSaveTimer);
++	// Link navigation already saved the departing position during preparation.
++	if (!historyState) pendingScrollPositions.delete(history.state?.index);
+ 	const intraPage = samePage(from, to);
+ 	const targetPageTitle = document.title;
+ 	document.title = pageTitleForBrowserHistory;
+@@ -160,6 +166,10 @@ const moveToLocation = (to, from, options, pageTitleForBrowserHistory, historySt
+ 	// now we are on the new page for non-history navigation!
+ 	// (with history navigation page change happens before popstate is fired)
+ 	originalLocation = to;
++	const index = history.state?.index;
++	const pendingScroll = pendingScrollPositions.get(index);
++	// A push after Back can reuse the index of a discarded forward entry.
++	pendingScrollPositions.delete(index);
+ 	// freshly loaded pages start from the top
+ 	if (!intraPage) {
+ 		scrollTo({
+@@ -170,6 +180,10 @@ const moveToLocation = (to, from, options, pageTitleForBrowserHistory, historySt
+ 		scrolledToTop = true;
+ 	}
+ 	if (historyState) {
++		if (pendingScroll) {
++			updateScrollPosition(pendingScroll);
++			historyState = { ...historyState, ...pendingScroll };
++		}
+ 		scrollTo({
+ 			left: historyState.scrollX,
+ 			top: historyState.scrollY,
+@@ -198,7 +212,7 @@ const moveToLocation = (to, from, options, pageTitleForBrowserHistory, historySt
+ 				});
+ 			}
+ 		}
+-		history.scrollRestoration = "manual";
++		if (history.scrollRestoration !== "manual") history.scrollRestoration = "manual";
+ 	}
+ };
+ function preloadStyleLinks(newDocument) {
+@@ -279,12 +293,9 @@ async function transition(direction, from, to, options, historyState, hasUAVisua
+ 	const navigationType = historyState ? "traverse" : options.history === "replace" ? "replace" : "push";
+ 	// The `beforeunload` handler switches to 'auto', and nothing undoes that when the unload doesn't
+ 	// happen (cancelled prompt, download). Reset it on every router navigation, before any history entry is pushed.
+-	history.scrollRestoration = "manual";
++	if (history.scrollRestoration !== "manual") history.scrollRestoration = "manual";
+ 	if (navigationType !== "traverse") {
+-		updateScrollPosition({
+-			scrollX,
+-			scrollY
+-		});
++		saveScrollPosition();
+ 	}
+ 	if (samePage(from, to) && !options.formData) {
+ 		if (direction !== "back" && to.hash || direction === "back" && from.hash) {
+@@ -483,7 +494,7 @@ function onPopState(ev) {
+ 	currentHistoryIndex = nextIndex;
+ 	transition(direction, originalLocation, new URL(location.href), {}, state, ev.hasUAVisualTransition);
+ }
+-const onScrollEnd = () => {
++const saveScrollPosition = () => {
+ 	// NOTE: our "popstate" event handler may call `pushState()` or
+ 	// `replaceState()` and then `scrollTo()`, which will fire "scroll" and
+ 	// "scrollend" events. To avoid redundant work and expensive calls to
+@@ -507,6 +518,11 @@ if (inBrowser) {
+ 		// applies before the first paint, unlike the router's module script. See #18569.
+ 		// Firefox ignores a mode change made in `pagehide`, so it has to happen in `beforeunload`.
+ 		addEventListener("beforeunload", () => {
++			if (originalLocation.href === location.href) {
++				clearTimeout(scrollSaveTimer);
++				pendingScrollPositions.delete(history.state?.index);
++				saveScrollPosition();
++			}
+ 			history.scrollRestoration = "auto";
+ 		});
+ 		addEventListener("pageshow", (ev) => {
+@@ -514,7 +530,23 @@ if (inBrowser) {
+ 		});
+ 		// There's not a good way to record scroll position before a history back
+ 		// navigation, so we will record it when the user has stopped scrolling.
+-		if ("onscrollend" in window) addEventListener("scrollend", onScrollEnd);
++		if ("onscrollend" in window) addEventListener("scrollend", () => {
++			const state = history.state;
++			// On traversal the address can change before the displayed document swaps.
++			if (!state || originalLocation.href !== location.href) return;
++			clearTimeout(scrollSaveTimer);
++			if (state.scrollX === scrollX && state.scrollY === scrollY) {
++				pendingScrollPositions.delete(state.index);
++				return;
++			}
++			// Scripted wheel and scrollbar motion can end an instant scroll on every frame.
++			pendingScrollPositions.set(state.index, { scrollX, scrollY });
++			scrollSaveTimer = setTimeout(() => {
++				if (history.state?.index !== state.index || originalLocation.href !== location.href) return;
++				pendingScrollPositions.delete(state.index);
++				saveScrollPosition();
++			}, 200);
++		});
+ 		else {
+ 			// Keep track of state between intervals
+ 			let intervalId, lastY, lastX, lastIndex;
+@@ -530,7 +562,7 @@ if (inBrowser) {
+ 					// Cancel the interval and update scroll positions
+ 					clearInterval(intervalId);
+ 					intervalId = undefined;
+-					onScrollEnd();
++					saveScrollPosition();
+ 					return;
+ 				} else {
+ 					// Update vars with current positions

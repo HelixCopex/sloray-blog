@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { previewHtml } from '../src/lib/theme.mjs';
 import { homeFixture } from './home-motion-fixture.mjs';
+import { testScrollHistory } from './scroll-history-browser.mjs';
 
 const sky = '/wallpaper/sky.svg';
 const meadow = '/wallpaper/meadow.svg';
@@ -254,6 +255,7 @@ async function checkStatic(browser, fixture, options) {
 const fixture = await homeFixture();
 const browser = await chromium.launch();
 try {
+  await testScrollHistory(browser, fixture.origin);
   for (const options of [
     { viewport: { width: 1440, height: 900 } },
     { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },

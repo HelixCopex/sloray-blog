@@ -17,3 +17,7 @@ overrides:
   'micromark-extension-math@3.1.0>katex': 'catalog:'
   # astro2tsx 0.1.2 requires the matching emnapi 1.11.3 ABI for astro check.
   '@napi-rs/wasm-runtime@1.2.4>@emnapi/runtime': 1.11.3
+
+patchedDependencies:
+  # Keep until ClientRouter coalesces per-frame scrollend history writes.
+  astro@7.4.13: patches/astro@7.4.13.patch
