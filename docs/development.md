@@ -234,6 +234,7 @@ cargo build --locked --bin sloray
 SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-dev.py
 SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-dev-start.py
 pnpm --dir web run build
+node web/scripts/home-motion-browser.mjs
 SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-pages.py
 ```
 

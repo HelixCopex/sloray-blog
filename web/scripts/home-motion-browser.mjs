@@ -1,0 +1,267 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { chromium } from 'playwright';
+import { previewHtml } from '../src/lib/theme.mjs';
+import { homeFixture } from './home-motion-fixture.mjs';
+
+const sky = '/wallpaper/sky.svg';
+const meadow = '/wallpaper/meadow.svg';
+const wallpaper = 'site-wallpaper[data-src]';
+
+function observeFrames() {
+  const samples = window.wallpaperSamples = new WeakMap();
+  const sample = () => {
+    const layer = document.querySelector('site-wallpaper[data-src]');
+    if (layer) {
+      if (!samples.has(layer)) samples.set(layer, { frames: [] });
+      const history = samples.get(layer);
+      history.fade ??= layer.getAnimations({ subtree: true }).find(animation => animation.id === 'wallpaper-reveal');
+      const opacity = Number(getComputedStyle(layer, '::before').opacity);
+      if (history.frames.at(-1) !== opacity) {
+        history.frames.push(opacity);
+        if (opacity === 1) history.opaqueAt = document.timeline.currentTime;
+      }
+    }
+    requestAnimationFrame(sample);
+  };
+  requestAnimationFrame(sample);
+  window.listDurations = new WeakMap();
+  document.addEventListener('animationstart', event => {
+    if (event.animationName === 'home-list-in') {
+      window.listDurations.set(event.target, getComputedStyle(event.target).animationDuration);
+    }
+  });
+}
+
+async function verifyFade(page) {
+  await page.waitForFunction(() => window.wallpaperSamples.get(document.querySelector('site-wallpaper'))?.frames.at(-1) === 1);
+  const { frames, duration, elapsed } = await page.locator(wallpaper).evaluate(el => {
+    const { frames, fade, opaqueAt } = window.wallpaperSamples.get(el);
+    return { frames, duration: fade?.effect.getTiming().duration, elapsed: opaqueAt - fade?.startTime };
+  });
+  assert.equal(frames[0], 0);
+  assert.ok(frames.some(value => value > 0 && value < 1), 'wallpaper skipped intermediate frames');
+  assert.ok(frames.every((value, i) => !i || value > frames[i - 1]), 'wallpaper replayed or flashed');
+  assert.equal(duration, 500);
+  assert.ok(elapsed >= duration - 16, `wallpaper became fully opaque after ${elapsed}ms`);
+  assert.deepEqual(await page.locator(wallpaper).evaluate(el => {
+    return [getComputedStyle(el, '::before').filter, getComputedStyle(el, '::after').opacity];
+  }), ['blur(6px)', '0.05']);
+  return frames.length;
+}
+
+async function checkCards(page, mobile) {
+  const cards = page.locator('.post-timeline .post-card');
+  const first = cards.first().getByRole('link', { name: '带封面文章', exact: true });
+  const second = cards.last().getByRole('link', { name: '无封面文章', exact: true });
+  for (const card of await cards.all()) {
+    await card.scrollIntoViewIfNeeded();
+    assert.equal(await card.getByRole('link').count(), 1);
+    assert.ok(await card.evaluate(el => {
+      const link = el.querySelector('a');
+      const { right, top, height } = el.getBoundingClientRect();
+      return document.elementFromPoint(right - 8, top + height / 2)?.closest('a') === link;
+    }), 'cover or padding missed the link');
+  }
+  await first.focus();
+  await page.keyboard.press('Tab');
+  assert.ok(await second.evaluate(el => el === document.activeElement));
+  await page.keyboard.press('Shift+Tab');
+  assert.ok(await first.evaluate(el => el.matches(':focus-visible') && getComputedStyle(el.parentElement).outlineStyle === 'solid'));
+  await page.locator('#posts > h2').click();
+  const feedback = () => first.evaluate(el => ({
+    paint: getComputedStyle(el).getPropertyValue('--card-feedback').trim(),
+    date: getComputedStyle(el.closest('li').querySelector('time')).color,
+    halo: getComputedStyle(el.closest('li'), '::after').getPropertyValue('--timeline-halo').trim(),
+  }));
+  const idle = await feedback();
+  assert.equal(idle.paint, '');
+  await first.scrollIntoViewIfNeeded();
+  if (mobile) {
+    const touch = await page.context().newCDPSession(page);
+    const box = await first.boundingBox();
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + 30, y: box.y + 30 }] });
+    const pressed = await feedback();
+    assert.notEqual(pressed.date, idle.date);
+    assert.equal(pressed.halo, '4px');
+    assert.ok(pressed.paint);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+    assert.deepEqual(await feedback(), idle);
+    await touch.detach();
+  } else {
+    await first.hover();
+    const hover = await feedback();
+    assert.notEqual(hover.date, idle.date);
+    assert.equal(hover.halo, '4px');
+    assert.ok(hover.paint);
+    const [tab] = await Promise.all([
+      page.context().waitForEvent('page'), first.click({ modifiers: ['ControlOrMeta'] }),
+    ]);
+    await tab.getByRole('heading', { name: '带封面文章', exact: true }).waitFor();
+    await tab.close();
+  }
+  await second.press('Enter');
+  await page.locator('.reading-page h1').waitFor();
+  assert.equal(new URL(page.url()).pathname, '/posts/plain');
+  await page.goBack();
+  await first.waitFor();
+}
+
+async function checkRefresh(page, fixture) {
+  const widget = page.locator('widget-card', { has: page.locator('[data-kind="tags"]') });
+  const button = widget.getByRole('button', { name: '刷新标签' });
+  const list = widget.getByRole('link', { name: '设计' });
+  await list.waitFor();
+  const verifyLists = () => page.waitForFunction(() => {
+    const lists = [...document.querySelectorAll('.home-stream :is(.tag-list, .page-directory)')];
+    return lists.length === 3 && lists.every(el => window.listDurations.get(el) === '0.15s');
+  });
+  await verifyLists();
+  const heading = await widget.getByRole('heading').elementHandle();
+  const gate = Promise.withResolvers();
+  const before = fixture.refreshes;
+  fixture.refreshGate = gate.promise;
+  fixture.tagsUnavailable = true;
+  await button.press('Enter');
+  await page.waitForFunction(() => !!document.querySelector('widget-card[aria-busy="true"]'));
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Space');
+  assert.ok(await button.evaluate(el => el === document.activeElement && el.ariaDisabled === 'true'));
+  gate.resolve();
+  await page.locator('.toast[data-kind="error"]').waitFor();
+  assert.equal(fixture.refreshes - before, 1);
+  assert.ok(await list.isVisible());
+  assert.ok(await button.evaluate(el => el === document.activeElement && !el.ariaDisabled));
+  fixture.tagsUnavailable = false;
+  const previousList = await list.elementHandle();
+  await page.keyboard.press('Enter');
+  await page.locator('.toast[data-kind="success"]').waitFor();
+  await page.waitForFunction(el => !el.isConnected, previousList);
+  assert.equal(fixture.refreshes - before, 2);
+  assert.ok(await heading.evaluate(el => el.isConnected));
+  assert.ok(await button.evaluate(el => el === document.activeElement && !el.ariaDisabled));
+  assert.equal(await list.evaluate(el => el.getBoundingClientRect().height), 48);
+  await verifyLists();
+}
+
+async function checkHome(browser, fixture, options) {
+  const { origin, theme } = fixture;
+  theme.background.image_url = sky;
+  const context = await browser.newContext(options);
+  const page = await context.newPage();
+  await page.addInitScript(observeFrames);
+  const image = Promise.withResolvers(), islands = Promise.withResolvers();
+  fixture.wallpaperGate = image.promise;
+  fixture.islandGate = islands.promise;
+  try {
+    await page.goto(origin, { waitUntil: 'domcontentloaded' });
+    await page.locator(wallpaper + '[data-state="loading"]').waitFor();
+    assert.equal(await page.locator(wallpaper).evaluate(el => getComputedStyle(el, '::before').opacity), '0');
+    assert.equal(await page.locator('#page-content').evaluate(el => getComputedStyle(el).opacity), '1');
+    await page.getByRole('link', { name: '带封面文章' }).click({ trial: true });
+    for (const text of ['首页引言', '首屏便笺', '订阅说明']) assert.ok(await page.getByText(text, { exact: true }).isVisible());
+    const directoryHeading = await page.locator('.home-directory h2').elementHandle();
+    const corner = () => page.screenshot({ clip: { x: 0, y: 0, width: 1, height: 1 } });
+    const solid = await corner();
+    islands.resolve();
+    await page.locator('.home-directory a').waitFor();
+    assert.ok(await directoryHeading.evaluate(el => el.isConnected));
+    const tagLink = page.locator('widget-card .tag-list a');
+    await tagLink.waitFor();
+    const original = await page.locator(wallpaper).elementHandle();
+    image.resolve();
+    await page.waitForFunction(() => window.wallpaperSamples.get(document.querySelector('site-wallpaper'))?.frames.some(v => v > 0 && v < 1));
+    await tagLink.evaluate(el => el.click());
+    await page.waitForURL('**/tags/design');
+    assert.ok(await original.evaluate(el => el === document.querySelector('site-wallpaper')));
+    assert.equal(await page.locator('a.post-card-inner').count(), 0);
+    const cold = await verifyFade(page);
+    assert.notDeepEqual(await corner(), solid);
+    await page.goBack();
+    await page.locator('.home-stream').waitFor();
+    await page.goForward();
+    await page.waitForURL('**/tags/design');
+    await page.goBack();
+    await tagLink.waitFor();
+    assert.ok(await original.evaluate(el => el === document.querySelector('site-wallpaper')));
+    assert.equal(await verifyFade(page), cold);
+
+    const transfers = fixture.imageBodies.get(sky);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    const warm = await verifyFade(page);
+    assert.equal(fixture.imageBodies.get(sky), transfers, 'reload downloaded the cached wallpaper again');
+    await checkCards(page, options.hasTouch);
+    await checkRefresh(page, fixture);
+
+    theme.background.image_url = meadow;
+    await tagLink.click();
+    await page.waitForURL('**/tags/design');
+    await page.locator(wallpaper + `[data-src="${meadow}"]`).waitFor();
+    await verifyFade(page);
+    theme.background.image_url = '/wallpaper/missing.svg';
+    await page.goBack();
+    await page.locator(wallpaper + '[data-state="error"]').waitFor();
+    assert.equal(await page.locator(wallpaper).evaluate(el => getComputedStyle(el, '::before').opacity), '0');
+    await page.evaluate(() => scrollTo(0, 0));
+    assert.deepEqual(await corner(), solid);
+    console.log(`PASS ${options.viewport.width}px 首页，冷载 ${cold} 帧、热缓存 ${warm} 帧，换图、站内往返、整卡链接、局部刷新与焦点`);
+  } finally {
+    image.resolve(); islands.resolve();
+    await context.close();
+  }
+}
+
+async function checkStatic(browser, fixture, options) {
+  fixture.theme.background.image_url = sky;
+  const context = await browser.newContext(options);
+  try {
+    const page = await context.newPage();
+    if (options.reducedMotion) await page.addInitScript(observeFrames);
+    await page.goto(fixture.origin);
+    const staticPaint = el => {
+      const style = getComputedStyle(el, '::before');
+      return [style.opacity, style.transitionDuration, style.filter, style.backgroundImage.includes('/wallpaper/sky.svg')];
+    };
+    assert.deepEqual(await page.locator(wallpaper).evaluate(staticPaint), ['1', '0s', 'blur(6px)', true]);
+    assert.ok(await page.getByRole('link', { name: '订阅 RSS' }).isVisible());
+    if (options.javaScriptEnabled === false) {
+      assert.ok(await page.locator('.directory-loading').isHidden());
+      assert.ok(await page.getByRole('link', { name: '带封面文章' }).isVisible());
+    } else {
+      await page.waitForFunction(() => document.querySelector('site-wallpaper')?.dataset.state === 'ready' &&
+        window.wallpaperSamples.has(document.querySelector('site-wallpaper')));
+      assert.ok(await page.locator(wallpaper).evaluate(el => {
+        const { frames, fade } = window.wallpaperSamples.get(el);
+        return !fade && frames.every(value => value === 1);
+      }));
+      const list = page.locator('widget-card .tag-list');
+      await list.waitFor();
+      assert.equal(await list.evaluate(el => getComputedStyle(el).animationName), 'none');
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+    }
+    const css = await readFile(new URL('../src/styles/dock.css', import.meta.url), 'utf8');
+    const html = previewHtml(fixture.theme, css, 'light', '', fixture.origin);
+    await page.evaluate(html => {
+      const preview = document.createElement('iframe');
+      preview.setAttribute('sandbox', '');
+      preview.srcdoc = html;
+      document.body.append(preview);
+    }, html);
+    assert.deepEqual(await page.frameLocator('iframe').locator('.site-background').evaluate(staticPaint), ['1', '0s', 'blur(6px)', true]);
+  } finally { await context.close(); }
+}
+
+const fixture = await homeFixture();
+const browser = await chromium.launch();
+try {
+  for (const options of [
+    { viewport: { width: 1440, height: 900 } },
+    { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
+  ]) await checkHome(browser, fixture, options);
+  await checkStatic(browser, fixture, { reducedMotion: 'reduce' });
+  await checkStatic(browser, fixture, { javaScriptEnabled: false });
+  console.log('PASS 减少动态效果、无 JavaScript 与沙盒主题预览的静态回退');
+} finally {
+  await browser.close();
+  fixture.close();
+}

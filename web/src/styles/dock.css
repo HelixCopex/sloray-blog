@@ -1,3 +1,4 @@
+@property --wallpaper-reveal { syntax: "<number>"; inherits: true; initial-value: 1; }
 @layer layout {
   :root { --glass: color-mix(in srgb, var(--surface-container) 94%, transparent); --glow: color-mix(in srgb, var(--on-surface) 18%, transparent); --ease-spring: cubic-bezier(.2,.8,.25,1.25); --panel-blur: 24px; }
   :root {
@@ -13,6 +14,10 @@
   .site-background { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
   .site-background::before { content: ''; position: absolute; inset: -80px; background: var(--background-image, none) center / cover no-repeat; filter: blur(var(--background-blur, 0px)); }
   .site-background::after { content: ''; position: absolute; inset: 0; background: var(--surface); opacity: var(--background-overlay, .7); }
+  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    site-wallpaper[data-src]:not([data-state="ready"]) { --wallpaper-reveal: 0; }
+    site-wallpaper[data-src]::before { opacity: var(--wallpaper-reveal, 1); }
+  }
   header.site { position: relative; border: 0; padding: 1rem 1.25rem; max-width: 1440px; margin-inline: auto; }
   .site-title { font-weight: 700; }
   .dock-favicon { object-fit: contain; border-radius: var(--shape-small); }

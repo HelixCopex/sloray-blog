@@ -35,8 +35,9 @@
     block-size: .5rem;
     border-radius: var(--shape-full);
     background: var(--primary);
+    box-shadow: 0 0 0 var(--timeline-halo, 0px) color-mix(in srgb, var(--primary) 18%, transparent);
   }
-  .post-timeline > li > time { color: var(--fg-muted); font-family: var(--font-mono); font-size: .875rem; line-height: 1.4rem; font-variant-numeric: tabular-nums; }
+  .post-timeline > li > time { color: var(--timeline-ink, var(--fg-muted)); font-family: var(--font-mono); font-size: .875rem; line-height: 1.4rem; font-variant-numeric: tabular-nums; }
   .post-timeline > .timeline-year > time { color: var(--fg); font-size: 1rem; font-weight: 700; }
   .post-timeline > .timeline-year::after {
     box-sizing: border-box;
@@ -73,7 +74,8 @@
   .widget-placeholder-list span { flex: 0 1 5ch; min-width: 0; height: 32px; border-radius: 999px; background: var(--secondary-container); }
   .widget-body[data-kind="pages"] .widget-placeholder-list span { flex-basis: 8ch; height: 48px; border-radius: 16px; background: var(--surface-container); }
   .widget-loading-label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
-  @media (scripting: none) { .widget-placeholder-list,.widget-loading-label { display: none; } }
+  .directory-loading { display: flex; align-items: center; min-block-size: 48px; }
+  @media (scripting: none) { .widget-placeholder-list,.widget-loading-label,.directory-loading { display: none; } }
   .widget-refresh { position: absolute; top: .65rem; right: .65rem; padding: .35rem; }
   .widget-status { min-height: 1.5em; margin: .5rem 0 0; }
   .home-widget[aria-busy="true"] .widget-refresh .icon { animation: widget-spin 1s linear infinite; }
@@ -86,6 +88,17 @@
     background: var(--surface-high);
   }
   .post-card-inner { height: 100%; }
+  a.post-card-inner {
+    display: block;
+    border-radius: inherit;
+    text-decoration: none;
+    color: var(--timeline-ink, var(--fg));
+    background-color: var(--card-feedback, transparent);
+    -webkit-tap-highlight-color: transparent;
+  }
+  a.post-card-inner:focus-visible { outline-offset: -3px; }
+  .post-card:has(> a:focus-visible) { outline: 3px solid var(--primary); outline-offset: 3px; }
+  .post-card:has(> a:focus-visible) > a { outline: none; }
   .post-card-inner:has(.post-thumbnail) {
     display: grid;
     grid-template-rows: 1fr auto;
@@ -118,6 +131,31 @@
   .post-card-title { margin: 0; font-size: clamp(1.125rem, 3.5cqi, 1.5rem); font-weight: 700; line-height: 1.4; }
   .post-card-title a { color: var(--fg); text-decoration: none; }
   .post-card-title a:is(:hover, :focus-visible) { color: var(--primary); text-decoration: underline; }
+  @media (hover: hover) {
+    .post-timeline > li:has(a.post-card-inner:hover) {
+      --timeline-ink: var(--primary);
+      --timeline-halo: 4px;
+      --card-feedback: color-mix(in srgb, var(--primary) 8%, transparent);
+    }
+    .home-stream .page-directory a:hover { background-color: color-mix(in srgb, var(--primary) 8%, var(--surface-container)); }
+  }
+  .post-timeline > li:has(a.post-card-inner:is(:focus-visible, :active, [data-pressed])) {
+    --timeline-ink: var(--primary);
+    --timeline-halo: 4px;
+    --card-feedback: color-mix(in srgb, var(--primary) 12%, transparent);
+  }
+  .home-stream .page-directory a:is(:focus-visible, :active) { background-color: color-mix(in srgb, var(--primary) 12%, var(--surface-container)); }
+  .home-stream .tag-list a:is(:focus-visible, :active)::before { background-color: color-mix(in srgb, var(--on-secondary-container) 12%, var(--secondary-container)); }
+  @media (prefers-reduced-motion: no-preference) {
+    a.post-card-inner, .home-stream .page-directory a { transition: background-color var(--md-duration-short-3) var(--md-easing-standard); }
+    .post-timeline > li::after { transition: box-shadow var(--md-duration-short-3) var(--md-easing-standard); }
+  }
+  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    .home-stream [data-widget-loaded] > :is(.tag-list, .page-directory), .home-directory > .page-directory {
+      animation: home-list-in var(--md-duration-short-3) var(--md-easing-standard);
+    }
+  }
+  @keyframes home-list-in { from { opacity: 0; } to { opacity: 1; } }
   .post-card-summary {
     display: -webkit-box;
     -webkit-box-orient: vertical;

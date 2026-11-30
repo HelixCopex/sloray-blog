@@ -28,7 +28,7 @@ const fonts = {
 /** Escape the HTML parser delimiter while preserving CSS meaning. */
 export function cssForStyle(css) { return css.replaceAll('<', '\\3c '); }
 export const defaultBackground = { image_url: '', blur: 0, overlay: 70, panel_blur: 24 };
-function safeImageUrl(value) {
+export function safeImageUrl(value) {
   const url = String(value ?? '');
   if (!url || url.length > 2048 || /[\s\\]/u.test(url)) return '';
   if (url.startsWith('/') && !url.startsWith('//')) return url;
@@ -73,7 +73,8 @@ export function previewHtml(theme, styles, appearance = 'light', icons = '', ori
     if (row.kind === 'posts') {
       const entries = timelineEntries(samplePosts).map(({ post, date, startsYear }) => {
         const marker = startsYear ? `<li class="timeline-year"><time datetime="${date.year}">${date.year}</time></li>` : '';
-        return `${marker}<li><time datetime="${post.published_at}" title="${date.full}" aria-label="${date.full}">${date.monthDay}</time><article class="post-card card-filled"><div class="post-card-inner"><div class="post-card-text"><${cardHeading} class="post-card-title"><a href="#">${post.title}</a></${cardHeading}><p class="post-card-summary">${post.summary}</p><p class="post-card-meta">作者</p></div></div></article></li>`;
+        const titleId = `preview-post-${post.published_at}`;
+        return `${marker}<li><time datetime="${post.published_at}" title="${date.full}" aria-label="${date.full}">${date.monthDay}</time><article class="post-card card-filled"><a class="post-card-inner" href="#" aria-labelledby="${titleId}"><div class="post-card-text"><${cardHeading} class="post-card-title" id="${titleId}">${post.title}</${cardHeading}><p class="post-card-summary">${post.summary}</p><p class="post-card-meta">作者</p></div></a></article></li>`;
       });
       return `<section id="posts"><${postsHeading}>${esc(row.title || '文章')}</${postsHeading}><ol class="post-list post-timeline">${entries.join('')}</ol></section>`;
     }

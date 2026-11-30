@@ -65,8 +65,11 @@ export async function testWidgetReservations(browser, origin) {
     await page.goto(origin);
     const placeholders = page.locator('[data-widget-placeholder]');
     assert.ok(await placeholders.count(), 'failed islands removed their fallback');
-    assert.equal(await placeholders.locator('.widget-heading').count(), await placeholders.count());
+    assert.equal(await page.locator('widget-card:has([data-widget-placeholder]) .widget-heading').count(), await placeholders.count());
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    const card = page.locator('widget-card').first();
+    await card.getByRole('button').click();
+    await card.locator('[data-widget-loaded]').waitFor();
   } finally { await failed.close(); }
   console.log('PASS 首页按组件类型占位、便笺/订阅文字提前显示、延迟岛响应前后几何、320/412/1280px 布局与无 JS 回退', JSON.stringify(results));
 }

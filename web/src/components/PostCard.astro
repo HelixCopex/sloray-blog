@@ -3,14 +3,17 @@ import type { PostSummary } from '../lib/api';
 import LoadingImage from './ui/LoadingImage.astro';
 import PostDate from './ui/PostDate.astro';
 
-interface Props { post: PostSummary; heading?: 'h2' | 'h3'; showDate?: boolean }
-const { post, heading: Heading = 'h2', showDate = true } = Astro.props;
+interface Props { post: PostSummary; heading?: 'h2' | 'h3'; showDate?: boolean; wholeCard?: boolean }
+const { post, heading: Heading = 'h2', showDate = true, wholeCard = false } = Astro.props;
 const summary = post.summary.trim();
+const href = `/posts/${encodeURIComponent(post.slug)}`;
+const Inner = wholeCard ? 'a' : 'div';
+const titleId = wholeCard ? `post-title-${post.id}` : undefined;
 ---
 <article class="post-card card-filled">
-  <div class="post-card-inner">
+  <Inner class="post-card-inner" href={wholeCard ? href : undefined} aria-labelledby={titleId}>
     <div class="post-card-text">
-      <Heading class="post-card-title"><a href={`/posts/${encodeURIComponent(post.slug)}`}>{post.title}</a></Heading>
+      <Heading class="post-card-title" id={titleId}>{wholeCard ? post.title : <a href={href}>{post.title}</a>}</Heading>
       {summary && <p class="post-card-summary">{summary}</p>}
       {showDate && post.published_at && <p class="post-card-meta"><PostDate value={post.published_at} /></p>}
     </div>
@@ -18,5 +21,5 @@ const summary = post.summary.trim();
       <LoadingImage frameClass="post-thumbnail" src={post.cover_thumbnail_url} srcset={post.cover_srcset}
         sizes="auto, (width < 48rem) 100vw, min(50vw, 50rem)" alt="" loading="lazy" />
     </div>}
-  </div>
+  </Inner>
 </article>

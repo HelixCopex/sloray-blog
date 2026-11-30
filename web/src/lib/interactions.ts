@@ -1,4 +1,5 @@
 import './image-loader';
+import './site-wallpaper';
 import './toast-runtime.js';
 import './page-motion';
 import './markdown-disclosure';
@@ -8,7 +9,7 @@ import './overlay-scrollbar';
 // One delegated listener survives ClientRouter navigation. Dock controls use shared press feedback.
 document.addEventListener('pointerdown', event => {
   if (event.button !== 0 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const target = (event.target as Element).closest<HTMLElement>('button:not(:disabled), .button-link, .site-dock nav a');
+  const target = (event.target as Element).closest<HTMLElement>('button:not(:disabled, [aria-disabled="true"]), .button-link, .site-dock nav a');
   if (!target || target.closest('.site-dock')) return;
   target.querySelector('.touch-ripple')?.remove();
   const rect = target.getBoundingClientRect();

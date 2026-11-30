@@ -1,26 +1,48 @@
 import { notify } from './toast';
+
 class WidgetCard extends HTMLElement {
   private controller?: AbortController;
-  private observer?: MutationObserver;
+
   connectedCallback() {
     const button = this.querySelector<HTMLButtonElement>('[data-widget-refresh]')!;
     const content = this.querySelector<HTMLElement>('[data-widget-content]')!;
-    const ready = () => { button.disabled = !content.querySelector('[data-widget-loaded]'); };
-    this.observer = new MutationObserver(ready); this.observer.observe(content, { subtree: true, childList: true }); ready();
     this.controller = new AbortController();
+    const { signal } = this.controller;
+    button.disabled = false;
+    button.removeAttribute('aria-disabled');
+    this.removeAttribute('aria-busy');
+
     button.addEventListener('click', async () => {
-      button.disabled = true; this.observer?.disconnect(); this.setAttribute('aria-busy', 'true');
+      if (this.hasAttribute('aria-busy')) return;
+      this.setAttribute('aria-busy', 'true');
+      button.setAttribute('aria-disabled', 'true');
       try {
-        const response = await fetch(this.dataset.source!, { credentials: 'same-origin', signal: this.controller!.signal });
+        const response = await fetch(this.dataset.source!, { credentials: 'same-origin', signal });
         if (!response.ok) throw new Error('小组件配置可能已改变，请刷新页面后重试。');
-        const html = await response.text();
-        if (!this.isConnected) return;
-        content.innerHTML = html; notify('已更新', 'success');
+        const fragment = document.createElement('template');
+        fragment.innerHTML = await response.text();
+        if (signal.aborted) return;
+        const body = fragment.content.querySelector('[data-widget-loaded]');
+        const heading = fragment.content.querySelector('.widget-heading');
+        if (!heading || !body || body.hasAttribute('data-widget-error')) throw new Error('暂时无法读取，点击刷新重试。');
+        const previous = this.querySelector('.widget-heading')!;
+        if (!previous.isEqualNode(heading)) {
+          previous.replaceWith(heading);
+          button.setAttribute('aria-label', `刷新${heading.textContent.trim()}`);
+        }
+        content.replaceChildren(body);
+        notify('已更新', 'success');
       } catch (error) {
-        if (!this.controller?.signal.aborted) notify(error instanceof Error ? error.message : '刷新失败，点击重试。', 'error');
-      } finally { if (this.isConnected) { button.disabled = false; this.removeAttribute('aria-busy'); } }
-    }, { signal: this.controller.signal });
+        if (!signal.aborted) notify(error instanceof Error ? error.message : '刷新失败，点击重试。', 'error');
+      } finally {
+        if (!signal.aborted) {
+          button.removeAttribute('aria-disabled');
+          this.removeAttribute('aria-busy');
+        }
+      }
+    }, { signal });
   }
-  disconnectedCallback() { this.controller?.abort(); this.observer?.disconnect(); }
+
+  disconnectedCallback() { this.controller?.abort(); }
 }
 if (!customElements.get('widget-card')) customElements.define('widget-card', WidgetCard);

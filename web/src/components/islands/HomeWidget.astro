@@ -1,11 +1,10 @@
 ---
 import { serverGet, type Tag } from '../../lib/api';
 import { allPublicPages } from '../../lib/pages';
-import { widgetLabels } from '../../lib/theme.mjs';
 import type { components } from '../../lib/schema';
 import Icon from '../ui/Icon.astro';
-interface Props { widget: components['schemas']['HomeWidget']; heading?: 'h2' | 'h3'; loading?: boolean }
-const { widget, heading: Heading = 'h2', loading = false } = Astro.props;
+interface Props { widget: components['schemas']['HomeWidget']; loading?: boolean }
+const { widget, loading = false } = Astro.props;
 let tags: Tag[] = [];
 let pages: Awaited<ReturnType<typeof allPublicPages>> = [];
 let failed = false;
@@ -13,11 +12,9 @@ try {
   if (!loading && widget.kind === 'tags') tags = (await serverGet<Tag[]>('/tags')).slice(0, 12);
   if (!loading && widget.kind === 'pages') pages = await allPublicPages();
 } catch { failed = true; }
-const icon = { note: 'edit', tags: 'tag', pages: 'article', subscribe: 'rss' }[widget.kind] ?? 'article';
 ---
-<div data-widget-loaded={!loading || undefined} data-widget-placeholder={loading || undefined}>
-  <div class="widget-heading"><span class="widget-icon"><Icon name={icon} /></span><Heading>{widget.title || widgetLabels[widget.kind]}</Heading></div>
-  <div class="widget-body" data-kind={widget.kind}>
+<div class="widget-body" data-kind={widget.kind} data-widget-loaded={!loading || undefined}
+  data-widget-placeholder={loading || undefined} data-widget-error={failed || undefined}>
   {failed ? <p role="alert">暂时无法读取，点击刷新重试。</p> : <>
     {widget.kind === 'note' && widget.text && <p class="widget-note">{widget.text}</p>}
     {loading && (widget.kind === 'tags' || widget.kind === 'pages') ? <>
@@ -30,5 +27,4 @@ const icon = { note: 'edit', tags: 'tag', pages: 'article', subscribe: 'rss' }[w
     </>}
     {widget.kind === 'subscribe' && <>{widget.text && <p>{widget.text}</p>}<a class="button-link tonal" href="/rss.xml" data-astro-reload><Icon name="rss" />订阅 RSS</a></>}
   </>}
-  </div>
 </div>

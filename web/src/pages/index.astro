@@ -33,7 +33,15 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         {theme.layout.hero_description && <p>{theme.layout.hero_description}</p>}
       </section>
         : row.kind === 'widgets' ? <WidgetRegion row={row} index={index} />
-        : row.kind === 'pages' ? <PageDirectory server:defer><p slot="fallback" class="muted">正在读取页面…</p></PageDirectory>
+        : row.kind === 'pages' ? <section class="home-directory" aria-label="独立页面">
+          <h2>页面</h2>
+          <PageDirectory server:defer>
+            <div slot="fallback">
+              <p class="muted directory-loading" role="status">正在读取页面…</p>
+              <noscript><p class="hint">启用 JavaScript 后可查看页面目录。</p></noscript>
+            </div>
+          </PageDirectory>
+        </section>
         : <section id="posts" aria-label="文章列表">
           <PostsHeading>{row.title || '文章'}</PostsHeading>
           {unavailable ? <p role="alert">文章服务暂时不可达，请稍后重试。</p>
@@ -44,7 +52,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
                   {startsYear && date && <li class="timeline-year"><time datetime={date.year}>{date.year}</time></li>}
                   <li>
                     {date && <time datetime={post.published_at} title={date.full} aria-label={date.full}>{date.monthDay}</time>}
-                    <PostCard post={post} heading={hasHero ? 'h3' : 'h2'} showDate={false} />
+                    <PostCard post={post} heading={hasHero ? 'h3' : 'h2'} showDate={false} wholeCard />
                   </li>
                 </>)}
               </ol>
@@ -56,4 +64,15 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 </BaseLayout>
 <script>
   import '../lib/timeline-covers';
+
+  // Touch links can receive :active only on release. Implicit pointer capture
+  // delivers the end or scroll cancellation back to the pressed target.
+  function reflectTouch(event: PointerEvent) {
+    if (event.pointerType !== 'touch' || !event.isPrimary || !(event.target instanceof Element)) return;
+    const link = event.target.closest('a.post-card-inner');
+    link?.toggleAttribute('data-pressed', event.type === 'pointerdown');
+  }
+  document.addEventListener('pointerdown', reflectTouch);
+  document.addEventListener('pointerup', reflectTouch);
+  document.addEventListener('pointercancel', reflectTouch);
 </script>

@@ -6,6 +6,7 @@ export function themeCss(theme: ThemePackage): string;
 export function escapeHtml(value: unknown): string;
 export function previewHtml(theme: ThemePackage, styles: string, appearance?: string, icons?: string, origin?: string): string;
 export const defaultBackground: import('./schema').components['schemas']['ThemeBackground'];
+export function safeImageUrl(value?: string | null): string;
 export function backgroundCss(background?: import('./schema').components['schemas']['ThemeBackground'] | null): string;
 
 export const widgetLabels: Record<string, string>;
