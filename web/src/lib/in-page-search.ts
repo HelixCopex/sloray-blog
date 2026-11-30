@@ -98,6 +98,7 @@ function unmarkMatches(matches: Match[]) {
 function scrollToMatch(range: Range) {
   const target = range.startContainer.parentElement;
   if (!target?.isConnected) return;
+  target.closest('cover-summary')?.querySelector<HTMLButtonElement>('button[aria-expanded="false"]:not([hidden])')?.click();
   for (let ancestor = target.closest('details'); ancestor; ancestor = ancestor.parentElement?.closest('details') ?? null) {
     ancestor.open = true;
   }

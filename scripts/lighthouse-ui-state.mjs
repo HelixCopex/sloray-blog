@@ -8,6 +8,11 @@ class UiAccessibility extends Accessibility {
   async startInstrumentation({driver}) {
     await driver.executionContext.evaluateOnNewDocument(kind => {
       document.addEventListener('DOMContentLoaded', async () => {
+        if (kind === 'cover-summary') {
+          await customElements.whenDefined('cover-summary');
+          document.querySelector('cover-summary button:not([hidden])')?.click();
+          return;
+        }
         if (kind.endsWith('lightbox')) {
           await customElements.whenDefined('article-lightbox');
           for (let attempt = 0; attempt < 100; attempt++) {
@@ -65,6 +70,14 @@ class UiAccessibility extends Accessibility {
     const state = await context.driver.executionContext.evaluate(async kind => {
       const attempts = kind === 'comment-step-up' ? 600 : 100;
       for (let attempt=0;attempt<attempts;attempt++) {
+        if (kind === 'cover-summary') {
+          const open = document.querySelector('cover-summary button[aria-expanded="true"]');
+          const summary = document.querySelector('cover-summary .reading-summary');
+          if (open?.checkVisibility() && summary?.checkVisibility() && summary.scrollHeight <= summary.clientHeight + 1)
+            return {kind,phase:'open',visible:true,modal:false};
+          await new Promise(resolve => setTimeout(resolve, 50));
+          continue;
+        }
         if (kind === 'comment-help' || kind === 'comment-composer-help') {
           const help = document.querySelector('dialog[data-comment-help]:modal');
           const composerOpen = !!document.querySelector('[data-comment-dialog]:modal');

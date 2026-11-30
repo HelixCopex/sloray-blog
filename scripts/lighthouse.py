@@ -165,7 +165,8 @@ def seed_media(app, objects):
 def seed(app, objects, theme_file=None):
     gallery_first, gallery_second, cover_id = seed_media(app, objects)
     sample = (ROOT / "docs/markdown-sample.md").read_text()
-    payload = {"slug": "lighthouse-sample", "title": "河岸观测手记", "summary": "夜鹭、河岸与一份可复核的观测记录。",
+    payload = {"slug": "lighthouse-sample", "title": "河岸观测手记",
+               "summary": "傍晚沿河步行，记录桥下夜鹭停留的位置和水面光线。\n第二天回到同一处，对照照片与现场笔记。\n文末附上两次观测的时间和天气。",
                "body_md": sample, "status": "published", "tags": ["观测"], "cover_media_id": cover_id}
     status, _, post = app.json("/api/v1/admin/posts", "POST", payload | {"body_md": "# 初稿\n\n观测开始。"})
     assert status == 201
@@ -202,6 +203,7 @@ def seed(app, objects, theme_file=None):
     return [
         ("home", "/", "河岸观测手记", False, 200),
         ("article", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
+        ("cover-summary-open", "/posts/lighthouse-sample", "文末附上两次观测", False, 200),
         ("comment-thread", f"/posts/lighthouse-sample?thread={thread}", "感谢这份观测记录", False, 200),
         ("search-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
         ("find-open", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
@@ -316,7 +318,7 @@ def main():
                                 "--only-categories=performance,accessibility,best-practices,seo",
                                 "--output=json", "--output=html", f"--output-path={prefix}"]
                             ui_state = name.removesuffix("-open") if name in ("search-open", "find-open", "comment-open", "comment-step-up-open", "comment-reader-open", "comment-site-open", "comment-quotes-open", "comment-faces-open", "comment-guest-faces-open", "comment-help-open", "comment-composer-help-open",
-                                "image-lightbox-open", "gallery-lightbox-open", "gallery-info-lightbox-open") else None
+                                "cover-summary-open", "image-lightbox-open", "gallery-lightbox-open", "gallery-info-lightbox-open") else None
                             if ui_state:
                                 command.append(f"--config-path={ROOT / 'scripts/lighthouse-ui-state.mjs'}")
                             if profile == "desktop":

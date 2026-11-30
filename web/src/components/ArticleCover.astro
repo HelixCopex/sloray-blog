@@ -1,0 +1,105 @@
+---
+import Icon from './ui/Icon.astro';
+import LoadingImage from './ui/LoadingImage.astro';
+import type { components } from '../lib/schema';
+
+interface Props { media: components['schemas']['Media']; title: string; summary: string }
+const { media, title, summary } = Astro.props;
+const maxWidth = Math.min(Astro.locals.theme?.layout.width ?? 1120, 1120);
+---
+<div class="reading-hero">
+  <LoadingImage src={media.variants.at(-1)!.url} srcset={media.variants.map(v => `${v.url} ${v.width}w`).join(', ')}
+    sizes={`(min-width: 1000px) min(100vw - 112px, ${maxWidth}px), min(100vw, ${maxWidth}px)`}
+    width={media.width ?? undefined} height={media.height ?? undefined} alt={`${title}封面`}
+    frameClass="reading-cover" class="cover" fetchpriority="high" />
+  {summary.trim() && <cover-summary>
+    <p class="reading-summary" id="cover-summary-text">{summary}</p>
+    <button type="button" class="icon-button text" aria-label="展开概要" title="展开概要"
+      aria-controls="cover-summary-text" aria-expanded="false" hidden><Icon name="expand" /></button>
+  </cover-summary>}
+</div>
+
+<style>
+  .reading-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    isolation: isolate;
+    margin: 0 calc(-1 * var(--page-gutter)) 2rem;
+    background: #161616;
+  }
+  .reading-hero > :global(.reading-cover), cover-summary { grid-area: 1 / 1; }
+  .reading-hero > :global(.reading-cover) { align-self: start; }
+  cover-summary {
+    --preview-lines: 2;
+    z-index: 1;
+    align-self: end;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 3rem;
+    align-items: end;
+    gap: .5rem;
+    padding: 2.25rem var(--page-gutter) 1rem;
+    color: white;
+    background: linear-gradient(to bottom, transparent, rgb(0 0 0 / .72) 2.25rem, rgb(0 0 0 / .86));
+    pointer-events: none;
+  }
+  cover-summary .reading-summary {
+    max-inline-size: var(--reading-width);
+    margin: 0;
+    color: inherit;
+    pointer-events: auto;
+  }
+  @media screen {
+    cover-summary:defined:has(button[aria-expanded="false"]) .reading-summary {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: var(--preview-lines);
+      overflow: hidden;
+    }
+  }
+  cover-summary button { color: inherit; pointer-events: auto; }
+  cover-summary button:focus-visible { outline-color: currentColor; }
+  cover-summary button[aria-expanded="false"] :global(.icon) { rotate: 180deg; }
+  @media (prefers-reduced-motion: no-preference) {
+    cover-summary button :global(.icon) { transition: rotate var(--md-duration-medium-1) var(--md-easing-standard); }
+  }
+  @media (forced-colors: active) {
+    cover-summary { color: CanvasText; background: Canvas; }
+  }
+  @media print {
+    cover-summary { grid-area: auto; display: block; padding-block: .5rem; color: black; background: white; }
+    cover-summary button { display: none; }
+  }
+</style>
+
+<script>
+  class CoverSummary extends HTMLElement {
+    private cleanup?: () => void;
+    connectedCallback() {
+      const summary = this.querySelector('p')!;
+      const button = this.querySelector('button')!;
+      const setExpanded = (open: boolean) => {
+        button.setAttribute('aria-expanded', String(open));
+        button.ariaLabel = button.title = open ? '收起概要' : '展开概要';
+      };
+      const measure = () => {
+        const style = getComputedStyle(summary);
+        const previewHeight = parseFloat(style.lineHeight) * Number(style.getPropertyValue('--preview-lines'));
+        button.hidden = summary.scrollHeight <= Math.ceil(previewHeight);
+        if (button.hidden) setExpanded(false);
+      };
+      const toggle = () => setExpanded(button.getAttribute('aria-expanded') !== 'true');
+      const observer = new ResizeObserver(measure);
+      observer.observe(summary);
+      document.fonts.addEventListener('loadingdone', measure);
+      button.addEventListener('click', toggle);
+      measure();
+      this.cleanup = () => {
+        observer.disconnect();
+        document.fonts.removeEventListener('loadingdone', measure);
+        button.removeEventListener('click', toggle);
+      };
+    }
+    disconnectedCallback() { this.cleanup?.(); }
+  }
+  if (!customElements.get('cover-summary')) customElements.define('cover-summary', CoverSummary);
+</script>

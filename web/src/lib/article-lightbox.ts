@@ -351,7 +351,7 @@ class ArticleLightbox extends HTMLElement {
     }
 
     const canOpen = (frame: HTMLElement) => frame.dataset.state === 'ready' || frame.dataset.state === 'preview-error';
-    for (const frame of article.querySelectorAll<HTMLElement>('.reading-header > focus-image, .prose focus-image')) {
+    for (const frame of article.querySelectorAll<HTMLElement>('.reading-cover, .prose focus-image')) {
       const image = frame.querySelector('img');
       if (!image) continue;
       const link = frame.closest('a[href]');

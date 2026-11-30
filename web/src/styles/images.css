@@ -36,7 +36,7 @@
   }
   .post-thumbnail[data-state=error] { background: transparent; }
   .post-thumbnail > img { object-fit: cover; }
-  .image-frame.reading-cover { width: 100%; }
+  .image-frame.reading-cover { width: 100%; border-radius: 0; }
   .cover-picker .image-frame { width: min(240px, 100%); margin-block: 1rem; }
   .cover-picker .image-frame > img { width: 100%; height: 100%; margin: 0; max-height: none; }
   .media-grid .image-frame { --image-surface: var(--media-thumbnail-bg); width: 100%; height: auto; aspect-ratio: 1; border-radius: var(--shape-medium); }
