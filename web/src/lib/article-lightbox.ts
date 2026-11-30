@@ -1,4 +1,5 @@
 import { createImageError } from './image-error';
+import { criticallyDampedEasing, defaultEffectsTiming } from './material-spring';
 import { contentFocusFrames, contentFocusTiming, motionDuration } from './motion-tokens';
 import { bindLightboxGestures } from './article-lightbox-gestures';
 import { bindLightboxToolMotion } from './article-lightbox-tools';
@@ -195,8 +196,8 @@ class ArticleLightbox extends HTMLElement {
       const base = image.getBoundingClientRect();
       const style = getComputedStyle(dialog);
       const timing: KeyframeAnimationOptions = {
-        duration: motionDuration(style, '--md-duration-medium-1'),
-        easing: style.getPropertyValue('--md-easing-emphasized').trim(),
+        duration: motionDuration(style, closing ? '--md-duration-medium-4' : '--md-duration-long-2'),
+        easing: criticallyDampedEasing,
         fill: 'both',
       };
       // Rasterize the picture at its final CSS size. Animate its position and the mask independently.
@@ -322,15 +323,14 @@ class ArticleLightbox extends HTMLElement {
       clearTurnMotion();
       clearMotion();
       const [, hidden] = contentFocusFrames(stage, false);
-      const timing = { ...contentFocusTiming(false), duration: motionDuration(getComputedStyle(stage), '--md-duration-short-4') };
-      const transition = stage.animate([{ opacity, filter }, hidden], { ...timing, id: 'article-lightbox-exit' });
-      trackMotion(transition, timing, backdropOpacity);
+      const transition = stage.animate([{ opacity, filter }, hidden], { ...defaultEffectsTiming, id: 'article-lightbox-exit' });
+      trackMotion(transition, defaultEffectsTiming, backdropOpacity);
     }
 
-    function dismiss(immediate = false) {
+    function dismiss() {
       if (!dialog.open || !source) return;
       if (closing) { settle(); return; }
-      const skipMotion = reduced.matches || (!group && (immediate || stage.hasAttribute('aria-busy')));
+      const skipMotion = reduced.matches || (!group && stage.hasAttribute('aria-busy'));
       closing = true;
       showInfo = false;
       updateInfo();
@@ -351,7 +351,7 @@ class ArticleLightbox extends HTMLElement {
     }
 
     const canOpen = (frame: HTMLElement) => frame.dataset.state === 'ready' || frame.dataset.state === 'preview-error';
-    for (const frame of article.querySelectorAll<HTMLElement>('.reading-cover, .prose focus-image')) {
+    for (const frame of article.querySelectorAll<HTMLElement>('.prose focus-image')) {
       const image = frame.querySelector('img');
       if (!image) continue;
       const link = frame.closest('a[href]');
@@ -411,7 +411,7 @@ class ArticleLightbox extends HTMLElement {
         turn(event.key === 'ArrowLeft' ? -1 : 1, true);
       }
     }, { signal });
-    dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(!!motion); }, { signal });
+    dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(); }, { signal });
     dialog.addEventListener('dragstart', event => event.preventDefault(), { signal });
     reduced.addEventListener('change', () => {
       if (!reduced.matches) return;

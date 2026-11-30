@@ -69,6 +69,7 @@ async function testDeferredOriginal(page, origin, png) {
     const animation = document.querySelector('dialog:modal img').getAnimations().find(item => item.id === 'article-lightbox');
     animation.pause();
     animation.currentTime = 100;
+    return animation.effect.getTiming().duration;
   });
 
   try {
@@ -82,10 +83,10 @@ async function testDeferredOriginal(page, origin, png) {
     assert.equal(await frame.evaluate(node => getComputedStyle(node, '::after').animationPlayState), 'paused');
     assert.equal(await page.locator(preview).getAttribute('src'), '/lightbox-preview.png');
     assert.deepEqual([originalRequests, failedRequests], [0, 0]);
-    await holdOpening();
+    const entranceDuration = await holdOpening();
     assert.equal(await dialog.locator('img').getAttribute('src'), '/lightbox-preview.png');
     // Hold the animation beyond its usual duration to catch a time-based request.
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(entranceDuration + 50);
     assert.equal(originalRequests, 0);
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'hidden' });
@@ -332,16 +333,15 @@ export async function testImageMotion(page, origin, audit) {
         return { x, y, width, height, radius, rasterWidth: node.offsetWidth };
       }
       const frames = Array.from({ length: 6 }, (_, index) => sample(duration * index / 5));
-      const segmentJoin = sample(duration * .166666);
-      const joinProgress = animation.effect.getComputedTiming().progress;
+      sample(50);
+      const earlyProgress = animation.effect.getComputedTiming().progress;
       animation.finish();
       clip.finish();
-      return { duration, easing, frames, segmentJoin, joinProgress };
+      return { duration, easing, frames, earlyProgress };
     });
-    assert.equal(motion.duration, 250);
+    assert.equal(motion.duration, 500);
     assert.match(motion.easing, /^linear\(/);
-    assert.ok(Math.abs(motion.joinProgress - .4) < .001, 'lightbox did not follow the emphasized path');
-    assert.ok(motion.segmentJoin.width > thumbnail.width);
+    assert.ok(Math.abs(motion.earlyProgress - (1 - 2 / Math.E)) < .001, 'lightbox did not follow the damped spring');
     const [start, expanding] = motion.frames;
     assert.ok(Object.keys(thumbnail).every(key => Math.abs(start[key] - thumbnail[key]) < .1), 'lightbox did not start at the actual thumbnail geometry');
     assert.ok(expanding.width > thumbnail.width && expanding.radius > 0 && expanding.radius < thumbnail.radius, 'picture corners did not square off as the image expanded');
@@ -478,7 +478,7 @@ export async function testImageMotion(page, origin, audit) {
   } finally {
     await fallbackContext.close();
   }
-  console.log('PASS image loading and lightbox: opaque palette before EOF, original image reused, fixed layout size, emphasized geometry and corner morph, keyboard focus, reduced motion and no JS');
+  console.log('PASS image loading and lightbox: opaque palette before EOF, original image reused, fixed layout size, damped geometry and corner morph, keyboard focus, reduced motion and no JS');
   await testDeferredOriginal(page, origin, png);
   await testTouchCapture(page.context().browser(), origin, png);
   console.log('PASS photo captions and explicit lightbox capture: Dock motion, mouse zoom and drag, and isolated touch pinch');

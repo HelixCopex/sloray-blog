@@ -54,7 +54,7 @@
 | [0045](0045-overlay-scrollbars-through-navigation.md) | 切页期间保持覆盖式滚动条 | 已接受 |
 | [0046](0046-shared-modal-motion.md) | 评论框和媒体选择器共用模态动效 | 已接受 |
 | [0047](0047-content-image-placeholder-colors.md) | 正文图片占位色随 Markdown 保存 | 已接受 |
-| [0048](0048-deferred-article-image-originals.md) | 超大正文图片在灯箱展开后加载原图 | 已接受 |
+| [0048](0048-deferred-article-image-originals.md) | 超大正文图片在灯箱展开后加载原图 | 已接受，入场曲线见 0062 |
 | [0049](0049-cross-origin-article-thumbnails.md) | 保存正文时读取跨域原图生成缩略图 | 已接受 |
 | [0050](0050-explicit-article-thumbnails.md) | 在编辑器中显式生成正文图片缩略图 | 已接受 |
 | [0051](0051-inline-article-thumbnails.md) | 在图片 Markdown 后提供单图缩略图操作 | 已接受 |
@@ -68,6 +68,7 @@
 | [0059](0059-comment-moderation-policy.md) | 可调的新评论自动放行规则及提交时判定记录 | 已接受 |
 | [0060](0060-guest-comment-step-up.md) | 访客无感验证按需补验 | 已接受 |
 | [0061](0061-comment-personal-websites.md) | 评论头像上的个人网站与审核计数 | 已接受 |
+| [0062](0062-lightbox-spring-motion.md) | 图片灯箱使用临界阻尼曲线 | 已接受 |
 
 配套文档：[deployment.md](../deployment.md)（部署手册）、
 [search.md](../search.md)（检索设计）、[media.md](../media.md)（媒体设计）。

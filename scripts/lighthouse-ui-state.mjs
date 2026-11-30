@@ -15,9 +15,12 @@ class UiAccessibility extends Accessibility {
         }
         if (kind.endsWith('lightbox')) {
           await customElements.whenDefined('article-lightbox');
+          if (kind === 'image-lightbox') {
+            document.querySelector('.prose focus-image')?.scrollIntoView({behavior:'instant', block:'center'});
+          }
           for (let attempt = 0; attempt < 100; attempt++) {
             const button = document.querySelector(kind.startsWith('gallery-') ? '[data-gallery] [data-gallery-open]' :
-              '.reading-header [data-lightbox-trigger]:not([hidden])');
+              '.prose [data-lightbox-trigger]:not([hidden])');
             if (button?.checkVisibility()) {
               button.click();
               if (kind === 'gallery-info-lightbox') document.querySelector('[data-lightbox-info-toggle]:not([hidden])')?.click();

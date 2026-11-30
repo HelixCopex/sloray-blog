@@ -264,6 +264,8 @@ try {
   await page.goto(origin + '/posts/browser-created');
   await page.locator('img.cover').waitFor();
   check(await page.locator('img.cover').evaluate(e => e.complete && e.naturalWidth>0), 'cover did not load');
+  await page.locator('img.cover').click();
+  check(await page.locator('.reading-cover button, .article-lightbox-dialog:modal').count() === 0, 'cover offered a lightbox');
   await page.locator('.discussion[data-bound=true]').waitFor();
   await page.getByRole('button', {name:'点赞',exact:true}).click();
   await page.getByRole('button', {name:'取消点赞',exact:true}).waitFor();

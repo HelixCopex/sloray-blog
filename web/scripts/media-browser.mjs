@@ -111,7 +111,7 @@ async function checkGalleryReturn(modal, thumbnail) {
     mask.finish();
     return { x, y, width, height, clip, duration };
   });
-  assert.equal(end.duration, 250);
+  assert.equal(end.duration, 400);
   assert.match(end.clip, /round 5px/);
   for (const key of ['x', 'y', 'width', 'height']) {
     assert.ok(Math.abs(end[key] - bounds[key]) < .1, 'exit missed the currently displayed thumbnail');

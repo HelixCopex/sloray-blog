@@ -1,6 +1,7 @@
 # ADR-0048：超大正文图片在灯箱展开后加载原图
 
 - 状态：已接受
+- 第 3 项的入场曲线 Superseded by [ADR-0062](0062-lightbox-spring-motion.md)。
 - 日期：2026-11-23
 - 扩展 [ADR-0047](0047-content-image-placeholder-colors.md) 的图片内容属性
 

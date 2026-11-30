@@ -10,8 +10,9 @@ const effectsCurve = Array.from({ length: 31 }, (_, index) => {
   const scaledTime = index / 3;
   return index === 30 ? 1 : Number((1 - (1 + scaledTime) * Math.exp(-scaledTime)).toFixed(6));
 });
+export const criticallyDampedEasing = `linear(${effectsCurve.join(',')})`;
 function effectsTiming(stiffness: number) {
-  return { duration: 10000 / Math.sqrt(stiffness), easing: `linear(${effectsCurve.join(',')})`, fill: 'both' as const };
+  return { duration: 10000 / Math.sqrt(stiffness), easing: criticallyDampedEasing, fill: 'both' as const };
 }
 export const defaultEffectsTiming = effectsTiming(1600);
 export const fastEffectsTiming = effectsTiming(3800);
