@@ -21,7 +21,7 @@
     display: block;
     margin-inline: .375rem;
     color: var(--on-surface-variant);
-    font: italic 1.25rem/1.15 Georgia, 'Times New Roman', 'Noto Serif SC', 'Noto Serif CJK SC', 'Songti SC', SimSun, serif;
+    font: italic 1.25rem/1.15 var(--font-latin), Georgia, 'Times New Roman', 'Noto Serif SC', 'Noto Serif CJK SC', 'Songti SC', SimSun, serif;
     letter-spacing: normal;
   }
   @media (forced-colors: none) {

@@ -422,10 +422,11 @@ test('theme preview uses the chosen block order and escapes all HTML text', () =
 test('default and custom theme fonts retain their cascade in the page and preview', async () => {
   const base = await fs.readFile(new URL('../src/styles/material.css', import.meta.url), 'utf8');
   assert.match(base, /--ui-sans: "Sloray Han", system-ui;/);
-  assert.match(base, /--font: var\(--ui-sans, system-ui\);/);
-  assert.match(themeCss(defaultTheme), /--font:var\(--ui-sans,system-ui\);/);
+  assert.match(base, /--font-latin: "Plus Jakarta Sans";/);
+  assert.match(base, /--font: var\(--font-latin\), var\(--ui-sans, system-ui\);/);
+  assert.match(themeCss(defaultTheme), /--font:var\(--font-latin\),var\(--ui-sans,system-ui\);/);
   for (const font of ['serif', 'mono']) {
-    const family = font === 'serif' ? 'ui-serif' : 'ui-monospace';
+    const family = font === 'serif' ? 'var(--font-latin),ui-serif' : 'ui-monospace';
     const theme = { ...defaultTheme, font, css: ':root{--font:custom-family}' };
     const html = previewHtml(theme, base);
     for (const styles of [themeCss(theme), html]) {

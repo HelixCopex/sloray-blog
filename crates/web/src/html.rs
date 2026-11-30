@@ -11,7 +11,19 @@
 //! Nginx/域名/TLS"的时刻，此时唯一确定可用的进程就是 API 自己。
 //! 把它做成零依赖的自包含页面，才谈得上"打开 http://<ip>:8080/setup 就能配"。
 
+use base64::{Engine, engine::general_purpose::STANDARD};
 use std::sync::LazyLock;
+
+// These pages also run directly from the API binary, without Astro's asset server.
+static LATIN_FONT_CSS: LazyLock<String> = LazyLock::new(|| {
+    let bytes = include_bytes!("../../../web/src/assets/plus-jakarta-sans-latin.woff2");
+    let css = include_str!("../../../web/src/styles/latin-font.css").replace(
+        "../assets/plus-jakarta-sans-latin.woff2",
+        &format!("data:font/woff2;base64,{}", STANDARD.encode(bytes)),
+    );
+    let license = include_str!("../../../web/public/licenses/plus-jakarta-sans.txt");
+    format!("/* {license} */\n{css}")
+});
 
 static ENCODED_FAVICON: LazyLock<String> = LazyLock::new(|| {
     // data URL 的空格用 %20，表单编码的 + 会被 SVG 解析成字面字符。
@@ -63,7 +75,8 @@ pub fn page(title: &str, body: &str) -> String {
 <link rel="icon" href="data:image/svg+xml,{favicon}">
 <title>{title}</title>
 <script>try {{ const appearance = localStorage.getItem('sloray-appearance'); if (appearance === 'light' || appearance === 'dark') document.documentElement.dataset.appearance = appearance; }} catch {{}}</script>
-<style>{css}
+<style>{latin_font}
+{css}
 {toast_css}
 {forms_css}
 </style>
@@ -84,6 +97,7 @@ document.querySelector('.skip-link').addEventListener('click', event => {{
 </script>
 </body></html>"#,
         favicon = ENCODED_FAVICON.as_str(),
+        latin_font = LATIN_FONT_CSS.as_str(),
         css = include_str!("../../../web/src/styles/material.css"),
         icons = include_str!("../../../web/src/assets/material-icons.svg"),
         toast_css = include_str!("../../../web/src/styles/toasts.css"),
@@ -99,6 +113,13 @@ document.querySelector('.skip-link').addEventListener('click', event => {{
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn standalone_pages_embed_the_woff2_font() {
+        let html = page("登录", "");
+        assert!(html.contains("url(\"data:font/woff2;base64,d09GMg"));
+        assert!(!html.contains("../assets/plus-jakarta-sans-latin.woff2"));
+    }
 
     #[test]
     fn escapes_all_five_dangerous_characters() {

@@ -12,6 +12,7 @@ name = "sloray_web"
 path = "src/lib.rs"
 
 [dependencies]
+base64.workspace = true
 url.workspace = true
 hex.workspace = true
 sloray-config.workspace = true

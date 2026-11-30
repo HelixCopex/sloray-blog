@@ -4,7 +4,10 @@ let engine;
 let pendingDraw;
 let rendering = false;
 
-async function loadEngine(bytes) {
+async function loadEngine(bytes, fontCss) {
+  const style = document.createElement('style');
+  style.textContent = fontCss;
+  document.head.append(style);
   const url = URL.createObjectURL(bytes);
   try {
     await new Promise((resolve, reject) => {
@@ -25,6 +28,8 @@ async function draw({ source, colors, request }) {
   try {
     if (!engine) throw new Error('Engine not prepared');
     await engine;
+    // Mermaid measures label widths as it draws. Resolve the chosen face first.
+    await document.fonts.load(`14px ${colors.font || 'system-ui'}`, source).catch(() => {});
     document.documentElement.style.colorScheme = colors.dark ? 'dark' : 'light';
     document.documentElement.style.backgroundColor = 'transparent';
     globalThis.mermaid.initialize({
@@ -84,7 +89,7 @@ window.addEventListener('message', async event => {
   if (event.source !== parent) return;
   if (event.data?.type === 'preload-mermaid') {
     try {
-      engine ??= loadEngine(event.data.library);
+      engine ??= loadEngine(event.data.library, event.data.fontCss);
       await engine;
       parent.postMessage({ type: 'mermaid-engine-ready' }, '*');
     } catch { parent.postMessage({ type: 'mermaid-engine-error' }, '*'); }

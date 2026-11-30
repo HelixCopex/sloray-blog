@@ -17,7 +17,7 @@
 
 ## 页面布局与 CSS
 
-颜色提供 violet / teal / blue / rose 四个 Material 配色，字体提供 sans / serif / mono 系统字体族。
+颜色提供 violet / teal / blue / rose 四个 Material 配色，字体可选 sans、serif 或 mono。sans 和 serif 的英文与数字使用站点自托管的 Plus Jakarta Sans（可变字重 200–800），中文沿用所选字体族。mono 使用系统等宽字体，代码与数学公式各自使用专用字体。
 内容宽度 640–1600px。首页按发布时间倒序显示单列时间线。文章节点以 JetBrains Mono 显示上海时区的月日（`MM/DD`），相邻文章跨年时在较早的文章前插入年份节点，翻页时沿用上一页末篇的年份。标签页可选 1–3 列卡片或单列列表。导航统一为桌面侧边栏与手机底部可展开 Dock；旧 navigation 选项兼容保留，均遵守该规则。
 首页区块用逗号分隔：hero（引言）、posts（文章，必需）、pages（已发布独立页面目录）、widgets（默认小组件域）。
 顺序可以调整，可移除引言或目录；区块不能重复。

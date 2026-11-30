@@ -1,16 +1,5 @@
 /* Material 3 semantic roles, type scale, 4dp spacing, 48dp touch targets. */
-/* Latin subset from https://fonts.googleapis.cn/css2?family=Plus+Jakarta+Sans:wght@500..700&display=swap */
-@font-face {
-  font-family: "Plus Jakarta Sans";
-  src: url("../assets/plus-jakarta-sans-latin.woff2") format("woff2");
-  font-weight: 200 800;
-  font-display: swap;
-  /* Keep U+0020 in the theme font so measuring a Chinese-only title skips this download. */
-  unicode-range: U+0021-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
-    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
-    U+2212, U+2215, U+FEFF, U+FFFD;
-}
-/* Resolve simplified Chinese locally. The system UI face still shapes Latin and emoji. */
+/* Resolve simplified Chinese locally. The system stack supplies other fallback glyphs. */
 @font-face {
   font-family: "Sloray Han";
   src: local("PingFangSC-Regular"), local("Microsoft YaHei UI"), local("Microsoft YaHei"),
@@ -64,7 +53,8 @@
   --error: #b3261e; --on-error: #fff; --success: #246a43; --fg: var(--on-surface); --fg-muted: var(--on-surface-variant);
   --bg: var(--surface); --accent: var(--primary); --border: var(--outline-variant); --ok: var(--success); --err: var(--error); --warn: #805200;
   --content-width: 1120px; --reading-width: 760px; --post-columns: 2;
-  --font: var(--ui-sans, system-ui);
+  --font-latin: "Plus Jakarta Sans";
+  --font: var(--font-latin), var(--ui-sans, system-ui);
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
   --shape-none: 0px; --shape-extra-small: 4px; --shape-small: 8px; --shape-medium: 12px;
   --shape-large: 16px; --shape-large-increased: 20px; --shape-extra-large: 24px; --shape-full: 999px;

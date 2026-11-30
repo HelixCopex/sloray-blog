@@ -1,6 +1,7 @@
 import libraryUrl from '@mermaid-js/tiny/dist/mermaid.tiny.js?url&no-inline';
 import licenseUrl from '@mermaid-js/tiny/LICENSE?url&no-inline';
 import frameScript from './mermaid-frame.js?raw';
+import { embeddedLatinFont } from './embedded-latin-font';
 
 let library: Promise<Blob> | undefined;
 function loadLibrary() {
@@ -16,7 +17,7 @@ function frameDocument() {
   const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
   // Author text enters separately by postMessage; only application scripts receive a nonce.
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'">
     <title>Mermaid 图表</title><link rel="license" href="${licenseUrl}"><link rel="license" href="/licenses/mermaid-third-party.txt"><style>html,body,#drawing{margin:0;width:100%;height:100%;background:transparent}html,body{overflow:hidden}#drawing>svg{display:block;width:100%;height:100%;max-width:none!important}</style>
     </head><body><div id="drawing"></div><script nonce="${nonce}">${frameScript}</script></body></html>`;
 }
@@ -56,8 +57,8 @@ export function createMermaidEngine(viewport: HTMLElement, signal: AbortSignal, 
     timer = setTimeout(() => error(new Error('Mermaid engine timed out')), 20000);
     frame.addEventListener('load', async () => {
       try {
-        const bytes = await loadLibrary();
-        if (!controller.signal.aborted) frame.contentWindow?.postMessage({ type: 'preload-mermaid', library: bytes }, '*');
+        const [bytes, fontCss] = await Promise.all([loadLibrary(), embeddedLatinFont()]);
+        if (!controller.signal.aborted) frame.contentWindow?.postMessage({ type: 'preload-mermaid', library: bytes, fontCss }, '*');
       } catch (reason) { if (!controller.signal.aborted) error(reason); }
     }, { once: true, signal: controller.signal });
     window.addEventListener('message', event => {

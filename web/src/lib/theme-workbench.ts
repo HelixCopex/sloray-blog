@@ -6,6 +6,7 @@ import global from '../styles/global.css?raw';
 import dock from '../styles/dock.css?raw';
 import home from '../styles/home.css?raw';
 import icons from '../assets/material-icons.svg?raw';
+import { embeddedLatinFont } from './embedded-latin-font';
 import { homeComposer } from './home-composer';
 import { defaultPinned, type DockPage } from './dock-rules';
 import { notify as toast, type ToastKind } from './toast';
@@ -49,8 +50,10 @@ class ThemeWorkbench extends HTMLElement {
         hero_title: field('hero_title').value, hero_description: field('hero_description').value, footer: field('footer').value,
         ...(JSON.parse(field('home_rows').value || '[]').length ? { home_rows: JSON.parse(field('home_rows').value) } : {}) },
     });
-    const updatePreview = () => {
-      preview.srcdoc = previewHtml(read(), `@layer material { ${material} }` + global.replace("@import './material.css' layer(material);", '') + dock + home, this.querySelector<HTMLInputElement>('[data-preview-dark]')!.checked ? 'dark' : 'light', icons, location.origin);
+    const updatePreview = async () => {
+      const face = await embeddedLatinFont();
+      if (!this.isConnected) return;
+      preview.srcdoc = previewHtml(read(), face + `@layer material { ${material} }` + global.replace("@import './material.css' layer(material);", '') + dock + home, this.querySelector<HTMLInputElement>('[data-preview-dark]')!.checked ? 'dark' : 'light', icons, location.origin);
     };
     const library = () => {
       this.querySelector('[data-active]')!.textContent = `已启用：${state.package.name}。修改主题库后需要重新启用。`;

@@ -30,7 +30,7 @@ export class GuestVerification {
     const mount = document.createElement('div');
     const style = document.createElement('style');
     style.textContent = `
-      .fcaptcha-widget { min-width: min(280px, 100%); max-width: 100%; border-radius: var(--shape-small); }
+      .fcaptcha-widget { min-width: min(280px, 100%); max-width: 100%; border-radius: var(--shape-small); font-family: inherit; }
       .fcaptcha-checkbox { border-radius: var(--shape-extra-small); }
     `;
     root.replaceChildren(mount, style);
