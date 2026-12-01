@@ -285,7 +285,7 @@ try {
   await page.getByRole('button', {name:'通过',exact:true}).click();
   await page.getByText('浏览器提交的评论', {exact:true}).waitFor({state:'hidden'});
   await page.goto(origin + '/posts/browser-seed');
-  await page.getByText('浏览器提交的评论', {exact:true}).waitFor();
+  await page.getByRole('region', {name:'读者讨论'}).getByText('浏览器提交的评论', {exact:true}).waitFor();
   await page.goto(origin + '/admin/media');
   await audit();
   page.once('dialog', dialog => dialog.accept());
