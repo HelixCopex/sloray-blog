@@ -50,6 +50,27 @@ async function checkTargets(topic, width) {
   assert.ok(Math.max(...rects.slice(1).map(r => r.width)) - Math.min(...rects.slice(1).map(r => r.width)) <= 1);
 }
 
+async function checkPaletteSwitch(link, pseudo = null) {
+  const frames = await link.evaluate((element, pseudo) => {
+    const root = document.documentElement, previous = root.getAttribute('data-appearance');
+    const paint = () => [getComputedStyle(element).color, getComputedStyle(element, pseudo).backgroundColor];
+    try {
+      return ['light', 'dark', 'light'].map(appearance => {
+        root.dataset.appearance = appearance;
+        const immediate = paint();
+        // Sample both ends of the same transition without relying on frame scheduling.
+        for (const animation of element.getAnimations({ subtree: true })) animation.finish();
+        return { appearance, immediate, settled: paint() };
+      });
+    } finally {
+      if (previous === null) root.removeAttribute('data-appearance');
+      else root.dataset.appearance = previous;
+    }
+  }, pseudo);
+  for (const frame of frames) assert.deepEqual(frame.immediate, frame.settled, `tag changed palette late in ${frame.appearance} mode`);
+  assert.notDeepEqual(frames[0].immediate, frames[1].immediate);
+}
+
 async function checkInteractive(width, touch, scheme) {
   const context = await browser.newContext({
     colorScheme: scheme, isMobile: touch, hasTouch: touch,
@@ -64,6 +85,7 @@ async function checkInteractive(width, touch, scheme) {
     assert.equal(await topics.count(), 3);
     assert.equal(await widget.locator('details[open]').count(), 1);
     await checkTargets(topics.first(), width);
+    await checkPaletteSwitch(topics.first().locator('.topic-tags a').first());
     if (shots) {
       await page.screenshot({ path: join(shots, `home-${width}-${scheme}.png`) });
       await widget.screenshot({ path: join(shots, `tag-topics-${width}-${scheme}.png`) });
@@ -113,6 +135,7 @@ async function checkDirectoryAndStates() {
     await page.goto(fixture.origin);
     assert.equal(await page.locator('.topic-tags a').count(), 18);
     await page.locator('.network-directory').click();
+    await checkPaletteSwitch(page.locator('.tag-directory-list a').first(), '::before');
     const indexed = new Set(), pageSizes = [];
     do {
       const links = await page.locator('.tag-directory-list a').evaluateAll(items => items.map(link => link.pathname));

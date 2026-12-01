@@ -151,7 +151,6 @@
     --card-feedback: color-mix(in srgb, var(--primary) 12%, transparent);
   }
   .home-stream .page-directory a:is(:focus-visible, :active)::before { opacity: .12; }
-  .home-stream .tag-list a:is(:focus-visible, :active)::before { background-color: color-mix(in srgb, var(--on-secondary-container) 12%, var(--secondary-container)); }
   @media (prefers-reduced-motion: no-preference) {
     a.post-card-inner { transition: background-color var(--md-duration-short-3) var(--md-easing-standard); }
     .home-stream .page-directory a::before { transition: opacity var(--md-duration-short-3) var(--md-easing-standard); }
