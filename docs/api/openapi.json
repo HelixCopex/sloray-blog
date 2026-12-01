@@ -11217,9 +11217,26 @@
           }
         }
       },
+      "TagGroup": {
+        "type": "object",
+        "required": [
+          "tag_ids"
+        ],
+        "properties": {
+          "tag_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The first two tags are each other's strongest public co-occurrence."
+          }
+        }
+      },
       "TagNetwork": {
         "type": "object",
         "required": [
+          "groups",
           "nodes",
           "edges",
           "total_tags"
@@ -11230,6 +11247,13 @@
             "items": {
               "$ref": "#/components/schemas/TagEdge"
             }
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagGroup"
+            },
+            "description": "Groups are disjoint. Nodes outside the groups have no public co-occurrence."
           },
           "nodes": {
             "type": "array",

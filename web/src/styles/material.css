@@ -133,10 +133,11 @@ legend { padding: 0 .5rem; color: var(--fg-muted); }
 code { background: var(--surface-high); padding: .1em .35em; border-radius: var(--shape-extra-small); font-size: .9em; }
 pre { background: var(--surface-container); border-radius: var(--shape-medium); padding: 1rem; overflow: auto; }
 pre code { padding: 0; background: transparent; }
+.touch-ripple { position: absolute; pointer-events: none; border-radius: var(--shape-full); background: currentColor; opacity: 0; }
 @media (prefers-reduced-motion: no-preference) {
   button,.button-link { transition: box-shadow .2s cubic-bezier(.2,0,0,1); }
   :where(button,.button-link)::before { transition: opacity .15s cubic-bezier(.2,0,0,1); }
-  .touch-ripple { position: absolute; pointer-events: none; border-radius: var(--shape-full); background: currentColor; opacity: 0; animation: touch-ripple .55s ease-out; }
+  .touch-ripple { animation: touch-ripple .55s ease-out; }
   @keyframes touch-ripple { from { opacity: .16; transform: scale(0); } to { opacity: 0; transform: scale(1); } }
 }
 @media (forced-colors: active) {

@@ -1,5 +1,46 @@
 import assert from 'node:assert/strict';
 
+async function checkPressFeedback(page, button) {
+  const press = () => button.evaluate(node => {
+    const { x, y } = node.getBoundingClientRect();
+    node.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: x, clientY: y }));
+    return node.querySelector('.touch-ripple')?.getAnimations().length ?? 0;
+  });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  assert.equal(await press(), 1);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await button.locator('.touch-ripple').waitFor({ state: 'detached' });
+  assert.equal(await press(), 0);
+}
+
+async function checkRankingDisclosure(page, enhanced) {
+  const details = page.locator('.ranking-help');
+  const summary = details.locator('summary');
+  const position = () => summary.evaluate(node => {
+    const { x, y } = node.getBoundingClientRect();
+    return [x + scrollX, y + scrollY];
+  });
+  await summary.scrollIntoViewIfNeeded();
+  const before = await position();
+  if (enhanced) {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    assert.ok(await details.evaluate(node => {
+      node.querySelector('summary').click();
+      return node.getAnimations().some(animation => animation.id === 'panel-expand');
+    }));
+    // Switch the OS setting while the panel is opening.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.waitForFunction(() => !document.querySelector('.ranking-help').getAnimations().length);
+  } else {
+    await summary.press('Enter');
+  }
+  assert.equal(await details.evaluate(node => node.open), true);
+  assert.deepEqual(await position(), before);
+  await summary.press(enhanced ? 'Escape' : 'Enter');
+  assert.equal(await details.evaluate(node => node.open), false);
+  assert.deepEqual(await position(), before);
+}
+
 export async function testTagSearch(browser, origin, axeSource) {
   const admin = await browser.newContext({ reducedMotion: 'reduce' });
   try {
@@ -11,7 +52,9 @@ export async function testTagSearch(browser, origin, axeSource) {
     await page.waitForURL('**/admin/posts');
     await page.goto(origin + '/admin/tags');
     await page.getByRole('textbox', { name: '水听器的链接名', exact: true }).fill('hydrophone');
-    await page.getByRole('button', { name: '保存水听器的链接名' }).click();
+    const save = page.getByRole('button', { name: '保存水听器的链接名' });
+    await checkPressFeedback(page, save);
+    await save.click();
     await page.waitForURL(url => url.pathname === '/admin/tags' && url.searchParams.has('saved'));
     assert.equal(await page.getByRole('textbox', { name: '水听器的链接名', exact: true }).inputValue(), 'hydrophone');
   } finally {
@@ -40,6 +83,7 @@ export async function testTagSearch(browser, origin, axeSource) {
       assert.match(await hit.innerText(), /标签命中/);
       assert.match(await hit.innerText(), /关联度\s*\d+\/100/);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      await checkRankingDisclosure(page, width === 1280);
       if (width === 1280) {
         await page.addScriptTag({ content: axeSource });
         const violations = await page.evaluate(async () => (await window.axe.run(document, {
@@ -55,5 +99,5 @@ export async function testTagSearch(browser, origin, axeSource) {
       await context.close();
     }
   }
-  console.log('PASS 管理员改名后由链接名搜索，命中原因、公开共现标签与归档导航，320px 无 JS / 1280px 与 axe');
+  console.log('PASS 标签链接改名、搜索与归档导航，按压中切换减少动态效果，排序说明键盘开合位移为零，320px 无 JS / 1280px 与 axe');
 }

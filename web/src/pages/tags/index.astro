@@ -17,7 +17,7 @@ try {
 Astro.response.headers.set('Cache-Control', 'no-store');
 ---
 <BaseLayout title="全部标签" description="按标签浏览已发布的文章。" canonicalPath={path}>
-  <PageHeader title="全部标签" description="选择标签，阅读这个主题下的文章。" />
+  <PageHeader title="全部标签" />
   {page?.items.length ? <ul class="tag-list tag-directory-list">
     {page.items.map(tag => <li><a href={`/tags/${encodeURIComponent(tag.slug)}`}>{tag.name}</a></li>)}
   </ul> : <p class="muted">{page ? (cursor ? '已经浏览完所有标签。' : '还没有公开标签。')

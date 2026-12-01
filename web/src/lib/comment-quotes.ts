@@ -36,7 +36,7 @@ export function commentQuotes(form: HTMLFormElement, section: HTMLElement | null
     chips.hidden = !selected.size;
     for (const entry of selected.values()) {
       const chip = chipTemplate.content.firstElementChild!.cloneNode(true) as HTMLButtonElement;
-      const label = entry.author + ' · ' + entry.excerpt;
+      const label = `${entry.author}「${entry.excerpt}」`;
       chip.dataset.removeQuote = entry.id;
       chip.querySelector('span')!.textContent = label;
       chip.ariaLabel = '移除引用：' + label;

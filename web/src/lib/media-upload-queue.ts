@@ -67,7 +67,7 @@ export function bindMediaUploads(root: HTMLElement, signal: AbortSignal, onMedia
     }
     const waiting = entries.filter(item => item.stage === 'waiting');
     selection.textContent = waiting.length
-      ? `已选择 ${waiting.length} 张 · ${formatBytes(waiting.reduce((size, item) => size + (item.file?.size ?? 0), 0))}` : '尚无待上传文件';
+      ? `已选择 ${waiting.length} 张，共 ${formatBytes(waiting.reduce((size, item) => size + (item.file?.size ?? 0), 0))}` : '尚无待上传文件';
     start.textContent = waiting.length ? `上传 ${waiting.length} 张图片` : '上传图片';
     start.disabled = !enabled || !waiting.length;
     const failed = entries.filter(item => item.stage === 'failed');

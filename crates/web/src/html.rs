@@ -71,7 +71,7 @@ pub fn page(title: &str, body: &str) -> String {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="description" content="{title} · sloray-blog 站点管理。">
+<meta name="description" content="sloray-blog 站点管理，{title}。">
 <link rel="icon" href="data:image/svg+xml,{favicon}">
 <title>{title}</title>
 <script>try {{ const appearance = localStorage.getItem('sloray-appearance'); if (appearance === 'light' || appearance === 'dark') document.documentElement.dataset.appearance = appearance; }} catch {{}}</script>
@@ -86,7 +86,7 @@ pub fn page(title: &str, body: &str) -> String {
 {icons}<a class="skip-link" href='#content'>跳到内容</a><main id="content" tabindex="-1">
 {body}
 </main>
-<footer>sloray-blog · <code>{version}</code></footer>
+<footer>sloray-blog <code>{version}</code></footer>
 <script>{toast_script}</script>
 <script>const dock = document.querySelector('.settings-dock'); if (dock) {{ const compact = matchMedia('(max-width: 999px)'); const sync = () => {{ dock.open = !compact.matches; }}; sync(); compact.addEventListener('change', sync); }}</script>
 <script type="module">{scroll_script}

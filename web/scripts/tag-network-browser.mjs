@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { homeFixture } from './home-motion-fixture.mjs';
+import { checkTopicMotion, checkRemountedTopics } from './tag-topic-motion.mjs';
 
 const fixture = await homeFixture();
 const browser = await chromium.launch();
@@ -17,11 +18,12 @@ fixture.tags = Array.from({ length: 241 }, (_, i) => ({
   slug: `topic-${i + 1}`, name: names[i] || `标签${i + 1}`, post_count: 22 - i % 6,
 }));
 const nodes = fixture.tags.slice(0, 18);
+const groups = [0, 6, 12].map(start => ({ tag_ids: nodes.slice(start, start + 6).map(tag => tag.id) }));
 const edges = [0, 6, 12].flatMap(base => [1, 2, 3, 4, 5].map((offset, i) => ({
   source: nodes[base].id, target: nodes[base + offset].id,
   shared_posts: 12 - i * 2, affinity: .84 - i * .15,
 })));
-fixture.network = { nodes, edges, total_tags: fixture.tags.length };
+fixture.network = { nodes, edges, groups, total_tags: fixture.tags.length };
 fixture.theme.layout.home_rows = [
   { kind: 'widgets', widgets: [{ kind: 'tags' }, { kind: 'subscribe', text: '在阅读器里接收新文章。' }] },
   { kind: 'posts', title: '文章' },
@@ -30,67 +32,87 @@ fixture.theme.background.image_url = '';
 const shots = process.env.SLORAY_TAG_SCREENSHOTS;
 if (shots) await mkdir(shots, { recursive: true });
 
-try {
-  for (const [scheme, width] of [['light', 1440], ['dark', 390]]) {
-    const context = await browser.newContext({ colorScheme: scheme, viewport: { width, height: 900 } });
-    try {
-      const page = await context.newPage();
-      await page.goto(fixture.origin);
-      await page.addScriptTag({ path: createRequire(import.meta.url).resolve('axe-core/axe.min.js') });
-      const violations = await page.evaluate(async () => (await window.axe.run('.tag-network', {
-        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
-      })).violations.map(item => item.id));
-      assert.deepEqual(violations, []);
-      console.log(`PASS ${scheme} / ${width}px 密集标签网络 axe WCAG A/AA 规则零发现`);
-    } finally { await context.close(); }
+async function checkTargets(topic, width) {
+  const rects = await topic.locator('summary, .topic-tags a').evaluateAll(items => items.map(el => {
+    const { x, y, right, bottom, height, width } = el.getBoundingClientRect();
+    return { x, y, right, bottom, height, width };
+  }));
+  for (const r of rects) {
+    assert.ok(r.height >= 48 && r.width >= 48 && r.x >= 0 && r.right <= width, JSON.stringify(r));
   }
-  for (const width of [320, 390, 768, 1440]) {
-    const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width, height: 900 } });
-    try {
-      const page = await context.newPage();
-      await page.goto(fixture.origin);
-      const widget = page.locator('widget-card:has(.tag-network)');
-      const plot = widget.locator('.network-plot:visible');
-      assert.equal(await widget.getByRole('radio').count(), 3);
-      assert.equal(await plot.locator('a').count(), 5);
-      assert.equal(await plot.locator('.network-center strong').textContent(), '城市漫步');
-      assert.deepEqual(await plot.locator('.network-branches small').allTextContents(),
-        ['共同出现 12 篇', '共同出现 10 篇', '共同出现 8 篇', '共同出现 6 篇']);
-      const strokes = await plot.locator('li').evaluateAll(items =>
-        items.map(item => parseFloat(getComputedStyle(item, '::after').borderTopWidth)));
-      assert.ok(strokes[0] > strokes.at(-1));
-      if (shots && [390, 1440].includes(width)) {
-        await widget.screenshot({ path: join(shots, `tag-network-${width}.png`) });
-      }
-      const first = widget.getByRole('radio', { name: '城市漫步' });
-      await first.focus();
-      await page.keyboard.press('ArrowRight');
-      assert.ok(await widget.getByRole('radio', { name: '阅读' }).isChecked());
-      assert.equal(await plot.locator('.network-center strong').textContent(), '阅读');
-      const labels = await plot.locator('a').evaluateAll(links => links.map(link => {
-        const rect = link.getBoundingClientRect();
-        return { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right, height: rect.height };
-      }));
-      for (const label of labels) assert.ok(label.height >= 48 && label.left >= 0 && label.right <= width);
-      for (const [i, a] of labels.entries()) {
-        for (const b of labels.slice(i + 1)) {
-          assert.ok(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
-        }
-      }
-      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      await plot.getByRole('link', { name: /书评/ }).click();
-      await page.getByRole('heading', { name: '标签：书评' }).waitFor();
-      console.log(`PASS ${width}px，无脚本切换中心标签，4 条真实关系、48px 目标、无重叠并可导航`);
-    } finally { await context.close(); }
+  for (const [i, a] of rects.entries()) {
+    for (const b of rects.slice(i + 1)) {
+      assert.ok(a.right <= b.x || b.right <= a.x || a.bottom <= b.y || b.bottom <= a.y,
+        `overlapping controls: ${JSON.stringify([a, b])}`);
+    }
   }
+  // Comparable topic members have the same allotted width, including the last row.
+  assert.ok(Math.max(...rects.slice(1).map(r => r.width)) - Math.min(...rects.slice(1).map(r => r.width)) <= 1);
+}
 
-  // The public crawler can discover all tags by following only anchors from the initial HTML.
+async function checkInteractive(width, touch, scheme) {
+  const context = await browser.newContext({
+    colorScheme: scheme, isMobile: touch, hasTouch: touch,
+    viewport: { width, height: touch ? 844 : 900 },
+  });
+  try {
+    const page = await context.newPage();
+    await page.goto(fixture.origin);
+    await page.waitForFunction(() => !!customElements.get('animated-disclosure'));
+    const widget = page.locator('widget-card:has(.tag-network)');
+    const topics = widget.locator('details.tag-topic');
+    assert.equal(await topics.count(), 3);
+    assert.equal(await widget.locator('details[open]').count(), 1);
+    await checkTargets(topics.first(), width);
+    if (shots) {
+      await page.screenshot({ path: join(shots, `home-${width}-${scheme}.png`) });
+      await widget.screenshot({ path: join(shots, `tag-topics-${width}-${scheme}.png`) });
+    }
+
+    await checkTopicMotion(page, topics, touch);
+    if (shots) await widget.screenshot({ path: join(shots, `tag-topics-${width}-expanded.png`) });
+    await page.addScriptTag({ path: createRequire(import.meta.url).resolve('axe-core/axe.min.js') });
+    const violations = await page.evaluate(async () => (await window.axe.run('.tag-network', {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
+    })).violations.map(item => item.id));
+    assert.deepEqual(violations, []);
+    await checkRemountedTopics(page, widget, fixture);
+    console.log(`PASS ${width}px ${touch ? '触摸' : '桌面'}，逐组展开、中间帧/快速反向、键盘、减少动态效果、重复刷新与站内往返，axe A/AA 零发现`);
+  } finally { await context.close(); }
+}
+
+async function checkScriptless(width) {
+  const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width, height: 900 } });
+  try {
+    const page = await context.newPage();
+    await page.goto(fixture.origin);
+    const widget = page.locator('.tag-network'), topics = widget.locator('details.tag-topic');
+    assert.equal(await topics.count(), 3);
+    assert.equal(await widget.locator('details[open]').count(), 1);
+    for (const [i, group] of groups.entries()) {
+      const topic = topics.nth(i);
+      const paths = await topic.locator('.topic-tags a').evaluateAll(items => items.map(a => a.pathname));
+      assert.deepEqual(paths.sort(), group.tag_ids.map(id => '/tags/' + nodes.find(t => t.id === id).slug).sort());
+      if (i) {
+        await topic.locator('summary').press('Enter');
+        assert.ok(await topic.evaluate(el => el.open), 'native keyboard activation did not expand');
+      }
+      await checkTargets(topic, width);
+    }
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await topics.nth(1).getByRole('link', { name: /书评/ }).click();
+    await page.getByRole('heading', { name: '标签：书评' }).waitFor();
+    console.log(`PASS ${width}px，无脚本原生展开三个主题，18 个归档可访问，目标 ≥48px、无重叠、无横向溢出`);
+  } finally { await context.close(); }
+}
+
+async function checkDirectoryAndStates() {
   const context = await browser.newContext({ javaScriptEnabled: false });
   try {
     const page = await context.newPage();
     await page.goto(fixture.origin);
-    assert.ok((await page.locator('.tag-network a').count()) <= 16);
-    await page.getByRole('link', { name: '全部 241 个标签' }).click();
+    assert.equal(await page.locator('.topic-tags a').count(), 18);
+    await page.locator('.network-directory').click();
     const indexed = new Set(), pageSizes = [];
     do {
       const links = await page.locator('.tag-directory-list a').evaluateAll(items => items.map(link => link.pathname));
@@ -107,37 +129,56 @@ try {
     } while (pageSizes.length <= 6);
     assert.deepEqual(pageSizes, [48, 48, 48, 48, 48, 1]);
     assert.equal(indexed.size, 241);
-    console.log('PASS 从首页原生链接遍历 6 页目录，241 个规范标签全部可发现且互不重复');
+    console.log('PASS 从首页原生链接遍历 6 页目录，241 个规范地址互不重复');
 
-    // A theme can place the same widget in multiple slots. Share the read, keep the controls separate.
     fixture.theme.layout.home_rows[0].widgets = [{ kind: 'tags' }, { kind: 'tags' }];
     const previousReads = fixture.networkReads;
     await page.goto(fixture.origin);
     assert.equal(fixture.networkReads - previousReads, 1);
-    const pickers = page.locator('.network-picker');
-    await pickers.first().getByRole('radio', { name: '城市漫步' }).focus();
-    await page.keyboard.press('ArrowRight');
-    assert.ok(await pickers.last().getByRole('radio', { name: '城市漫步' }).isChecked());
+    const widgets = page.locator('.tag-network');
+    await widgets.first().locator('details').nth(1).locator('summary').press('Space');
+    assert.equal(await widgets.first().locator('details[open]').count(), 2);
+    assert.equal(await widgets.last().locator('details[open]').count(), 1);
     fixture.theme.layout.home_rows[0].widgets.pop();
 
-    // Exercise a label at the 160-byte limit, then isolated and empty collections.
+    // Long primary groups stay compact on landing while native disclosure keeps every tag reachable.
+    fixture.network.groups = [nodes.slice(0, 9), nodes.slice(9)].map(tags => ({ tag_ids: tags.map(t => t.id) }));
+    await page.reload();
+    assert.equal(await page.locator('details.tag-topic[open]').count(), 0);
+    await page.locator('details.tag-topic summary').first().press('Enter');
+    assert.equal(await page.locator('.tag-topic[open] .topic-tags a').count(), 9);
+    fixture.network.groups = [groups[0]];
+    await page.reload();
+    const others = page.locator('.tag-topic').filter({ has: page.locator('summary', { hasText: '其他标签' }) });
+    await others.locator('summary').press('Enter');
+    assert.equal(await others.locator('.topic-tags a').count(), 12);
+    fixture.network.groups = groups;
+
     nodes[0].name = 'a'.repeat(160);
     nodes[1].name = '关'.repeat(53);
     await page.setViewportSize({ width: 320, height: 740 });
     await page.goto(fixture.origin);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    fixture.network = { nodes: [nodes[0]], edges: [], total_tags: 1 };
+    await checkTargets(page.locator('.tag-topic').first(), 320);
+    fixture.network = { nodes: [nodes[0]], edges: [], groups: [], total_tags: 1 };
     await page.reload();
-    assert.equal(await page.locator('.tag-network .tag-list a').textContent(), nodes[0].name);
-    assert.equal(await page.locator('.network-plot').count(), 0);
-    fixture.network = { nodes: [], edges: [], total_tags: 0 };
+    assert.equal(await page.locator('.tag-network .topic-tags a').count(), 1);
+    assert.equal(await page.locator('.tag-network .topic-tags a').getAttribute('href'), '/tags/topic-1');
+    fixture.network = { nodes: [], edges: [], groups: [], total_tags: 0 };
     await page.reload();
     await page.getByText('还没有公开标签。').waitFor();
     fixture.tagsUnavailable = true;
     await page.reload();
     await page.getByRole('link', { name: '浏览标签目录' }).waitFor();
-    console.log('PASS 长标签、孤立标签、空目录和网络服务暂不可用');
+    console.log('PASS 小组件复用既有读取且展开独立，长标签、孤立、空与服务暂不可用');
   } finally { await context.close(); }
+}
+
+try {
+  await checkInteractive(1440, false, 'light');
+  await checkInteractive(390, true, 'dark');
+  for (const width of [320, 390, 768, 1440]) await checkScriptless(width);
+  await checkDirectoryAndStates();
 } finally {
   await browser.close();
   fixture.close();

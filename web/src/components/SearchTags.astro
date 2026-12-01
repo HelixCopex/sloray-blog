@@ -19,15 +19,16 @@ function matchText(tag: Props['tags'][number]) {
   <h2><Icon name="tag" />关联标签</h2>
   {groups.filter(group => group.length).map((group, index) => {
     const Group = index === 0 ? 'div' : 'details';
+    const Panel = index === 0 ? 'div' : 'animated-disclosure';
     return <Group>
       {index > 0 && <summary>更多关联标签（{group.length}）</summary>}
-      <ul role="list">{group.map(tag => (
+      <Panel><ul role="list">{group.map(tag => (
         <li><a href={`/tags/${encodeURIComponent(tag.slug)}`}>
           <strong>{tag.name}</strong>
-          <span class="tag-reason">{matchText(tag)} · 标签下共 {tag.post_count} 篇</span>
+          <span class="tag-reason meta-items"><span>{matchText(tag)}</span> <span>{tag.post_count} 篇文章</span></span>
           <SearchRelevance score={tag.relevance} />
         </a></li>
-      ))}</ul>
+      ))}</ul></Panel>
     </Group>;
   })}
 </section>

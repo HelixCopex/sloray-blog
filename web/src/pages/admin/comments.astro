@@ -57,11 +57,11 @@ const queueUrl = '?status=' + current.id;
           return <li class="review-surface review-item" data-id={comment.id}>
             <header><CommentAuthor comment={comment} review /><time datetime={comment.created_at}>{dates.format(new Date(comment.created_at))}</time></header>
             {detail && <a class="review-post" href={'/admin/posts/'+comment.post_id}><Icon name="article" />{detail.post_title}</a>}
-            {comment.personal_website_url && <p class="review-website">个人网站 · {comment.personal_website_url}</p>}
+            {comment.personal_website_url && <p class="review-website"><span>个人网站</span> {comment.personal_website_url}</p>}
             {comment.quotes.map(q => <blockquote class="quote-card">{q.target_id ? q.author_name+'：'+q.excerpt : '引用的评论已不可见'}</blockquote>)}
             <CommentBody comment={comment} />
             <footer>
-              {detail?.submission_reason && <small class="review-reason">提交时 · {reasons[detail.submission_reason] ?? '已记录审核决定'}{detail.policy_version && <span> · 规则 v{detail.policy_version}</span>}</small>}
+              {detail?.submission_reason && <small class="review-reason">提交时{reasons[detail.submission_reason] ?? '已记录审核决定'}{detail.policy_version && <span>（规则 v{detail.policy_version}）</span>}</small>}
               <div class="review-actions">
                 {current.id !== 'approved' && <button type="button" class="tonal" data-status="approved"><Icon name="check" />通过</button>}
                 {current.id !== 'pending' && <button type="button" class="text" data-status="pending">移回待审核</button>}

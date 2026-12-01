@@ -26,7 +26,7 @@ if (q) {
 const tags = results?.related_tags ?? [];
 const highlight = (text: string) => highlightSearchTerms(text, results?.highlight_terms ?? []);
 ---
-<BaseLayout title={q ? `${q} · 全站搜索` : '全站搜索'}>
+<BaseLayout title={q ? `“${q}”的搜索结果` : '全站搜索'}>
   <div class="search-page">
     <h1>全站搜索</h1>
     <form method="get" action="/search" role="search" aria-label="全站搜索">
@@ -47,14 +47,19 @@ const highlight = (text: string) => highlightSearchTerms(text, results?.highligh
             <h2>文章与页面</h2>
             <details class="ranking-help">
               <summary>按关联度排序</summary>
-              <p>完整匹配排在部分匹配之前。同一组内，分数综合标题、摘要、正文和标签的命中情况。标签之间的分数取决于它们在公开文章中共同出现的频率。</p>
+              <animated-disclosure><p>完整匹配优先。分数综合标题、摘要、正文和标签的匹配程度。</p></animated-disclosure>
             </details>
           </header>
           <ol class="search-results" role="list">{results.items.map(hit => (
             <li><article><a class="result-link" aria-labelledby={`hit-${hit.kind}-${hit.id}`}
               href={hit.kind === 'page' ? `/${encodeURIComponent(hit.slug)}` : `/posts/${encodeURIComponent(hit.slug)}`}>
               <div class="result-meta">
-                <span>{hit.kind === 'page' ? '页面' : '文章'}{!hit.exact_match && ' · 部分匹配'}{hit.match_reason === 'tag' ? ' · 标签命中' : hit.match_reason === 'text_and_tag' ? ' · 文字与标签命中' : ''}</span>
+                <span class="meta-items">
+                  <span>{hit.kind === 'page' ? '页面' : '文章'}</span>
+                  {!hit.exact_match && <span>部分匹配</span>}
+                  {hit.match_reason === 'tag' && <span>标签命中</span>}
+                  {hit.match_reason === 'text_and_tag' && <span>文字与标签命中</span>}
+                </span>
                 {hit.relevance != null && <SearchRelevance score={hit.relevance} />}
               </div>
               <h3 class:list={[{ 'post-title': hit.kind === 'post' }]} id={`hit-${hit.kind}-${hit.id}`}>
@@ -82,12 +87,12 @@ const highlight = (text: string) => highlightSearchTerms(text, results?.highligh
   .hint { margin: .6rem 1rem 0; color: var(--on-surface-variant); font-size: .875rem; }
   .results-layout { display: grid; gap: 1.5rem; align-items: start; margin-block-start: 2rem; }
   .documents { min-width: 0; }
-  .documents header, .result-meta { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .25rem 1rem; }
-  .documents header { margin: 0 0 .8rem; }
-  h2 { margin: 0; font-size: 1.25rem; }
+  .result-meta { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .25rem 1rem; }
+  .documents header { display: grid; margin: 0 0 .8rem; }
+  .documents header > * { grid-area: 1 / 1; }
+  h2 { z-index: 1; align-self: start; justify-self: start; max-inline-size: calc(100% - 8rem); margin: .65rem 0 0; font-size: 1.25rem; }
   .ranking-help { color: var(--on-surface-variant); font-size: .8125rem; }
-  .ranking-help summary { min-height: 48px; align-content: center; cursor: pointer; color: var(--primary); }
-  .ranking-help[open] { flex: 1 0 100%; }
+  .ranking-help summary { width: fit-content; min-height: 48px; margin-inline-start: auto; align-content: center; cursor: pointer; color: var(--primary); }
   .ranking-help p { margin: 0 0 .5rem; max-inline-size: 62ch; }
   .result-meta, .empty { color: var(--on-surface-variant); }
   .result-meta { font-size: .8125rem; }

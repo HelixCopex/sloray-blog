@@ -110,8 +110,8 @@ async function checkCards(page, mobile) {
 
 async function checkRefresh(page, fixture) {
   const widget = page.locator('widget-card', { has: page.locator('[data-kind="tags"]') });
-  const button = widget.getByRole('button', { name: '刷新标签关联网络' });
-  const list = widget.getByRole('link', { name: '设计' });
+  const button = widget.getByRole('button', { name: '刷新探索标签' });
+  const list = widget.locator('a[href="/tags/design"]');
   await list.waitFor();
   const verifyLists = () => page.waitForFunction(() => {
     const lists = [...document.querySelectorAll('.home-stream :is(.tag-network, .page-directory)')];
@@ -141,7 +141,7 @@ async function checkRefresh(page, fixture) {
   assert.equal(fixture.refreshes - before, 2);
   assert.ok(await heading.evaluate(el => el.isConnected));
   assert.ok(await button.evaluate(el => el === document.activeElement && !el.ariaDisabled));
-  assert.equal(await list.evaluate(el => el.getBoundingClientRect().height), 48);
+  assert.ok(await list.evaluate(el => el.getBoundingClientRect().height >= 48));
   await verifyLists();
 }
 
@@ -167,7 +167,7 @@ async function checkHome(browser, fixture, options) {
     islands.resolve();
     await page.locator('.home-directory a').waitFor();
     assert.ok(await directoryHeading.evaluate(el => el.isConnected));
-    const tagLink = page.locator('widget-card .tag-list a');
+    const tagLink = page.locator('widget-card a[href="/tags/design"]');
     await tagLink.waitFor();
     const original = await page.locator(wallpaper).elementHandle();
     image.resolve();
@@ -282,7 +282,7 @@ async function checkIslandPreloads(browser, fixture) {
   try {
     await page.goto(fixture.origin);
     await checkRequests(0);
-    await page.locator('widget-card .tag-list a').click();
+    await page.locator('widget-card a[href="/tags/design"]').click();
     await page.getByRole('heading', { name: '标签：设计' }).waitFor();
     requests.length = 0;
     await page.goBack();

@@ -1,0 +1,8 @@
+---
+import type { components } from '../../lib/schema';
+interface Props { tags: components['schemas']['TagNode'][] }
+const { tags } = Astro.props;
+---
+<ul class="topic-tags" role="list">
+  {tags.map(tag => <li><a href={`/tags/${encodeURIComponent(tag.slug)}`}>{tag.name}</a></li>)}
+</ul>

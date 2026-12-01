@@ -40,7 +40,7 @@ const seed = JSON.stringify(originals).replace(/</g, '\\u003c');
             {view.message && <p class="hint">{view.message}</p>}
             {view.titleChanged && <section class="revision-title-diff" aria-label="标题差异"><h3>标题</h3><p class="diff-remove">− 删除：{view.olderTitle}</p><p class="diff-add">+ 新增：{revision.title}</p></section>}
             {view.body?.tooLarge && <p class="hint">正文较长或变化较大，暂不展示差异；仍可重置到此版本。</p>}
-            {!!view.body?.rows.length && <section aria-label="正文差异"><h3>正文 <span class="hint">新增 {view.body.added} 行 · 删除 {view.body.removed} 行</span></h3>
+            {!!view.body?.rows.length && <section aria-label="正文差异"><h3>正文 <span class="hint">新增 {view.body.added} 行，删除 {view.body.removed} 行</span></h3>
               <div class="revision-diff" role="list" aria-label="正文变更行">{view.body.rows.map(row => <div role="listitem" class={`diff-row diff-${row.kind}`} aria-label={row.kind === 'skip' ? undefined : row.kind === 'remove' ? `删除，原行号 ${row.oldLine}` : `新增，新行号 ${row.newLine}`}>
                 {row.kind === 'skip' ? row.text : <><span class="diff-line" aria-hidden="true">{row.oldLine ?? row.newLine}</span>{row.kind === 'remove' ? '−' : '+'}<span class="diff-text">{row.text}{row.ending && <small class="diff-ending"> [{row.ending}]</small>}</span></>}
               </div>)}</div>

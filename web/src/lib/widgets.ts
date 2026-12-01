@@ -1,5 +1,13 @@
 import { notify } from './toast';
 
+function retainOpenTopics(current: HTMLElement, replacement: Element) {
+  const states = new Map([...current.querySelectorAll<HTMLDetailsElement>('details[data-topic]')].map(topic =>
+    [topic.dataset.topic, topic.dataset.expanded === undefined ? topic.open : topic.dataset.expanded === 'true']));
+  for (const topic of replacement.querySelectorAll<HTMLDetailsElement>('details[data-topic]')) {
+    topic.open = states.get(topic.dataset.topic) ?? topic.open;
+  }
+}
+
 class WidgetCard extends HTMLElement {
   private controller?: AbortController;
 
@@ -30,6 +38,7 @@ class WidgetCard extends HTMLElement {
           previous.replaceWith(heading);
           button.setAttribute('aria-label', `刷新${heading.textContent.trim()}`);
         }
+        if (body.getAttribute('data-kind') === 'tags') retainOpenTopics(content, body);
         content.replaceChildren(body);
         notify('已更新', 'success');
       } catch (error) {

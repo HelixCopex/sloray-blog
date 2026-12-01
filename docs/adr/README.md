@@ -70,6 +70,7 @@
 | [0061](0061-comment-personal-websites.md) | 评论头像上的个人网站与审核计数 | 已接受 |
 | [0062](0062-lightbox-spring-motion.md) | 图片灯箱使用临界阻尼曲线 | 已接受 |
 | [0063](0063-server-rendered-tag-network.md) | 首页同步渲染标签关联网络并提供分页目录 | 已接受 |
+| [0064](0064-cooccurrence-topic-groups.md) | 按共现主题分组浏览同级标签 | 已接受 |
 
 配套文档：[deployment.md](../deployment.md)（部署手册）、
 [search.md](../search.md)（检索设计）、[media.md](../media.md)（媒体设计）。

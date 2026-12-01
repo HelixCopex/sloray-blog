@@ -8,6 +8,17 @@ class UiAccessibility extends Accessibility {
   async startInstrumentation({driver}) {
     await driver.executionContext.evaluateOnNewDocument(kind => {
       document.addEventListener('DOMContentLoaded', async () => {
+        if (kind === 'home-topics') {
+          await customElements.whenDefined('animated-disclosure');
+          const [first, second] = document.querySelectorAll('.tag-topics > details');
+          const summary = second?.querySelector(':scope > summary');
+          if (first?.open && second && !second.open && summary) {
+            summary.scrollIntoView({behavior:'instant', block:'center'});
+            summary.addEventListener('click', () => summary.dataset.auditTopicClick = '2', {once:true});
+            summary.click();
+          }
+          return;
+        }
         if (kind === 'cover-summary') {
           await customElements.whenDefined('cover-summary');
           document.querySelector('cover-summary button:not([hidden])')?.click();
@@ -73,6 +84,19 @@ class UiAccessibility extends Accessibility {
     const state = await context.driver.executionContext.evaluate(async kind => {
       const attempts = kind === 'comment-step-up' ? 600 : 100;
       for (let attempt=0;attempt<attempts;attempt++) {
+        if (kind === 'home-topics') {
+          const topics = [...document.querySelectorAll('.tag-topics > details')];
+          const links = topics.slice(0, 2).map(topic => [...topic.querySelectorAll('.topic-tags a[href]')]);
+          const clicked = topics[1]?.querySelector('summary')?.dataset.auditTopicClick === '2';
+          const ready = topics.length >= 2 && topics.slice(0, 2).every(topic =>
+            topic.open && !topic.classList.contains('disclosure-moving')) && links.every(group =>
+            group.length > 0 && group.every(link => link.checkVisibility({opacityProperty:true, visibilityProperty:true})));
+          if (clicked && ready) return {kind,phase:'open',visible:true,modal:false,clickedTopic:2,
+            openedTopics:topics.filter(topic => topic.open).length,
+            visibleGroups:links.map(group => group.map(link => link.textContent.trim()))};
+          await new Promise(resolve => setTimeout(resolve, 50));
+          continue;
+        }
         if (kind === 'cover-summary') {
           const open = document.querySelector('cover-summary button[aria-expanded="true"]');
           const summary = document.querySelector('cover-summary .reading-summary');

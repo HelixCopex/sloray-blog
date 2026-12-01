@@ -1265,8 +1265,14 @@ export interface components {
             /** Format: uuid */
             target: string;
         };
+        TagGroup: {
+            /** @description The first two tags are each other's strongest public co-occurrence. */
+            tag_ids: string[];
+        };
         TagNetwork: {
             edges: components["schemas"]["TagEdge"][];
+            /** @description Groups are disjoint. Nodes outside the groups have no public co-occurrence. */
+            groups: components["schemas"]["TagGroup"][];
             nodes: components["schemas"]["TagNode"][];
             /** Format: int64 */
             total_tags: number;

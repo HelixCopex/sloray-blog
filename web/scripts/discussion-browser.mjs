@@ -189,7 +189,7 @@ try {
   const queue = page.locator('[data-moderation]');
   const held = queue.locator('li[data-id]').filter({hasText:'前|∀ﾟ)后'});
   await held.getByText(/已转人工审核/).waitFor();
-  await held.getByText('个人网站 · https://reader.example/about', {exact:true}).waitFor();
+  await held.getByText('个人网站 https://reader.example/about', {exact:true}).waitFor();
   assert.equal(await held.getByRole('button', {name:'移回待审核'}).count(), 0);
   await held.getByRole('button', {name:'通过',exact:true}).click();
   await page.getByText('没有待审核的评论').waitFor();

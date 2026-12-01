@@ -24,7 +24,7 @@ export async function homeFixture() {
   }));
   const design = { id: '00000000-0000-4000-8000-000000000001', slug: 'design', name: '设计', post_count: 1 };
   const fixture = { theme, imageBodies: new Map(), refreshes: 0, tagsUnavailable: false, networkReads: 0,
-    tags: [design], network: { nodes: [design], edges: [], total_tags: 1 },
+    tags: [design], network: { nodes: [design], edges: [], groups: [], total_tags: 1 },
     wallpaperGate: Promise.resolve(), islandGate: Promise.resolve(), refreshGate: Promise.resolve() };
   const server = createServer(async (req, res) => {
     const { pathname, searchParams } = new URL(req.url, 'http://localhost');

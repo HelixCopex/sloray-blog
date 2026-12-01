@@ -38,7 +38,7 @@ export async function testScrollHistory(browser, origin) {
     assert.ok(ends >= deltas.length && writes > 0 && writes <= deltas.length,
       `${deltas.length} wheel inputs produced ${ends} scrollend events and ${writes} history writes`);
 
-    await page.locator('widget-card .tag-list a').click();
+    await page.locator('widget-card a[href="/tags/design"]').click();
     await waitForPage('/tags/design', '标签：设计');
     await waitForPosition(0);
     await page.goBack();

@@ -21,8 +21,16 @@ pub struct TagEdge {
     pub affinity: f64,
 }
 
+#[derive(Debug, Serialize, ToSchema)]
+pub struct TagGroup {
+    /// The first two tags are each other's strongest public co-occurrence.
+    pub tag_ids: Vec<Uuid>,
+}
+
 #[derive(Debug, Default, Serialize, ToSchema)]
 pub struct TagNetwork {
+    /// Groups are disjoint. Nodes outside the groups have no public co-occurrence.
+    pub groups: Vec<TagGroup>,
     pub nodes: Vec<TagNode>,
     pub edges: Vec<TagEdge>,
     pub total_tags: i64,
@@ -35,6 +43,7 @@ struct NetworkRow {
     name: String,
     post_count: i64,
     total_tags: i64,
+    group_no: Option<i64>,
     target: Option<Uuid>,
     shared_posts: Option<i64>,
     affinity: Option<f64>,
@@ -43,9 +52,21 @@ struct NetworkRow {
 pub async fn network(db: &DatabaseConnection) -> Result<TagNetwork> {
     let rows = query::all::<NetworkRow, _>(db, include_str!("tag_network.sql"), vec![]).await?;
     let mut network = TagNetwork::default();
+    let mut previous_group = None;
     for row in rows {
         network.total_tags = row.total_tags;
         if network.nodes.last().is_none_or(|node| node.id != row.id) {
+            if let Some(group_no) = row.group_no {
+                match network.groups.last_mut() {
+                    Some(group) if previous_group == Some(group_no) => group.tag_ids.push(row.id),
+                    _ => {
+                        network.groups.push(TagGroup {
+                            tag_ids: vec![row.id],
+                        });
+                        previous_group = Some(group_no);
+                    }
+                }
+            }
             network.nodes.push(TagNode {
                 id: row.id,
                 slug: row.slug,

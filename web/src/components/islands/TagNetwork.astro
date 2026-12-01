@@ -1,29 +1,29 @@
 ---
-import { neighborhoods } from '../../lib/tag-neighborhoods';
 import type { components } from '../../lib/schema';
-import TagNeighborhood from './TagNeighborhood.astro';
+import TopicTags from './TopicTags.astro';
 import Icon from '../ui/Icon.astro';
+
 interface Props { network: components['schemas']['TagNetwork'] }
 const { network } = Astro.props;
-const groups = neighborhoods(network);
-const field = groups.length > 1 ? `tag-network-${crypto.randomUUID()}` : '';
+const byId = new Map(network.nodes.map(tag => [tag.id, tag]));
+const topics = (network.groups ?? []).flatMap(({ tag_ids }) => {
+  const tags = tag_ids.map(id => byId.get(id)).filter(tag => tag !== undefined);
+  if (tags.length < 2) return [];
+  const [first, second] = tags;
+  return [{ title: `${first.name}与${second.name}`, key: [first.id, second.id].sort().join('/'), tags }];
+});
+const grouped = new Set(topics.flatMap(topic => topic.tags.map(tag => tag.id)));
+const ungrouped = network.nodes.filter(tag => !grouped.has(tag.id));
+if (topics.length && ungrouped.length) topics.push({ title: '其他标签', key: 'other', tags: ungrouped });
 ---
 <div class="tag-network">
-  {groups.length > 0 ? <>
-    <p class="network-caption">连线越粗，两个标签在文章中的关联越强。</p>
-    {groups.length === 1 ? <TagNeighborhood group={groups[0]} /> :
-      <fieldset class="network-picker">
-        <legend>选择中心标签</legend>
-        {groups.map((group, index) => <>
-          <input type="radio" name={field} id={`${field}-choice-${index}`} aria-controls={`${field}-plot-${index}`} checked={index === 0} />
-          <label for={`${field}-choice-${index}`}><Icon name="check" />{group.center.name}</label>
-          <TagNeighborhood group={group} id={`${field}-plot-${index}`} />
-        </>)}
-      </fieldset>}
-  </> : network.nodes.length ? <>
-    <p class="network-caption">这些标签暂未在同一篇文章中出现。</p>
-    <ul class="tag-list">{network.nodes.slice(0, 6).map(tag => <li><a href={`/tags/${encodeURIComponent(tag.slug)}`}>{tag.name}</a></li>)}</ul>
-  </> : <p class="muted">还没有公开标签。</p>}
+  {topics.length ? <div class="tag-topics">
+    {topics.map((topic, i) => <details class="tag-topic" data-topic={topic.key}
+      open={i === 0 && (topics.length === 1 || topic.tags.length <= 6)}>
+      <summary><span class="topic-name" title={topic.title}>{topic.title}</span><Icon name="expand" /></summary>
+      <animated-disclosure><TopicTags tags={topic.tags} /></animated-disclosure>
+    </details>)}
+  </div> : network.nodes.length ? <TopicTags tags={network.nodes} /> : <p class="muted">还没有公开标签。</p>}
   {network.total_tags > 0 && <a class="network-directory" href="/tags">
     <span>全部 {network.total_tags} 个标签</span><Icon name="expand" />
   </a>}

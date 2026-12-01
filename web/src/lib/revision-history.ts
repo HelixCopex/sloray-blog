@@ -150,7 +150,7 @@ class RevisionHistory extends HTMLElement {
       if (view.body?.tooLarge) content.append(node('p', '正文较长或变化较大，暂不展示差异；仍可重置到此版本。', 'hint'));
       if (view.body?.rows.length) {
         const section = node('section'); section.setAttribute('aria-label', '正文差异');
-        const title = node('h3', '正文 '); title.append(node('span', `新增 ${view.body.added} 行 · 删除 ${view.body.removed} 行`, 'hint')); section.append(title);
+        const title = node('h3', '正文 '); title.append(node('span', `新增 ${view.body.added} 行，删除 ${view.body.removed} 行`, 'hint')); section.append(title);
         const diff = node('div', undefined, 'revision-diff'); diff.setAttribute('role', 'list'); diff.setAttribute('aria-label', '正文变更行');
         for (const row of view.body.rows) {
           const line = node('div', undefined, `diff-row diff-${row.kind}`); line.setAttribute('role', 'listitem');

@@ -2507,8 +2507,20 @@ python3 scripts/lighthouse.py --profiles mobile desktop --pages comment-help-ope
 Chromium 从首页普通链接开始遍历 241 个标签的 6 页目录，逐项核对链接，无重复或遗漏。
 关闭 JavaScript 后，320、390、768 和 1440 px 四种宽度均能切换中心标签并访问归档。
 另在真实 API 上修改链接名，用新名字搜索并进入归档，验证了标签命中、共现来源和草稿隔离。
-浅色桌面与深色手机上的密集标签组件均通过 axe WCAG A/AA 检查。[布局用例](../web/scripts/tag-network-browser.mjs) · [搜索与改名用例](../web/scripts/search-tags-browser.mjs)
+浅色桌面与深色手机上的密集标签组件均通过 axe WCAG A/AA 检查。[布局用例](../web/scripts/tag-network-browser.mjs)，[搜索与改名用例](../web/scripts/search-tags-browser.mjs)。
 
 Lighthouse 13.6.0 对首页、公开标签目录、标签搜索结果和已登录的标签管理页分别执行一次手机和桌面冷缓存审计。
 8 份报告的 Performance、Accessibility、Best Practices、SEO 均为 100。原始报告保存于
 `.dev-cache/tag-discovery/lighthouse/`，逐页数据见其中的 `summary.json`。
+
+## 2026-12-01 首页主题分组和交互动效
+
+密集首页夹具包含 3 个主题、18 个可访问的标签和一个共 241 项的目录。Chromium 在 1440 px 浅色桌面和 390 px 深色触屏仿真中逐帧检查了开合、反向操作、按下反馈和取消。按 Esc 收起后焦点回到组标题，连续两次局部刷新均保留已展开的分组。两种环境的标签区 axe WCAG A/AA 检查均为零发现。[交互用例](../web/scripts/tag-topic-motion.mjs)
+
+在 320、390、768、1440 px 四种宽度关闭 JavaScript 后，所有主题仍可展开，18 个归档链接的触控目标均至少为 48 px，页面没有横向溢出。沿目录翻过 6 页，241 个标签地址均只出现一次。[首页与目录用例](../web/scripts/tag-network-browser.mjs)
+
+真实 PostgreSQL 测试库中，4,096 个标签组成 2,048 对独立主题，首页选出了 9 组共 18 个标签，本机一次网络接口读取耗时 26.65 ms。选择性前缀查询命中名称和链接名的两个 SP-GiST 索引，25 次本地 HTTP 搜索的中位耗时为 3.22 ms、P95 为 7.72 ms。另用全部 18 篇文章都带有同一通用标签的样本验证，三个主题仍分别展示。[数据库用例](../scripts/smoke-tag-discovery.py)
+
+在真实搜索页打开排序说明，1280 px 视口中的按钮横向与纵向位移均为 0 px。切换系统减少动态效果会立即结束展开动画，按压中的按钮也会清理水波纹。320 px 无脚本访问与按新链接名查找文章、共现标签和归档的流程均通过。[搜索回归](../web/scripts/search-tags-browser.mjs)
+
+Lighthouse 13.6.0 对生产构建的首页、同时展开两个主题的首页、标签搜索结果页各做一次手机和桌面冷缓存审计。6 份报告的性能、无障碍、最佳实践和 SEO 均为 100。展开状态的两份报告同时核对了两组可见链接。原始结果保存在 `.dev-cache/tag-explore/lighthouse-final/`。

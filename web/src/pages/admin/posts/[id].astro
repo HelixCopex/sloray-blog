@@ -47,7 +47,7 @@ const tagLabels = post?.tags.filter(tag => tag.name !== tag.slug).map(tag => `${
       <MarkdownEditor value={post?.body_md} note={post?.editor_note} thumbnailActions />
       <label for="tags">标签（逗号分隔）</label><input id="tags" name="tags" value={post?.tags.map(tag => tag.slug).join(', ') ?? ''}
         aria-describedby={tagLabels.length ? 'tag-display-names' : undefined} />
-      {tagLabels.length > 0 && <p class="hint" id="tag-display-names">{tagLabels.join(' · ')}</p>}
+      {tagLabels.length > 0 && <p class="hint" id="tag-display-names">{tagLabels.join('、')}</p>}
       <label for="status">保存后状态</label><select id="status" name="status"><option value="draft" selected={!post || post.status === 'draft'}>草稿（仅后台可见）</option><option value="published" selected={post?.status === 'published'}>发布（立即公开）</option><option value="scheduled" selected={post?.status === 'scheduled'}>定时发布</option></select>
       <div data-publish-time><label for="published">发布时间（北京时间）</label><input id="published" name="published_at" type="datetime-local" value={localDate} /><p class="hint">定时发布必须填写未来时间；立即发布可以留空。</p></div>
       <CoverPicker id={post?.cover_media_id} canChoose={admin} />

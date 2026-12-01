@@ -1,6 +1,7 @@
 # ADR-0063 首页同步渲染标签关联网络并提供分页目录
 
 - 状态为已接受
+- 中心标签和连线的呈现部分 Superseded by [ADR-0064](0064-cooccurrence-topic-groups.md)。
 - 日期为 2026-12-01
 - 局部取代 [ADR-0021](0021-responsive-dock-and-home-composition.md) 第四项对标签小组件首次加载的规定
 

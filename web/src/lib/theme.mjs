@@ -2,7 +2,7 @@
 import { timelineEntries } from './post-dates.mjs';
 
 export const defaultTheme = {
-  schema_version: 1, name: '静线 · Material', description: '默认 Material 3 主题',
+  schema_version: 1, name: '静线 Material', description: '默认 Material 3 主题',
   palette: 'blue', font: 'sans', css: '',
   layout: { width: 1120, navigation: 'side', posts: 'list', columns: 1,
     home_blocks: ['posts', 'widgets'], hero_title: '', hero_description: '', footer: '' },
@@ -80,10 +80,10 @@ export function previewHtml(theme, styles, appearance = 'light', icons = '', ori
     }
     const heading = row.title ? 'h3' : 'h2';
     const widgets = row.widgets.map(widget => {
-      const body = widget.kind === 'tags' ? `<div class="tag-network"><p class="network-caption">连线越粗，两个标签在文章中的关联越强。</p>
-        <div class="network-plot"><a class="network-center" href="#"><strong>随笔</strong><small>6 篇文章</small></a>
-        <ul class="network-branches"><li style="--edge-width:3px"><a href="#"><strong>阅读</strong><small>共同出现 4 篇</small></a></li>
-        <li><a href="#"><strong>旅行</strong><small>共同出现 2 篇</small></a></li></ul></div><a class="network-directory" href="#">全部 3 个标签</a></div>`
+      const body = widget.kind === 'tags' ? `<div class="tag-network"><div class="tag-topics">${[
+        ['书评', '阅读', '随笔'], ['旅行', '摄影', '街头'],
+      ].map((tags, i) => `<details class="tag-topic"${i === 0 ? ' open' : ''}><summary><span class="topic-name">${tags[0]}与${tags[1]}</span><svg class="icon" aria-hidden="true"><use href="#mi-expand"/></svg></summary>
+        <ul class="topic-tags">${tags.map(tag => `<li><a href="#">${tag}</a></li>`).join('')}</ul></details>`).join('')}</div><a class="network-directory" href="#">全部 6 个标签</a></div>`
         : widget.kind === 'pages' ? '<ul class="page-directory"><li><a href="#">关于</a></li></ul>'
         : (widget.text ? `<p>${esc(widget.text)}</p>` : '') + (widget.kind === 'subscribe' ? '<a class="button-link tonal" href="#">订阅 RSS</a>' : '');
       return `<article class="home-widget card-filled"><div class="widget-heading"><${heading}>${esc(widget.title || widgetLabels[widget.kind])}</${heading}></div><div class="widget-body" data-kind="${esc(widget.kind)}">${body}</div></article>`;
@@ -93,10 +93,10 @@ export function previewHtml(theme, styles, appearance = 'light', icons = '', ori
   return `<!doctype html><html lang="zh-CN" data-appearance="${appearance === 'dark' ? 'dark' : 'light'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: ${esc(imageSources.join(' ').replaceAll("'", '%27'))}; font-src data:; form-action 'none'"><title>主题预览</title><style>${cssForStyle(styles)}</style><style>${themeCss({ ...theme, css: '' })}</style><style>${cssForStyle(theme.css ?? '')}</style></head><body data-navigation="side" data-background="${safeImageUrl(theme.background?.image_url) ? 'image' : ''}" data-post-style="${l.posts === 'list' ? 'list' : 'cards'}">${icons}<div class="site-background" aria-hidden="true"></div><header class="site"><span class="site-title">静线数据库</span><div class="site-dock" data-ready="true" data-expanded="false" data-disclosure="closed"><div class="dock-panel"><div class="dock-surface dock-base-surface" aria-hidden="true"></div><div class="dock-items"><nav aria-label="快捷导航"><a href="#" aria-label="主页" title="主页" aria-current="page"><span class="dock-symbol"><img src="/still-ray.svg" class="dock-favicon" alt="" width="28" height="28"></span></a><a href="#" aria-label="搜索" title="搜索"><span class="dock-symbol"><svg class="icon" aria-hidden="true"><use href="#mi-search"/></svg></span></a></nav><div class="dock-toggle-slot"><div class="dock-disclosure"><div class="dock-surface dock-rail-surface" aria-hidden="true"></div><div class="dock-overflow-items"><nav aria-label="站点导航"><a href="#" aria-label="关于" title="关于"><span class="dock-symbol"><svg class="icon" aria-hidden="true"><use href="#mi-article"/></svg></span></a></nav><div class="dock-tools"><button class="dock-tool text" aria-label="外观"><svg class="icon" aria-hidden="true"><use href="#mi-dark"/></svg></button><button class="dock-tool text" aria-label="返回顶部"><svg class="icon" aria-hidden="true"><use href="#mi-up"/></svg></button></div></div><button class="dock-tool text dock-toggle" aria-label="展开导航"><svg class="icon" aria-hidden="true"><use href="#mi-expand"/></svg></button></div></div></div></div></div></header><main><div id="page-surface" aria-hidden="true"></div><div id="page-content"><ol class="home-stream">${rows.map(row => `<li class="home-row">${previewRow(row)}</li>`).join('')}</ol></div></main><footer class="site">${esc(l.footer || '静线数据库')}</footer></body></html>`;
 }
 
-export const widgetLabels = { note: '留言', pages: '页面', tags: '标签关联网络', subscribe: '订阅' };
+export const widgetLabels = { note: '留言', pages: '页面', tags: '探索标签', subscribe: '订阅' };
 export function homeRows(theme) {
   if (theme.layout.home_rows?.length) return theme.layout.home_rows.map(row => ({ ...row, widgets: row.widgets ?? [] }));
   return theme.layout.home_blocks.map(kind => ({ kind, title: '', widgets: kind === 'widgets' ? [
-    { kind: 'note', title: '', text: '' }, { kind: 'tags', title: '', text: '' }, { kind: 'subscribe', title: '', text: '' },
+    { kind: 'tags', title: '', text: '' }, { kind: 'subscribe', title: '', text: '' },
   ] : [] }));
 }

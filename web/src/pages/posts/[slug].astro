@@ -34,7 +34,7 @@ if (post?.cover_media_id) {
 const articleUrl = new URL(Astro.url.pathname, Astro.locals.publicSiteUrl ?? Astro.site ?? Astro.url.origin).href;
 const jsonLd = post && JSON.stringify({ '@context': 'https://schema.org', '@type': 'BlogPosting', headline: post.title, description: post.summary, datePublished: post.published_at, dateModified: post.updated_at, author: { '@type': 'Person', name: post.author_name }, image: cover?.variants.at(-1)?.url, url: articleUrl }).replace(/</g, '\\u003c');
 ---
-<BaseLayout title={post ? `${post.title} · 静线数据库` : '文章不可用'} description={post?.summary} dockContext={post ? { kind: 'post', id: post.id, slug: post.slug, author_id: post.author_id } : undefined}>
+<BaseLayout title={post?.title ?? '文章不可用'} description={post?.summary} dockContext={post ? { kind: 'post', id: post.id, slug: post.slug, author_id: post.author_id } : undefined}>
   <Fragment slot="dialogs">{post && <ActionDialogs />}</Fragment>
   {post ? <article class="reading-page" data-defer-prose>
     <header class="reading-header">

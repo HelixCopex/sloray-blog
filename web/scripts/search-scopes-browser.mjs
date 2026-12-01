@@ -174,7 +174,7 @@ export async function testSearchScopes(browser, origin, axeSource) {
     await results.first().waitFor();
     assert.equal(await results.first().getByRole('link').getAttribute('href'), '/posts/search-acoustics');
     assert.equal(await results.first().locator('mark').filter({ hasText: '潮汐' }).count(), 1);
-    assert.equal(await results.filter({ hasText: '页面 · 部分匹配' }).getByRole('link', { name: '潮汐观测手册' }).getAttribute('href'), '/search-tide-handbook');
+    assert.equal(await results.filter({ hasText: '页面' }).filter({ hasText: '部分匹配' }).getByRole('link', { name: '潮汐观测手册' }).getAttribute('href'), '/search-tide-handbook');
     assert.equal(await page.evaluate(() => CSS.highlights.has('dock-search-current')), false);
     await trigger.click();
     assert.equal(await inPage.isDisabled(), true);

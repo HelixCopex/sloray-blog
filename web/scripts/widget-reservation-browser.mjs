@@ -24,6 +24,8 @@ export async function testWidgetReservations(browser, origin) {
       assert.ok(before.length > 0, 'homepage needs widgets for this regression');
       assert.equal(await page.locator('[data-widget-loaded]:not([data-kind="tags"])').count(), 0, 'island response bypassed the test gate');
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      const networks = page.locator('widget-card:has([data-kind="tags"])');
+      assert.equal(await networks.locator('[data-widget-loaded] .tag-network').count(), await networks.count());
       for (const item of before) {
         if (['tags','pages'].includes(item.kind)) assert.ok(item.bodyHeight >= 80, JSON.stringify(item));
       }
@@ -37,7 +39,8 @@ export async function testWidgetReservations(browser, origin) {
       after.forEach((item, i) => {
         assert.equal(item.kind, before[i].kind);
         if (['note','subscribe'].includes(item.kind)) assert.ok(Math.abs(item.height-before[i].height) < 1, `known ${item.kind} resized at ${width}: ${JSON.stringify({before:before[i],after:item})}`);
-        if (['tags','pages'].includes(item.kind)) assert.ok(item.bodyHeight >= before[i].bodyHeight, 'dynamic collection collapsed below its reserved row');
+        if (item.kind === 'tags') assert.equal(item.bodyHeight, before[i].bodyHeight, 'rendering a sibling island resized server-rendered tag groups');
+        if (item.kind === 'pages') assert.ok(item.bodyHeight >= before[i].bodyHeight, 'dynamic collection collapsed below its reserved row');
       });
       if (after.every((item, i) => item.bodyHeight <= before[i].bodyHeight + 1)) {
         after.forEach((item, i) => assert.ok(Math.abs(item.top-before[i].top) < 1, `widget moved despite fitting its reservation at ${width}: ${JSON.stringify({before:before[i],after:item})}`));
@@ -67,9 +70,11 @@ export async function testWidgetReservations(browser, origin) {
     assert.ok(await placeholders.count(), 'failed islands removed their fallback');
     assert.equal(await page.locator('widget-card:has([data-widget-placeholder]) .widget-heading').count(), await placeholders.count());
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
-    const card = page.locator('widget-card').first();
-    await card.getByRole('button').click();
-    await card.locator('[data-widget-loaded]').waitFor();
+    // Once the placeholder is replaced it stops matching the selector. Keep the original card.
+    const failedCard = await page.locator('widget-card:has([data-widget-placeholder])').first().elementHandle();
+    const retry = await failedCard.waitForSelector('[data-widget-refresh]:enabled');
+    await retry.click();
+    await failedCard.waitForSelector('[data-widget-loaded]:not([data-widget-error])');
   } finally { await failed.close(); }
   console.log('PASS 首页按组件类型占位、便笺/订阅文字提前显示、延迟岛响应前后几何、320/412/1280px 布局与无 JS 回退', JSON.stringify(results));
 }

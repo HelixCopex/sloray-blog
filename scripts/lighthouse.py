@@ -176,6 +176,7 @@ def seed(app, objects, theme_file=None):
         assert status == 200
     assert app.json("/api/v1/admin/posts", "POST", {
         "slug": "lighthouse-gallery", "title": "河岸摄影相册", "summary": "沿河散步时拍下的两张照片。",
+        "tags": ["暗房", "摄影"],
         "status": "published", "body_md": (
             f':::gallery[沿河散步]{{place="河岸"}}\n![远处的河畔](media:{gallery_first}){{focal-length="35 mm"}}\n'
             f'![岸边的绿树](media:{gallery_second} "晚霞里的树影"){{aperture="f/2.8"}}\n:::'
@@ -202,6 +203,7 @@ def seed(app, objects, theme_file=None):
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return [
         ("home", "/", "河岸观测手记", False, 200),
+        ("home-topics-open", "/", 'class="tag-topics"', False, 200),
         ("article", "/posts/lighthouse-sample", "河岸观测手记", False, 200),
         ("cover-summary-open", "/posts/lighthouse-sample", "文末附上两次观测", False, 200),
         ("comment-thread", f"/posts/lighthouse-sample?thread={thread}", "感谢这份观测记录", False, 200),
@@ -320,7 +322,7 @@ def main():
                                 "--chrome-flags=--headless --disable-dev-shm-usage", "--quiet",
                                 "--only-categories=performance,accessibility,best-practices,seo",
                                 "--output=json", "--output=html", f"--output-path={prefix}"]
-                            ui_state = name.removesuffix("-open") if name in ("search-open", "find-open", "comment-open", "comment-step-up-open", "comment-reader-open", "comment-site-open", "comment-quotes-open", "comment-faces-open", "comment-guest-faces-open", "comment-help-open", "comment-composer-help-open",
+                            ui_state = name.removesuffix("-open") if name in ("home-topics-open", "search-open", "find-open", "comment-open", "comment-step-up-open", "comment-reader-open", "comment-site-open", "comment-quotes-open", "comment-faces-open", "comment-guest-faces-open", "comment-help-open", "comment-composer-help-open",
                                 "cover-summary-open", "image-lightbox-open", "gallery-lightbox-open", "gallery-info-lightbox-open") else None
                             if ui_state:
                                 command.append(f"--config-path={ROOT / 'scripts/lighthouse-ui-state.mjs'}")
@@ -352,6 +354,12 @@ def main():
                                 state = json.loads(prefix.with_suffix(".state.json").read_text())
                                 expected = {"kind": ui_state, "phase": "open", "visible": True,
                                             "modal": ui_state.startswith("comment") or ui_state.endswith("lightbox")}
+                                if ui_state == "home-topics":
+                                    tags = state.get("visibleGroups", [])
+                                    assert {frozenset(group) for group in tags} == {
+                                        frozenset(("观测", "自然笔记")), frozenset(("摄影", "暗房"))
+                                    }, state
+                                    expected.update(clickedTopic=2, openedTopics=2, visibleGroups=tags)
                                 if ui_state == "find":
                                     assert state.get("matches", 0) > 0, state
                                     expected["matches"] = state["matches"]

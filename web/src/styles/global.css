@@ -71,6 +71,7 @@ details.disclosure-moving { overflow: clip; }
 body:has(.admin-chrome) main { padding-top: 1.5rem; }
 theme-workbench { display: block; }
 .admin-account { font-size: .9rem; color: var(--fg-muted); }
+.meta-items { display: flex; align-items: baseline; flex-wrap: wrap; gap: .125rem .75rem; overflow-wrap: anywhere; }
 .content-list { display: grid; gap: .75rem; list-style: none; padding: 0; border: 0; }
 .content-list li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.25rem; border: 0; border-radius: var(--shape-large-increased); background: var(--surface-container); overflow-wrap: anywhere; }
 .content-list .hint { margin: .25rem 0 0; }
