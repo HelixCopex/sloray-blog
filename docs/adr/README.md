@@ -71,6 +71,7 @@
 | [0062](0062-lightbox-spring-motion.md) | 图片灯箱使用临界阻尼曲线 | 已接受 |
 | [0063](0063-server-rendered-tag-network.md) | 首页同步渲染标签关联网络并提供分页目录 | 已接受 |
 | [0064](0064-cooccurrence-topic-groups.md) | 按共现主题分组浏览同级标签 | 已接受 |
+| [0065](0065-post-attribution-and-licenses.md) | 按文章保存作品来源、署名与 CC 协议版本 | 已接受 |
 
 配套文档：[deployment.md](../deployment.md)（部署手册）、
 [search.md](../search.md)（检索设计）、[media.md](../media.md)（媒体设计）。

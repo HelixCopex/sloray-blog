@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """验证文章 API、鉴权、并发版本、SSR、XSS、SEO 与缓存撤回。"""
 import json
-import uuid
 from smoke_support import App
 
 with App() as app:
@@ -58,3 +57,39 @@ with App() as app:
     assert app.json(f"/api/v1/admin/posts/{identifier}", "DELETE", {"version": 3})[0] == 204
     assert app.json(f"/api/v1/admin/posts/{identifier}")[0] == 404
     print("PASS 撤回后旧 ETag 不会返回 304；软删除后后台和公开接口不可见")
+
+    article = {"slug": "credits", "title": "翻译", "body_md": "正文", "status": "published"}
+    status, _, first = app.json("/api/v1/admin/posts", "POST", article)
+    assert status == 201 and (first["source_kind"], first["license_code"], first["license_version"]) == ("original", "by-nc-sa", "4.0")
+    path = "/api/v1/admin/posts/" + first["id"]
+    update = article | {"version": first["version"], "source_kind": "translation", "source_author": "作者", "source_url": "https://example.com/original"}
+    for invalid in ({"source_author": " "}, {"source_title": "字" * 201}, {"source_url": "javascript:void(0)"},
+                    {"source_url": "https://user@example.com/"}, {"license_code": "other"},
+                    {"license_code": "by", "license_version": "0.0"}, {"source_kind": "unknown"}):
+        assert app.json(path, "PUT", update | invalid)[0] == 422, invalid
+    status, _, translated = app.json(path, "PUT", update)
+    assert status == 200 and translated["license_code"] == "unspecified" and translated["license_version"] is None
+    credit = {"source_kind": "reprint", "source_title": "原文", "license_code": "by-sa", "license_version": "2.5"}
+    status, _, sourced = app.json(path, "PUT", update | credit | {"version": translated["version"]})
+    assert status == 200 and sourced["version"] == translated["version"] + 1
+    assert all(sourced[key] == val for key, val in credit.items())
+    # Older clients (including image backfill) omit all attribution keys.
+    legacy = article | {"version": sourced["version"]}
+    assert app.json(path, "PUT", legacy)[2]["version"] == sourced["version"]
+    status, _, saved = app.json(path, "PUT", legacy | {"summary": "旧客户端更新"})
+    assert status == 200
+    public = app.json("/api/v1/posts/credits", cookie=False)[2]
+    assert all(public[key] == val for key, val in (credit | {"source_author": "作者", "source_url": "https://example.com/original"}).items())
+    status, _, original = app.json(path, "PUT", article | {"version": saved["version"], "source_kind": "original"})
+    assert status == 200 and all(original[key] is None for key in ("source_title", "source_author", "source_url"))
+    assert (original["license_code"], original["license_version"]) == ("by-nc-sa", "4.0")
+    status, _, historic = app.json(path, "PUT", article | {"version": original["version"], "license_version": "1.0"})
+    assert status == 200 and historic["license_version"] == "1.0"
+    status, _, translation = app.json(path, "PUT", update | {"version": historic["version"], "license_code": "by-nd"})
+    assert status == 200 and (translation["license_code"], translation["license_version"]) == ("by-nd", "4.0")
+    status, _, old_source = app.json(path, "PUT", update | {"version": translation["version"], "license_version": "2.0"})
+    assert status == 200 and old_source["license_version"] == "2.0"
+    status, _, original = app.json(path, "PUT", article | {"version": old_source["version"], "source_kind": "original", "license_code": "by-sa"})
+    assert status == 200 and (original["license_code"], original["license_version"]) == ("by-sa", "4.0")
+    print("PASS 原创与外部来源互换重置默认许可，显式声明的协议采用新来源的版本")
+    print("PASS 许可与来源验证、第三方作品默认待声明、旧客户端与无变更保存、历史版本和公开署名")

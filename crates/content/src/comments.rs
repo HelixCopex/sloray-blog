@@ -168,27 +168,7 @@ fn personal_website(input: Option<&str>) -> Result<Option<String>> {
     };
     let invalid =
         || Error::Validation("个人网站须为不含账号密码的完整 HTTP(S) 地址，最多 2048 字节".into());
-    if raw.len() > 2048
-        || raw
-            .chars()
-            .any(|c| c.is_control() || c.is_whitespace() || c == '\\')
-    {
-        return Err(invalid());
-    }
-    // URL parsers can repair a missing authority (e.g. https:///example.com).
-    let (scheme, rest) = raw.split_once("://").ok_or_else(invalid)?;
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-    if !(scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("http"))
-        || authority.is_empty()
-        || authority.contains('@')
-    {
-        return Err(invalid());
-    }
-    let parsed = url::Url::parse(raw).map_err(|_| invalid())?;
-    if !parsed.has_host() || parsed.as_str().len() > 2048 {
-        return Err(invalid());
-    }
-    Ok(Some(parsed.into()))
+    crate::public_url::parse(raw).map(Some).ok_or_else(invalid)
 }
 
 pub async fn create(

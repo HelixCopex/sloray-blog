@@ -1,4 +1,5 @@
 //! 文章读写、授权、游标和修订在业务层保持一致。
+use crate::post_attribution::Attribution;
 use crate::tag_links::{PUBLIC_TAG, TAG};
 use crate::{Actor, Error, Result, dto::*, query};
 use chrono::{DateTime, Utc};
@@ -7,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 const SUMMARY: &str = "p.id,p.slug,p.title,p.summary,p.cover_media_id,p.published_at,p.author_id,u.display_name AS author_name,p.version,p.updated_at,p.status,coalesce(s.view_count,0)::bigint AS view_count,coalesce(s.like_count,0)::bigint AS like_count";
-const DETAIL: &str = "p.id,p.slug,p.title,p.summary,p.body_md,p.status,p.published_at,p.author_id,u.display_name AS author_name,p.cover_media_id,p.lang,p.version,p.created_at,p.updated_at";
+const DETAIL: &str = "p.id,p.slug,p.title,p.summary,p.body_md,p.status,p.published_at,p.author_id,u.display_name AS author_name,p.cover_media_id,p.lang,p.version,p.created_at,p.updated_at,p.source_kind,p.source_author,p.source_title,p.source_url,p.license_code,p.license_version";
 const PUBLIC: &str = "p.status='published' AND p.deleted_at IS NULL AND p.published_at <= now()";
 
 #[derive(Serialize, Deserialize)]
@@ -239,9 +240,14 @@ pub async fn save(
                 .unwrap_or_else(Utc::now)
         })
     });
+    let old_attribution = current.as_ref().map(Attribution::from).unwrap_or_default();
+    let attribution = old_attribution.with_changes(&input)?;
     let tag_ids = crate::tag_links::article_tag_ids(&txn, &input.tags).await?;
     let current = match current {
-        Some(mut post) if unchanged(&post, &input, published_at, &tag_ids) => {
+        Some(mut post)
+            if attribution == old_attribution
+                && unchanged(&post, &input, published_at, &tag_ids) =>
+        {
             if let Some(note) = &input.editor_note
                 && post.editor_note.as_deref().unwrap_or_default() != note
             {
@@ -259,37 +265,42 @@ pub async fn save(
         }
         current => current,
     };
-    let id = if let Some(post) = current {
-        let id = post.id;
-        let sql = "UPDATE posts SET slug=$1,title=$2,summary=$3,body_md=$4,status=$5,published_at=$6,cover_media_id=$7,lang=$8,editor_note=COALESCE($11,editor_note),version=version+1,updated_at=now() WHERE id=$9 AND version=$10 AND deleted_at IS NULL";
-        if query::exec(
-            &txn,
-            sql,
-            vec![
-                input.slug.clone().into(),
-                input.title.clone().into(),
-                input.summary.clone().into(),
-                input.body_md.clone().into(),
-                input.status.clone().into(),
-                published_at.into(),
-                input.cover_media_id.into(),
-                input.lang.clone().into(),
-                id.into(),
-                post.version.into(),
-                input.editor_note.clone().into(),
-            ],
-        )
-        .await?
-            != 1
-        {
+    let id = current.as_ref().map_or_else(Uuid::now_v7, |post| post.id);
+    let mut values = vec![
+        id.into(),
+        input.slug.into(),
+        input.title.clone().into(),
+        input.summary.into(),
+        input.body_md.clone().into(),
+        input.status.into(),
+        published_at.into(),
+        input.cover_media_id.into(),
+        input.lang.into(),
+        input.editor_note.into(),
+        attribution.source_kind.into(),
+        attribution.source_author.into(),
+        attribution.source_title.into(),
+        attribution.source_url.into(),
+        attribution.license_code.into(),
+        attribution.license_version.into(),
+    ];
+    if let Some(post) = current {
+        values.push(post.version.into());
+        let sql = "UPDATE posts SET slug=$2,title=$3,summary=$4,body_md=$5,status=$6,
+            published_at=$7,cover_media_id=$8,lang=$9,editor_note=COALESCE($10,editor_note),
+            source_kind=$11,source_author=$12,source_title=$13,source_url=$14,
+            license_code=$15,license_version=$16,version=version+1,updated_at=now()
+            WHERE id=$1 AND version=$17 AND deleted_at IS NULL";
+        if query::exec(&txn, sql, values).await? != 1 {
             return Err(Error::Conflict);
         }
-        id
     } else {
-        let id = Uuid::now_v7();
-        query::exec(&txn, "INSERT INTO posts(id,slug,title,summary,body_md,status,published_at,author_id,cover_media_id,lang,editor_note) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)", vec![id.into(), input.slug.clone().into(), input.title.clone().into(), input.summary.clone().into(), input.body_md.clone().into(), input.status.clone().into(), published_at.into(), actor.id.into(), input.cover_media_id.into(), input.lang.into(),input.editor_note.into()]).await?;
-        id
-    };
+        values.push(actor.id.into());
+        let sql = "INSERT INTO posts(id,slug,title,summary,body_md,status,published_at,cover_media_id,
+            lang,editor_note,source_kind,source_author,source_title,source_url,license_code,license_version,author_id)
+            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)";
+        query::exec(&txn, sql, values).await?;
+    }
     crate::revisions::record(&txn, id, input.title, input.body_md, actor.id).await?;
     query::exec(
         &txn,

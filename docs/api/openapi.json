@@ -10246,6 +10246,8 @@
           "title",
           "summary",
           "body_md",
+          "source_kind",
+          "license_code",
           "status",
           "author_id",
           "author_name",
@@ -10291,6 +10293,17 @@
           "lang": {
             "type": "string"
           },
+          "license_code": {
+            "type": "string",
+            "description": "A Creative Commons license code, or unspecified."
+          },
+          "license_version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Generic CC version (4.0, 3.0, 2.5, 2.0 or 1.0), absent for unspecified licenses."
+          },
           "published_at": {
             "type": [
               "string",
@@ -10300,6 +10313,28 @@
           },
           "slug": {
             "type": "string"
+          },
+          "source_author": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_kind": {
+            "type": "string",
+            "description": "original, reprint or translation."
+          },
+          "source_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_url": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "status": {
             "type": "string"
@@ -11813,6 +11848,20 @@
           "lang": {
             "type": "string"
           },
+          "license_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "by, by-sa, by-nd, by-nc, by-nc-sa, by-nc-nd, or unspecified."
+          },
+          "license_version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "4.0, 3.0, 2.5, 2.0 or 1.0. Omit when license_code is unspecified."
+          },
           "published_at": {
             "type": [
               "string",
@@ -11822,6 +11871,34 @@
           },
           "slug": {
             "type": "string"
+          },
+          "source_author": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required for reprints and translations (1–200 characters)."
+          },
+          "source_kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Omit to preserve the kind on update. New articles default to original."
+          },
+          "source_title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Original work's title (up to 200 characters). Send an empty string to clear it."
+          },
+          "source_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required for reprints and translations. An absolute HTTP(S) URL without credentials."
           },
           "status": {
             "type": "string"

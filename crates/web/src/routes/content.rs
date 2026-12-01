@@ -194,7 +194,7 @@ pub async fn create_post(
     ))
 }
 
-#[utoipa::path(operation_id="content_update_post", put, path="/api/v1/admin/posts/{id}", params(("id"=Uuid,Path)), request_body=WritePost, responses((status=200,body=Post), (status=409), (status=401), (status=403)))]
+#[utoipa::path(operation_id="content_update_post", put, path="/api/v1/admin/posts/{id}", params(("id"=Uuid,Path)), request_body=WritePost, responses((status=200,body=Post), (status=409), (status=401), (status=403), (status=422)))]
 pub async fn update_post(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,

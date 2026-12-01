@@ -11,7 +11,7 @@ with App() as app:
     def down_to(version):
         cli('down', str(cli('status').count('Applied') - version))
     status=cli('status')
-    assert status.count('Applied')==19,status
+    assert status.count('Applied')==20,status
     down_to(0)
     assert app.sql("SELECT count(*) FROM pg_tables WHERE schemaname='public'")=='1'
     cli('up')
@@ -87,6 +87,13 @@ with App() as app:
     app.sql("INSERT INTO tags(id,slug,name) VALUES(gen_random_uuid(),'legacy-insert','legacy-insert')")
     assert app.sql("SELECT count(*) FROM tags t JOIN tag_links l ON l.tag_id=t.id AND l.slug=t.slug WHERE t.link_slug IS NULL AND t.slug IN ('existing-tag','legacy-insert')") == '2'
     print('PASS 迁移登记已有标签路径，并兼容旧版文章的标签写入')
+    down_to(19)
+    cli('up')
+    defaults = "source_kind='original' AND license_code='by-nc-sa' AND license_version='4.0'"
+    assert app.sql(f"SELECT bool_and({defaults}) FROM posts") == 't'
+    app.sql("INSERT INTO posts(id,slug,title,body_md,status,author_id) SELECT gen_random_uuid(),'legacy-post','旧写入','正文','draft',id FROM users LIMIT 1")
+    assert app.sql(f"SELECT {defaults} FROM posts WHERE slug='legacy-post'") == 't'
+    print('PASS 协议与来源 expand 迁移为历史文章和旧版写入返回相同默认值')
     cli('fresh')
-    assert cli('status').count('Applied')==19
-    print('PASS 19 条迁移 Applied；旧修订裁剪、媒体清单与页面索引迁移、down all → up、回到第八版 → up、fresh，29 张表重建成功')
+    assert cli('status').count('Applied')==20
+    print('PASS 20 条迁移 Applied；旧修订裁剪、媒体清单与页面索引迁移、down all → up、回到第八版 → up、fresh，29 张表重建成功')

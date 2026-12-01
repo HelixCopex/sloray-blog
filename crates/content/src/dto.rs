@@ -50,6 +50,15 @@ pub struct Post {
     pub title: String,
     pub summary: String,
     pub body_md: String,
+    /// original, reprint or translation.
+    pub source_kind: String,
+    pub source_author: Option<String>,
+    pub source_title: Option<String>,
+    pub source_url: Option<String>,
+    /// A Creative Commons license code, or unspecified.
+    pub license_code: String,
+    /// Generic CC version (4.0, 3.0, 2.5, 2.0 or 1.0), absent for unspecified licenses.
+    pub license_version: Option<String>,
     /// Private editorial note. Returned only by authenticated editing endpoints.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub editor_note: Option<String>,
@@ -73,6 +82,18 @@ pub struct WritePost {
     #[serde(default)]
     pub summary: String,
     pub body_md: String,
+    /// Omit to preserve the kind on update. New articles default to original.
+    pub source_kind: Option<String>,
+    /// Required for reprints and translations (1–200 characters).
+    pub source_author: Option<String>,
+    /// Original work's title (up to 200 characters). Send an empty string to clear it.
+    pub source_title: Option<String>,
+    /// Required for reprints and translations. An absolute HTTP(S) URL without credentials.
+    pub source_url: Option<String>,
+    /// by, by-sa, by-nd, by-nc, by-nc-sa, by-nc-nd, or unspecified.
+    pub license_code: Option<String>,
+    /// 4.0, 3.0, 2.5, 2.0 or 1.0. Omit when license_code is unspecified.
+    pub license_version: Option<String>,
     /// Omit to preserve the current note, or send an empty string to clear it.
     pub editor_note: Option<String>,
     pub status: String,

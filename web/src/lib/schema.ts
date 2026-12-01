@@ -1000,9 +1000,18 @@ export interface components {
             /** Format: uuid */
             id: string;
             lang: string;
+            /** @description A Creative Commons license code, or unspecified. */
+            license_code: string;
+            /** @description Generic CC version (4.0, 3.0, 2.5, 2.0 or 1.0), absent for unspecified licenses. */
+            license_version?: string | null;
             /** Format: date-time */
             published_at?: string | null;
             slug: string;
+            source_author?: string | null;
+            /** @description original, reprint or translation. */
+            source_kind: string;
+            source_title?: string | null;
+            source_url?: string | null;
             status: string;
             summary: string;
             tags: components["schemas"]["Tag"][];
@@ -1438,9 +1447,21 @@ export interface components {
             /** @description Omit to preserve the current note, or send an empty string to clear it. */
             editor_note?: string | null;
             lang?: string;
+            /** @description by, by-sa, by-nd, by-nc, by-nc-sa, by-nc-nd, or unspecified. */
+            license_code?: string | null;
+            /** @description 4.0, 3.0, 2.5, 2.0 or 1.0. Omit when license_code is unspecified. */
+            license_version?: string | null;
             /** Format: date-time */
             published_at?: string | null;
             slug: string;
+            /** @description Required for reprints and translations (1–200 characters). */
+            source_author?: string | null;
+            /** @description Omit to preserve the kind on update. New articles default to original. */
+            source_kind?: string | null;
+            /** @description Original work's title (up to 200 characters). Send an empty string to clear it. */
+            source_title?: string | null;
+            /** @description Required for reprints and translations. An absolute HTTP(S) URL without credentials. */
+            source_url?: string | null;
             status: string;
             summary?: string;
             tags?: string[];

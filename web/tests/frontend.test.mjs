@@ -16,6 +16,31 @@ async function compile(name, replacements = {}) {
   for (const [from,to] of Object.entries(replacements)) source = source.replaceAll(from,to);
   return codeUrl(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText);
 }
+test('article license deeds preserve edition, historical marks and unspecified source permissions', async () => {
+  const { getPostLicense, getSourceKind, licenseOptionLabel, confirmLegacyAttribution } = await import(await compile('post-license'));
+  assert.equal(getSourceKind({}), 'original');
+  assert.equal(getPostLicense({}).name, 'CC BY-NC-SA 4.0');
+  for (const source_kind of ['reprint', 'translation']) {
+    assert.equal(getPostLicense({ source_kind }), null);
+    assert.equal(getPostLicense({ source_kind, license_code: 'unspecified' }), null);
+  }
+  assert.equal(getPostLicense({ license_code: 'by', license_version: 'unknown' }), null);
+  assert.match(licenseOptionLabel('by-nc-nd', '1.0'), /^CC BY-ND-NC · 署名—禁止演绎—非商业性使用$/);
+  const saved = new FormData();
+  for (const [name, value] of Object.entries({ source_kind: 'reprint', source_author: '原作者', source_url: 'https://example.com', license_code: 'unspecified' })) saved.set(name, value);
+  assert.equal(confirmLegacyAttribution(saved), false);
+  assert.deepEqual(Object.fromEntries(saved), { source_kind: 'original', license_code: 'by-nc-sa', license_version: '4.0' });
+  assert.equal(confirmLegacyAttribution(saved), true);
+  for (const code of ['by', 'by-sa', 'by-nd', 'by-nc', 'by-nc-sa', 'by-nc-nd']) {
+    for (const version of ['4.0', '3.0', '2.5', '2.0', '1.0']) {
+      const deed = code === 'by-nc-nd' && version === '1.0' ? 'by-nd-nc' : code;
+      const license = getPostLicense({ source_kind: 'translation', license_code: code, license_version: version });
+      assert.equal(license.name, `CC ${deed.toUpperCase()} ${version}`);
+      assert.equal(license.url, `https://creativecommons.org/licenses/${deed}/${version}/deed.zh-hans`);
+      assert.deepEqual(license.marks, deed.split('-'));
+    }
+  }
+});
 test('timeline dates show month and day and mark only Shanghai year changes, including across pages', () => {
   const posts = [
     '2025-01-02T00:00:00Z', '2024-12-31T16:00:00Z', '2024-12-31T15:59:59Z', '2024-02-29T00:00:00Z', '2022-06-09T00:00:00Z',

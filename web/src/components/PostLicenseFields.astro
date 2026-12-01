@@ -1,0 +1,107 @@
+---
+import type { Post } from '../lib/api';
+import { getPostLicense, getSourceKind, licenseOptionLabel, licenseTerms, licenseVersions, sourceLabels } from '../lib/post-license';
+
+interface Props { post?: Post }
+const { post } = Astro.props;
+const sourceKind = getSourceKind(post);
+const license = getPostLicense(post);
+const original = sourceKind === 'original';
+const version = license?.version ?? licenseVersions[0];
+---
+<post-license-fields class="card card-filled" role="group" aria-labelledby="license-settings-heading">
+  <h2 id="license-settings-heading">来源与许可</h2>
+  <label for="source-kind">文章来源</label>
+  <select id="source-kind" name="source_kind">
+    {Object.entries(sourceLabels).map(([kind, label]) => <option value={kind} selected={kind === sourceKind}>{label}</option>)}
+  </select>
+  <div class="source-fields" data-source-fields hidden={original}>
+    <div>
+      <label for="source-author">原作者</label>
+      <input id="source-author" name="source_author" value={post?.source_author} maxlength="200" required disabled={original} />
+    </div>
+    <div>
+      <label for="source-title">原作标题（选填）</label>
+      <input id="source-title" name="source_title" value={post?.source_title} maxlength="200" disabled={original} />
+    </div>
+    <div class="source-url">
+      <label for="source-url">原文链接</label>
+      <input id="source-url" name="source_url" type="url" value={post?.source_url} maxlength="2048"
+        pattern="[Hh][Tt][Tt][Pp][Ss]?://.+" placeholder="https://example.com/article" required disabled={original} />
+    </div>
+  </div>
+  <div class="license-fields">
+    <div>
+      <label for="license-code">{original ? '文章许可' : '原作许可'}</label>
+      <select id="license-code" name="license_code">
+        <option value="unspecified" selected={!license}>未声明</option>
+        {Object.keys(licenseTerms).map(code => <option value={code} selected={code === license?.code}>{licenseOptionLabel(code, version)}</option>)}
+      </select>
+    </div>
+    <div data-license-version hidden={!license}>
+      <label for="license-version">CC 协议版本</label>
+      <select id="license-version" name="license_version" disabled={!license}>
+        {licenseVersions.map(value => <option value={value} selected={value === version}>{value}</option>)}
+      </select>
+    </div>
+  </div>
+</post-license-fields>
+
+<style>
+  post-license-fields { display: block; container-type: inline-size; }
+  h2 { margin: 0; font-size: 1.25rem; }
+  .source-fields, .license-fields { display: grid; column-gap: 1rem; }
+  .source-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+  .source-url { grid-column: 1 / -1; }
+  .license-fields { grid-template-columns: minmax(0, 1fr) minmax(7rem, .3fr); }
+  @container (max-width: 36rem) {
+    .source-fields, .license-fields { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>
+
+<script>
+  import { defaultLicenseCode, licenseOptionLabel, licenseVersions } from '../lib/post-license';
+
+  class PostLicenseFields extends HTMLElement {
+    connectedCallback() {
+      const source = this.querySelector<HTMLSelectElement>('#source-kind')!;
+      const fields = this.querySelector<HTMLElement>('[data-source-fields]')!;
+      const code = this.querySelector<HTMLSelectElement>('#license-code')!;
+      const version = this.querySelector<HTMLSelectElement>('#license-version')!;
+      const versionField = this.querySelector<HTMLElement>('[data-license-version]')!;
+      const scope = (): 'article' | 'source' => source.value === 'original' ? 'article' : 'source';
+      let previous = scope();
+      const choices = {
+        article: { code: defaultLicenseCode, version: String(licenseVersions[0]) },
+        source: { code: 'unspecified', version: String(licenseVersions[0]) },
+      };
+      const showEdition = () => {
+        versionField.hidden = version.disabled = code.value === 'unspecified';
+        for (const option of code.options) option.text = licenseOptionLabel(option.value, version.value);
+      };
+      code.onchange = version.onchange = showEdition;
+      source.onchange = () => {
+        const next = scope();
+        if (previous === next) return;
+        choices[previous] = { code: code.value, version: version.value };
+        previous = next;
+        const original = next === 'article';
+        fields.hidden = original;
+        for (const field of fields.querySelectorAll('input')) field.disabled = original;
+        this.querySelector('label[for="license-code"]')!.textContent = original ? '文章许可' : '原作许可';
+        code.value = choices[next].code;
+        version.value = choices[next].version;
+        showEdition();
+      };
+      this.closest('form')?.addEventListener('editor:saved', () => {
+        if (scope() === 'article') {
+          choices.source = { code: 'unspecified', version: licenseVersions[0] };
+          for (const field of fields.querySelectorAll('input')) field.value = '';
+        } else {
+          choices.article = { code: defaultLicenseCode, version: licenseVersions[0] };
+        }
+      });
+    }
+  }
+  if (!customElements.get('post-license-fields')) customElements.define('post-license-fields', PostLicenseFields);
+</script>
