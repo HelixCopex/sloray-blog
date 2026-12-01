@@ -59,7 +59,7 @@
     .post-timeline > li > time { padding-block-start: calc(var(--stop) - .7rem); text-align: end; }
   }
 
-  .widget-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 1rem; }
+  .widget-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); align-items: start; gap: 1rem; }
   .home-widget { position: relative; display: block; min-width: 0; padding: 1.25rem; border: 0; background: var(--surface-high); box-shadow: none; }
   .widget-heading { display: flex; align-items: center; gap: .75rem; padding-inline-end: 2.5rem; }
   .widget-heading :is(h2,h3) { margin: 0; font-size: 1.15rem; }
@@ -131,23 +131,30 @@
   .post-card-title { margin: 0; font-size: clamp(1.125rem, 3.5cqi, 1.5rem); font-weight: 700; line-height: 1.4; }
   .post-card-title a { color: var(--fg); text-decoration: none; }
   .post-card-title a:is(:hover, :focus-visible) { color: var(--primary); text-decoration: underline; }
+  .home-stream .page-directory a { position: relative; isolation: isolate; }
+  /* Keep the surface and text on the same palette while the interaction feedback fades. */
+  .home-stream .page-directory a::before {
+    content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
+    background: var(--primary); opacity: 0; pointer-events: none;
+  }
   @media (hover: hover) {
     .post-timeline > li:has(a.post-card-inner:hover) {
       --timeline-ink: var(--primary);
       --timeline-halo: 4px;
       --card-feedback: color-mix(in srgb, var(--primary) 8%, transparent);
     }
-    .home-stream .page-directory a:hover { background-color: color-mix(in srgb, var(--primary) 8%, var(--surface-container)); }
+    .home-stream .page-directory a:hover::before { opacity: .08; }
   }
   .post-timeline > li:has(a.post-card-inner:is(:focus-visible, :active, [data-pressed])) {
     --timeline-ink: var(--primary);
     --timeline-halo: 4px;
     --card-feedback: color-mix(in srgb, var(--primary) 12%, transparent);
   }
-  .home-stream .page-directory a:is(:focus-visible, :active) { background-color: color-mix(in srgb, var(--primary) 12%, var(--surface-container)); }
+  .home-stream .page-directory a:is(:focus-visible, :active)::before { opacity: .12; }
   .home-stream .tag-list a:is(:focus-visible, :active)::before { background-color: color-mix(in srgb, var(--on-secondary-container) 12%, var(--secondary-container)); }
   @media (prefers-reduced-motion: no-preference) {
-    a.post-card-inner, .home-stream .page-directory a { transition: background-color var(--md-duration-short-3) var(--md-easing-standard); }
+    a.post-card-inner { transition: background-color var(--md-duration-short-3) var(--md-easing-standard); }
+    .home-stream .page-directory a::before { transition: opacity var(--md-duration-short-3) var(--md-easing-standard); }
     .post-timeline > li::after { transition: box-shadow var(--md-duration-short-3) var(--md-easing-standard); }
   }
   @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
