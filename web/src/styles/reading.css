@@ -106,7 +106,7 @@
     line-height: 1.25rem;
     letter-spacing: .00625rem;
   }
-  .toc-number { display: inline-block; margin-inline-start: .5em; color: color-mix(in srgb, currentColor 80%, var(--surface-container)); font-family: "JetBrains Mono", ui-monospace, monospace; font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0; white-space: nowrap; }
+  .toc-number { display: inline-block; margin-inline-start: .5em; color: color-mix(in srgb, currentColor 80%, var(--surface-container)); font-family: var(--font-mono); font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0; white-space: nowrap; }
   .toc-number:empty { display: none; }
   .toc-label { display: inline; }
   .reading-toc a[aria-current="location"] { --toc-fill: var(--secondary-container); color: var(--on-secondary-container); font-weight: 700; }

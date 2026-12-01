@@ -15,13 +15,15 @@ const licenseLabel = kind === 'original' ? '文章许可' : '原作许可';
 <section class="article-license" aria-label="文章署名与许可">
   <div class="attribution">
     {license && <svg class="watermark" aria-hidden="true"><use href={`${marksUrl}#cc`} /></svg>}
-    <div class="work">
-      <span class="work-kind">{sourceLabels[kind]}文章</span>
-      <p class="work-title">{post.title}</p>
-      <a class="permalink" href={articleUrl} rel="bookmark">
+    <a class="permalink" href={articleUrl} rel="bookmark">
+      <span class="work-heading">
+        <span class="work-kind">{sourceLabels[kind]}</span>
+        <span class="work-title">{post.title}</span>
+      </span>
+      <span class="work-url">
         <Icon name="link" /><span>{decodeURI(articleUrl)}</span>
-      </a>
-    </div>
+      </span>
+    </a>
     <dl class="credits">
       <div><dt>{role}</dt><dd>{post.author_name}</dd></div>
       {post.published_at && <div><dt>发布于</dt><dd><PostDate value={post.published_at} /></dd></div>}
@@ -45,6 +47,7 @@ const licenseLabel = kind === 'original' ? '文章许可' : '原作许可';
 
 <style>
   .article-license {
+    --card-inset: clamp(.875rem, 3cqi, 1.25rem);
     container-type: inline-size;
     margin-block-start: 1rem;
     border-radius: var(--shape-extra-large);
@@ -57,59 +60,67 @@ const licenseLabel = kind === 'original' ? '文章许可' : '原作许可';
     isolation: isolate;
     overflow: clip;
     border-radius: var(--shape-extra-large) var(--shape-extra-large) 0 0;
-    padding: clamp(1rem, 4cqi, 1.75rem);
+    padding: .875rem var(--card-inset);
   }
   .watermark {
     position: absolute;
     z-index: -1;
     inset-block-start: -1.5rem;
     inset-inline-end: -1.5rem;
-    inline-size: clamp(7rem, 23cqi, 11rem);
+    inline-size: clamp(5rem, 16cqi, 7.5rem);
     aspect-ratio: 1;
     fill: var(--primary);
     opacity: .1;
     pointer-events: none;
   }
-  .watermark + .work { padding-inline-end: clamp(4rem, 18cqi, 9rem); }
-  .work-kind {
-    color: var(--primary);
-    font-size: .8125rem;
-    font-weight: 700;
-    letter-spacing: .04em;
-  }
-  .work-title {
-    margin: .375rem 0 0;
-    font-family: var(--font-mono);
-    font-size: clamp(1.1875rem, 3.5cqi, 1.5rem);
-    font-weight: 700;
-    line-height: 1.4;
-    text-wrap: balance;
-  }
   .permalink {
-    display: inline-flex;
-    align-items: center;
-    gap: .375rem;
+    display: grid;
+    align-content: center;
+    gap: .125rem;
     min-block-size: 48px;
+    inline-size: fit-content;
     max-inline-size: 100%;
-    color: var(--on-surface-variant);
-    font: .8125rem/1.5 var(--font-mono);
+    color: inherit;
     text-decoration: none;
   }
+  .watermark + .permalink { max-inline-size: calc(100% - clamp(3.5rem, 12cqi, 6rem)); }
+  .work-heading {
+    font: 700 clamp(1rem, 3cqi, 1.25rem)/1.4 var(--font-mono);
+    text-wrap: balance;
+  }
+  .work-kind {
+    display: inline-block;
+    margin-inline-end: .125rem;
+    padding: .125rem .5rem;
+    vertical-align: .1em;
+    border-radius: var(--shape-small);
+    color: var(--on-primary-container);
+    background: var(--primary-container);
+    font: 500 .75rem/1rem var(--font);
+  }
+  .work-url {
+    display: flex;
+    align-items: center;
+    gap: .375rem;
+    color: var(--on-surface-variant);
+    font: .8125rem/1.5 var(--font-mono);
+  }
   .permalink :global(.icon) { inline-size: 1rem; block-size: 1rem; flex-basis: 1rem; }
-  .permalink:is(:hover, :focus-visible) { color: var(--primary); text-decoration: underline; }
+  .permalink:is(:hover, :focus-visible) .work-url { color: var(--primary); text-decoration: underline; }
   dl { margin: 0; }
   dt, .license-label { color: var(--on-surface-variant); font-size: .8125rem; line-height: 1.25rem; }
-  dd { margin: .125rem 0 0; font: 500 .9375rem/1.5 var(--font-mono); }
-  .credits, .source { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem 1rem; }
-  .credits { margin-block-start: .375rem; }
-  .source { margin-block-start: 1rem; padding-block-start: .875rem; border-block-start: 1px solid var(--outline-variant); }
-  .source > :last-child { grid-column: span 2; }
+  dd { min-inline-size: 0; margin: 0; font: 500 .875rem/1.25rem var(--font-mono); }
+  .credits, .source { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin-block-start: .5rem; }
+  dl > div { display: flex; align-items: baseline; gap: .375rem; max-inline-size: 100%; }
+  dt { flex: none; }
+  .source { align-items: center; border-block-start: 1px solid var(--outline-variant); }
+  .source a { display: inline-grid; align-content: center; min-inline-size: 48px; min-block-size: 48px; max-inline-size: 100%; }
   .license-link, .unspecified {
     display: flex;
     align-items: center;
     gap: .75rem;
     min-block-size: 48px;
-    padding: .875rem clamp(1rem, 4cqi, 1.75rem);
+    padding: .375rem var(--card-inset);
     border-radius: 0 0 var(--shape-extra-large) var(--shape-extra-large);
     background: var(--secondary-container);
     color: var(--on-secondary-container);
@@ -117,7 +128,7 @@ const licenseLabel = kind === 'original' ? '文章许可' : '原作许可';
   }
   .license-link:is(:hover, :active) { background: color-mix(in srgb, currentColor 8%, var(--secondary-container)); }
   .license-link:focus-visible { outline-offset: -3px; }
-  .license-description { display: grid; gap: .125rem; flex: 1; }
+  .license-description { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 .75rem; flex: 1; }
   .license-name { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 .625rem; }
   .license-name strong { font: 700 .9375rem/1.5 var(--font-mono); }
   .terms { color: var(--on-surface-variant); font-size: .8125rem; line-height: 1.25rem; }
@@ -125,11 +136,12 @@ const licenseLabel = kind === 'original' ? '文章许可' : '原作许可';
   .marks svg { inline-size: 1.375rem; block-size: 1.375rem; fill: currentColor; }
   .license-link :global(.outbound) { inline-size: 1.125rem; block-size: 1.125rem; flex-basis: 1.125rem; rotate: 45deg; }
   .unspecified { margin: 0; color: var(--on-surface-variant); font-size: .8125rem; }
-  @container (max-width: 24rem) {
-    .watermark + .work { padding-inline-end: 0; }
-    .watermark { inline-size: 4.5rem; inset-block-start: -.875rem; inset-inline-end: -.5rem; }
-    .source { grid-template-columns: minmax(0, 1fr); }
-    .source > :last-child { grid-column: auto; }
+  @container (max-width: 29rem) {
+    .watermark + .permalink { max-inline-size: 100%; }
+    .watermark { inline-size: 4rem; inset-block-start: -.875rem; inset-inline-end: -.625rem; }
+    .credits { display: grid; grid-template-columns: minmax(0, 1fr) repeat(2, minmax(max-content, 1fr)); gap: .625rem; }
+    .credits > div { display: block; }
+    .source { display: grid; gap: 0; padding-block-start: .5rem; }
     .license-link { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: .125rem .375rem; }
     .license-description { display: contents; }
     .license-name { grid-area: 1 / 1; }
@@ -138,7 +150,7 @@ const licenseLabel = kind === 'original' ? '文章许可' : '原作许可';
     .marks svg { inline-size: 1.125rem; block-size: 1.125rem; }
     .license-link :global(.outbound) { grid-area: 1 / 3; }
   }
-  @container (max-width: 21rem) {
+  @container (max-width: 17rem) {
     .credits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .credits > :first-child { grid-column: 1 / -1; }
   }
