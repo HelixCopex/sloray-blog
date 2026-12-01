@@ -137,6 +137,9 @@ jobs:
       - name: 安装前端依赖
         working-directory: web
         run: pnpm install --frozen-lockfile
+      - name: 安装浏览器
+        working-directory: web
+        run: pnpm exec playwright install --with-deps chromium
       - name: Astro 开发模式、同源代理与 worker 启动
         env:
           SLORAY_TEST_DATABASE_URL: postgres://sloray:sloray@localhost:5432/sloray
@@ -183,9 +186,6 @@ jobs:
         run: |
           node scripts/check-comment-scoring.mjs .fcaptcha-reference
           python3 scripts/smoke-comment-captcha.py .fcaptcha-reference
-      - name: 安装浏览器
-        working-directory: web
-        run: pnpm exec playwright install --with-deps chromium
       - name: 浏览器交互与无障碍审计
         env:
           SLORAY_TEST_DATABASE_URL: postgres://sloray:sloray@localhost:5432/sloray
