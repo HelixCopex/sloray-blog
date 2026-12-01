@@ -2,43 +2,52 @@
 import Icon from './ui/Icon.astro';
 ---
 <comment-help>
-  <dialog id="comment-help" data-comment-help aria-labelledby="comment-help-title">
-    <header>
-      <h2 id="comment-help-title">评论帮助</h2>
-      <form method="dialog"><button type="submit" class="icon-button text" aria-label="关闭评论帮助" autofocus><Icon name="close" /></button></form>
-    </header>
-    <dl>
-      <dt>评论格式</dt>
-      <dd>支持 Markdown 粗体、斜体、引用、列表、行内代码、代码块和 HTTP(S) 链接。图片只显示替代文字。
-        <div class="comment-help-examples"><code>**重点**</code><code>[链接文字](https://example.com)</code></div>
-      </dd>
-      <dt>评论头像</dt>
-      <dd>GitHub 读者优先用 GitHub 头像。按邮箱匹配 Cravatar，数字 QQ 邮箱还会尝试 QQ 头像。无图时显示昵称首字，邮箱不公开。</dd>
-      <dt>个人网站</dt>
-      <dd>留下网址后，其他读者可以点你的头像，在新标签页打开你的个人网站。</dd>
-    </dl>
+  <dialog id="comment-help" class="action-dialog" data-comment-help aria-labelledby="comment-help-title">
+    <div class="action-dialog-content">
+      <header>
+        <h2 id="comment-help-title">评论帮助</h2>
+        <button type="button" class="icon-button text" data-close-help aria-label="关闭评论帮助" autofocus><Icon name="close" /></button>
+      </header>
+      <dl>
+        <dt>评论格式</dt>
+        <dd>支持 Markdown 粗体、斜体、引用、列表、行内代码、代码块和 HTTP(S) 链接。图片只显示替代文字。</dd>
+        <dt>评论头像</dt>
+        <dd>GitHub 读者优先用 GitHub 头像。按邮箱匹配 Cravatar，数字 QQ 邮箱还会尝试 QQ 头像。无图时显示昵称首字，邮箱不公开。</dd>
+        <dt>个人网站</dt>
+        <dd>留下网址后，其他读者可以点你的头像，在新标签页打开你的个人网站。</dd>
+      </dl>
+    </div>
   </dialog>
 </comment-help>
 <script>
+  import { bindDialogMotion } from '../lib/dialog-motion';
+
   class CommentHelp extends HTMLElement {
     private controller?: AbortController;
+    private disposeMotion?: () => void;
+
     connectedCallback() {
-      const controller = new AbortController();
-      this.controller = controller;
+      this.controller = new AbortController();
+      const { signal } = this.controller;
       const dialog = this.querySelector('dialog')!;
-      let opener: HTMLElement | null = null;
+      const motion = bindDialogMotion(dialog, dialog.querySelector<HTMLElement>('.action-dialog-content')!);
+      this.disposeMotion = motion.destroy;
+
       document.addEventListener('click', event => {
         const trigger = (event.target as Element).closest<HTMLElement>('[data-comment-help-open]');
-        if (!trigger || dialog.open) return;
-        opener = trigger;
-        dialog.showModal();
-      }, { signal: controller.signal });
-      dialog.addEventListener('close', () => {
-        if (opener?.isConnected) opener.focus({ preventScroll: true });
-        opener = null;
-      }, { signal: controller.signal });
+        if (trigger) motion.open(trigger);
+      }, { signal });
+      dialog.querySelector('[data-close-help]')!.addEventListener('click', motion.close, { signal });
+      dialog.addEventListener('cancel', event => {
+        event.preventDefault();
+        motion.close();
+      }, { signal });
     }
-    disconnectedCallback() { this.controller?.abort(); }
+
+    disconnectedCallback() {
+      this.controller?.abort();
+      this.disposeMotion?.();
+    }
   }
   if (!customElements.get('comment-help')) customElements.define('comment-help', CommentHelp);
 </script>

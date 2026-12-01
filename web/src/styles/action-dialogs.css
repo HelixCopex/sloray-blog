@@ -15,7 +15,6 @@
 [data-comment-help] dt { font-weight: 600; }
 [data-comment-help] dd { margin: .25rem 0 1rem; }
 [data-comment-help] dd:last-child { margin-bottom: 0; }
-.comment-help-examples { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .5rem; overflow-wrap: anywhere; }
 .comment-heading button, .comment-actions .icon-button { color: var(--on-surface-variant); }
 .action-dialog form, .comment-fields { display: grid; gap: 1rem; }
 .comment-step { position: relative; min-width: 0; }

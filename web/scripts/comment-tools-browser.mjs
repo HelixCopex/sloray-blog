@@ -25,7 +25,7 @@ export async function checkCommentTools(browser, origin) {
     const help = page.locator('dialog[data-comment-help]');
     await readingHelp.click();
     await help.getByRole('heading', { name: '评论帮助' }).waitFor();
-    assert.equal(await help.locator('code').count(), 2);
+    assert.equal(await help.locator('pre, code').count(), 0);
     await page.keyboard.press('Escape');
     assert.ok(await readingHelp.evaluate(e => e === document.activeElement));
     assert.deepEqual(verification, [], 'reading help started guest verification');
