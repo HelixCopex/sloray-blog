@@ -9,7 +9,7 @@ const PUBLIC_POST_ID: &str = "SELECT id FROM posts WHERE slug=$1 AND status='pub
 const FIELDS: &str = "c.id,c.post_id,NULL::uuid AS parent_id,c.thread_id,
     c.site_role,coalesce(CASE WHEN c.site_role IS NOT NULL THEN c.guest_name END,u.display_name,c.guest_name,'访客') AS author_name,c.body_md,c.body_format,
     c.status,c.created_at,c.personal_website_url,c.email_verified_at IS NOT NULL AS email_verified,
-    (c.avatar_bytes IS NOT NULL AND c.status='approved' AND p.status='published'
+    ((CASE WHEN a.avatar_source <> 'auto' THEN a.avatar_webp ELSE c.avatar_bytes END) IS NOT NULL AND c.status='approved' AND p.status='published'
      AND p.published_at<=now() AND p.deleted_at IS NULL) AS has_avatar";
 
 pub async fn list(
@@ -107,7 +107,8 @@ async fn page(
     };
     let query = format!(
         "SELECT {FIELDS} FROM comments c JOIN posts p ON p.id=c.post_id
-         LEFT JOIN users u ON u.id=c.user_id WHERE {filter}
+         LEFT JOIN users u ON u.id=c.user_id
+         LEFT JOIN site_account a ON a.user_id=c.user_id AND c.site_role IS NOT NULL WHERE {filter}
          AND (${n}::timestamptz IS NULL OR (c.created_at,c.id) {op} (${n},${}::uuid))
          ORDER BY c.created_at {order},c.id {order} LIMIT ${}",
         n + 1,

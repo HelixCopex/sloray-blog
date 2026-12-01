@@ -8,6 +8,16 @@ class UiAccessibility extends Accessibility {
   async startInstrumentation({driver}) {
     await driver.executionContext.evaluateOnNewDocument(kind => {
       document.addEventListener('DOMContentLoaded', async () => {
+        if (kind.startsWith('avatar-') || kind === 'footer-link') {
+          const selector = kind === 'footer-link' ? 'theme-workbench[data-bound] [data-footer-add]' :
+            `#account-avatar[data-bound] input[value="${kind.slice('avatar-'.length)}"]`;
+          for (let attempt = 0; attempt < 100; attempt++) {
+            const control = document.querySelector(selector);
+            if (control?.checkVisibility()) { control.click(); break; }
+            await new Promise(resolve => setTimeout(resolve, 50));
+          }
+          return;
+        }
         if (kind === 'friend-application' || kind === 'page-history') {
           const selector = kind === 'friend-application' ? '.friend-apply summary' : '[data-page-history] summary';
           if (kind === 'friend-application') await customElements.whenDefined('friend-application');
@@ -90,6 +100,12 @@ class UiAccessibility extends Accessibility {
     const state = await context.driver.executionContext.evaluate(async kind => {
       const attempts = kind === 'comment-step-up' ? 600 : 100;
       for (let attempt=0;attempt<attempts;attempt++) {
+        if (kind.startsWith('avatar-') || kind === 'footer-link') {
+          const selector = kind === 'footer-link' ? '[data-footer-links] [data-footer-url]' : `#${kind}:enabled`;
+          if (document.querySelector(selector)?.checkVisibility()) return {kind, phase:'open', visible:true, modal:false};
+          await new Promise(resolve => setTimeout(resolve, 50));
+          continue;
+        }
         if (kind === 'friend-application' || kind === 'page-history') {
           const selector = kind === 'friend-application' ? '.friend-apply details[open] input:enabled' : '[data-page-history][open] ol button';
           if (document.querySelector(selector)?.checkVisibility()) return {kind, phase:'open', visible:true, modal:false};

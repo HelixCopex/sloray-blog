@@ -11,11 +11,11 @@ with App() as app:
     def down_to(version):
         cli('down', str(cli('status').count('Applied') - version))
     status=cli('status')
-    assert status.count('Applied')==22,status
+    assert status.count('Applied')==24,status
     down_to(0)
     assert app.sql("SELECT count(*) FROM pg_tables WHERE schemaname='public'")=='1'
     cli('up')
-    assert app.sql("SELECT count(*) FROM pg_tables WHERE schemaname='public'")=='31'
+    assert app.sql("SELECT count(*) FROM pg_tables WHERE schemaname='public'")=='32'
     assert app.sql("SELECT column_default FROM information_schema.columns WHERE table_name='pages' AND column_name='dock_icon'") == "'article'::text"
     assert app.sql("SELECT count(*) FROM information_schema.columns WHERE column_name IN ('editor_note','mobile_dock')") == '4'
     # Existing data before retention, with identical timestamps in each article.
@@ -103,6 +103,16 @@ with App() as app:
     assert app.sql("SELECT coalesce(display_dock_icon,dock_icon) FROM pages WHERE slug='friends-2' AND status='published' AND show_in_nav") == 'groups'
     assert app.sql("SELECT dock_icon FROM pages WHERE slug='friends-2'") == 'person'
     print('PASS 存量 /friends、自选关于图标和旧页面原文保留，默认友链使用空闲地址')
+    down_to(23)
+    app.sql("""UPDATE users SET created_at='2026-01-02' WHERE email='migration@example.com';
+        INSERT INTO users(id,created_at,email,password_hash,display_name,role) VALUES
+        ('00000000-0000-0000-0000-000000000002','2026-01-01','former@example.com','old','旧作者','author'),
+        ('00000000-0000-0000-0000-000000000009','2026-01-02','owner@example.com','old','共同管理员','admin')""")
+    cli('up')
+    assert app.sql('SELECT user_id FROM site_account') == '00000000-0000-0000-0000-000000000009'
+    assert app.sql('SELECT count(*) FROM users') == '3'
+    assert app.sql("SELECT count(*)>0 FROM posts JOIN users ON users.id=posts.author_id WHERE users.email='migration@example.com'") == 't'
+    print('PASS 多账号旧库按管理员创建时间和 ID 绑定站长，保留历史账号与文章署名')
     cli('fresh')
-    assert cli('status').count('Applied')==22
-    print('PASS 22 条迁移 Applied；旧修订裁剪、媒体清单与页面索引迁移、down all → up、回到第八版 → up、fresh，31 张表重建成功')
+    assert cli('status').count('Applied')==24
+    print('PASS 24 条迁移 Applied；旧修订裁剪、媒体清单与页面索引迁移、down all → up、回到第八版 → up、fresh，32 张表重建成功')

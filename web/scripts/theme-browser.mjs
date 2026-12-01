@@ -1,11 +1,34 @@
 import fs from 'node:fs/promises';
 import { testWidgetReservations } from './widget-reservation-browser.mjs';
 function check(value, message) { if (!value) throw new Error(message); }
+export async function testFooterEditor(page) {
+  const editor = page.locator('.theme-footer-editor');
+  const rows = editor.locator('.footer-link-editor');
+  const add = editor.getByRole('button', { name: '添加页脚链接' });
+  await editor.getByLabel('页脚文字').fill('测试站 · 版权所有');
+  for (const [name, url] of [['站点使用说明', '/about'], ['访问项目主页', 'https://example.com/project']]) {
+    await add.click();
+    const row = rows.last();
+    check(await row.getByLabel('链接名称').evaluate(el => el === document.activeElement), 'new footer row lacks focus');
+    await row.getByLabel('链接名称').fill(name);
+    await row.getByLabel('链接地址').fill('invalid');
+    check(await row.getByLabel('链接地址').evaluate(el => !el.validity.valid), 'invalid footer address passed');
+    await row.getByLabel('链接地址').fill(url);
+  }
+  await rows.last().getByRole('button', { name: '前移' }).click();
+  await add.click();
+  await rows.last().getByRole('button', { name: '移除链接' }).click();
+  const preview = page.locator('[data-theme-preview]').contentFrame().locator('footer.site a');
+  await preview.first().filter({ hasText: '访问项目主页' }).waitFor();
+  check((await preview.allTextContents()).join('/') === '访问项目主页/站点使用说明', 'preview lost footer link order');
+}
+
 export async function testThemes(page, context, origin, audit) {
   await page.getByRole('navigation',{name:'后台导航'}).getByRole('link',{name:'主题',exact:true}).click();
   await page.locator('theme-workbench[data-bound="true"]').waitFor();
   await audit();
   await page.locator('#theme-name').fill('浏览器主题');
+  await testFooterEditor(page);
   await page.locator('#theme-palette').selectOption('teal');
   await page.locator('#theme-width').fill('1440');
   await page.locator('#theme-navigation').selectOption('side');
@@ -34,6 +57,7 @@ export async function testThemes(page, context, origin, audit) {
   const download = await downloadEvent;
   const exported = JSON.parse(await fs.readFile(await download.path(), 'utf8'));
   check(exported.schema_version === 1 && exported.name === '浏览器主题' && exported.layout.width === 1440, 'theme export lost settings');
+  check(exported.footer_links.map(link => link.url).join(',') === 'https://example.com/project,/about', 'footer export lost links');
   check(exported.background.image_url === '/favicon.svg' && exported.background.blur === 12 && exported.background.overlay === 60 && exported.background.panel_blur === 20, 'background export lost settings');
   await page.locator('[data-preview-dark]').check();
   await page.emulateMedia({colorScheme:'dark'}); await audit();
@@ -63,6 +87,7 @@ export async function testThemes(page, context, origin, audit) {
   await audit(); await page.screenshot({path:'/tmp/sloray-public-mobile.png',fullPage:true});
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'public site overflows mobile');
   await page.setViewportSize({width:1440,height:900});
+  check(await page.locator('footer.site a').evaluateAll(links => links.length === 2 && links[0].offsetTop === links[1].offsetTop), 'desktop footer links must share a line');
   check(await page.locator('header.site').evaluate(el => getComputedStyle(el).position) === 'fixed', 'side nav missing on desktop');
   check(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--primary').trim()) === '#006a60', 'selected palette was overridden by base CSS');
   check(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--post-columns').trim()) === '3', 'selected columns were overridden by base CSS');

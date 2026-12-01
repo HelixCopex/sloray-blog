@@ -65,11 +65,14 @@ export async function serverGet<T>(path: string, init?: RequestInit, onResponse?
 }
 
 /** Use the upstream selected by a successful read; never replay a write on another instance. */
-export async function serverWrite<T>(base: string, path: string, method: 'POST' | 'PUT' | 'DELETE', body: unknown, headers: HeadersInit): Promise<T> {
-  return parse<T>(await fetch(`${base}${API_PREFIX}${path}`, {
+export async function serverWrite<T>(base: string, path: string, method: 'POST' | 'PUT' | 'DELETE', body: unknown, headers: HeadersInit, onResponse?: (response: Response) => void): Promise<T> {
+  const response = await fetch(`${base}${API_PREFIX}${path}`, {
     method, headers: { ...Object.fromEntries(new Headers(headers)), accept: 'application/json', 'content-type': 'application/json' },
     body: JSON.stringify(body), signal: AbortSignal.timeout(30000), redirect: 'error',
-  }));
+  });
+  const value = await parse<T>(response);
+  onResponse?.(response);
+  return value;
 }
 
 export async function clientGet<T>(path: string, init?: RequestInit): Promise<T> {

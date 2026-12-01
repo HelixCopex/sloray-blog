@@ -17,20 +17,15 @@ with App() as app:
     assert app.json('/api/v1/pages/contact',cookie=False)[0] == 404
     assert all(item['slug'] != 'contact' for item in app.json('/api/v1/pages',cookie=False)[2]['items'])
     assert app.json('/api/v1/admin/pages','POST',page)[0] == 409
-    status,_,author = app.json('/api/v1/admin/users','POST',{'email':'page-author@example.com','display_name':'作者','password':'author-test-password','role':'author'})
-    assert status == 201
-    _,headers,_ = app.request('/login')
-    csrf_cookie = headers['set-cookie'].split(';',1)[0]
-    _,headers,_ = app.request('/login',cookie=csrf_cookie,form={'email':author['email'],'password':'author-test-password','csrf_token':csrf_cookie.split('=',1)[1]})
-    author_cookie = headers['set-cookie'].split(';',1)[0] + '; ' + csrf_cookie
+    author_cookie = app.legacy_author_cookie()
     for path in ['/api/v1/admin/pages',f'/api/v1/admin/pages/{identifier}', '/api/v1/admin/friend-requests']:
-        assert app.request(path,cookie=author_cookie)[0] == 403
-    assert app.request(f'/api/v1/admin/pages/{identifier}',method='PUT',body=page|{'version':1},cookie=author_cookie,csrf=csrf_cookie.split('=',1)[1])[0] == 403
+        assert app.request(path,cookie=author_cookie)[0] == 401
+    assert app.request(f'/api/v1/admin/pages/{identifier}',method='PUT',body=page|{'version':1},cookie=author_cookie,csrf=app.csrf)[0] == 401
     app.start_web()
     assert app.request('/contact',web=True)[0] == 404
     assert app.request('/admin/pages',web=True)[0] == 302
-    assert app.request('/admin/pages/new',web=True,cookie=author_cookie)[0] == 403
-    assert app.request('/admin/friend-requests',web=True,cookie=author_cookie)[0] == 403
+    assert app.request('/admin/pages/new',web=True,cookie=author_cookie)[0] == 302
+    assert app.request('/admin/friend-requests',web=True,cookie=author_cookie)[0] == 302
     assert b'/admin/posts' not in app.request('/',web=True)[2]
     assert '管理后台' in app.request('/',web=True,cookie=app.cookie)[2].decode()
     page |= {'status':'published','version':1,'dock_icon':'palette'}

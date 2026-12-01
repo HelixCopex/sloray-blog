@@ -2,7 +2,7 @@
 
 use axum::{
     Form,
-    extract::State,
+    extract::{Query, State},
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Redirect, Response},
 };
@@ -14,6 +14,11 @@ use super::{html_response, redirect_with_cookie};
 use crate::{html, state::AppState};
 
 // ---------------------------------------------------------------- 登录
+
+#[derive(Deserialize)]
+pub struct LoginQuery {
+    password: Option<String>,
+}
 
 #[derive(Debug, Deserialize)]
 pub struct LoginForm {
@@ -49,7 +54,11 @@ fn render_login(notice: Option<(&str, &str)>, email: &str) -> String {
 }
 
 /// `GET /login`
-pub async fn login_form(State(state): State<AppState>, headers: HeaderMap) -> Response {
+pub async fn login_form(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<LoginQuery>,
+) -> Response {
     // 还没配置就没法登录（认证要查数据库），直接送去 setup。
     if !state.is_configured().await {
         return Redirect::to("/setup").into_response();
@@ -57,7 +66,9 @@ pub async fn login_form(State(state): State<AppState>, headers: HeaderMap) -> Re
     if super::current_user(&state, &headers).await.is_some() {
         return Redirect::to("/admin/posts").into_response();
     }
-    html_response(render_login(None, ""), StatusCode::OK)
+    let notice = (query.password.as_deref() == Some("updated"))
+        .then_some(("ok", "密码已更新，请使用新密码登录。"));
+    html_response(render_login(notice, ""), StatusCode::OK)
 }
 
 /// `POST /login`
@@ -95,8 +106,11 @@ pub async fn login_submit(State(state): State<AppState>, Form(form): Form<LoginF
         return fail();
     }
 
-    match auth::create_session(&db, user.id, None).await {
-        Ok(token) => redirect_with_cookie("/admin/posts", auth::session_cookie(&token, secure)),
+    match auth::create_session(&db, &user, None).await {
+        Ok(None) => fail(),
+        Ok(Some(token)) => {
+            redirect_with_cookie("/admin/posts", auth::session_cookie(&token, secure))
+        }
         Err(err) => {
             tracing::error!(error = %err, "创建会话失败");
             html_response(

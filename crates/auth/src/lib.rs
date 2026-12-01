@@ -11,6 +11,7 @@
 
 pub mod accounts;
 pub mod limits;
+pub mod profile;
 pub mod readers;
 
 use std::time::Duration;
@@ -22,8 +23,8 @@ use argon2::{
 use axum::http::{HeaderMap, header};
 use chrono::{Duration as ChronoDuration, Utc};
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter,
-    Set,
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, DbBackend, EntityTrait,
+    PaginatorTrait, QueryFilter, Set, Statement, TransactionTrait,
 };
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
@@ -127,25 +128,38 @@ pub fn read_cookie(headers: &HeaderMap, name: &str) -> Option<String> {
 /// 建立会话，返回**明文** token（只在这一刻存在于内存里，之后库里只有哈希）。
 pub async fn create_session(
     db: &DatabaseConnection,
-    user_id: Uuid,
+    user: &users::Model,
     user_agent: Option<String>,
-) -> Result<String, sea_orm::DbErr> {
+) -> Result<Option<String>, sea_orm::DbErr> {
+    // Serialize the final credential check and session insertion with password rotation.
+    let txn = db.begin().await?;
+    let current = txn
+        .query_one_raw(Statement::from_sql_and_values(
+            DbBackend::Postgres,
+            "SELECT u.id FROM users u JOIN site_account a ON a.user_id=u.id
+         WHERE u.id=$1 AND u.role='admin' AND u.password_hash=$2 FOR SHARE OF u",
+            [user.id.into(), user.password_hash.clone().into()],
+        ))
+        .await?;
+    if current.is_none() {
+        return Ok(None);
+    }
     let token = generate_token();
     let now = Utc::now();
 
     let model = sessions::ActiveModel {
         id: Set(Uuid::now_v7()),
         token_hash: Set(token_hash(&token)),
-        user_id: Set(user_id),
+        user_id: Set(user.id),
         expires_at: Set((now + ChronoDuration::seconds(SESSION_TTL_SECS)).fixed_offset()),
         // 出于隐私考虑不存明文 IP；这里留 None，等有明确需求再存哈希。
         ip_hash: Set(None),
         user_agent: Set(user_agent),
         created_at: Set(now.fixed_offset()),
     };
-    sessions::Entity::insert(model).exec(db).await?;
-
-    Ok(token)
+    sessions::Entity::insert(model).exec(&txn).await?;
+    txn.commit().await?;
+    Ok(Some(token))
 }
 
 /// 用会话 token 查出用户。过期或不存在都返回 None。
@@ -171,7 +185,10 @@ pub async fn user_for_session(
         return Ok(None);
     }
 
-    users::Entity::find_by_id(session.user_id).one(db).await
+    owner_users()
+        .filter(users::Column::Id.eq(session.user_id))
+        .one(db)
+        .await
 }
 
 /// 销毁会话（登出）。
@@ -183,12 +200,20 @@ pub async fn destroy_session(db: &DatabaseConnection, token: &str) -> Result<(),
     Ok(())
 }
 
+fn owner_users() -> sea_orm::Select<users::Entity> {
+    users::Entity::find()
+        .filter(users::Column::Role.eq(users::ROLE_ADMIN))
+        .filter(sea_orm::sea_query::Expr::cust(
+            "users.id IN (SELECT user_id FROM site_account)",
+        ))
+}
+
 /// 按邮箱查用户（登录用）。邮箱在库里一律小写。
 pub async fn find_user_by_email(
     db: &DatabaseConnection,
     email: &str,
 ) -> Result<Option<users::Model>, sea_orm::DbErr> {
-    users::Entity::find()
+    owner_users()
         .filter(users::Column::Email.eq(normalize_email(email)))
         .one(db)
         .await
@@ -200,13 +225,12 @@ pub fn normalize_email(email: &str) -> String {
     email.trim().to_lowercase()
 }
 
-/// 创建用户。
-pub async fn create_user<C: sea_orm::ConnectionTrait>(
+/// 安装时在持锁的事务中创建站长。
+async fn insert_admin<C: sea_orm::ConnectionTrait>(
     db: &C,
     email: &str,
     password: &str,
     display_name: &str,
-    role: &str,
 ) -> anyhow::Result<users::Model> {
     let now = Utc::now().fixed_offset();
     let model = users::ActiveModel {
@@ -217,7 +241,7 @@ pub async fn create_user<C: sea_orm::ConnectionTrait>(
             tokio::task::spawn_blocking(move || hash_password(&password)).await??
         }),
         display_name: Set(display_name.to_owned()),
-        role: Set(role.to_owned()),
+        role: Set(users::ROLE_ADMIN.to_owned()),
         created_at: Set(now),
         updated_at: Set(now),
     };
@@ -244,7 +268,7 @@ pub async fn create_first_admin(
     txn.execute_unprepared("SELECT pg_advisory_xact_lock(1269876543)")
         .await?;
     let user = if admin_count(&txn).await? == 0 {
-        Some(create_user(&txn, email, password, display_name, users::ROLE_ADMIN).await?)
+        Some(insert_admin(&txn, email, password, display_name).await?)
     } else {
         None
     };

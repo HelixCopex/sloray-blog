@@ -1,4 +1,5 @@
 /** Pure theme presentation helpers shared by SSR, preview and tests. */
+import { commentWebsite } from './comment-website.ts';
 import { timelineEntries } from './post-dates.mjs';
 
 export const defaultTheme = {
@@ -52,9 +53,25 @@ export function themeCss(theme) {
 export function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 }
+export function footerUrl(value) {
+  if (!value || value !== value.trim()) return;
+  if (value.startsWith('/') && !value.startsWith('//') && !/[\s\\\p{Cc}]/u.test(value)
+      && new TextEncoder().encode(value).length <= 2048) return value;
+  return commentWebsite(value);
+}
+export function footerContent(theme, siteName) {
+  const links = (theme.footer_links ?? []).flatMap(link => {
+    const href = footerUrl(link.url);
+    return href && link.label.trim() ? [{ label: link.label, href }] : [];
+  });
+  return { text: theme.layout.footer || (links.length ? '' : siteName), links };
+}
 /** A sandboxed, script-free sample uses the exact stylesheet and layout tokens. */
 export function previewHtml(theme, styles, appearance = 'light', icons = '', origin = '') {
   const esc = escapeHtml, l = theme.layout, rows = homeRows(theme), hasHero = rows.some(row => row.kind === 'hero');
+  const footer = footerContent(theme, '静线数据库');
+  const footerItems = (footer.text ? `<span>${esc(footer.text)}</span>` : '')
+    + footer.links.map(link => `<a href="${esc(link.href)}" target="_blank" rel="noreferrer">${esc(link.label)}</a>`).join('');
   const imageSources = [];
   try {
     if (origin) imageSources.push(new URL('/still-ray.svg', origin).href);
@@ -91,7 +108,7 @@ export function previewHtml(theme, styles, appearance = 'light', icons = '', ori
     });
     return `<section class="widget-region">${row.title ? `<h2>${esc(row.title)}</h2>` : ''}<div class="widget-grid">${widgets.join('')}</div></section>`;
   }
-  return `<!doctype html><html lang="zh-CN" data-appearance="${appearance === 'dark' ? 'dark' : 'light'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: ${esc(imageSources.join(' ').replaceAll("'", '%27'))}; font-src data:; form-action 'none'"><title>主题预览</title><style>${cssForStyle(styles)}</style><style>${themeCss({ ...theme, css: '' })}</style><style>${cssForStyle(theme.css ?? '')}</style></head><body data-navigation="side" data-background="${safeImageUrl(theme.background?.image_url) ? 'image' : ''}" data-post-style="${l.posts === 'list' ? 'list' : 'cards'}">${icons}<div class="site-background" aria-hidden="true"></div><header class="site"><span class="site-title">静线数据库</span><div class="site-dock" data-ready="true" data-expanded="false" data-disclosure="closed"><div class="dock-panel"><div class="dock-surface dock-base-surface" aria-hidden="true"></div><div class="dock-items"><nav aria-label="快捷导航"><a href="#" aria-label="主页" title="主页" aria-current="page"><span class="dock-symbol"><img src="/still-ray.svg" class="dock-favicon" alt="" width="28" height="28"></span></a><a href="#" aria-label="搜索" title="搜索"><span class="dock-symbol"><svg class="icon" aria-hidden="true"><use href="#mi-search"/></svg></span></a></nav><div class="dock-toggle-slot"><div class="dock-disclosure"><div class="dock-surface dock-rail-surface" aria-hidden="true"></div><div class="dock-overflow-items"><nav aria-label="站点导航"><a href="#" aria-label="关于" title="关于"><span class="dock-symbol"><svg class="icon" aria-hidden="true"><use href="#mi-info"/></svg></span></a></nav><div class="dock-tools"><button class="dock-tool text" aria-label="外观"><svg class="icon" aria-hidden="true"><use href="#mi-dark"/></svg></button><button class="dock-tool text" aria-label="返回顶部"><svg class="icon" aria-hidden="true"><use href="#mi-up"/></svg></button></div></div><button class="dock-tool text dock-toggle" aria-label="展开导航"><svg class="icon" aria-hidden="true"><use href="#mi-expand"/></svg></button></div></div></div></div></div></header><main><div id="page-surface" aria-hidden="true"></div><div id="page-content"><ol class="home-stream">${rows.map(row => `<li class="home-row">${previewRow(row)}</li>`).join('')}</ol></div></main><footer class="site">${esc(l.footer || '静线数据库')}</footer></body></html>`;
+  return `<!doctype html><html lang="zh-CN" data-appearance="${appearance === 'dark' ? 'dark' : 'light'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: ${esc(imageSources.join(' ').replaceAll("'", '%27'))}; font-src data:; form-action 'none'"><title>主题预览</title><style>${cssForStyle(styles)}</style><style>${themeCss({ ...theme, css: '' })}</style><style>${cssForStyle(theme.css ?? '')}</style></head><body data-navigation="side" data-background="${safeImageUrl(theme.background?.image_url) ? 'image' : ''}" data-post-style="${l.posts === 'list' ? 'list' : 'cards'}">${icons}<div class="site-background" aria-hidden="true"></div><header class="site"><span class="site-title">静线数据库</span><div class="site-dock" data-ready="true" data-expanded="false" data-disclosure="closed"><div class="dock-panel"><div class="dock-surface dock-base-surface" aria-hidden="true"></div><div class="dock-items"><nav aria-label="快捷导航"><a href="#" aria-label="主页" title="主页" aria-current="page"><span class="dock-symbol"><img src="/still-ray.svg" class="dock-favicon" alt="" width="28" height="28"></span></a><a href="#" aria-label="搜索" title="搜索"><span class="dock-symbol"><svg class="icon" aria-hidden="true"><use href="#mi-search"/></svg></span></a></nav><div class="dock-toggle-slot"><div class="dock-disclosure"><div class="dock-surface dock-rail-surface" aria-hidden="true"></div><div class="dock-overflow-items"><nav aria-label="站点导航"><a href="#" aria-label="关于" title="关于"><span class="dock-symbol"><svg class="icon" aria-hidden="true"><use href="#mi-info"/></svg></span></a></nav><div class="dock-tools"><button class="dock-tool text" aria-label="外观"><svg class="icon" aria-hidden="true"><use href="#mi-dark"/></svg></button><button class="dock-tool text" aria-label="返回顶部"><svg class="icon" aria-hidden="true"><use href="#mi-up"/></svg></button></div></div><button class="dock-tool text dock-toggle" aria-label="展开导航"><svg class="icon" aria-hidden="true"><use href="#mi-expand"/></svg></button></div></div></div></div></div></header><main><div id="page-surface" aria-hidden="true"></div><div id="page-content"><ol class="home-stream">${rows.map(row => `<li class="home-row">${previewRow(row)}</li>`).join('')}</ol></div></main><footer class="site"><div class="footer-content">${footerItems}</div></footer></body></html>`;
 }
 
 export const widgetLabels = { note: '留言', pages: '页面', tags: '探索标签', subscribe: '订阅' };

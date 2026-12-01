@@ -9,6 +9,7 @@ import network from '../styles/tag-network.css?raw';
 import icons from '../assets/material-icons.svg?raw';
 import { embeddedLatinFont } from './embedded-latin-font';
 import { homeComposer } from './home-composer';
+import { footerLinkEditor } from './footer-link-editor';
 import { defaultPinned, type DockPage } from './dock-rules';
 import { notify as toast, type ToastKind } from './toast';
 type Theme = components['schemas']['Theme'];
@@ -27,6 +28,7 @@ class ThemeWorkbench extends HTMLElement {
     const form = this.querySelector<HTMLFormElement>('[data-theme-form]')!;
     const preview = this.querySelector<HTMLIFrameElement>('[data-theme-preview]')!;
     const loadComposer = homeComposer(form);
+    const footerEditor = footerLinkEditor(form);
     const dockPage = form.querySelector<HTMLSelectElement>('[data-dock-rule-page]')!;
     const dockGroups = [...form.querySelectorAll<HTMLElement>('[data-dock-rule]')];
     const dockInputs = (group: HTMLElement) => [...group.querySelectorAll<HTMLInputElement>('[data-dock-rule-choice]')];
@@ -43,6 +45,7 @@ class ThemeWorkbench extends HTMLElement {
     const notify = (message: string, kind: ToastKind = 'success') => { if (message) toast(message, kind); };
     const read = (): Package => ({ schema_version: 1, name: field('name').value, description: field('description').value,
       palette: field('palette').value, font: field('font').value, css: field('css').value,
+      footer_links: footerEditor.read(),
       ...(Object.keys(dockOptions).length ? { mobile_dock: dockOptions } : {}),
       background: { image_url: field('background_image_url').value.trim(), blur: Number(field('background_blur').value), overlay: Number(field('background_overlay').value), panel_blur: Number(field('background_panel_blur').value) },
       layout: { width: Number(field('width').value), columns: Number(field('columns').value),
@@ -76,12 +79,14 @@ class ThemeWorkbench extends HTMLElement {
       for (const [name,value] of Object.entries({ ...defaultBackground, ...p.background })) field(`background_${name}`).value = String(value);
       for (const [name,value] of Object.entries(p.layout)) { if (name !== 'home_rows') field(name).value = Array.isArray(value) ? value.join(', ') : String(value); }
       field('home_rows').value = JSON.stringify(p.layout.home_rows ?? []);
+      footerEditor.load(p.footer_links ?? []);
       dockOptions = structuredClone(p.mobile_dock ?? {});
       showDockPage();
       loadComposer(); library(); updatePreview(); notify('');
     };
     const lock = (value: boolean) => {
       busy = value; this.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input,textarea,select,button').forEach(control => control.disabled = value); library();
+      if (!value) footerEditor.refresh();
     };
     const run = async (action: () => Promise<void>) => {
       if (busy) return; lock(true);

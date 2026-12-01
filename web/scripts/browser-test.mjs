@@ -9,6 +9,7 @@ import { testNavigationMotion } from './navigation-motion.mjs';
 import { testPageLoader } from './page-loader-browser.mjs';
 import { testSurface } from './surface-browser.mjs';
 import { testAdminChrome } from './admin-experience.mjs';
+import { testAccountSettings } from './account-browser.mjs';
 import { testRichMarkdown } from './markdown-browser.mjs';
 import { testChapterMotion } from './chapter-motion-browser.mjs';
 import { testEditorPreview } from './editor-preview-browser.mjs';
@@ -47,7 +48,9 @@ async function audit() {
   check(await page.locator('h1').count() === 1, 'single h1 required');
 }
 try {
-  if (process.env.SLORAY_TEST_MEDIA === 'only') {
+  if (process.env.SLORAY_TEST_ACCOUNT === 'only') {
+    await testAccountSettings(page, origin, audit);
+  } else if (process.env.SLORAY_TEST_MEDIA === 'only') {
     await page.goto(origin + '/login');
     await page.locator('input[name=email]').fill('admin@example.com');
     await page.locator('input[name=password]').fill('a-test-only-password');
@@ -336,6 +339,7 @@ try {
   check(await page.getByRole('link', {name:'管理后台',exact:true}).count() === 0, 'admin entry remains after logout');
   console.log('PASS 后台创建页面、草稿/发布/改址/导航排序/撤回/删除、页面 axe 与退出后隐藏管理入口');
   console.log('PASS HTML 登录、后台连续保存、跨域直传与封面展示、点赞、审核、删除媒体及管理页 axe 检查');
+  await testAccountSettings(page, origin, audit);
   }
   check(errors.length === 0, 'browser errors: ' + errors.join('; '));
 } finally {

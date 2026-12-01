@@ -80,6 +80,10 @@ use utoipa::OpenApi;
         media::public_media,
         media::delete,
         site::site,
+        users::avatar,
+        users::save_avatar,
+        users::image,
+        users::password,
         users::list,
         users::create
     )
@@ -96,6 +100,9 @@ pub fn document() -> utoipa::openapi::OpenApi {
         for (method, operation) in item.as_object_mut().expect("path item") {
             if !["get", "post", "put", "delete", "patch"].contains(&method.as_str()) {
                 continue;
+            }
+            if path == "/api/v1/admin/users" && method == "post" {
+                operation["deprecated"] = serde_json::json!(true);
             }
             if path == "/api/v1/comment-auth/session" {
                 operation["security"] = serde_json::json!([{}, {"commentReader":[]}]);

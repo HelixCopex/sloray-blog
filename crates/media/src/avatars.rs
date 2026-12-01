@@ -38,17 +38,19 @@ impl Sources {
 pub async fn public<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<Option<Vec<u8>>> {
     #[derive(FromQueryResult)]
     struct Avatar {
-        avatar_bytes: Vec<u8>,
+        avatar_bytes: Option<Vec<u8>>,
     }
     let avatar = query::one::<Avatar, _>(
         db,
-        "SELECT c.avatar_bytes FROM comments c JOIN posts p ON p.id=c.post_id
-         WHERE c.id=$1 AND c.status='approved' AND c.avatar_bytes IS NOT NULL
+        "SELECT CASE WHEN a.avatar_source <> 'auto' THEN a.avatar_webp ELSE c.avatar_bytes END AS avatar_bytes
+         FROM comments c JOIN posts p ON p.id=c.post_id
+         LEFT JOIN site_account a ON c.user_id=a.user_id AND c.site_role IS NOT NULL
+         WHERE c.id=$1 AND c.status='approved'
          AND p.status='published' AND p.published_at<=now() AND p.deleted_at IS NULL",
         vec![id.into()],
     )
     .await?;
-    Ok(avatar.map(|row| row.avatar_bytes))
+    Ok(avatar.and_then(|row| row.avatar_bytes))
 }
 
 fn thumbnail(bytes: Vec<u8>) -> Option<Vec<u8>> {
@@ -69,15 +71,29 @@ fn thumbnail(bytes: Vec<u8>) -> Option<Vec<u8>> {
 pub(super) async fn fetch<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<()> {
     let row = query::one::<Sources, _>(
         db,
-        "SELECT github_id,qq_number,cravatar_hash FROM comments
-         WHERE id=$1 AND status='approved' AND avatar_bytes IS NULL",
+        "SELECT c.github_id,c.qq_number,c.cravatar_hash FROM comments c
+         WHERE c.id=$1 AND c.status='approved' AND c.avatar_bytes IS NULL
+         AND NOT EXISTS (SELECT 1 FROM site_account a WHERE a.user_id=c.user_id
+                         AND c.site_role IS NOT NULL AND a.avatar_source<>'auto')",
         vec![id.into()],
     )
     .await?;
     let Some(row) = row else {
         return Ok(());
     };
-    let client = reqwest::Client::builder()
+    let client = provider_client()?;
+    if let Some(avatar) = first_thumbnail(&client, row.urls()).await? {
+        query::exec(
+            db,
+            "UPDATE comments SET avatar_bytes=$2 WHERE id=$1 AND status='approved' AND avatar_bytes IS NULL",
+            vec![id.into(), avatar.into()],
+        ).await?;
+    }
+    Ok(())
+}
+
+fn provider_client() -> Result<reqwest::Client> {
+    Ok(reqwest::Client::builder()
         .timeout(Duration::from_secs(3))
         .redirect(reqwest::redirect::Policy::custom(|attempt| {
             let url = attempt.url();
@@ -100,15 +116,21 @@ pub(super) async fn fetch<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<()> {
             }
         }))
         .build()
-        .map_err(anyhow::Error::new)?;
-    if let Some(avatar) = first_thumbnail(&client, row.urls()).await? {
-        query::exec(
-            db,
-            "UPDATE comments SET avatar_bytes=$2 WHERE id=$1 AND status='approved' AND avatar_bytes IS NULL",
-            vec![id.into(), avatar.into()],
-        ).await?;
+        .map_err(anyhow::Error::new)?)
+}
+
+/// Fetch the selected owner's image before saving anything in Postgres.
+pub async fn owner_thumbnail(url: &str) -> Result<Vec<u8>> {
+    let client = provider_client()?;
+    match first_thumbnail(&client, vec![url.to_owned()]).await {
+        Ok(Some(bytes)) => Ok(bytes),
+        Ok(None) => Err(crate::Error::Validation(
+            "源站没有提供可用头像，请检查账号后重试".into(),
+        )),
+        Err(_) => Err(crate::Error::Validation(
+            "暂时无法连接头像源站，请稍后重试".into(),
+        )),
     }
-    Ok(())
 }
 
 async fn first_thumbnail(client: &reqwest::Client, urls: Vec<String>) -> Result<Option<Vec<u8>>> {

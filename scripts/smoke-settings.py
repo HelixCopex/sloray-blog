@@ -96,12 +96,9 @@ with App() as app:
     assert not replica.json(session, cookie=False)[2]['github_available']
     payload = {key: saved['runtime'][key] for key in FIELDS}
     payload |= {'db_url': '', 's3_secret_access_key': '', 'cloudflare_api_token': '', 'clear_cdn': False}
-    assert app.json('/api/v1/admin/users', 'POST', {'display_name': '设置测试作者', 'email': 'settings-author@example.com', 'password': 'author-test-password', 'role': 'author'})[0] == 201
-    status, headers, _ = app.request('/login', cookie=app.cookie, form={'email': 'settings-author@example.com', 'password': 'author-test-password', 'csrf_token': app.csrf})
-    assert status == 303
-    author_cookie = headers['set-cookie'].split(';', 1)[0] + '; sloray_csrf=' + app.csrf
-    assert app.request(path, cookie=author_cookie)[0] == 403
-    assert app.request(path, 'PUT', payload, cookie=author_cookie, csrf=app.csrf)[0] == 403
+    author_cookie = app.legacy_author_cookie()
+    assert app.request(path, cookie=author_cookie)[0] == 401
+    assert app.request(path, 'PUT', payload, cookie=author_cookie, csrf=app.csrf)[0] == 401
     assert app.json(path, 'PUT', payload, csrf=False)[0] == 403
     configured = payload | {'s3_endpoint': 'https://objects.example.com', 's3_region': 'auto',
         's3_bucket': 'originals', 's3_access_key_id': 'test-key', 's3_secret_access_key': 'test-private',

@@ -28,15 +28,10 @@ with App() as app:
     assert status == 200
     api_etag = headers["etag"]
     assert app.request("/api/v1/posts/测试文章", headers={"If-None-Match": headers["etag"]})[0] == 304
-    # 作者只能编辑自己的文章，公开 DTO 不含密码哈希。
-    created = app.json("/api/v1/admin/users", "POST", {"email": "author@example.com", "display_name": "作者", "password": "a-test-only-password", "role": "author"})
-    assert created[0] == 201 and "password_hash" not in created[2]
-    status, headers, _ = app.request("/login", cookie=app.cookie, form={"email": "author@example.com", "password": "a-test-only-password", "csrf_token": app.csrf})
-    assert status == 303
-    author_cookie = headers["set-cookie"].split(";", 1)[0]
-    assert app.request(f"/api/v1/admin/posts/{identifier}", cookie=author_cookie)[0] == 403
-    assert app.request("/api/v1/admin/tags", cookie=author_cookie)[0] == 403
-    print("PASS 会话与作者权限，公共详情支持 ETag/304")
+    legacy = app.legacy_author_cookie()
+    assert app.request(f"/api/v1/admin/posts/{identifier}", cookie=legacy)[0] == 401
+    assert app.request("/api/v1/admin/tags", cookie=legacy)[0] == 401
+    print("PASS 历史作者会话无法访问文章和标签后台，公共详情支持 ETag/304")
     app.start_web()
     status, headers, html = app.request("/posts/%E6%B5%8B%E8%AF%95%E6%96%87%E7%AB%A0", web=True)
     assert status == 200, status

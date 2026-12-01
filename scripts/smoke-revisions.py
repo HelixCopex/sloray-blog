@@ -43,9 +43,7 @@ with App() as app:
         assert app.json(f"/api/v1/admin/posts/{changed['id']}", 'PUT', fields | {'version': changed['version']})[2] == changed
     assert app.sql(f"SELECT count(*) FROM post_revisions WHERE post_id='{identifier}'") == '5'
     assert app.json(path + '/revisions', cookie=False)[0] == 401
-    app.json('/api/v1/admin/users', 'POST', {'email':'revision-author@example.com','display_name':'作者','password':'a-test-only-password','role':'author'})
-    _, headers, _ = app.request('/login', cookie=app.cookie, form={'email':'revision-author@example.com','password':'a-test-only-password','csrf_token':app.csrf})
-    assert app.request(path + '/revisions', cookie=headers['set-cookie'].split(';', 1)[0])[0] == 403
+    assert app.request(path + '/revisions', cookie=app.legacy_author_cookie())[0] == 401
     # A second article never loses snapshots when another article is pruned.
     second = app.json('/api/v1/admin/posts', 'POST', draft | {'slug':'revision-other'})[2]
     assert len(app.json(f"/api/v1/admin/posts/{second['id']}/revisions")[2]['items']) == 1

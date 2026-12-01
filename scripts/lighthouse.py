@@ -196,8 +196,6 @@ def seed(app, objects, theme_file=None):
         "slug": "reading", "title": "阅读指南", "summary": "完整 Markdown 阅读指南。", "body_md": sample,
         "status": "published", "show_in_nav": True, "nav_order": 1})
     assert status == 201
-    assert app.json("/api/v1/admin/users", "POST", {"email": "author@example.com", "display_name": "协作作者",
-                    "password": "a-test-only-password", "role": "author"})[0] == 201
     friend = app.json("/api/v1/pages/friends")[2]
     intake = "/api/v1/pages/friends/friend-requests"
     queue = "/api/v1/admin/friend-requests"
@@ -254,6 +252,7 @@ def seed(app, objects, theme_file=None):
         ("not-found", "/missing-page", "页面不存在", False, 404),
         ("not-found-template", "/missing/path", "404", False, 404),
         ("login", "/login", "current-password", False, 200),
+        ("login-password-updated", "/login?password=updated", "密码已更新，请使用新密码登录。", False, 200),
         ("setup", "/setup", "初始化 sloray-blog", False, 200),
         ("admin-tags", "/admin/tags", "标签管理", True, 200),
         ("posts", "/admin/posts", "河岸观测手记", True, 200),
@@ -272,7 +271,9 @@ def seed(app, objects, theme_file=None):
         ("comments", "/admin/comments", "data-moderation", True, 200),
         ("media", "/admin/media", "媒体管理", True, 200),
         ("themes", "/admin/themes", "主题", True, 200),
-        ("users", "/admin/users", "协作作者", True, 200),
+        ("footer-link-open", "/admin/themes", "主题", True, 200),
+        ("users", "/admin/users", "修改密码", True, 200),
+        *((f"avatar-{source}-open", "/admin/users", "个人头像", True, 200) for source in ("github", "cravatar", "qq")),
         ("settings", "/admin/settings", "站点", True, 200),
         ("site-settings", "/admin/settings/site", "", True, 303),
     ]
@@ -349,8 +350,7 @@ def main():
                                 "--chrome-flags=--headless --disable-dev-shm-usage", "--quiet",
                                 "--only-categories=performance,accessibility,best-practices,seo",
                                 "--output=json", "--output=html", f"--output-path={prefix}"]
-                            ui_state = name.removesuffix("-open") if name in ("home-topics-open", "friend-application-open", "page-history-open", "search-open", "find-open", "comment-open", "comment-step-up-open", "comment-reader-open", "comment-site-open", "comment-quotes-open", "comment-faces-open", "comment-guest-faces-open", "comment-help-open", "comment-composer-help-open",
-                                "cover-summary-open", "image-lightbox-open", "gallery-lightbox-open", "gallery-info-lightbox-open") else None
+                            ui_state = name.removesuffix("-open") if name.endswith("-open") else None
                             if ui_state:
                                 command.append(f"--config-path={ROOT / 'scripts/lighthouse-ui-state.mjs'}")
                             if profile == "desktop":
@@ -395,7 +395,7 @@ def main():
                                 assert state == expected, state
                             audits = report["audits"]
                             excluded = {}
-                            if name in ("login", "setup"):
+                            if path.partition("?")[0] in ("/login", "/setup"):
                                 if '<meta name="robots" content="noindex, nofollow">' not in html:
                                     raise AssertionError(f"{name}: SEO 豁免必须确认 noindex, nofollow")
                                 excluded["seo"] = "登录/安装入口有意 noindex；保留原始 SEO 分数，不参与门槛"

@@ -1,6 +1,6 @@
 # ADR-0057　访客无感验证与本站账号直接发布
 
-- 状态　已接受。访客与 GitHub 评论的初始审核状态由 [ADR-0059](0059-comment-moderation-policy.md) 部分取代
+- 状态　已接受。访客与 GitHub 评论的初始审核状态由 [ADR-0059](0059-comment-moderation-policy.md) 部分取代。可发表新评论的本站账号范围由 [ADR-0067](0067-single-site-account.md) 取代
 - 日期　2026-11-29
 - 部分取代 ADR-0055、ADR-0056 的发言入口和复选框交互
 

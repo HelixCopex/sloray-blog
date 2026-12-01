@@ -107,16 +107,6 @@ impl FriendLink {
     }
 }
 
-fn action_url_valid(url: &str) -> bool {
-    let local = url.starts_with('/')
-        && !url.starts_with("//")
-        && url.len() <= 2048
-        && !url
-            .chars()
-            .any(|c| c.is_control() || c.is_whitespace() || c == '\\');
-    local || public_url::parse(url).is_some()
-}
-
 impl PageDesign {
     pub(crate) fn validate(&mut self, body_md: &str) -> crate::Result<()> {
         if self.blocks.len() > 32
@@ -143,7 +133,7 @@ impl PageDesign {
                 PageBlock::Body | PageBlock::Applications => {}
                 PageBlock::Markdown { text } => text_bytes += text.len(),
                 PageBlock::Action { label, url } => {
-                    if !label_valid(label) || !action_url_valid(url) {
+                    if !label_valid(label) || !public_url::valid_site_link(url) {
                         return Err(Error::Validation(
                             "按钮文字限 1–120 字，地址须为本站路径或完整 HTTP(S) 地址".into(),
                         ));
@@ -263,8 +253,8 @@ mod tests {
             link.avatar_url = Some(url.into());
             assert!(link.normalize().is_err());
         }
-        assert!(action_url_valid("/about"));
-        assert!(!action_url_valid("//example.test"));
-        assert!(!action_url_valid("/\\example.test"));
+        assert!(public_url::valid_site_link("/about"));
+        assert!(!public_url::valid_site_link("//example.test"));
+        assert!(!public_url::valid_site_link("/\\example.test"));
     }
 }

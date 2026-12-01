@@ -3,6 +3,8 @@ type ThemePackage = components['schemas']['ThemePackage'];
 export const defaultTheme: ThemePackage;
 export function cssForStyle(css: string): string;
 export function themeCss(theme: ThemePackage): string;
+export function footerUrl(value: string): string | undefined;
+export function footerContent(theme: ThemePackage, siteName: string): { text: string; links: { label: string; href: string }[] };
 export function escapeHtml(value: unknown): string;
 export function previewHtml(theme: ThemePackage, styles: string, appearance?: string, icons?: string, origin?: string): string;
 export const defaultBackground: import('./schema').components['schemas']['ThemeBackground'];

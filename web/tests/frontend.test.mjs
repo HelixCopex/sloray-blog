@@ -479,6 +479,21 @@ test('theme preview uses the chosen block order and escapes all HTML text', () =
   assert.ok(html.indexOf('文章</h2>') < html.indexOf('class="hero"'));
   assert.match(html, /&lt;img/); assert.doesNotMatch(html, /<script|<img src=x/); assert.match(html, /Content-Security-Policy/);
 });
+test('footer preview renders ordered, escaped links with a site-name fallback', () => {
+  const p = structuredClone(defaultTheme);
+  const footer = () => previewHtml(p, '').split('<footer class="site">')[1].split('</footer>')[0];
+  assert.match(footer(), /静线数据库/);
+  p.footer_links = [
+    { label: '关于 & 联系', url: '/about?a=1&b=2' },
+    { label: '<站外>', url: 'https://example.com/contact' },
+    { label: '无效', url: 'javascript:void(0)' },
+  ];
+  const links = footer();
+  assert.match(links, /href="\/about\?a=1&amp;b=2"[^>]*>关于 &amp; 联系<\/a><a href="https:\/\/example.com\/contact"[^>]*>&lt;站外&gt;<\/a>/);
+  assert.doesNotMatch(links, /静线数据库|无效|javascript/);
+  p.layout.footer = '版权所有';
+  assert.ok(footer().indexOf('版权所有') < footer().indexOf('<a '));
+});
 test('default and custom theme fonts retain their cascade in the page and preview', async () => {
   const base = await fs.readFile(new URL('../src/styles/material.css', import.meta.url), 'utf8');
   assert.match(base, /--ui-sans: "Sloray Han", system-ui;/);

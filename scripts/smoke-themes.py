@@ -16,6 +16,9 @@ with App() as app:
     package['name'] = '测试主题'
     package['palette'] = 'teal'
     package['layout'] |= {'width': 1440, 'columns': 3, 'navigation': 'side', 'home_blocks': ['posts', 'hero', 'pages'], 'hero_title': '自定义首页'}
+    links = [{'label': '关于我们', 'url': '/about'}, {'label': '外部站点', 'url': 'https://example.com/'}]
+    package['layout']['footer'] = '页脚文字'
+    package['footer_links'] = links
     package['css'] = '.hero {border: 3px solid red;} /* </style><script>alert(1)</script> */'
     payload = {'package': package}
     assert app.json('/api/v1/admin/themes', 'POST', payload, cookie=False)[0] == 401
@@ -23,6 +26,9 @@ with App() as app:
     invalids = [package | {'schema_version': 2}, package | {'javascript': 'evil()'}, package | {'css': 'x' * 65537}, package | {'palette': 'evil'}]
     for layout in [{'width': 1601}, {'columns': 0}, {'home_blocks': ['hero']}, {'home_blocks': ['posts', 'posts']}, {'navigation': 'script'}]:
         invalids.append(package | {'layout': package['layout'] | layout})
+    for invalid_links in [[{'label': '', 'url': '/about'}], [{'label': 'x', 'url': '//host.test'}],
+                          [{'label': 'x', 'url': 'data:text/plain,x'}], [links[0]] * 17]:
+        invalids.append(package | {'footer_links': invalid_links})
     background = {'image_url': '/favicon.svg', 'blur': 12, 'overlay': 65, 'panel_blur': 20}
     for settings in [{'blur': 41}, {'panel_blur': 41}, {'overlay': 101}, {'image_url': 'javascript:evil()'}, {'image_url': '//evil.test/a'}, {'script': 'evil()'}]:
         invalids.append(package | {'background': background | settings})
@@ -51,6 +57,10 @@ with App() as app:
     assert 'data-background="image"' in html and '--background-blur:12px' in html and '--panel-blur:20px' in html
     assert '</style><script>alert(1)</script>' not in html and '\\3c /style>' in html
     assert html.index('aria-label="文章列表"') < html.index('class="hero"')
+    footer = re.search(r'<footer class="site">(.+?)</footer>', html, re.S).group(1)
+    assert footer.index('页脚文字') < footer.index('href="/about">关于我们') < footer.index('href="https://example.com/">外部站点')
+    assert app.sql("SELECT count(*) FROM themes WHERE package ? 'footer_links'") == '0'
+    assert app.sql("SELECT count(*) FROM theme_settings WHERE package ? 'footer_links'") == '0'
     assert '/_server-islands/PageDirectory' in html
     assert app.sql("SELECT count(*) FROM outbox WHERE topic='cdn.purge'") != '0'
     # 后台使用默认主题，且 server island 请求带 Cookie；游客不能借岛屿 URL 获得主题库。
@@ -60,26 +70,34 @@ with App() as app:
     assert '测试主题' not in app.request(island, web=True)[2].decode()
     assert '测试主题' in app.request(island, web=True, cookie=app.cookie)[2].decode()
     assert app.json(f'/api/v1/admin/themes/{identifier}', 'DELETE', {'version': 1})[0] == 422
-    updated = package | {'name': '尚未发布的修改'}
+    updated = copy.deepcopy(package) | {'name': '尚未发布的修改'}
+    del updated['footer_links']  # 客户端只认识旧字段
     assert app.json(f'/api/v1/admin/themes/{identifier}', 'PUT', {'package': updated, 'version': 1})[0] == 200
     assert app.json(f'/api/v1/admin/themes/{identifier}', 'PUT', {'package': updated, 'version': 1})[0] == 409
     assert app.json('/api/v1/theme', cookie=False)[2]['package']['name'] == '测试主题'
     assert app.json('/api/v1/admin/themes/active', 'PUT', {'theme_id': identifier, 'theme_version': 1, 'version': 2})[0] == 409
     assert app.json('/api/v1/admin/themes/active', 'PUT', {'theme_id': identifier, 'version': 2})[0] == 422
     assert app.json('/api/v1/admin/themes/active', 'PUT', {'theme_id': identifier, 'theme_version': 2, 'version': 2})[0] == 200
-    assert app.json('/api/v1/theme', cookie=False)[2]['package']['name'] == '尚未发布的修改'
-    assert app.json('/api/v1/admin/themes/active', 'PUT', {'theme_id': None, 'version': 3})[0] == 200
+    active = app.json('/api/v1/theme', cookie=False)[2]['package']
+    assert active['name'] == '尚未发布的修改' and active['footer_links'] == links
+    updated['footer_links'] = []
+    status, _, cleared = app.json(f'/api/v1/admin/themes/{identifier}', 'PUT', {'package': updated, 'version': 2})
+    assert status == 200 and cleared['package']['footer_links'] == []
+    assert app.json('/api/v1/theme', cookie=False)[2]['package']['footer_links'] == links
+    # 旧二进制切换快照时只更新自己认识的列，再次升级不能显示上次的链接。
+    app.sql("UPDATE theme_settings SET version=version+1 WHERE id=1")
+    assert 'footer_links' not in app.json('/api/v1/theme', cookie=False)[2]['package']
+    status, _, active = app.json('/api/v1/admin/themes/active', 'PUT', {'theme_id': identifier, 'theme_version': 3, 'version': 4})
+    assert status == 200 and active['package']['footer_links'] == []
+    assert app.json('/api/v1/admin/themes/active', 'PUT', {'theme_id': None, 'version': 5})[0] == 200
     assert app.json('/api/v1/admin/themes', cookie=False)[0] == 401
     assert app.json(f'/api/v1/admin/themes/{identifier}', 'DELETE', {'version': 1})[0] == 409
-    assert app.json(f'/api/v1/admin/themes/{identifier}', 'DELETE', {'version': 2})[0] == 204
-    assert app.json('/api/v1/admin/themes/active', 'PUT', {'theme_id': identifier, 'theme_version': 2, 'version': 4})[0] == 404
+    assert app.json(f'/api/v1/admin/themes/{identifier}', 'DELETE', {'version': 3})[0] == 204
+    assert app.json('/api/v1/admin/themes/active', 'PUT', {'theme_id': identifier, 'theme_version': 3, 'version': 6})[0] == 404
     assert not app.json('/api/v1/admin/themes')[2]
-    author = app.json('/api/v1/admin/users', 'POST', {'email': 'theme-author@example.com', 'display_name': '作者', 'password': 'author-test-password', 'role': 'author'})[2]
-    _, headers, _ = app.request('/login')
-    csrf_cookie = headers['set-cookie'].split(';', 1)[0]
-    _, headers, _ = app.request('/login', cookie=csrf_cookie, form={'email': author['email'], 'password': 'author-test-password', 'csrf_token': csrf_cookie.split('=', 1)[1]})
-    author_cookie = headers['set-cookie'].split(';', 1)[0] + '; ' + csrf_cookie
+    author_cookie = app.legacy_author_cookie()
     for path, method, body in [('/api/v1/admin/themes', 'GET', None), ('/api/v1/admin/themes', 'POST', payload), ('/api/v1/admin/themes/active', 'PUT', {'theme_id': None, 'version': 4})]:
-        assert app.request(path, method=method, body=body, cookie=author_cookie, csrf=csrf_cookie.split('=', 1)[1])[0] == 403
+        assert app.request(path, method=method, body=body, cookie=author_cookie, csrf=app.csrf)[0] == 401
     assert app.request('/admin/themes', web=True, cookie=author_cookie)[0] == 403
+    print('PASS 主题页脚支持多个顺序链接，旧主题包更新保留链接，清空草稿与线上快照独立')
     print('PASS 主题包校验、鉴权/CSRF、并发启用冲突、发布快照、SSR 布局、样式注入隔离、群岛鉴权、恢复与删除')

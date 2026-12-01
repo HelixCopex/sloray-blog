@@ -19,6 +19,9 @@ pub struct ThemePackage {
     pub background: Option<ThemeBackground>,
     #[serde(default)]
     pub css: String,
+    /// 页脚文字后按顺序显示。更新时省略保留已有链接，空数组清除链接。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub footer_links: Option<Vec<FooterLink>>,
     /// Mobile Dock buttons kept visible, keyed by page type.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub mobile_dock: BTreeMap<String, Vec<String>>,
@@ -49,6 +52,13 @@ pub struct ThemeLayout {
     /// 为空时继续解释旧版 home_blocks，保持已发布主题兼容。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub home_rows: Vec<HomeRow>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FooterLink {
+    pub label: String,
+    pub url: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -90,6 +100,7 @@ impl Default for ThemePackage {
                 home_rows: vec![],
             },
             css: String::new(),
+            footer_links: None,
             mobile_dock: BTreeMap::new(),
             background: None,
         }

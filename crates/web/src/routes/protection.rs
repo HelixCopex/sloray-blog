@@ -48,7 +48,11 @@ pub async fn protect(State(state): State<AppState>, mut request: Request, next: 
         }
         request = Request::from_parts(parts, Body::from(bytes));
     }
-    let rule = if writing && path == "/api/v1/admin/users" {
+    let rule = if writing && path == "/api/v1/admin/account/password" {
+        Some(("password", 900, 10))
+    } else if writing && path == "/api/v1/admin/account/avatar" {
+        Some(("account-avatar", 60, 30))
+    } else if writing && path == "/api/v1/admin/users" {
         Some(("users", 60, 30))
     } else if writing && path.starts_with("/api/v1/admin/media") {
         Some(("media", 60, 30))

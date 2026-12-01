@@ -71,20 +71,19 @@ with App() as app:
     staff_body = {'as_site_account':True, 'body_md':'站长直接发布', 'guest_name':'错误昵称',
                   'guest_email':'123@qq.com', 'verified_email':'reader@example.com'}
     assert submit(app, 'activity', staff_body, reader)[0] == 401
-    for role in ('admin','author'):
-        app.sql(f"UPDATE users SET role='{role}' WHERE id='{who['id']}'")
-        status, _, result = app.request(path, 'POST', staff_body, cookie=app.cookie+'; sloray_reader='+reader, csrf=app.csrf)
-        assert status == 201
-        published = json.loads(result)
-        public = app.json(path+'?thread='+published['thread_id'],cookie=False)[2]['items'][0]
-        assert public['site_role'] == role and public['author_name']==who['display_name'] and not public['email_verified']
-        cid = published['id']
-        assert app.sql(f"SELECT encode(cravatar_hash,'hex')=md5('admin@example.com') FROM comments WHERE id='{cid}'")=='t'
-        assert app.sql(f"SELECT encode(guest_email_hash,'hex') FROM comments WHERE id='{cid}'") == digest(who['email'])
-        assert app.sql(f"SELECT count(*) FROM outbox WHERE topic='comment.avatar' AND payload->>'id'='{cid}'") == '1'
-    app.sql(f"UPDATE users SET role='admin' WHERE id='{who['id']}'")
+    status, _, result = app.request(path, 'POST', staff_body, cookie=app.cookie+'; sloray_reader='+reader, csrf=app.csrf)
+    assert status == 201
+    published = json.loads(result)
+    public = app.json(path+'?thread='+published['thread_id'],cookie=False)[2]['items'][0]
+    assert public['site_role'] == 'admin' and public['author_name']==who['display_name'] and not public['email_verified']
+    cid = published['id']
+    assert app.sql(f"SELECT encode(cravatar_hash,'hex')=md5('admin@example.com') FROM comments WHERE id='{cid}'")=='t'
+    assert app.sql(f"SELECT encode(guest_email_hash,'hex') FROM comments WHERE id='{cid}'") == digest(who['email'])
+    assert app.sql(f"SELECT count(*) FROM outbox WHERE topic='comment.avatar' AND payload->>'id'='{cid}'") == '1'
+    # An upgrade keeps the role captured when a historical comment was written.
+    app.sql(f"UPDATE comments SET site_role='author' WHERE id='{cid}'")
     assert app.json(path+'?thread='+published['thread_id'],cookie=False)[2]['items'][0]['site_role']=='author'
-    print("PASS 本站两种角色直接发布、角色快照、账号昵称和邮箱、头像任务及失效会话")
+    print("PASS 站长直接发布、历史角色快照、账号昵称和邮箱、头像任务及失效会话")
     # Keep this DB/worker test independent of public avatar providers.
     app.sql("UPDATE outbox SET processed_at=now() WHERE topic='comment.avatar'")
     print("PASS 评论先审后发、访客单次核销、同邮箱绿勾隔离、引用撤审、CSRF 和共享限流")

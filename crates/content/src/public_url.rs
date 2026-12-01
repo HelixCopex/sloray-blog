@@ -22,3 +22,13 @@ pub(crate) fn parse(raw: &str) -> Option<String> {
     }
     Some(parsed.into())
 }
+
+pub(crate) fn valid_site_link(url: &str) -> bool {
+    let local = url.starts_with('/')
+        && !url.starts_with("//")
+        && url.len() <= 2048
+        && !url
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || c == '\\');
+    local || parse(url).is_some()
+}

@@ -58,6 +58,9 @@ pub fn build(state: AppState) -> Router {
         .merge(settings::router())
         .route("/api/v1/site", get(site::site))
         .route("/api/v1/admin/users", get(users::list).post(users::create))
+        .route("/api/v1/admin/account/avatar", get(users::avatar).put(users::save_avatar))
+        .route("/api/v1/admin/account/avatar/image", get(users::image))
+        .route("/api/v1/admin/account/password", axum::routing::put(users::password))
         .route("/api/v1/search", get(search::search))
         .route("/api/v1/auth/session", get(session::session))
         .route(

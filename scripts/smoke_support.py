@@ -108,6 +108,17 @@ class App:
         status, headers, raw = self.request(path, method, body, self.cookie if cookie else None, csrf=self.csrf if csrf else None)
         return status, headers, json.loads(raw) if raw else None
 
+    def legacy_author_cookie(self):
+        """Recreate a still-unexpired author session from a multi-account installation."""
+        token = uuid.uuid4().hex + uuid.uuid4().hex
+        self.sql(f"""WITH legacy AS (
+            INSERT INTO users(id,email,password_hash,display_name,role)
+            SELECT gen_random_uuid(),'former-author@example.com',password_hash,'历史作者','author'
+            FROM users WHERE email='admin@example.com' RETURNING id
+        ) INSERT INTO sessions(id,user_id,token_hash,expires_at)
+          SELECT gen_random_uuid(),id,sha256('{token}'::bytea),now()+interval '1 day' FROM legacy""")
+        return f"sloray_session={token}; sloray_csrf={self.csrf}"
+
     def start_web(self):
         self.web_port = port()
         # 复制到无 node_modules 的发布目录，防止构建机依赖掩盖遗漏。

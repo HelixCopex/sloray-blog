@@ -297,8 +297,9 @@ pub async fn setup_submit(State(state): State<AppState>, Form(form): Form<SetupF
     // ---- 7) 自动登录 ----
     let secure = auth::cookie_is_secure(updated.public_site_url.as_deref());
     match created_admin {
-        Some(user) => match auth::create_session(&db, user.id, None).await {
-            Ok(token) => {
+        Some(user) => match auth::create_session(&db, &user, None).await {
+            Ok(None) => Redirect::to("/login").into_response(),
+            Ok(Some(token)) => {
                 redirect_with_cookie("/admin/settings", auth::session_cookie(&token, secure))
             }
             // 建会话失败不算致命：配置已经生效，让他手动登录即可。

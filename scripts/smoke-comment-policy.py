@@ -101,14 +101,12 @@ with App() as app:
     assert 'context' not in page and not any('submission_reason' in c for c in page['items'])
     assert not any(c['id'] == cid for c in page['items'])
     assert save(enabled=False)[0] == 200 and post('人工',reader=reader)[0] == 202
-    app.sql("UPDATE users SET role='author'")
-    assert app.json(path)[0] == 403 and save()[0] == 403
-    assert app.json(queue)[0] == 200
-    app.sql("INSERT INTO users(id,email,password_hash,display_name,role) VALUES(gen_random_uuid(),'other@example.com','x','其他作者','author'); UPDATE posts SET author_id=(SELECT id FROM users WHERE email='other@example.com')")
-    assert app.json(queue)[2]['items'] == [] and app.json(queue)[2]['context'] == {}
-    assert app.json(queue+'/'+cid,'PUT',{'status':'approved','expected_status':'spam'})[0] == 404
+    legacy = app.legacy_author_cookie()
+    for endpoint in (path, queue):
+        assert app.request(endpoint, cookie=legacy)[0] == 401
+    assert app.request(queue+'/'+cid, 'PUT', {'status':'approved','expected_status':'spam'}, cookie=legacy, csrf=app.csrf)[0] == 401
     print('PASS 默认留审、身份与内容边界、规则即时生效、旧状态保留、公开与审核数据隔离')
-    print('PASS 站长权限、作者范围、CSRF、并发版本、人工覆盖与头像任务')
+    print('PASS 站长权限、历史会话失效、CSRF、并发版本、人工覆盖与头像任务')
     if args.previous_binary:
         current_port = app.api_port
         app.api_port = port()
