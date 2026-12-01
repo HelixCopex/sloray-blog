@@ -28,7 +28,15 @@ const processor = createMarkdownProcessor({
     rehypeRaw,
     [rehypeSanitize, { strip: ['script', 'style', 'iframe', 'object', 'textarea', 'title', 'noembed', 'noframes', 'xmp', 'plaintext'] }],
     function () {
-      const highlight = rehypeShiki.call(this, { theme: 'css-variables' }, ['mermaid', 'math']);
+      const highlight = rehypeShiki.call(this, {
+        theme: 'css-variables',
+        transformers: [{
+          code(node) {
+            this.addClassToHast(node, 'numbered-code');
+            node.properties.style = `--line-number-width:${String(this.lines.length).length}ch`;
+          },
+        }],
+      }, ['mermaid', 'math']);
       if (!highlight) return;
       return async (tree: Parameters<typeof highlight>[0], file: Parameters<typeof highlight>[1]) => {
         const positions = file.data.astro?.frontmatter?.editorPreview ? tree.children.map(node => node.position) : undefined;

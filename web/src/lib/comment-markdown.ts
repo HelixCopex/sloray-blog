@@ -33,7 +33,11 @@ export function commentMarkdown(source: string): string {
       case 'emphasis': return `<em>${inner()}</em>`;
       case 'strong': return `<strong>${inner()}</strong>`;
       case 'inlineCode': return `<code>${escape(node.value)}</code>`;
-      case 'code': return `<pre><code>${escape(node.value)}</code></pre>`;
+      case 'code': {
+        const lines = node.value.split(/\r\n?|\n/).map(line => `<span class="line">${escape(line)}</span>`);
+        const width = String(lines.length).length;
+        return `<pre><code class="numbered-code" style="--line-number-width:${width}ch">${lines.join('\n')}</code></pre>`;
+      }
       case 'list': return node.ordered ? `<ol>${inner()}</ol>` : `<ul>${inner()}</ul>`;
       case 'listItem': return `<li>${inner()}</li>`;
       case 'heading': return `<p>${inner()}</p>`;

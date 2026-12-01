@@ -1,0 +1,38 @@
+@layer material, layout, components;
+@layer layout {
+  code.numbered-code {
+    display: block;
+    white-space: pre;
+    counter-reset: code-line;
+  }
+
+  /* Keep the original newlines between inline boxes for native selection and copying. */
+  .numbered-code > .line {
+    display: inline-block;
+    vertical-align: top;
+    position: relative;
+    min-block-size: 1lh;
+    padding-inline-start: calc(var(--line-number-width) + 1.25rem);
+    counter-increment: code-line;
+  }
+
+  .comment-markdown .numbered-code > .line {
+    inline-size: 100%;
+    white-space: pre-wrap;
+  }
+
+  .numbered-code > .line::before {
+    content: counter(code-line) / '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inline-size: var(--line-number-width);
+    padding-inline-end: .625rem;
+    border-inline-end: 1px solid var(--outline-variant);
+    color: var(--on-surface-variant);
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+    user-select: none;
+    pointer-events: none;
+  }
+}

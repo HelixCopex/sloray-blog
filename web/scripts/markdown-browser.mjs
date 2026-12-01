@@ -115,6 +115,34 @@ async function checkTableRows(table) {
   assert.ok(rows.every(row => row.divider === '1px'), 'a table row is missing its divider');
 }
 
+export async function checkPreviewCodeLines(editor) {
+  const highlighted = ['const value = "<&>";', '', '  console.log(value);', ''].join('\n');
+  const plain = Array.from({ length: 12 }, (_, i) => `item ${i + 1}`).join('\n');
+  await editor.locator('#body').fill(['```js', highlighted, '```', '', '```', plain, '```'].join('\n'));
+  const blocks = editor.locator('[data-markdown-preview] source-copy[data-kind=code]');
+  await blocks.nth(1).waitFor();
+  for (const [index, source] of [highlighted, plain].entries()) {
+    const block = blocks.nth(index);
+    const code = block.locator('pre > code');
+    assert.equal(await code.textContent(), source);
+    const rows = await code.locator(':scope > .line').evaluateAll(lines => lines.map(line => ({
+      text: line.textContent,
+      marker: getComputedStyle(line, '::before').content,
+      top: line.getBoundingClientRect().top,
+    })));
+    assert.deepEqual(rows.map(row => row.text), source.split('\n'));
+    const spacing = rows[1].top - rows[0].top;
+    assert.ok(spacing > 0 && rows.every(({ marker, top }, i) =>
+      !['none', 'normal'].includes(marker) && Math.abs(top - rows[0].top - i * spacing) <= 1),
+    'each source line, including a blank one, must occupy a single numbered row');
+    await block.getByRole('button', { name: '复制代码', exact: true }).click();
+    assert.equal(await editor.evaluate(() => navigator.clipboard.readText()), source);
+  }
+  const characters = (highlighted + plain).replace(/\s/g, '').length;
+  assert.equal(await editor.locator('[data-word-count]').textContent(), `${characters} 字`);
+  console.log('PASS 高亮与纯文本代码逐行显示，空行、缩进、剪贴板源码和预览字数正确');
+}
+
 async function checkHorizontalScrollbars(page, prose) {
   const prior = page.viewportSize();
   await page.setViewportSize({ width: 320, height: 823 });
@@ -281,6 +309,7 @@ export async function testRichMarkdown(page, origin, audit) {
   try {
     await editor.goto(origin + '/admin/posts/new');
     await editor.locator('#editor[data-bound=true]').waitFor();
+    await checkPreviewCodeLines(editor);
     await editor.locator('#body').fill('观测距离 $d_1$。\n\n$$\n\\frac{1}{3}\n$$\n\n> [!WARNING]\n> 雨天暂停观测。\n\n<details><summary>补充记录</summary>\n\n现场笔记。\n\n</details>\n\n```mermaid\nflowchart LR\n  A --> B\n```');
     const preview = editor.locator('[data-markdown-preview]');
     await preview.locator('.markdown-alert-warning').waitFor();
@@ -303,6 +332,8 @@ export async function testRichMarkdown(page, origin, audit) {
   try {
     const reader = await fallback.newPage();
     await reader.goto(sampleUrl);
+    const marker = await reader.locator('.prose pre > code > .line').first().evaluate(line => getComputedStyle(line, '::before').content);
+    assert.ok(!['none', 'normal'].includes(marker), 'article code lost its line numbers without JavaScript');
     assert.equal(await reader.locator('.prose mermaid-diagram .mermaid-source pre code').count(), 2);
     assert.equal(await reader.locator('.prose .markdown-alert').count(), 5);
     assert.equal(await reader.locator('.prose math[display="block"]').count(), 2);

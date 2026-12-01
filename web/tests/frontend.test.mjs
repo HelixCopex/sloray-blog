@@ -227,6 +227,18 @@ test('Markdown headings saturate at h6 and plain text remains escaped', async ()
   const html = await markdown.renderMarkdown('###### 最深层\n\n&lt;script&gt;文字&lt;/script&gt;');
   assert.match(html, /<h6/); assert.doesNotMatch(html, /<h7|<script/);
 });
+test('comment code keeps escaped source, indentation and blank lines in numbered rows', async () => {
+  const { commentMarkdown } = await import(await compile('comment-markdown', {
+    "'mdast-util-from-markdown'": JSON.stringify(import.meta.resolve('mdast-util-from-markdown')),
+    "'mdast-util-definitions'": JSON.stringify(import.meta.resolve('mdast-util-definitions')),
+  }));
+  const lines = ['  <tag> &', '', ...Array.from({ length: 8 }, (_, i) => `row ${i + 3}`)];
+  const html = commentMarkdown(['`inline`', '', '~~~', ...lines, '~~~'].join('\r\n'));
+  assert.match(html, /<p><code>inline<\/code><\/p>/);
+  assert.match(html, /--line-number-width:2ch/);
+  assert.deepEqual([...html.matchAll(/<span class="line">(.*?)<\/span>/g)].map(match => match[1]),
+    ['  &lt;tag&gt; &amp;', ...lines.slice(1)]);
+});
 test('Mermaid fences retain their exact source for isolated diagrams and no-script reading', async () => {
   const source = 'flowchart LR\nA["甲 < 乙"] --> B\n';
   const html = await markdown.renderMarkdown('```mermaid\n' + source + '```\n\n```text\nmermaid\n```');
