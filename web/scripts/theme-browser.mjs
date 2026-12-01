@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { testWidgetReservations } from './widget-reservation-browser.mjs';
 function check(value, message) { if (!value) throw new Error(message); }
@@ -26,6 +27,9 @@ export async function testFooterEditor(page) {
 export async function testThemes(page, context, origin, audit) {
   await page.getByRole('navigation',{name:'后台导航'}).getByRole('link',{name:'主题',exact:true}).click();
   await page.locator('theme-workbench[data-bound="true"]').waitFor();
+  const library = page.getByRole('group', { name: '已保存的主题' });
+  const previousThemes = await library.getByRole('button').allTextContents();
+  await page.getByRole('button', { name: '新建主题', exact: true }).click();
   await audit();
   await page.locator('#theme-name').fill('浏览器主题');
   await testFooterEditor(page);
@@ -109,10 +113,11 @@ export async function testThemes(page, context, origin, audit) {
   await page.locator('[data-import-file]').setInputFiles({name:'theme.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(exported))});
   await page.getByText('主题包已导入，预览满意后点击启用。',{exact:true}).waitFor();
   page.once('dialog', dialog => dialog.accept()); await page.getByRole('button',{name:'删除主题',exact:true}).click(); await page.getByText('主题已删除。',{exact:true}).waitFor();
-  await page.locator('[data-library]').getByRole('button',{name:'浏览器主题',exact:true}).click();
+  const savedTheme = library.getByRole('button', { name: '浏览器主题', exact: true });
+  await savedTheme.click();
   page.once('dialog', dialog => dialog.accept()); await page.getByRole('button',{name:'删除主题',exact:true}).click(); await page.getByText('主题已删除。',{exact:true}).waitFor();
-  await page.waitForFunction(() => document.querySelectorAll('[data-library] button').length === 0);
-  check(await page.locator('[data-library] button').count() === 0, 'theme deletion left stale library');
+  await savedTheme.waitFor({ state: 'detached' });
+  assert.deepEqual(await library.getByRole('button').allTextContents(), previousThemes);
   await page.locator('[data-import-file]').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{"schema_version":999}')});
   await page.locator('.toast[data-kind=error]').filter({hasText:'操作失败'}).waitFor();
   await page.getByRole('button',{name:'外观：跟随系统，点击切换',exact:true}).click();
