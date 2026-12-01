@@ -421,13 +421,22 @@ async function testImmersiveEditor(page, origin) {
     await page.waitForFunction(() => !document.querySelector('[data-immersive-moving]'));
     assert.deepEqual(await surface.boundingBox(), { x: 0, y: 0, width: 320, height: 780 });
     await assertPaneViewport(page);
-    assert.equal(await page.locator('#title').evaluate(field => field.inert), true);
+    const title = page.locator('#title');
+    assert.ok(await title.evaluate(field => {
+      const before = document.activeElement;
+      field.focus({ preventScroll: true });
+      return !!field.closest('[inert]') && before !== field && document.activeElement === before;
+    }), `${label}沉浸编辑时后台标题应无法获得焦点`);
     await page.keyboard.press('Escape');
     const closing = await sampleImmersive(surface);
     assert.ok(closing.from > closing.midway && closing.midway > closing.to, JSON.stringify(closing));
     assert.equal(closing.icon, '#mi-fullscreen');
     await page.waitForFunction(() => !document.querySelector('[data-immersive-moving], [data-immersive-lock]'));
     assert.equal(await surface.getAttribute('data-immersive'), null);
+    assert.ok(await title.evaluate(field => {
+      field.focus({ preventScroll: true });
+      return document.activeElement === field;
+    }), `${label}退出沉浸编辑后应恢复标题焦点`);
     const reversal = await launch.evaluate(button => {
       const editor = button.closest('.markdown-editor');
       const getMotion = () => editor.getAnimations().find(animation => animation.id === 'editor-immersive');
