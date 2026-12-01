@@ -52,7 +52,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 # MSRV: sea-orm 2.0.4 declares rust-version = "1.94.0"。
 rust-version = "1.94.1"
@@ -64,15 +64,15 @@ publish = false
 # 刻意带 `version`：不只是为了将来能发布，更是因为 cargo-deny 的
 # wildcard 规则会把"只有 path 没有 version"视为无约束依赖（`cargo deny check bans`）。
 # 它们必须与 [workspace.package].version 保持一致。
-sloray-config = { path = "crates/config", version = "0.1.0" }
-sloray-store = { path = "crates/store", version = "0.1.0" }
-sloray-auth = { path = "crates/auth", version = "0.1.0" }
-sloray-setup = { path = "crates/setup", version = "0.1.0" }
-sloray-captcha = { path = "crates/captcha", version = "0.1.0" }
-sloray-content = { path = "crates/content", version = "0.1.0" }
-sloray-media = { path = "crates/media", version = "0.1.0" }
-sloray-web = { path = "crates/web", version = "0.1.0" }
-sloray-migration = { path = "crates/migration", version = "0.1.0" }
+sloray-config = { path = "crates/config", version = "0.2.0" }
+sloray-store = { path = "crates/store", version = "0.2.0" }
+sloray-auth = { path = "crates/auth", version = "0.2.0" }
+sloray-setup = { path = "crates/setup", version = "0.2.0" }
+sloray-captcha = { path = "crates/captcha", version = "0.2.0" }
+sloray-content = { path = "crates/content", version = "0.2.0" }
+sloray-media = { path = "crates/media", version = "0.2.0" }
+sloray-web = { path = "crates/web", version = "0.2.0" }
+sloray-migration = { path = "crates/migration", version = "0.2.0" }
 
 anyhow = "1.0.104"
 axum = { version = "0.8.9", features = ["macros", "tracing"] }
