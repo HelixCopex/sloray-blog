@@ -1,3 +1,4 @@
+use crate::routes::friend_requests;
 use crate::routes::{
     activity, captcha, comment_auth, content, media, search, session, settings, site, site_pages,
     tag_links, themes, users,
@@ -6,9 +7,16 @@ use utoipa::OpenApi;
 
 #[derive(OpenApi)]
 #[openapi(
-    components(schemas(crate::error::ErrorBody, crate::error::ErrorDetail)),
+    components(schemas(
+        crate::error::ErrorBody,
+        crate::error::ErrorDetail,
+        sloray_content::friend_requests::RequestStatus
+    )),
     paths(
         content::list_posts,
+        friend_requests::submit,
+        friend_requests::queue,
+        friend_requests::review,
         content::get_post,
         content::tag_directory,
         content::list_tags,
@@ -29,6 +37,8 @@ use utoipa::OpenApi;
         site_pages::create,
         site_pages::update,
         site_pages::delete,
+        site_pages::revisions,
+        site_pages::validate_design,
         themes::public,
         themes::list,
         themes::create,

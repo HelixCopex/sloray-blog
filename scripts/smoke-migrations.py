@@ -11,11 +11,11 @@ with App() as app:
     def down_to(version):
         cli('down', str(cli('status').count('Applied') - version))
     status=cli('status')
-    assert status.count('Applied')==20,status
+    assert status.count('Applied')==22,status
     down_to(0)
     assert app.sql("SELECT count(*) FROM pg_tables WHERE schemaname='public'")=='1'
     cli('up')
-    assert app.sql("SELECT count(*) FROM pg_tables WHERE schemaname='public'")=='29'
+    assert app.sql("SELECT count(*) FROM pg_tables WHERE schemaname='public'")=='31'
     assert app.sql("SELECT column_default FROM information_schema.columns WHERE table_name='pages' AND column_name='dock_icon'") == "'article'::text"
     assert app.sql("SELECT count(*) FROM information_schema.columns WHERE column_name IN ('editor_note','mobile_dock')") == '4'
     # Existing data before retention, with identical timestamps in each article.
@@ -94,6 +94,15 @@ with App() as app:
     app.sql("INSERT INTO posts(id,slug,title,body_md,status,author_id) SELECT gen_random_uuid(),'legacy-post','旧写入','正文','draft',id FROM users LIMIT 1")
     assert app.sql(f"SELECT {defaults} FROM posts WHERE slug='legacy-post'") == 't'
     print('PASS 协议与来源 expand 迁移为历史文章和旧版写入返回相同默认值')
+    down_to(20)
+    app.sql("INSERT INTO pages(id,slug,title,body_md,status) VALUES(gen_random_uuid(),'friends','原来的页面','原来的正文','published')")
+    app.sql("UPDATE pages SET dock_icon='palette' WHERE slug='about'")
+    cli('up')
+    assert app.sql("SELECT body_md FROM pages WHERE slug='friends'") == '原来的正文'
+    assert app.sql("SELECT dock_icon FROM pages WHERE slug='about'") == 'palette'
+    assert app.sql("SELECT coalesce(display_dock_icon,dock_icon) FROM pages WHERE slug='friends-2' AND status='published' AND show_in_nav") == 'groups'
+    assert app.sql("SELECT dock_icon FROM pages WHERE slug='friends-2'") == 'person'
+    print('PASS 存量 /friends、自选关于图标和旧页面原文保留，默认友链使用空闲地址')
     cli('fresh')
-    assert cli('status').count('Applied')==20
-    print('PASS 20 条迁移 Applied；旧修订裁剪、媒体清单与页面索引迁移、down all → up、回到第八版 → up、fresh，29 张表重建成功')
+    assert cli('status').count('Applied')==22
+    print('PASS 22 条迁移 Applied；旧修订裁剪、媒体清单与页面索引迁移、down all → up、回到第八版 → up、fresh，31 张表重建成功')

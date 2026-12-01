@@ -101,7 +101,7 @@ class DockSearch extends HTMLElement {
   }
 
   private syncScope() {
-    const prose = document.querySelector<HTMLElement>('.reading-page .reading-content > .prose');
+    const prose = document.querySelector<HTMLElement>('.reading-page [data-page-blocks], .reading-page .reading-content > .prose');
     this.scope.page.disabled = !prose;
     const scope = prose ? this.preferredScope : 'site';
     this.scope[scope].checked = true;

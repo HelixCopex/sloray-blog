@@ -3,6 +3,7 @@ import { serverGet } from '../../lib/api';
 import { allPublicPages } from '../../lib/pages';
 import type { components } from '../../lib/schema';
 import Icon from '../ui/Icon.astro';
+import PageDirectory from '../PageDirectory.astro';
 import TagNetwork from './TagNetwork.astro';
 interface Props { widget: components['schemas']['HomeWidget']; loading?: boolean }
 const { widget, loading = false } = Astro.props;
@@ -27,7 +28,7 @@ try {
       <noscript><p class="hint">启用 JavaScript 后可查看页面目录。</p></noscript>
     </> : <>
       {network && <TagNetwork network={network} />}
-      {widget.kind === 'pages' && <>{pages.length ? <ul class="page-directory">{pages.map(page => <li><a href={`/${encodeURIComponent(page.slug)}`}>{page.title}</a></li>)}</ul> : <p class="muted">还没有公开页面。</p>}</>}
+      {widget.kind === 'pages' && <>{pages.length ? <PageDirectory pages={pages} /> : <p class="muted">还没有公开页面。</p>}</>}
     </>}
     {widget.kind === 'subscribe' && <>{widget.text && <p>{widget.text}</p>}<a class="button-link tonal" href="/rss.xml" data-astro-reload><Icon name="rss" />订阅 RSS</a></>}
   </>}

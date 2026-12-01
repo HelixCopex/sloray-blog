@@ -48,7 +48,7 @@ SELECT batch.*, coalesce(posts.slug, pages.slug) AS slug, coalesce(posts.title, 
 FROM batch
 LEFT JOIN posts ON batch.kind = 'post' AND posts.id = batch.id
 LEFT JOIN pages ON batch.kind = 'page' AND pages.id = batch.id
-CROSS JOIN LATERAL (SELECT coalesce(posts.body_md, pages.body_md, '') AS text, coalesce(posts.summary, pages.summary) AS summary) body
+CROSS JOIN LATERAL (SELECT coalesce(posts.body_md, sloray_page_text(pages.body_md,pages.design), '') AS text, coalesce(posts.summary, pages.summary) AS summary) body
 CROSS JOIN LATERAL (
     SELECT min(nullif(strpos(lower(body.summary), term), 0)) AS summary_at,
            min(nullif(strpos(lower(body.text), term), 0)) AS body_at

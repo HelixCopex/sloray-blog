@@ -59,8 +59,18 @@ def proxy(app, web_port, *, admin=False, setup_port=None, comment_state=None):
             elif reader and path.startswith("/api/v1/comment-auth/"):
                 headers["Cookie"] = "sloray_reader=" + reader
             body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            method = self.command
+            if admin and comment_state == 'page-preview' and method == 'GET' and path == '/admin/pages/preview':
+                # Navigation audits start with GET. Forward the editor's real authenticated preview POST.
+                method = 'POST'
+                fields = {'title':'未保存的预览样稿','summary':'预览页面编排','slug':'reading','body_md':'## 草稿正文',
+                          'design':json.dumps({'width':'wide','header':'tonal','blocks':[{'kind':'body'},{'kind':'applications'}]}),
+                          'dock_icon':'reading','csrf_token':app.csrf}
+                body = urllib.parse.urlencode(fields).encode()
+                headers.update({'Content-Type':'application/x-www-form-urlencoded','Content-Length':str(len(body)),
+                                'Origin':'http://' + self.headers['Host']})
             try:
-                conn.request(self.command, self.path, body, headers)
+                conn.request(method, self.path, body, headers)
                 result = conn.getresponse()
                 data = result.read()
                 self.send_response(result.status)
@@ -188,6 +198,15 @@ def seed(app, objects, theme_file=None):
     assert status == 201
     assert app.json("/api/v1/admin/users", "POST", {"email": "author@example.com", "display_name": "协作作者",
                     "password": "a-test-only-password", "role": "author"})[0] == 201
+    friend = app.json("/api/v1/pages/friends")[2]
+    intake = "/api/v1/pages/friends/friend-requests"
+    queue = "/api/v1/admin/friend-requests"
+    for status in ('approved', 'rejected', 'pending'):
+        assert app.json(intake, 'POST', {'name':'友邻 '+status,'url':f'https://{status}.example/','description':'独立站点'})[0] == 201
+        if status != 'pending':
+            item = app.json(queue)[2]['items'][0]
+            decision = {'decision':'approve','page_version':item['page_version'],'block_index':item['groups'][0]['index']} if status == 'approved' else {'decision':'reject'}
+            assert app.json(queue+'/'+item['id'],'PUT',decision)[0] == 204
     package = json.loads(theme_file.read_text()) if theme_file else app.json("/api/v1/theme", cookie=False)[2]["package"]
     status, _, theme = app.json("/api/v1/admin/themes", "POST", {"package": package})
     assert status == 201
@@ -223,6 +242,8 @@ def seed(app, objects, theme_file=None):
         ("gallery-lightbox-open", "/posts/lighthouse-gallery", 'class="article-gallery"', False, 200),
         ("gallery-info-lightbox-open", "/posts/lighthouse-gallery", 'class="article-gallery"', False, 200),
         ("about", "/about", "关于", False, 200),
+        ("friends", "/friends", "友邻 approved", False, 200),
+        ("friend-application-open", "/friends", "填写申请", False, 200),
         ("page", "/reading", "阅读指南", False, 200),
         ("tag", "/tags/观测", "标签：观测", False, 200),
         ("tag-directory", "/tags", "全部标签", False, 200),
@@ -241,6 +262,12 @@ def seed(app, objects, theme_file=None):
         ("pages", "/admin/pages", "阅读指南", True, 200),
         ("page-new", "/admin/pages/new", 'id="editor"', True, 200),
         ("page-edit", f"/admin/pages/{page['id']}", 'data-markdown-preview', True, 200),
+        ("friends-edit", f"/admin/pages/{friend['id']}", 'data-page-composer', True, 200),
+        ("page-history-open", f"/admin/pages/{friend['id']}", 'data-page-history', True, 200),
+        ("page-preview", "/admin/pages/preview", "未保存的预览样稿", True, 200),
+        ("friend-requests", "/admin/friend-requests", "友邻 pending", True, 200),
+        ("friend-requests-approved", "/admin/friend-requests?status=approved", "友邻 approved", True, 200),
+        ("friend-requests-rejected", "/admin/friend-requests?status=rejected", "友邻 rejected", True, 200),
         ("comment-policy", "/admin/comments?view=rules", "data-policy-form", True, 200),
         ("comments", "/admin/comments", "data-moderation", True, 200),
         ("media", "/admin/media", "媒体管理", True, 200),
@@ -322,7 +349,7 @@ def main():
                                 "--chrome-flags=--headless --disable-dev-shm-usage", "--quiet",
                                 "--only-categories=performance,accessibility,best-practices,seo",
                                 "--output=json", "--output=html", f"--output-path={prefix}"]
-                            ui_state = name.removesuffix("-open") if name in ("home-topics-open", "search-open", "find-open", "comment-open", "comment-step-up-open", "comment-reader-open", "comment-site-open", "comment-quotes-open", "comment-faces-open", "comment-guest-faces-open", "comment-help-open", "comment-composer-help-open",
+                            ui_state = name.removesuffix("-open") if name in ("home-topics-open", "friend-application-open", "page-history-open", "search-open", "find-open", "comment-open", "comment-step-up-open", "comment-reader-open", "comment-site-open", "comment-quotes-open", "comment-faces-open", "comment-guest-faces-open", "comment-help-open", "comment-composer-help-open",
                                 "cover-summary-open", "image-lightbox-open", "gallery-lightbox-open", "gallery-info-lightbox-open") else None
                             if ui_state:
                                 command.append(f"--config-path={ROOT / 'scripts/lighthouse-ui-state.mjs'}")

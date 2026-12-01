@@ -1,38 +1,56 @@
 ---
 import DockIconPicker from '../../../components/DockIconPicker.astro';
+import PageComposer from '../../../components/page-editor/PageComposer.astro';
 import PageHeader from '../../../components/ui/PageHeader.astro';
 import Icon from '../../../components/ui/Icon.astro';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
-import MarkdownEditor from '../../../components/MarkdownEditor.astro';
 import MediaPicker from '../../../components/MediaPicker.astro';
 import { serverGet, ApiRequestError, type Page } from '../../../lib/api';
 import { serverSession } from '../../../lib/server-session';
+import '../../../styles/page-editor.css';
 const id = Astro.params.id ?? 'new';
 const cookie = Astro.request.headers.get('cookie') ?? '';
 let page: Page | undefined;
+let csrf = '';
 let failed = false;
 try {
   const session = await serverSession(Astro);
   if (!session.user) return Astro.redirect('/login');
+  csrf = session.csrf_token;
   if (session.user.role !== 'admin') { failed = true; Astro.response.status = 403; }
   else if (id !== 'new') page = await serverGet<Page>(`/admin/pages/${encodeURIComponent(id)}`, { headers: { cookie } });
 } catch (error) { failed = true; Astro.response.status = error instanceof ApiRequestError ? error.status : 503; }
 ---
 <AdminLayout title={page ? `编辑：${page.title}` : '新建页面'}>
-  <p><a href="/admin/pages" data-astro-prefetch="false">返回页面列表</a></p>
+  <a class="page-back" href="/admin/pages" data-astro-prefetch="false"><Icon name="article" />页面管理</a>
   <PageHeader title={page ? '编辑页面' : '新建页面'} />
   {failed ? <p role="alert">{Astro.response.status === 403 ? '只有管理员可以编辑页面。' : '页面不可访问或服务暂时不可用。'}</p> : <>
-    <form id="editor" data-kind="pages" data-id={id} data-version={page?.version ?? ''}>
-      <label for="title">标题</label><input id="title" name="title" required maxlength="200" value={page?.title} />
-      <label for="slug">页面地址</label><input id="slug" name="slug" required maxlength="160" value={page?.slug} />
-      <p class="hint">例如 about 对应 /about；使用文字、数字、短横线或下划线，不能使用 login、admin 等系统路径。</p>
-      <label for="summary">页面摘要</label><textarea id="summary" name="summary" maxlength="1000">{page?.summary}</textarea>
+    <form id="editor" data-kind="pages" data-id={id} data-version={page?.version ?? ''} data-preview-csrf={csrf}>
+      <section class="page-form-section" aria-labelledby="page-details-title">
+        <h2 id="page-details-title"><Icon name="edit" />页面信息</h2>
+        <div class="page-form-grid">
+          <label>标题<input id="title" name="title" required maxlength="200" value={page?.title} /></label>
+          <label>页面地址<input id="slug" name="slug" required maxlength="160" value={page?.slug} placeholder="例如 about" aria-describedby="page-slug-hint" /></label>
+          <p id="page-slug-hint" class="hint span-grid">页面地址从网站根目录开始，例如 /about。可使用文字、数字、短横线或下划线。</p>
+          <label class="span-grid">页面摘要<textarea id="summary" name="summary" rows="2" maxlength="1000">{'\n' + (page?.summary ?? '')}</textarea></label>
+        </div>
+      </section>
       <button type="button" data-open-media class="tonal editor-action-fallback"><Icon name="image" />打开媒体选择器</button>
-      <MarkdownEditor value={page?.body_md} note={page?.editor_note} />
-      <label for="status">保存后状态</label><select id="status" name="status"><option value="draft" selected={!page || page.status === 'draft'}>草稿（仅后台可见）</option><option value="published" selected={page?.status === 'published'}>发布（立即公开）</option></select>
-      <label class="checkbox-label" for="show-in-nav"><input type="checkbox" id="show-in-nav" name="show_in_nav" checked={page?.show_in_nav ?? true} />显示在站点导航中</label>
-      <label for="nav-order">导航排序</label><input id="nav-order" name="nav_order" type="number" min="-2147483648" max="2147483647" required value={page?.nav_order ?? 0} /><p class="hint">数字越小越靠前；草稿始终不会出现在公开导航中。</p>
-      <DockIconPicker value={page?.dock_icon} />
+      <PageComposer page={page} />
+      <section class="page-form-section" aria-labelledby="page-publish-title">
+        <h2 id="page-publish-title"><Icon name="language" />发布与导航</h2>
+        <div class="page-form-grid">
+          <label>保存后状态<select id="status" name="status"><option value="draft" selected={!page || page.status === 'draft'}>草稿（仅后台可见）</option><option value="published" selected={page?.status === 'published'}>发布（立即公开）</option></select></label>
+          <label>导航排序<input id="nav-order" name="nav_order" type="number" min="-2147483648" max="2147483647" required value={page?.nav_order ?? 0} /></label>
+        </div>
+        <label class="checkbox-label"><input type="checkbox" id="show-in-nav" name="show_in_nav" checked={page?.show_in_nav ?? true} />显示在站点导航中</label>
+        <p class="hint">已发布的页面按数字从小到大排列。</p>
+        <DockIconPicker value={page?.dock_icon} />
+      </section>
+      {page && <details class="page-form-section page-revisions" data-page-history>
+        <summary><Icon name="refresh" />修订历史</summary>
+        <p class="hint" role="status"></p><ol aria-label="历史版本"></ol>
+      </details>}
       <button type="submit" class="filled editor-action-fallback"><Icon name="save" />保存</button>
       <a class="editor-action-fallback" data-public-link href={page ? `/${encodeURIComponent(page.slug)}` : '#'} hidden={page?.status !== 'published'} target="_blank" rel="noopener">查看已发布页面</a>
       {page && <button type="button" data-delete-content class="text danger editor-action-fallback"><Icon name="delete" />删除页面</button>}
@@ -42,5 +60,12 @@ try {
 </AdminLayout>
 <script>
   import { bindEditor } from '../../../lib/editor';
-  document.addEventListener('astro:page-load', bindEditor);
+  import { bindPageComposer } from '../../../lib/page-composer';
+  document.addEventListener('astro:page-load', () => {
+    const form = document.querySelector<HTMLFormElement>('#editor[data-kind="pages"]');
+    if (!form || form.hasAttribute('data-composer-bound')) return;
+    form.dataset.composerBound = '';
+    bindPageComposer(form);
+    bindEditor();
+  });
 </script>

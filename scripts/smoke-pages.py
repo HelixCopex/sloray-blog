@@ -23,13 +23,14 @@ with App() as app:
     csrf_cookie = headers['set-cookie'].split(';',1)[0]
     _,headers,_ = app.request('/login',cookie=csrf_cookie,form={'email':author['email'],'password':'author-test-password','csrf_token':csrf_cookie.split('=',1)[1]})
     author_cookie = headers['set-cookie'].split(';',1)[0] + '; ' + csrf_cookie
-    for path in ['/api/v1/admin/pages',f'/api/v1/admin/pages/{identifier}']:
+    for path in ['/api/v1/admin/pages',f'/api/v1/admin/pages/{identifier}', '/api/v1/admin/friend-requests']:
         assert app.request(path,cookie=author_cookie)[0] == 403
     assert app.request(f'/api/v1/admin/pages/{identifier}',method='PUT',body=page|{'version':1},cookie=author_cookie,csrf=csrf_cookie.split('=',1)[1])[0] == 403
     app.start_web()
     assert app.request('/contact',web=True)[0] == 404
     assert app.request('/admin/pages',web=True)[0] == 302
     assert app.request('/admin/pages/new',web=True,cookie=author_cookie)[0] == 403
+    assert app.request('/admin/friend-requests',web=True,cookie=author_cookie)[0] == 403
     assert b'/admin/posts' not in app.request('/',web=True)[2]
     assert '管理后台' in app.request('/',web=True,cookie=app.cookie)[2].decode()
     page |= {'status':'published','version':1,'dock_icon':'palette'}

@@ -1,0 +1,77 @@
+---
+import Icon from './ui/Icon.astro';
+interface Props { id: string; slug: string; preview?: boolean }
+const { id, slug, preview } = Astro.props;
+---
+<section class="friend-apply" aria-labelledby={id}>
+  <h2 class="page-block-heading" id={id}>申请友链</h2>
+  <p>提交你的站点，站长审核通过后会在此展示。</p>
+  <details>
+    <summary><Icon name="add" />填写申请</summary>
+    <friend-application data-slug={slug} data-preview={preview || undefined}>
+      <form method="post">
+        <fieldset disabled aria-label="友链申请信息">
+          <label>站点名称<input name="name" type="text" required maxlength="80" autocomplete="organization" /></label>
+          <label>站点网址<input name="url" type="url" required maxlength="2048" autocomplete="url" inputmode="url" placeholder="https://example.com" /></label>
+          <label>一句话介绍（选填）<textarea name="description" rows="2" maxlength="300"></textarea></label>
+          <label>头像网址（选填）<input name="avatar_url" type="url" maxlength="2048" inputmode="url" /></label>
+          <button class="filled" type="submit"><Icon name="send" />提交申请</button>
+        </fieldset>
+        <p class="friend-feedback" role="status" aria-live="polite">{preview ? '预览模式下无法提交申请。' : ''}</p>
+        {!preview && <noscript>启用 JavaScript 后可提交友链申请。</noscript>}
+      </form>
+    </friend-application>
+  </details>
+</section>
+<script>
+  import { ApiRequestError, clientWrite } from '../lib/api';
+  function submissionError(error: unknown) {
+    if (!(error instanceof ApiRequestError)) return '暂时无法提交，请稍后重试。';
+    switch (error.status) {
+      case 404: return '这个页面已关闭友链申请。';
+      case 409: return '这个站点已收录或已有一份待审核的申请。';
+      case 429: return '申请过于频繁，请稍后重试。';
+      case 422: return error.message;
+      default: return '提交失败，请稍后重试。';
+    }
+  }
+  class FriendApplication extends HTMLElement {
+    private controller?: AbortController;
+    connectedCallback() {
+      if (this.hasAttribute('data-preview')) return;
+      this.controller = new AbortController();
+      const { signal } = this.controller;
+      const form = this.querySelector('form')!;
+      const fields = form.querySelector('fieldset')!;
+      const status = form.querySelector<HTMLElement>('[role="status"]')!;
+      fields.disabled = false;
+      form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (fields.disabled) return;
+        const data = new FormData(form);
+        const read = (name: string) => String(data.get(name) ?? '').trim();
+        const payload = { name: read('name'), url: read('url'), description: read('description'), avatar_url: read('avatar_url') || null };
+        fields.disabled = true;
+        form.setAttribute('aria-busy', 'true');
+        status.dataset.state = 'pending';
+        status.textContent = '正在提交…';
+        try {
+          await clientWrite(`/pages/${encodeURIComponent(this.dataset.slug!)}/friend-requests`, 'POST', payload, signal);
+          form.reset();
+          status.dataset.state = 'success';
+          status.textContent = '申请已提交，等待站长审核。';
+        } catch (error) {
+          if (!signal.aborted) {
+            status.dataset.state = 'error';
+            status.textContent = submissionError(error);
+          }
+        } finally {
+          fields.disabled = false;
+          form.removeAttribute('aria-busy');
+        }
+      }, { signal });
+    }
+    disconnectedCallback() { this.controller?.abort(); }
+  }
+  if (!customElements.get('friend-application')) customElements.define('friend-application', FriendApplication);
+</script>

@@ -2,6 +2,7 @@ pub mod activity;
 pub mod captcha;
 pub mod comment_auth;
 pub mod content;
+pub mod friend_requests;
 pub mod health;
 pub mod media;
 pub mod pages;
@@ -46,6 +47,7 @@ use crate::{AppError, state::AppState};
 pub fn build(state: AppState) -> Router {
     Router::new()
         .merge(content::router())
+        .merge(friend_requests::router())
         .merge(tag_links::router())
         .merge(site_pages::router())
         .merge(themes::router())

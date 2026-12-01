@@ -1,0 +1,28 @@
+---
+import Icon from './ui/Icon.astro';
+import { commentWebsite } from '../lib/comment-website';
+import type { components } from '../lib/schema';
+interface Props { title: string; id: string; items: components['schemas']['FriendLink'][] }
+const { title, id, items } = Astro.props;
+const links = items.flatMap(item => {
+  const href = commentWebsite(item.url);
+  return href ? [{ ...item, href, host: new URL(href).hostname, avatar: commentWebsite(item.avatar_url) }] : [];
+});
+---
+<section class="friend-group" aria-labelledby={id}>
+  <h2 class="page-block-heading" id={id}>{title}</h2>
+  {links.length > 0 ? <ul class="friend-grid" role="list">
+    {links.map(link => <li><a href={link.href} class="friend-card" rel="external" referrerpolicy="no-referrer">
+      <span class="friend-avatar" aria-hidden="true">
+        {Array.from(link.name.trim())[0]}
+        {link.avatar && <img alt="" src={link.avatar} width="52" height="52" loading="lazy" decoding="async" referrerpolicy="no-referrer" />}
+      </span>
+      <span class="friend-details">
+        <strong class="friend-name">{link.name}</strong>
+        <span class="friend-host" dir="auto">{link.host}</span>
+        {link.description && <span class="friend-description">{link.description}</span>}
+      </span>
+      <Icon name="arrow_outward" class="friend-visit" />
+    </a></li>)}
+  </ul> : <p class="friend-empty"><Icon name="link" />这个分组还没有友链。</p>}
+</section>

@@ -4,7 +4,9 @@
 pub mod activity_dto;
 pub mod comments;
 pub mod dto;
+pub mod friend_requests;
 pub mod moderation;
+mod page_design;
 pub mod page_dto;
 pub mod pages;
 mod pagination;

@@ -1,0 +1,10 @@
+---
+import Icon from '../ui/Icon.astro';
+interface Props { label: string; removable?: boolean }
+const { label, removable = true } = Astro.props;
+---
+<div class="page-row-actions" role="group" aria-label={label + '操作'}>
+  <button type="button" class="icon-button text" data-row-action="up" aria-label={'上移' + label} title={'上移' + label}><Icon name="up" /></button>
+  <button type="button" class="icon-button text" data-row-action="down" aria-label={'下移' + label} title={'下移' + label}><Icon name="expand" /></button>
+  {removable && <button type="button" class="icon-button text danger" data-row-action="remove" aria-label={'移除' + label} title={'移除' + label}><Icon name="delete" /></button>}
+</div>

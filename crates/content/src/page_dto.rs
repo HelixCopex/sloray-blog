@@ -1,3 +1,4 @@
+pub use crate::page_design::{FriendLink, PageBlock, PageDesign, PageHeader, PageWidth};
 use chrono::{DateTime, Utc};
 use sea_orm::FromQueryResult;
 use serde::{Deserialize, Serialize};
@@ -25,6 +26,7 @@ pub struct Page {
     pub title: String,
     pub summary: String,
     pub body_md: String,
+    pub design: PageDesign,
     /// Private editorial note. Returned only by authenticated editing endpoints.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub editor_note: Option<String>,
@@ -42,6 +44,11 @@ pub struct PageList {
     pub next_cursor: Option<String>,
 }
 
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PageRevisions {
+    pub items: Vec<Page>,
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct WritePage {
     pub slug: String,
@@ -49,15 +56,28 @@ pub struct WritePage {
     #[serde(default)]
     pub summary: String,
     pub body_md: String,
+    /// Omit to preserve an existing composition or use the default reading layout on creation.
+    pub design: Option<PageDesign>,
     /// Omit to preserve the current note, or send an empty string to clear it.
     pub editor_note: Option<String>,
     pub status: String,
     pub show_in_nav: bool,
     pub nav_order: i32,
-    #[serde(default = "default_dock_icon")]
-    pub dock_icon: String,
+    /// Omit to keep the current icon. New pages default to article.
+    #[serde(default, deserialize_with = "present_icon")]
+    #[schema(value_type = String, required = false)]
+    pub dock_icon: Option<String>,
     pub version: Option<i32>,
 }
-fn default_dock_icon() -> String {
-    "article".into()
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PreviewPageDesign {
+    pub design: PageDesign,
+    pub body_md: String,
+}
+
+// An absent field is distinct from the legacy article fallback. Explicit null
+// remains invalid under the original optional-string request contract.
+fn present_icon<'de, D: serde::Deserializer<'de>>(de: D) -> Result<Option<String>, D::Error> {
+    String::deserialize(de).map(Some)
 }

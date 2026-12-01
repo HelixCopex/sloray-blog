@@ -4,7 +4,7 @@ use axum::{
     Json, Router,
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
-    routing::get,
+    routing::{get, post},
 };
 use serde::Deserialize;
 use sloray_content::{dto::DeletePost, page_dto::*, pages};
@@ -13,7 +13,9 @@ use uuid::Uuid;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/pages", get(list))
+        .route("/api/v1/admin/pages/validate-design", post(validate_design))
         .route("/api/v1/pages/{slug}", get(public_page))
+        .route("/api/v1/admin/pages/{id}/revisions", get(revisions))
         .route("/api/v1/admin/pages", get(admin_list).post(create))
         .route(
             "/api/v1/admin/pages/{id}",
@@ -115,4 +117,24 @@ pub async fn delete(
     let actor = super::content::actor(&state, &headers, true).await?;
     pages::delete(&state.db().await?, actor, id, input.version).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(operation_id="pages_revisions", get, path="/api/v1/admin/pages/{id}/revisions", params(("id"=Uuid,Path)), responses((status=200,body=PageRevisions)))]
+pub async fn revisions(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Result<Json<PageRevisions>> {
+    let actor = super::content::actor(&state, &headers, false).await?;
+    Ok(Json(pages::revisions(&state.db().await?, actor, id).await?))
+}
+
+#[utoipa::path(operation_id="pages_validate_design", post, path="/api/v1/admin/pages/validate-design", request_body=PreviewPageDesign, responses((status=200,body=PageDesign)))]
+pub async fn validate_design(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<PreviewPageDesign>,
+) -> Result<Json<PageDesign>> {
+    let actor = super::content::actor(&state, &headers, true).await?;
+    Ok(Json(pages::preview_design(actor, input)?))
 }

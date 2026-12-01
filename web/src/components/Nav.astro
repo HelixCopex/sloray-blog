@@ -18,7 +18,7 @@ if (!Astro.isPrerendered) {
   ]);
 }
 const current = Astro.url.pathname;
-const editor = current.match(/^\/admin\/(posts|pages)\/([^/]+)$/);
+const editor = context.kind === 'admin' ? current.match(/^\/admin\/(posts|pages)\/([^/]+)$/) : null;
 const dockPage: DockPage = editor ? editor[1] === 'posts' ? 'post-editor' : 'page-editor' : context.kind;
 const pinned = Astro.locals.mobileDock?.[dockPage] ?? defaultPinned(dockPage);
 const canEdit = user && (user.role === 'admin' || context.kind === 'post' && user.id === context.author_id);

@@ -1,5 +1,5 @@
 /** 公开文章、独立页面和写作预览使用同一服务端渲染与清洗流程。 */
-import { createMarkdownProcessor, rehypeShiki } from '@astrojs/markdown-remark';
+import { createMarkdownProcessor, rehypeHeadingIds, rehypeShiki } from '@astrojs/markdown-remark';
 import rehypeRaw from 'rehype-raw';
 import rehypeSanitize from 'rehype-sanitize';
 import remarkMath from 'remark-math';
@@ -9,6 +9,7 @@ import { imageDimensions, imageFrames, type ContentImage } from './markdown-imag
 import { galleryBlocks } from './markdown-gallery';
 import type { MermaidMeasurement } from './markdown-mermaid';
 import { articleMath, insertFormulas } from './markdown-math';
+import { scopePageAnchors } from './page-anchors';
 
 const processor = createMarkdownProcessor({
   gfm: true,
@@ -52,6 +53,8 @@ const processor = createMarkdownProcessor({
     articleMath,
     markPreviewBlocks,
     markReadingSections,
+    rehypeHeadingIds,
+    scopePageAnchors,
   ],
 });
 export async function renderMarkdown(markdown: string): Promise<string> {
@@ -62,7 +65,7 @@ export function renderEditorPreview(markdown: string) {
   return renderArticle(markdown.replace(/\r\n?/g, '\n'), false, { editorPreview: true });
 }
 /** SSR 目录使用同一次清洗后的渲染结果，标题与锚点始终一致。 */
-export async function renderArticle(markdown: string, groupSections = false, frontmatter: { editorPreview?: boolean; deferLargeImages?: boolean; measureDiagrams?: boolean; prioritizeLeadPhoto?: boolean } = {}) {
+export async function renderArticle(markdown: string, groupSections = false, frontmatter: { editorPreview?: boolean; deferLargeImages?: boolean; measureDiagrams?: boolean; prioritizeLeadPhoto?: boolean; blockAnchorPrefix?: string } = {}) {
   const result = await (await processor).render(markdown, { frontmatter });
   const rendered = insertFormulas(result.code, result.metadata.frontmatter.formulas as string[] | undefined);
   const marker = `<!--${readingBreak}-->`;

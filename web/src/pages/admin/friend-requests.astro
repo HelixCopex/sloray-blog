@@ -1,0 +1,104 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import PageHeader from '../../components/ui/PageHeader.astro';
+import Icon from '../../components/ui/Icon.astro';
+import { ApiRequestError, serverGet, serverWrite } from '../../lib/api';
+import { serverSession } from '../../lib/server-session';
+import type { components } from '../../lib/schema';
+
+const filters = [
+  { key: 'pending', label: '待审核', empty: '暂无待审核的友链申请。' },
+  { key: 'approved', label: '已收录', empty: '还没有通过审核的申请。' },
+  { key: 'rejected', label: '已拒绝', empty: '还没有被拒绝的申请。' },
+] as const;
+const filter = filters.find(f => f.key === Astro.url.searchParams.get('status')) ?? filters[0];
+const params = new URLSearchParams({ status: filter.key });
+const after = Astro.url.searchParams.get('after');
+if (after) params.set('after', after);
+const cookie = Astro.request.headers.get('cookie') ?? '';
+let list: components['schemas']['FriendRequestList'] | undefined;
+let csrf = '';
+let problem = '';
+Astro.response.headers.set('Cache-Control', 'no-store');
+if (!['GET', 'HEAD', 'POST'].includes(Astro.request.method)) return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD, POST' } });
+try {
+  const session = await serverSession(Astro);
+  if (!session.user) return Astro.redirect('/login');
+  if (session.user.role !== 'admin') return new Response('只有管理员可以审核友链。', { status: 403 });
+  csrf = session.csrf_token;
+  if (Astro.request.method === 'POST') {
+    const data = await Astro.request.formData();
+    const id = String(data.get('id'));
+    if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id)) throw new ApiRequestError(400, 'bad_request', '申请标识无效。');
+    const decision = data.get('decision');
+    if (decision !== 'approve' && decision !== 'reject') throw new ApiRequestError(400, 'bad_request', '请选择审核操作。');
+    const body = decision === 'reject' ? { decision } : {
+      decision, page_version: Number(data.get('version')), block_index: Number(data.get('group') ?? -1)
+    };
+    await serverWrite(Astro.locals.apiBase!, `/admin/friend-requests/${id}`, 'PUT', body,
+      { cookie, 'x-csrf-token': String(data.get('csrf_token') ?? '') });
+    params.set('result', decision);
+    return Astro.redirect(`/admin/friend-requests?${params}`, 303);
+  }
+} catch (error) {
+  Astro.response.status = error instanceof ApiRequestError ? error.status : 503;
+  problem = error instanceof ApiRequestError && error.status === 409
+    ? '页面、分组或申请已变更。请核对最新的待审列表后再操作。'
+    : error instanceof ApiRequestError ? error.message : '审核服务暂时不可用，请稍后重试。';
+}
+if (csrf) {
+  try { list = await serverGet(`/admin/friend-requests?${params}`, { headers: { cookie } }); }
+  catch (error) { Astro.response.status = error instanceof ApiRequestError ? error.status : 503; problem ||= '申请列表暂时不可用。'; }
+}
+const next = new URLSearchParams(params);
+if (list?.next_after) next.set('after', list.next_after);
+const result = Astro.url.searchParams.get('result');
+---
+<AdminLayout title="友链申请">
+  <a class="return" href="/admin/pages"><Icon name="folder" />页面管理</a>
+  <PageHeader title="友链申请" description="查看访客提交的网站，选择要收录的友链分组。" />
+  <nav class="filters" aria-label="筛选申请">
+    {filters.map(tab => <a href={`?status=${tab.key}`} aria-current={tab === filter ? 'page' : undefined}>{tab === filter && <Icon name="check" />}{tab.label}</a>)}
+  </nav>
+  {problem && <p role="alert" class="notice err">{problem}</p>}
+  {!problem && ['approve','reject'].includes(result ?? '') && <p role="status" class="notice ok">{result === 'approve' ? '已收录，友链已显示在所选分组。' : '已拒绝这条申请。'}</p>}
+  {list && (list.items.length ? <ul class="requests">
+    {list.items.map(item => <li>
+      <div class="request-title"><span class="site-icon"><Icon name="language" /></span><div>
+        <h2>{item.name}</h2><a href={item.url} target="_blank" rel="noopener noreferrer ugc">{item.url}<Icon name="arrow_outward" /></a>
+      </div></div>
+      {item.description && <p>{item.description}</p>}
+      {item.avatar_url && <p class="avatar-url">头像地址 · <a href={item.avatar_url} target="_blank" rel="noopener noreferrer ugc">{item.avatar_url}</a></p>}
+      <div class="origin"><a href={`/admin/pages/${item.page_id}`}>{item.page_title}</a><time datetime={item.created_at}>{new Date(item.created_at).toLocaleDateString('zh-CN', { timeZone:'Asia/Shanghai' })}</time></div>
+      {filter.key === 'pending' && <form method="post" action={`/admin/friend-requests?${params}`}>
+        <input type="hidden" name="id" value={item.id} /><input type="hidden" name="version" value={item.page_version} /><input type="hidden" name="csrf_token" value={csrf} />
+        {item.groups.length ? <label>收录到<select name="group">{item.groups.map(group => <option value={group.index}>{group.title}</option>)}</select></label> : <p class="hint">请在该页面保留申请入口和有余位的友链分组，再发布页面。</p>}
+        <div class="actions"><button class="filled" name="decision" value="approve" disabled={!item.groups.length}><Icon name="check" />收录</button>
+        <button class="outlined" name="decision" value="reject"><Icon name="close" />拒绝</button></div>
+      </form>}
+    </li>)}
+  </ul> : <div class="empty"><Icon name="groups" /><p>{filter.empty}</p></div>)}
+  {list?.next_after && <a class="button-link outlined" href={`?${next}`}>下一页</a>}
+</AdminLayout>
+<style>
+  .return, .filters, .filters a, .request-title, .actions, .origin { display: flex; align-items: center; gap: .5rem; }
+  .return { width: fit-content; min-height: 44px; }
+  .filters { flex-wrap: wrap; gap: .25rem; margin: 1.5rem 0; }
+  .filters a { padding: .65rem 1.1rem; min-height: 44px; border-radius: var(--shape-full); color: var(--on-surface); background: var(--surface-container); text-decoration: none; }
+  .filters a[aria-current] { color: var(--on-secondary-container); background: var(--secondary-container); font-weight: 650; }
+  .requests { list-style: none; margin: 1rem 0; padding: 0; display: grid; gap: .375rem; }
+  .requests li, .empty { overflow-wrap: anywhere; padding: clamp(1rem, 3vw, 1.75rem); border-radius: var(--shape-small); background: var(--surface-container); }
+  .requests li:first-child { border-start-start-radius: var(--shape-large); border-start-end-radius: var(--shape-large); }
+  .requests li:last-child { border-end-start-radius: var(--shape-large); border-end-end-radius: var(--shape-large); }
+  .site-icon, .empty > :global(svg) { color: var(--on-secondary-container); background: var(--secondary-container); }
+  .site-icon { border-radius: var(--shape-full); width: 3rem; height: 3rem; display: grid; place-items: center; flex: none; }
+  h2 { margin: 0; font-size: 1.25rem; }
+  .request-title a :global(svg) { width: 1rem; height: 1rem; }
+  .origin { flex-wrap: wrap; gap: 1rem; color: var(--on-surface-variant); }
+  .origin, .avatar-url { font-size: .875rem; }
+  form { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; margin: 1rem 0 0; }
+  form label { margin: 0; min-width: min(100%, 12rem); }
+  form select { margin-bottom: 0; }
+  .empty { border-radius: var(--shape-large); text-align: center; padding-block: 3rem; }
+  .empty > :global(svg) { border-radius: 1.25rem; padding: .75rem; width: 3.5rem; height: 3.5rem; }
+</style>

@@ -23,7 +23,7 @@ class ReadingToc extends HTMLElement {
   private cleanup?: () => void;
   connectedCallback() {
     this.cleanup?.();
-    const prose = this.closest('article')?.querySelector<HTMLElement>('.prose');
+    const prose = this.closest('article')?.querySelector<HTMLElement>('[data-page-blocks], .prose');
     if (!prose) return;
     const controller = new AbortController(), { signal } = controller;
     const details = this.querySelector<HTMLDetailsElement>('details')!;

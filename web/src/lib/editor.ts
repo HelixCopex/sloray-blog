@@ -11,6 +11,9 @@ const snapshot = (data: FormData) => JSON.stringify([...data].sort(([a], [b]) =>
 export function bindEditor() {
   const form = document.querySelector<HTMLFormElement>('#editor');
   if (!form || form.dataset.bound) return;
+  // On a client-side visit from the posts editor, the page composer must register its
+  // formdata projection before we capture the initial dirty-state snapshot.
+  if (form.dataset.kind === 'pages' && !form.hasAttribute('data-composer-bound')) return;
   form.dataset.bound = 'true';
   const kind = form.dataset.kind === 'pages' ? 'pages' : 'posts';
   const newEditor = form.dataset.id === 'new';
@@ -54,7 +57,7 @@ export function bindEditor() {
     let body: WritePost | WritePage;
     try {
       const date = value(data, 'published_at');
-      body = kind === 'pages' ? { ...common, show_in_nav: data.get('show_in_nav') === 'on', nav_order: Number(value(data, 'nav_order')), dock_icon: value(data, 'dock_icon') || 'article' } : {
+      body = kind === 'pages' ? { ...common, show_in_nav: data.get('show_in_nav') === 'on', nav_order: Number(value(data, 'nav_order')), dock_icon: value(data, 'dock_icon') || 'article', design: JSON.parse(String(data.get('design'))) } : {
         ...common,
         published_at: date === publishedValue ? publishedAt : date ? new Date(`${date}:00+08:00`).toISOString() : null,
         cover_media_id: value(data, 'cover_media_id') || null, lang: form.dataset.lang || 'zh',
@@ -93,17 +96,20 @@ export function bindEditor() {
       if (!noteSaved) savedFields.set('editor_note', result.editor_note ?? '');
       const licenseSaved = kind !== 'posts' || ('source_kind' in result && 'license_code' in result)
         || confirmLegacyAttribution(savedFields);
+      const designSaved = kind !== 'pages' || 'design' in result;
+      if (!designSaved) savedFields.delete('design');
       baseline = snapshot(savedFields);
       form.dispatchEvent(new Event('editor:saved'));
       if (!licenseSaved) notify('正文已保存，当前服务未确认来源与许可。设置已保留，请在服务更新后重新保存。', 'warning');
       if (!noteSaved) notify('正文已保存，当前服务未确认保存备注。备注仍在此编辑区。', 'warning');
-      if (noteSaved && licenseSaved) notify(unchanged ? `内容未变更，仍为版本 ${result.version}。` : `已保存（版本 ${result.version}）。`, 'success');
+      if (!designSaved) notify('当前服务未确认保存页面区块，编辑内容仍在，更新服务后可重新保存。', 'warning');
+      if (noteSaved && licenseSaved && designSaved) notify(unchanged ? `内容未变更，仍为版本 ${result.version}。` : `已保存（版本 ${result.version}）。`, 'success');
       if (prepared.unresolved) notify(`已保存正文；${prepared.unresolved} 张图片暂时无法读取尺寸。恢复图片连接后重新保存即可补全，或手动填写宽高。`, 'warning');
       if (missingMermaidSize) notify('已保存正文；部分 Mermaid 图表暂时无法写入占位尺寸。', 'warning');
       const link = document.querySelector<HTMLAnchorElement>('[data-public-link]');
       if (link) { link.href = `${kind === 'pages' ? '/' : '/posts/'}${encodeURIComponent(result.slug)}`; link.hidden = result.status !== 'published'; }
       syncDock();
-      if (newEditor && noteSaved && licenseSaved) await navigate(`/admin/${kind}/${result.id}`, { history: 'replace' });
+      if (newEditor && noteSaved && licenseSaved && designSaved) await navigate(`/admin/${kind}/${result.id}`, { history: 'replace' });
     } catch (error) {
       notify(error instanceof ApiRequestError && error.status === 409 ? `${label}版本已变化或地址已被占用。当前内容已保留，请更换地址或复制内容后重新加载。` : error instanceof Error ? error.message : '保存失败，请重试。', 'error');
     } finally { controls.forEach(control => { control.disabled = false; }); delete form.dataset.busy; syncDock(); }

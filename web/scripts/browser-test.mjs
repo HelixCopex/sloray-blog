@@ -1,6 +1,7 @@
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import { testThemes } from './theme-browser.mjs';
+import { testPageComposer } from './page-composer-browser.mjs';
 import { testExperience, testIdentity } from './experience-browser.mjs';
 import { testMotion } from './motion-browser.mjs';
 import { testDock } from './dock-browser.mjs';
@@ -325,6 +326,7 @@ try {
   await page.getByRole('button', {name:'删除页面',exact:true}).click();
   await page.waitForURL('**/admin/pages');
   check(await page.locator('.content-list').getByRole('link', {name:'浏览器自定义页面',exact:true}).count() === 0, 'deleted page remains in admin list');
+  await testPageComposer(page, origin, audit);
   await testThemes(page, context, origin, audit);
   await testMediaBatch(page, origin, audit);
   await testPostImageBackfill(page, origin);

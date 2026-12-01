@@ -114,6 +114,7 @@ const imagesUrl = await compile('markdown-images', {
   })),
 });
 const markdown = await import(await compile('render-markdown', {
+  "'./page-anchors'": JSON.stringify(await compile('page-anchors')),
   "'./markdown-math'": JSON.stringify(await compile('markdown-math', {
     "'katex'": JSON.stringify(import.meta.resolve('katex')),
   })),
@@ -127,6 +128,19 @@ const markdown = await import(await compile('render-markdown', {
   "'rehype-sanitize'": JSON.stringify(pathToFileURL(require.resolve('rehype-sanitize')).href),
 }));
 const upload = await import(await compile('media-upload', {"'./api'": JSON.stringify(apiUrl)}));
+
+test('composed page Markdown keeps body anchors and scopes repeated headings and footnotes per block', async () => {
+  const source = '# 一节\n\n[这里](#一节) 有脚注[^n]。\n\n[^n]: 说明。';
+  const body = await markdown.renderArticle(source);
+  const extra = await markdown.renderArticle(source, false, { blockAnchorPrefix: 'page:2:' });
+  assert.equal(body.headings[0].slug, '一节');
+  assert.equal(extra.headings[0].slug, 'page:2:一节');
+  const ids = [...extra.code.matchAll(/ id="([^"]+)"/g)].map(match => match[1]);
+  assert.ok(ids.every(id => id.startsWith('page:2:')));
+  for (const [, fragment] of extra.code.matchAll(/ href="#([^"]+)"/g)) {
+    assert.ok(ids.includes(decodeURIComponent(fragment)));
+  }
+});
 
 test('gallery markers in code stay literal and album attributes use sanitized text', async () => {
   const md = [
@@ -450,6 +464,15 @@ test('upload diagnostics omit signatures, credentials and raw unknown failures',
   assert.match(result.details, /https:\/\/objects.example/);
   assert.doesNotMatch(JSON.stringify(result), /SECRET|PRIVATE|secret-token|X-Amz-Signature=/);
 });
+test('page icon choices resolve to local symbols and the about preview uses its information icon', async () => {
+  const { pageIcons } = await import(await compile('dock-context'));
+  const sprite = await fs.readFile(new URL('../src/assets/material-icons.svg', import.meta.url), 'utf8');
+  const symbols = [...sprite.matchAll(/<symbol id="mi-([^"]+)"/g)].map(match => match[1]);
+  for (const [name] of pageIcons) assert.equal(symbols.filter(symbol => symbol === name).length, 1, name);
+  const preview = previewHtml(defaultTheme, '');
+  assert.match(preview, /aria-label="关于"[^>]*><span[^>]*><svg[^>]*><use href="#mi-info"/);
+});
+
 test('theme preview uses the chosen block order and escapes all HTML text', () => {
   const p = structuredClone(defaultTheme); p.layout.home_blocks = ['posts','hero','pages']; p.layout.hero_title = '<img src=x onerror=alert(1)>';
   const html = previewHtml(p, 'body{}');

@@ -15,7 +15,8 @@ const links = [
   { href: '/admin/comments', label: '评论', icon: 'comment' },
   ...(admin ? [{ href: '/admin/themes', label: '主题', icon: 'palette' }, { href: '/admin/users', label: '账号', icon: 'person' }, { href: '/admin/settings', label: '设置', icon: 'settings' }] : []),
 ];
-const active = links.find(link => current.startsWith(link.href));
+const tabPath = current === '/admin/friend-requests' ? '/admin/pages' : current;
+const active = links.find(link => tabPath.startsWith(link.href));
 ---
 <BaseLayout title={title}>
   <div slot="chrome" class="admin-chrome" data-current-tab={active?.href}>

@@ -1,0 +1,18 @@
+---
+import Icon from '../ui/Icon.astro';
+import RowActions from './RowActions.astro';
+import type { Page } from '../../lib/api';
+type Friend = Extract<Page['design']['blocks'][number], {kind: 'links'}>['items'][number];
+interface Props { friend?: Friend }
+const { friend } = Astro.props;
+---
+<fieldset class="friend-fields" data-row="friend">
+  <legend><Icon name="language" />站点</legend>
+  <div class="page-form-grid">
+    <label>站点名称<input data-field="name" required maxlength="80" value={friend?.name} /></label>
+    <label>站点网址<input data-field="url" type="url" required placeholder="https://" value={friend?.url} /></label>
+    <label class="span-grid">一句话介绍<input data-field="description" maxlength="300" value={friend?.description} /></label>
+    <label class="span-grid">头像网址（可选）<input data-field="avatar_url" type="url" placeholder="https://" value={friend?.avatar_url ?? ''} /></label>
+  </div>
+  <RowActions label="站点" />
+</fieldset>

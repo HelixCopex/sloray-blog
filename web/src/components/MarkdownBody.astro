@@ -4,10 +4,10 @@ import '../styles/code-lines.css';
 import '../styles/gallery.css';
 import '../styles/mermaid.css';
 import '../styles/source-copy.css';
-interface Props { html: string; preview?: boolean }
-const { html, preview } = Astro.props;
+interface Props { html: string; preview?: boolean; galleryFilter?: boolean }
+const { html, preview, galleryFilter = true } = Astro.props;
 ---
-{(preview || html.includes('data-gallery=""')) &&
+{galleryFilter && (preview || html.includes('data-gallery=""')) &&
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
     <filter id="gallery-photo-shadow" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
       <feGaussianBlur in="SourceGraphic" stdDeviation="3.5" />

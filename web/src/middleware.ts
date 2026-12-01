@@ -17,7 +17,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     }
     if (theme) {
       context.locals.mobileDock = theme.package.mobile_dock;
-      if (!context.url.pathname.startsWith('/admin/')) context.locals.theme = theme.package;
+      if (!context.url.pathname.startsWith('/admin/') || context.url.pathname === '/admin/pages/preview') context.locals.theme = theme.package;
     }
   }
   const response = await next();
