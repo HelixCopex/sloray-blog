@@ -8,7 +8,7 @@
 ), pairs AS (
     SELECT a.id AS anchor, neighbor.tag_id AS id, count(*) AS shared
     FROM anchors a JOIN public_post_tags pt ON pt.tag_id = a.id
-    JOIN post_tags neighbor ON neighbor.post_id = pt.post_id AND neighbor.tag_id <> pt.tag_id
+    JOIN public_post_tags neighbor ON neighbor.post_id = pt.post_id AND neighbor.tag_id <> pt.tag_id
     GROUP BY a.id, neighbor.tag_id
 ), article_matches AS (
     SELECT pt.tag_id AS id, count(*) AS articles

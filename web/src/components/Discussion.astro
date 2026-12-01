@@ -1,4 +1,5 @@
 ---
+import { readArtifacts, renderKey, manifestRead } from '../lib/artifact-reader';
 import { serverGet } from '../lib/api';
 import type { components } from '../lib/schema';
 import CommentBody from './CommentBody.astro';
@@ -14,7 +15,18 @@ if (cursor) params.set('cursor', cursor);
 const focus = Astro.url.searchParams.get('focus');
 if (focus && !cursor) params.set('focus', focus);
 let comments: components['schemas']['CommentPage'] | undefined;
-try { comments = await serverGet(`/posts/${encodeURIComponent(slug)}/comments?${params}`); } catch { /* Keep the article readable. */ }
+const html = new Map<string, string>();
+try {
+  comments = await serverGet<components['schemas']['CommentPage']>(`/posts/${encodeURIComponent(slug)}/comments?${params}`, manifestRead);
+  const keys = comments.items.flatMap(comment => renderKey(comment) ?? []);
+  const artifacts = await readArtifacts(keys);
+  for (const [key, artifact] of artifacts) {
+    const parts = artifact.blocks[0]?.parts;
+    if (artifact.kind !== 'comment' || !parts || !parts.every(part => typeof part === 'string')) throw new Error('评论成品不可用');
+    html.set(key, parts.join(''));
+  }
+  comments.items = comments.items.filter(comment => { const key = renderKey(comment); return !key || html.has(key); });
+} catch { comments = undefined; }
 const next = new URLSearchParams();
 if (thread) next.set('thread', thread);
 if (comments?.next_cursor) next.set('comments', comments.next_cursor);
@@ -30,7 +42,7 @@ if (comments?.next_cursor) next.set('comments', comments.next_cursor);
       <p class="comment-meta"><CommentAuthor comment={c} /> <time datetime={c.created_at}>{new Date(c.created_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' })}</time></p>
       {c.quotes.map(q => <blockquote class="quote-card">{q.target_id ?
         <a href={`?thread=${q.thread_id}&focus=${q.target_id}#comment-${q.target_id}`}>{q.author_name}：{q.excerpt}</a> : '引用的评论已不可见'}</blockquote>)}
-      <CommentBody comment={c} />
+      <CommentBody comment={c} html={html.get(renderKey(c) ?? '')} />
       <footer><button type="button" class="text" data-quote={c.id}><Icon name="format_quote" />引用</button>
         {!thread && <a class="button-link text" href={`?thread=${c.thread_id}#discussion`}>只看此串</a>}</footer>
     </article>)}</> : <p>评论暂时不可用。</p>}

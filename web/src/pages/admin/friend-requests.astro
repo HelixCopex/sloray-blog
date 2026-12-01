@@ -35,9 +35,11 @@ try {
     const body = decision === 'reject' ? { decision } : {
       decision, page_version: Number(data.get('version')), block_index: Number(data.get('group') ?? -1)
     };
+    let generating = false;
     await serverWrite(Astro.locals.apiBase!, `/admin/friend-requests/${id}`, 'PUT', body,
-      { cookie, 'x-csrf-token': String(data.get('csrf_token') ?? '') });
-    params.set('result', decision);
+      { cookie, 'x-csrf-token': String(data.get('csrf_token') ?? '') },
+      response => { generating = response.headers.get('x-sloray-render-state') === 'pending'; });
+    params.set('result', generating ? 'generating' : decision);
     return Astro.redirect(`/admin/friend-requests?${params}`, 303);
   }
 } catch (error) {
@@ -61,6 +63,7 @@ const result = Astro.url.searchParams.get('result');
     {filters.map(tab => <a href={`?status=${tab.key}`} aria-current={tab === filter ? 'page' : undefined}>{tab === filter && <Icon name="check" />}{tab.label}</a>)}
   </nav>
   {problem && <p role="alert" class="notice err">{problem}</p>}
+  {!problem && result === 'generating' && <p role="status" class="notice ok">已收录，页面生成后会自动显示友链。</p>}
   {!problem && ['approve','reject'].includes(result ?? '') && <p role="status" class="notice ok">{result === 'approve' ? '已收录，友链已显示在所选分组。' : '已拒绝这条申请。'}</p>}
   {list && (list.items.length ? <ul class="requests">
     {list.items.map(item => <li>

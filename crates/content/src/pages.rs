@@ -105,7 +105,12 @@ pub async fn list(
         })
         .transpose()?;
     let limit = limit.clamp(1, 50) as usize;
-    let mut items: Vec<PageSummary> = query::all(db, &format!("SELECT {SUMMARY} FROM pages WHERE deleted_at IS NULL AND (NOT $1 OR status='published') AND ($2::int IS NULL OR (nav_order,id)>($2,$3::uuid)) ORDER BY nav_order,id LIMIT $4"), vec![public.into(),cursor.as_ref().map(|c|c.order).into(),cursor.as_ref().map(|c|c.id).into(),((limit+1) as i64).into()]).await?;
+    let table = if public {
+        "render_public_pages"
+    } else {
+        "pages"
+    };
+    let mut items: Vec<PageSummary> = query::all(db, &format!("SELECT {SUMMARY} FROM {table} WHERE deleted_at IS NULL AND (NOT $1 OR status='published') AND ($2::int IS NULL OR (nav_order,id)>($2,$3::uuid)) ORDER BY nav_order,id LIMIT $4"), vec![public.into(),cursor.as_ref().map(|c|c.order).into(),cursor.as_ref().map(|c|c.id).into(),((limit+1) as i64).into()]).await?;
     let next_cursor = if items.len() > limit {
         items.truncate(limit);
         let last = items.last().ok_or(Error::NotFound)?;
@@ -137,7 +142,7 @@ pub async fn by_slug(db: &DatabaseConnection, slug: &str) -> Result<Page> {
     query::one(
         db,
         &format!(
-            "SELECT {DETAIL},NULL::text AS editor_note FROM pages WHERE slug=$1 AND status='published' AND deleted_at IS NULL"
+            "SELECT {DETAIL},render_key,NULL::text AS editor_note FROM render_public_pages WHERE slug=$1 AND status='published' AND deleted_at IS NULL"
         ),
         vec![slug.to_owned().into()],
     )
@@ -149,7 +154,7 @@ pub async fn get(db: &DatabaseConnection, actor: Actor, id: Uuid) -> Result<Page
     administrator(actor)?;
     query::one(
         db,
-        &format!("SELECT {DETAIL},editor_note FROM pages WHERE id=$1 AND deleted_at IS NULL"),
+        &format!("SELECT {DETAIL},NULL::uuid AS render_key,editor_note FROM pages WHERE id=$1 AND deleted_at IS NULL"),
         vec![id.into()],
     )
     .await?
@@ -207,12 +212,12 @@ pub async fn save(
     let sql = if let Some(id) = id {
         values.push(id.into());
         format!(
-            "UPDATE pages SET slug=$1,title=$2,summary=$3,body_md=$4,status=$5,show_in_nav=$6,nav_order=$7,dock_icon=$8,editor_note=COALESCE($9,editor_note),design=$10,display_dock_icon=$11,version=version+1,updated_at=now() WHERE id=$12 RETURNING {DETAIL},editor_note"
+            "UPDATE pages SET slug=$1,title=$2,summary=$3,body_md=$4,status=$5,show_in_nav=$6,nav_order=$7,dock_icon=$8,editor_note=COALESCE($9,editor_note),design=$10,display_dock_icon=$11,version=version+1,updated_at=now() WHERE id=$12 RETURNING {DETAIL},NULL::uuid AS render_key,editor_note"
         )
     } else {
         values.push(Uuid::now_v7().into());
         format!(
-            "INSERT INTO pages(slug,title,summary,body_md,status,show_in_nav,nav_order,dock_icon,editor_note,design,display_dock_icon,id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING {DETAIL},editor_note"
+            "INSERT INTO pages(slug,title,summary,body_md,status,show_in_nav,nav_order,dock_icon,editor_note,design,display_dock_icon,id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING {DETAIL},NULL::uuid AS render_key,editor_note"
         )
     };
     let page: Page = query::one(&txn, &sql, values)
@@ -227,7 +232,7 @@ async fn locked<C: ConnectionTrait>(db: &C, id: Uuid, version: Option<i32>) -> R
     let page: Page = query::one(
         db,
         &format!(
-            "SELECT {DETAIL},editor_note FROM pages WHERE id=$1 AND deleted_at IS NULL FOR UPDATE"
+            "SELECT {DETAIL},NULL::uuid AS render_key,editor_note FROM pages WHERE id=$1 AND deleted_at IS NULL FOR UPDATE"
         ),
         vec![id.into()],
     )
@@ -279,7 +284,7 @@ pub(crate) async fn append_friend<C: ConnectionTrait>(
 pub async fn revisions(db: &DatabaseConnection, actor: Actor, id: Uuid) -> Result<PageRevisions> {
     get(db, actor, id).await?;
     let items = query::all(db, &format!(
-        "SELECT {DETAIL},editor_note FROM page_revisions r CROSS JOIN LATERAL jsonb_populate_record(NULL::pages,r.snapshot) AS p WHERE r.page_id=$1 ORDER BY r.saved_version DESC"
+        "SELECT {DETAIL},NULL::uuid AS render_key,editor_note FROM page_revisions r CROSS JOIN LATERAL jsonb_populate_record(NULL::pages,r.snapshot) AS p WHERE r.page_id=$1 ORDER BY r.saved_version DESC"
     ), vec![id.into()]).await?;
     Ok(PageRevisions { items })
 }

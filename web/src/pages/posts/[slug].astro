@@ -7,7 +7,7 @@ import ArticleLicense from '../../components/ArticleLicense.astro';
 import PostDate from '../../components/ui/PostDate.astro';
 import ArticleLightbox from '../../components/ArticleLightbox.astro';
 import { serverGet, ApiRequestError, type Post } from '../../lib/api';
-import { renderArticle } from '../../lib/render-markdown';
+import { currentBlocks, manifestRead, renderKey } from '../../lib/artifact-reader';
 import { getPostLicense, getSourceKind } from '../../lib/post-license';
 import type { components } from '../../lib/schema';
 let cover: components['schemas']['Media'] | undefined;
@@ -19,11 +19,14 @@ let post: Post | undefined;
 let content = '';
 let headings: { depth: number; slug: string; text: string }[] = [];
 try {
-  post = await serverGet<Post>(`/posts/${encodeURIComponent(Astro.params.slug ?? '')}`);
+  post = await serverGet<Post>(`/posts/${encodeURIComponent(Astro.params.slug ?? '')}`, manifestRead);
   // Custom themes can use direct-child selectors on Markdown elements.
-  ({ code: content, headings } = await renderArticle(post.body_md, !Astro.locals.theme?.css?.trim(), {
-    deferLargeImages: true, prioritizeLeadPhoto: !post.cover_media_id,
-  }));
+  const key = renderKey(post);
+  const grouped = !Astro.locals.theme?.css?.trim();
+  const rendered = key ? (await currentBlocks(key, 'post', grouped)).get(0)
+    : await (await import('../../lib/render-markdown')).renderArticle(post.body_md, grouped, { deferLargeImages: true, prioritizeLeadPhoto: !post.cover_media_id });
+  if (!rendered) throw new Error('正文暂时不可用');
+  ({ code: content, headings } = rendered);
   Astro.response.headers.set('Cache-Control', 'public, no-cache');
 } catch (error) {
   post = undefined;

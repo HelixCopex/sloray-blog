@@ -29,9 +29,11 @@ with App() as app:
     app.sql(f'CREATE DATABASE "{name}" TEMPLATE template0 ENCODING \'UTF8\'',app.base)
     try:
         subprocess.check_call(['pg_restore','--exit-on-error','--no-owner','--no-privileges','--dbname',url,str(dump)],stdout=subprocess.DEVNULL)
-        for table in ['users','sessions','posts','post_revisions','tags','tag_links','post_tags','comments','comment_quotes','comment_readers','comment_oauth_flows','comment_challenges','comment_tickets','comment_moderation_policy','media','post_view_daily','post_stats','likes','outbox','request_limits','privacy_secrets','search_settings','media_uploads','media_upload_manifests','pages','page_revisions','friend_requests','themes','theme_settings','site_account','site_identity','seaql_migrations']:
+        tables = app.sql("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename").splitlines()
+        assert tables == app.sql("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename", url).splitlines()
+        for table in tables:
             sql=f'SELECT coalesce(jsonb_agg(row_to_json(t) ORDER BY row_to_json(t)::text)::text,\'[]\') FROM "{table}" t'
             assert app.sql(sql)==app.sql(sql,url),table
-        print('PASS 0600 逻辑备份、SHA-256 校验、空库完整恢复，32 张表内容与迁移记录逐表一致')
+        print(f'PASS 0600 逻辑备份、SHA-256 校验、空库完整恢复，{len(tables)} 张表内容与迁移记录逐表一致')
     finally:
         app.sql(f'DROP DATABASE "{name}" WITH (FORCE)',app.base)

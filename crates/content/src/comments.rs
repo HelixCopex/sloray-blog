@@ -3,8 +3,13 @@ use crate::{Actor, Error, Result, activity_dto::*, pagination, query};
 use sea_orm::{DatabaseConnection, DatabaseTransaction, FromQueryResult};
 use uuid::Uuid;
 
-const PUBLIC_POST_ID: &str = "SELECT id FROM posts WHERE slug=$1 AND status='published'
-    AND published_at<=now() AND deleted_at IS NULL";
+const PUBLIC_POST_ID: &str = "SELECT id FROM render_public_posts WHERE slug=$1";
+
+enum CommentList {
+    Timeline,
+    Thread,
+    Review,
+}
 
 const FIELDS: &str = "c.id,c.post_id,NULL::uuid AS parent_id,c.thread_id,
     c.site_role,coalesce(CASE WHEN c.site_role IS NOT NULL THEN c.guest_name END,u.display_name,c.guest_name,'访客') AS author_name,c.body_md,c.body_format,
@@ -36,10 +41,15 @@ pub async fn list(
             return Err(Error::Validation("定位评论需要指定讨论串".into()));
         }
         let n = vals.len() + 1;
-        filter.push_str(&format!(" AND (c.created_at,c.id)>=(SELECT t.created_at,t.id FROM comments t WHERE t.id=${n} AND t.post_id=$1 AND t.thread_id=$2 AND t.status='approved')"));
+        filter.push_str(&format!(" AND (c.created_at,c.id)>=(SELECT t.created_at,t.id FROM render_public_comments t WHERE t.id=${n} AND t.post_id=$1 AND t.thread_id=$2 AND t.status='approved')"));
         vals.push(focus.into());
     }
-    page(db, &scope, cursor, limit, &filter, vals, thread.is_some()).await
+    let mode = if thread.is_some() {
+        CommentList::Thread
+    } else {
+        CommentList::Timeline
+    };
+    page(db, &scope, cursor, limit, &filter, vals, mode).await
 }
 
 pub async fn queue(
@@ -63,7 +73,7 @@ pub async fn queue(
             actor.admin.into(),
             actor.id.into(),
         ],
-        false,
+        CommentList::Review,
     )
     .await?;
     let mut context = std::collections::BTreeMap::new();
@@ -90,7 +100,7 @@ async fn page(
     limit: u32,
     filter: &str,
     mut values: Vec<sea_orm::Value>,
-    ascending: bool,
+    mode: CommentList,
 ) -> Result<CommentPage> {
     let cursor = pagination::decode(cursor, scope)?;
     let limit = limit.clamp(1, 50) as usize;
@@ -100,13 +110,17 @@ async fn page(
         cursor.as_ref().map(|c| c.id).into(),
         ((limit + 1) as i64).into(),
     ]);
-    let (op, order) = if ascending {
+    let (op, order) = if matches!(mode, CommentList::Thread) {
         (">", "ASC")
     } else {
         ("<", "DESC")
     };
+    let (source, key) = match mode {
+        CommentList::Review => ("comments", "NULL::uuid"),
+        _ => ("render_public_comments", "c.render_key"),
+    };
     let query = format!(
-        "SELECT {FIELDS} FROM comments c JOIN posts p ON p.id=c.post_id
+        "SELECT {FIELDS},{key} AS render_key FROM {source} c JOIN posts p ON p.id=c.post_id
          LEFT JOIN users u ON u.id=c.user_id
          LEFT JOIN site_account a ON a.user_id=c.user_id AND c.site_role IS NOT NULL WHERE {filter}
          AND (${n}::timestamptz IS NULL OR (c.created_at,c.id) {op} (${n},${}::uuid))
@@ -132,7 +146,7 @@ async fn page(
             "SELECT q.comment_id,t.id AS target_id,t.thread_id,
                     coalesce(CASE WHEN t.site_role IS NOT NULL THEN t.guest_name END,u.display_name,t.guest_name) AS author_name,left(t.body_md,100) AS excerpt
              FROM comment_quotes q
-             LEFT JOIN comments t ON q.target_id=t.id AND t.status='approved'
+             LEFT JOIN render_public_comments t ON q.target_id=t.id
              LEFT JOIN users u ON u.id=t.user_id
              WHERE q.comment_id=ANY($1) ORDER BY q.position",
             vec![ids.into()],
@@ -196,7 +210,8 @@ pub async fn create(
     };
     let post = query::one::<Id, _>(
         txn,
-        &format!("{PUBLIC_POST_ID} FOR SHARE"),
+        "SELECT live.id FROM posts live JOIN render_public_posts public ON public.id=live.id
+         WHERE public.slug=$1 AND live.status='published' AND live.deleted_at IS NULL FOR SHARE OF live",
         vec![slug.to_owned().into()],
     )
     .await?
@@ -220,8 +235,8 @@ pub async fn create(
     } else {
         query::all(
             txn,
-            "SELECT id,thread_id FROM comments WHERE post_id=$1 AND status='approved'
-             AND id=ANY($2) ORDER BY id FOR SHARE",
+            "SELECT c.id,c.thread_id FROM comments c JOIN render_public_comments v ON v.id=c.id
+             WHERE c.post_id=$1 AND c.status='approved' AND c.id=ANY($2) ORDER BY c.id FOR SHARE OF c",
             vec![post.id.into(), quotes.clone().into()],
         )
         .await?
@@ -241,8 +256,8 @@ pub async fn create(
     if thread != id && !targets.iter().any(|t| t.thread_id == thread) {
         let member = query::one::<Id, _>(
             txn,
-            "SELECT id FROM comments WHERE post_id=$1 AND thread_id=$2 AND status='approved'
-             LIMIT 1 FOR SHARE",
+            "SELECT c.id FROM comments c JOIN render_public_comments v ON v.id=c.id
+             WHERE c.post_id=$1 AND c.thread_id=$2 AND c.status='approved' LIMIT 1 FOR SHARE OF c",
             vec![post.id.into(), thread.into()],
         )
         .await?;

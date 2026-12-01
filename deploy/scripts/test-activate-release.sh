@@ -28,6 +28,13 @@ SH
 chmod +x "$BIN/systemctl"
 export PATH="$BIN:$PATH"
 export SYSTEMCTL_LOG="$WORK/systemctl.log"
+export SLORAY_ENV_FILE="$WORK/api.env"
+cat > "$BIN/systemd-run" <<'SH'
+#!/usr/bin/env bash
+printf 'systemd-run %s\n' "$*" >> "$SYSTEMCTL_LOG"
+if [[ "${*: -2}" == 'render disable' ]]; then exit "${LEGACY_RC:-0}"; fi
+SH
+chmod +x "$BIN/systemd-run"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ACTIVATE="$SCRIPT_DIR/activate-release.sh"
@@ -53,6 +60,9 @@ make_release() {
   printf '#!/bin/sh\nexit 0\n' > "$d/bin/sloray"
   chmod +x "$d/bin/sloray"
   printf 'export {};\n' > "$d/web/dist/server/entry.mjs"
+  printf 'export {};\n' > "$d/web/dist/server/render-worker.mjs"
+  printf '%064d\n' 1 > "$d/web/dist/server/render-worker.version"
+  printf '1\n' > "$d/web/dist/server/render-reader.format"
   # 单元现在是**模板**（.service.in），由 activate-release.sh 渲染。
   printf '[Unit]\nDescription=fake\nExecStart=@SLORAY_BIN@ serve\nReadWritePaths=@SLORAY_SHARED@\n' \
     > "$d/deploy/systemd/sloray@.service.in"
@@ -60,6 +70,7 @@ make_release() {
     > "$d/deploy/systemd/sloray-web.service.in"
   cp "$SCRIPT_DIR/../systemd/sloray-worker.service.in" "$d/deploy/systemd/"
   cp "$SCRIPT_DIR/../systemd/sloray-worker.timer.in" "$d/deploy/systemd/"
+  cp "$SCRIPT_DIR/../systemd/sloray-render.service.in" "$d/deploy/systemd/"
   printf '#!/bin/sh\nexit %s\n' "$rc" > "$d/deploy/scripts/rollout.sh"
   chmod +x "$d/deploy/scripts/rollout.sh"
   printf '%s\n' "$ver" > "$d/VERSION"
@@ -87,6 +98,7 @@ check "systemd 单元已渲染安装" "yes" "$([[ -f "$UNIT_DIR/sloray@.service"
 check "占位符已全部替换"        "yes" "$(grep -q '@SLORAY_BIN@\|@SLORAY_SHARED@' "$UNIT_DIR/sloray@.service" 2>/dev/null && echo no || echo yes)"
 check "单元指向稳定 current 二进制" "yes" "$(grep -q "$ROOT/current/bin/sloray" "$UNIT_DIR/sloray@.service" 2>/dev/null && echo yes || echo no)"
 check "Web 单元也渲染了"        "yes" "$(grep -q '@WEB_ENTRY@' "$UNIT_DIR/sloray-web.service" 2>/dev/null && echo no || echo yes)"
+check "独立渲染服务使用同一发布的成品入口" yes "$(grep -Fq "render-worker --entry $ROOT/current/web/dist/server/render-worker.mjs" "$UNIT_DIR/sloray-render.service" && echo yes || echo no)"
 check "调用了 systemctl"   "yes"            "$([[ -s "$SYSTEMCTL_LOG" ]] && echo yes || echo no)"
 
 echo
@@ -177,6 +189,19 @@ mkdir -p "$release5/web/dist/client/vendor/fcaptcha"
 cp "$recovery/deploy/scripts/rollout.sh" "$release5/deploy/scripts/rollout.sh"
 run_activate "$release5" > "$WORK/out5.log" 2>&1
 check "新评论协议上线后重新接受评论" no "$(test -f "$ROOT/.comment-cutover" && echo yes || echo no)"
+
+echo "== 8) 旧读端回滚先核查数据库中的公开快照 =="
+touch "$SLORAY_ENV_FILE"
+rm "$ROOT/current/web/dist/server/render-reader.format"
+bad="$(make_release incompatible 1)"
+if LEGACY_RC=1 run_activate "$bad" > "$WORK/incompatible.log" 2>&1; then FAILED=1; fi
+check "存在尚未公开的改稿时不回滚到原文读端" "$ROOT/releases/incompatible" "$(readlink -f "$ROOT/current")"
+check "旧读端切换调用可见性检查" yes "$(grep -q 'render disable' "$SYSTEMCTL_LOG" && echo yes || echo no)"
+# Recreate the old deployment as the previous release and allow a drained cutover.
+ln -sfn "$ROOT/releases/v5" "$ROOT/current"
+drained="$(make_release drained 1)"
+if run_activate "$drained" > "$WORK/drained.log" 2>&1; then FAILED=1; fi
+check "全部源与公开成品一致时恢复旧版本" "$ROOT/releases/v5" "$(readlink -f "$ROOT/current")"
 
 echo
 if (( FAILED )); then

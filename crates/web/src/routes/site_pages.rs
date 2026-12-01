@@ -4,6 +4,7 @@ use axum::{
     Json, Router,
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
     routing::{get, post},
 };
 use serde::Deserialize;
@@ -49,8 +50,22 @@ pub async fn list(
 pub async fn public_page(
     State(state): State<AppState>,
     Path(slug): Path<String>,
-) -> Result<Json<Page>> {
-    Ok(Json(pages::by_slug(&state.db().await?, &slug).await?))
+    headers: HeaderMap,
+) -> Result<Response> {
+    let mut page = pages::by_slug(&state.db().await?, &slug).await?;
+    if page.render_key.is_some() && super::rendering::wants_manifest(&headers) {
+        page.body_md.clear();
+        for block in &mut page.design.blocks {
+            if let PageBlock::Markdown { text } = block {
+                text.clear();
+            }
+        }
+    }
+    Ok((
+        [(axum::http::header::VARY, super::rendering::MANIFEST_HEADER)],
+        Json(page),
+    )
+        .into_response())
 }
 
 #[utoipa::path(operation_id="pages_admin_list", get, path="/api/v1/admin/pages", params(("cursor"=Option<String>,Query),("limit"=Option<u32>,Query)), responses((status=200,body=PageList)))]
@@ -86,12 +101,13 @@ pub async fn create(
     State(state): State<AppState>,
     headers: HeaderMap,
     Json(input): Json<WritePage>,
-) -> Result<(StatusCode, Json<Page>)> {
+) -> Result<Response> {
     let actor = super::content::actor(&state, &headers, true).await?;
-    Ok((
-        StatusCode::CREATED,
-        Json(pages::save(&state.db().await?, actor, None, input).await?),
-    ))
+    let db = state.db().await?;
+    let saved = pages::save(&db, actor, None, input).await?;
+    let state =
+        super::rendering::after_save(&state, &db, "page", saved.id, Some(saved.version)).await;
+    Ok(state.response(StatusCode::CREATED, Json(saved)))
 }
 
 #[utoipa::path(operation_id="pages_update", put, path="/api/v1/admin/pages/{id}", params(("id"=Uuid,Path)), request_body=WritePage, responses((status=200,body=Page)))]
@@ -100,11 +116,13 @@ pub async fn update(
     headers: HeaderMap,
     Path(id): Path<Uuid>,
     Json(input): Json<WritePage>,
-) -> Result<Json<Page>> {
+) -> Result<Response> {
     let actor = super::content::actor(&state, &headers, true).await?;
-    Ok(Json(
-        pages::save(&state.db().await?, actor, Some(id), input).await?,
-    ))
+    let db = state.db().await?;
+    let saved = pages::save(&db, actor, Some(id), input).await?;
+    let state =
+        super::rendering::after_save(&state, &db, "page", saved.id, Some(saved.version)).await;
+    Ok(state.response(StatusCode::OK, Json(saved)))
 }
 
 #[utoipa::path(operation_id="pages_delete", delete, path="/api/v1/admin/pages/{id}", params(("id"=Uuid,Path)), request_body=DeletePost, responses((status=204)))]

@@ -52,4 +52,10 @@ fi
 
 # ---- 交给共享的安装逻辑 ----
 # 这里**不能**用 exec：exec 会替换掉当前进程，trap 里的临时目录清理就不会执行了。
+# 在交给旧包内的安装脚本前，用当前发布核对它是否能安全接管公开内容。
+if [[ -f "$ROOT/current/deploy/scripts/render-compat.sh" && ! -f "$SRC/web/dist/server/render-reader.format" ]]; then
+  # shellcheck source=deploy/scripts/render-compat.sh
+  source "$ROOT/current/deploy/scripts/render-compat.sh"
+  check_render_reader "$ROOT/current" "$SRC" || die "旧读端无法安全接管当前公开内容"
+fi
 "${SRC}/deploy/scripts/activate-release.sh" "$SRC"

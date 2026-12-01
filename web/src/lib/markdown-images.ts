@@ -1,7 +1,8 @@
+import type { MediaSlot } from './artifact-types';
 import { exceeds4k, gradientThumbnail, thumbnailSource } from './image-thumbnails';
 import { mediaPlaceholder, mediaReference, parsePhotoAttributes, photoAttributeKeys, storedPhotoFields, type PhotoAttributes } from './photo-markdown';
 import { type Gallery, type MarkdownFile as File, type MarkdownNode as Node } from './markdown-gallery';
-import { photoFigure, photoGallery, resolveMedia, sourceSet } from './markdown-photo-frames';
+import { inlineMedia, photoFigure, photoGallery, resolveMedia } from './markdown-photo-frames';
 
 /** Image attributes belong to body_md and travel with articles, pages and revisions. */
 export interface ImageDimensions { width: number; height: number }
@@ -86,13 +87,26 @@ export function imageFrames() {
     const galleries = file.data.astro?.frontmatter?.galleries as Map<number, Gallery> | undefined;
     const defer = file.data.astro?.frontmatter?.deferLargeImages;
     const editor = file.data.astro?.frontmatter?.editorPreview;
-    const media = await resolveMedia(tree, attributes);
+    const slots = file.data.astro?.frontmatter?.artifactSlots as MediaSlot[] | undefined;
+    // Workers emit references after sanitization. Only the reading request resolves current media.
+    const media = slots ? new Map() : await resolveMedia(tree, attributes);
+    function capture(node: Node, image: ContentImage, layout: MediaSlot['layout'], gallery?: Gallery, eager = false): Node {
+      const alt = String(node.properties?.alt ?? '');
+      const slot: MediaSlot = { kind: 'media', id: image.mediaId!, layout, alt,
+        title: typeof node.properties?.title === 'string' ? node.properties.title : undefined,
+        photo: image.photo, placeholder: image.placeholder, eager,
+        gallery: gallery && { count: gallery.photos.length, place: gallery.place } };
+      const slotIndex = slots!.push(slot) - 1;
+      return { type: 'element', tagName: 'sloray-media-slot', properties: { dataIndex: slotIndex },
+        children: [{ type: 'text', value: alt }] };
+    }
     const leading = file.data.astro?.frontmatter?.prioritizeLeadPhoto && tree.children?.find(node => node.type === 'element');
     function figure(node: Node, metadata: ContentImage, gallery?: Gallery, eager = false) {
       const src = node.properties?.src;
       if (typeof src === 'string' && !metadata.mediaId) allowed.set(metadata.start, src);
+      if (slots && metadata.mediaId) return capture(node, metadata, 'figure', gallery, eager);
       return photoFigure(node, metadata, metadata.mediaId ? media.get(metadata.mediaId) : undefined, {
-        gallery, eager, editor: !!editor, defer: !!defer,
+        gallery: gallery && { count: gallery.photos.length, place: gallery.place }, eager, editor: !!editor, defer: !!defer,
       });
     }
     function visit(parent: Node) {
@@ -119,18 +133,8 @@ export function imageFrames() {
           const offset = node.position?.start.offset;
           const metadata = offset === undefined ? undefined : attributes.get(offset);
           if (metadata?.mediaId && node.properties.src === mediaPlaceholder) {
-            const resolved = media.get(metadata.mediaId);
-            const variant = resolved?.variants.at(-1);
-            if (!resolved || !variant) {
-              parent.children![index] = { type: 'text', value: String(node.properties.alt || '照片不可用') };
-              return;
-            }
-            const details = resolved.detail_variants;
-            Object.assign(node.properties, {
-              src: variant.url, width: resolved.width, height: resolved.height, srcSet: sourceSet(resolved.variants),
-              sizes: 'auto, (min-width: 52rem) 704px, calc(100vw - 3rem)',
-              ...(details?.length ? { dataFullImageSrc: details.at(-1)?.url, dataFullImageSrcset: sourceSet(details) } : {}),
-            });
+            parent.children![index] = slots ? capture(node, metadata, 'inline') : inlineMedia(node, metadata, media.get(metadata.mediaId));
+            return;
           }
           if (offset !== undefined) allowed.set(offset, node.properties.src);
           const width = Number(node.properties.width), height = Number(node.properties.height);

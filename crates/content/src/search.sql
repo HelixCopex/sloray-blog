@@ -13,13 +13,13 @@
     SELECT p.id, p.published_at, 'post'::text AS kind, p.search_vector @@ q.exact AS exact_match,
            ts_rank_cd(p.search_vector, CASE WHEN p.search_vector @@ q.exact THEN q.exact ELSE q.candidates END) AS text_rank,
            0::real AS tag_rank
-    FROM posts p, q
+    FROM render_public_posts p, q
     WHERE p.status = 'published' AND p.deleted_at IS NULL AND p.published_at <= now()
       AND p.search_vector @@ q.candidates
     UNION ALL
     SELECT p.id, p.updated_at, 'page', p.search_vector @@ q.exact,
            ts_rank_cd(p.search_vector, CASE WHEN p.search_vector @@ q.exact THEN q.exact ELSE q.candidates END), 0
-    FROM pages p, q
+    FROM render_public_pages p, q
     WHERE p.status = 'published' AND p.deleted_at IS NULL AND p.search_vector @@ q.candidates
     UNION ALL
     SELECT post_id, published_at, 'post', exact_tag OR literal_title,
@@ -46,8 +46,8 @@ SELECT batch.*, coalesce(posts.slug, pages.slug) AS slug, coalesce(posts.title, 
     CASE WHEN length(source.text) >= snippet.start_at + 180 THEN '…' END
 ) AS excerpt
 FROM batch
-LEFT JOIN posts ON batch.kind = 'post' AND posts.id = batch.id
-LEFT JOIN pages ON batch.kind = 'page' AND pages.id = batch.id
+LEFT JOIN render_public_posts posts ON batch.kind = 'post' AND posts.id = batch.id
+LEFT JOIN render_public_pages pages ON batch.kind = 'page' AND pages.id = batch.id
 CROSS JOIN LATERAL (SELECT coalesce(posts.body_md, sloray_page_text(pages.body_md,pages.design), '') AS text, coalesce(posts.summary, pages.summary) AS summary) body
 CROSS JOIN LATERAL (
     SELECT min(nullif(strpos(lower(body.summary), term), 0)) AS summary_at,

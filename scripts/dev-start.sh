@@ -52,6 +52,11 @@ chmod 0700 "$LOG_DIR"
 cd "$REPO"
 dev_log INFO "正在同步前端锁定依赖"
 pnpm --dir "$REPO/web" install --frozen-lockfile >&2 || die "同步前端依赖失败" "$?"
+dev_log INFO "正在构建与生产一致的 Markdown 渲染入口"
+# Keep the developer's deployable dist untouched. Prefix the fixed generated
+# directory with a distinct parent when an isolated smoke test needs a cold build.
+RENDER_DIST="${SLORAY_DEV_CACHE_DIR:-$REPO/.dev-cache}/dev-render-dist"
+pnpm --dir "$REPO/web" run build --outDir "$RENDER_DIST" >&2 || die "构建 Markdown 渲染入口失败" "$?"
 dev_log INFO "正在构建 Rust 开发二进制"
 cargo build --locked --bin sloray >&2 || die "构建 Rust 开发二进制失败" "$?"
 # 与 cargo 的标准自定义构建目录保持一致。
@@ -133,6 +138,7 @@ while :; do
         unset 'PIDS[i]' 'NAMES[i]'
         dev_log INFO "数据库迁移完成"
         start worker "$BINARY" worker
+        start render-worker "$BINARY" render-worker --entry "$RENDER_DIST/server/render-worker.mjs"
         dev_log INFO "worker 已持续运行，负责媒体派生、定时发布及 outbox"
         continue
       fi

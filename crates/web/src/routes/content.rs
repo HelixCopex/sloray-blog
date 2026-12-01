@@ -103,7 +103,10 @@ pub async fn get_post(
     Path(slug): Path<String>,
     headers: HeaderMap,
 ) -> Result<Response> {
-    let post = posts::by_slug(&state.db().await?, &slug).await?;
+    let mut post = posts::by_slug(&state.db().await?, &slug).await?;
+    if post.render_key.is_some() && super::rendering::wants_manifest(&headers) {
+        post.body_md.clear();
+    }
     let representation = serde_json::to_string(&post).map_err(|e| AppError::Internal(e.into()))?;
     let etag = format!(
         "\"{}\"",
@@ -125,6 +128,12 @@ pub async fn get_post(
         header::ETAG,
         etag.parse()
             .map_err(|e| AppError::Internal(anyhow::anyhow!("etag: {e}")))?,
+    );
+    response.headers_mut().append(
+        header::VARY,
+        super::rendering::MANIFEST_HEADER
+            .parse()
+            .expect("static header"),
     );
     // 必须重验证，撤回或删除不会残留已缓存的正文；共享缓存仅在 purge 实现后启用。
     response.headers_mut().insert(
@@ -186,12 +195,13 @@ pub async fn create_post(
     State(state): State<AppState>,
     headers: HeaderMap,
     Json(input): Json<WritePost>,
-) -> Result<(StatusCode, Json<Post>)> {
+) -> Result<Response> {
     let actor = actor(&state, &headers, true).await?;
-    Ok((
-        StatusCode::CREATED,
-        Json(posts::save(&state.db().await?, actor, None, input).await?),
-    ))
+    let db = state.db().await?;
+    let saved = posts::save(&db, actor, None, input).await?;
+    let state =
+        super::rendering::after_save(&state, &db, "post", saved.id, Some(saved.version)).await;
+    Ok(state.response(StatusCode::CREATED, Json(saved)))
 }
 
 #[utoipa::path(operation_id="content_update_post", put, path="/api/v1/admin/posts/{id}", params(("id"=Uuid,Path)), request_body=WritePost, responses((status=200,body=Post), (status=409), (status=401), (status=403), (status=422)))]
@@ -200,11 +210,13 @@ pub async fn update_post(
     Path(id): Path<Uuid>,
     headers: HeaderMap,
     Json(input): Json<WritePost>,
-) -> Result<Json<Post>> {
+) -> Result<Response> {
     let actor = actor(&state, &headers, true).await?;
-    Ok(Json(
-        posts::save(&state.db().await?, actor, Some(id), input).await?,
-    ))
+    let db = state.db().await?;
+    let saved = posts::save(&db, actor, Some(id), input).await?;
+    let state =
+        super::rendering::after_save(&state, &db, "post", saved.id, Some(saved.version)).await;
+    Ok(state.response(StatusCode::OK, Json(saved)))
 }
 
 #[utoipa::path(operation_id="content_delete_post", delete, path="/api/v1/admin/posts/{id}", params(("id"=Uuid,Path)), request_body=DeletePost, responses((status=204), (status=409), (status=401), (status=403)))]

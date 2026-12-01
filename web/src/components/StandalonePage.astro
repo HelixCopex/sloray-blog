@@ -6,19 +6,18 @@ import Icon from './ui/Icon.astro';
 import FriendGroup from './FriendGroup.astro';
 import FriendApplication from './FriendApplication.astro';
 import { pageEmbedDocument } from '../lib/page-embed';
-import { renderArticle } from '../lib/render-markdown';
 import type { Page } from '../lib/api';
 import type { TocHeading } from '../lib/toc-tree';
 import '../styles/standalone-page.css';
 
-interface Props { page: Pick<Page, 'title' | 'slug' | 'summary' | 'body_md' | 'design' | 'dock_icon'>; preview?: boolean }
-const { page, preview = false } = Astro.props;
+interface Props { page: Pick<Page, 'title' | 'slug' | 'summary' | 'body_md' | 'design' | 'dock_icon'>; preview?: boolean; renderedBlocks?: Map<number, { code: string; headings: TocHeading[] }> }
+const { page, preview = false, renderedBlocks } = Astro.props;
 const design = page.design ?? { width: 'reading', header: 'plain', blocks: [{ kind: 'body' }] };
 const blocks = await Promise.all(design.blocks.map(async (block, index) => {
   const anchor = `page:${index + 1}`;
   if (block.kind === 'body' || block.kind === 'markdown') {
     const text = block.kind === 'body' ? page.body_md : block.text;
-    const markdown = text.trim() ? await renderArticle(text, false, {
+    const markdown = renderedBlocks ? renderedBlocks.get(index) : text.trim() ? await (await import('../lib/render-markdown')).renderArticle(text, false, {
       blockAnchorPrefix: block.kind === 'body' ? undefined : anchor + ':',
     }) : undefined;
     return { block, anchor, markdown, headings: markdown?.headings ?? [] };

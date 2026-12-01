@@ -1,7 +1,7 @@
 use crate::routes::friend_requests;
 use crate::routes::{
-    activity, captcha, comment_auth, content, media, search, session, settings, site, site_pages,
-    tag_links, themes, users,
+    activity, captcha, comment_auth, content, media, rendering, search, session, settings, site,
+    site_pages, tag_links, themes, users,
 };
 use utoipa::OpenApi;
 
@@ -14,6 +14,7 @@ use utoipa::OpenApi;
     )),
     paths(
         content::list_posts,
+        rendering::read,
         friend_requests::submit,
         friend_requests::queue,
         friend_requests::review,
@@ -112,6 +113,7 @@ pub fn document() -> utoipa::openapi::OpenApi {
             }
             if ["post", "put", "delete", "patch"].contains(&method.as_str())
                 && !path.starts_with("/api/v1/comment-captcha/")
+                && path != "/api/v1/render-artifacts/read"
             {
                 let parameters = operation
                     .as_object_mut()
@@ -121,6 +123,45 @@ pub fn document() -> utoipa::openapi::OpenApi {
                     .as_array_mut()
                     .expect("parameters");
                 parameters.push(serde_json::json!({"in":"header","name":"X-CSRF-Token","required":true,"schema":{"type":"string"},"description":"从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie"}));
+            }
+            if method == "get"
+                && matches!(
+                    path.as_str(),
+                    "/api/v1/posts/{slug}"
+                        | "/api/v1/pages/{slug}"
+                        | "/api/v1/posts/{slug}/comments"
+                )
+            {
+                let parameters = operation
+                    .as_object_mut()
+                    .expect("operation")
+                    .entry("parameters")
+                    .or_insert_with(|| serde_json::json!([]));
+                parameters.as_array_mut().expect("parameters").push(serde_json::json!({
+                    "in":"header", "name":"X-Sloray-Render-Manifest", "required":false,
+                    "schema":{"type":"string","enum":["1"]},
+                    "description":"已生成的正文返回 render_key 和空原文，仅供按成品读取的客户端使用"
+                }));
+            }
+            if matches!(method.as_str(), "post" | "put")
+                && matches!(
+                    path.as_str(),
+                    "/api/v1/admin/posts"
+                        | "/api/v1/admin/posts/{id}"
+                        | "/api/v1/admin/pages"
+                        | "/api/v1/admin/pages/{id}"
+                        | "/api/v1/posts/{slug}/comments"
+                        | "/api/v1/admin/comments/{id}"
+                )
+            {
+                for (code, response) in operation["responses"].as_object_mut().expect("responses") {
+                    if code.starts_with('2') {
+                        response["headers"]["X-Sloray-Render-State"] = serde_json::json!({
+                            "schema":{"type":"string","enum":["pending","ready"]},
+                            "description":"原文已保存。pending 表示成品生成中。待审核的评论可不返回此头。"
+                        });
+                    }
+                }
             }
             for status in [
                 "400", "401", "403", "404", "409", "413", "415", "422", "429", "500", "503",

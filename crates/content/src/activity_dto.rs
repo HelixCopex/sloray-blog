@@ -6,6 +6,8 @@ use uuid::Uuid;
 
 #[derive(Debug, Serialize, ToSchema, FromQueryResult)]
 pub struct Comment {
+    /// Immutable fragment for the currently public version, once rendering is activated.
+    pub render_key: Option<Uuid>,
     pub id: Uuid,
     pub post_id: Uuid,
     /// Legacy response field. Flat discussions always return null.

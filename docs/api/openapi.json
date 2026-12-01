@@ -1069,7 +1069,19 @@
         },
         "responses": {
           "204": {
-            "description": ""
+            "description": "",
+            "headers": {
+              "X-Sloray-Render-State": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "ready"
+                  ]
+                },
+                "description": "原文已保存。pending 表示成品生成中。待审核的评论可不返回此头。"
+              }
+            }
           },
           "400": {
             "description": "统一错误信封",
@@ -3027,6 +3039,18 @@
         "responses": {
           "201": {
             "description": "",
+            "headers": {
+              "X-Sloray-Render-State": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "ready"
+                  ]
+                },
+                "description": "原文已保存。pending 表示成品生成中。待审核的评论可不返回此头。"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -3492,6 +3516,18 @@
         "responses": {
           "200": {
             "description": "",
+            "headers": {
+              "X-Sloray-Render-State": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "ready"
+                  ]
+                },
+                "description": "原文已保存。pending 表示成品生成中。待审核的评论可不返回此头。"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4103,6 +4139,18 @@
         "responses": {
           "201": {
             "description": "",
+            "headers": {
+              "X-Sloray-Render-State": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "ready"
+                  ]
+                },
+                "description": "原文已保存。pending 表示成品生成中。待审核的评论可不返回此头。"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -4412,6 +4460,18 @@
         "responses": {
           "200": {
             "description": "",
+            "headers": {
+              "X-Sloray-Render-State": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "ready"
+                  ]
+                },
+                "description": "原文已保存。pending 表示成品生成中。待审核的评论可不返回此头。"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -8367,6 +8427,18 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Sloray-Render-Manifest",
+            "in": "header",
+            "description": "已生成的正文返回 render_key 和空原文，仅供按成品读取的客户端使用",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
           }
         ],
         "responses": {
@@ -9395,6 +9467,18 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Sloray-Render-Manifest",
+            "in": "header",
+            "description": "已生成的正文返回 render_key 和空原文，仅供按成品读取的客户端使用",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
           }
         ],
         "responses": {
@@ -9574,6 +9658,18 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "X-Sloray-Render-Manifest",
+            "in": "header",
+            "description": "已生成的正文返回 render_key 和空原文，仅供按成品读取的客户端使用",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
           }
         ],
         "responses": {
@@ -9737,6 +9833,18 @@
         "responses": {
           "201": {
             "description": "",
+            "headers": {
+              "X-Sloray-Render-State": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "ready"
+                  ]
+                },
+                "description": "原文已保存。pending 表示成品生成中。待审核的评论可不返回此头。"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -9746,7 +9854,159 @@
             }
           },
           "202": {
-            "description": ""
+            "description": "",
+            "headers": {
+              "X-Sloray-Render-State": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "ready"
+                  ]
+                },
+                "description": "原文已保存。pending 表示成品生成中。待审核的评论可不返回此头。"
+              }
+            }
+          },
+          "400": {
+            "description": "统一错误信封",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "统一错误信封",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "统一错误信封",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "统一错误信封",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "统一错误信封",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "统一错误信封",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "统一错误信封",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "统一错误信封",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "统一错误信封",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "统一错误信封",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "统一错误信封",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/render-artifacts/read": {
+      "post": {
+        "tags": [
+          "rendering"
+        ],
+        "operationId": "render_read_artifacts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadArtifacts"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactBatch"
+                }
+              }
+            }
           },
           "400": {
             "description": "统一错误信封",
@@ -10905,6 +11165,24 @@
           }
         }
       },
+      "ArtifactBatch": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "object",
+            "description": "Withdrawn, unknown, and superseded keys are omitted.",
+            "additionalProperties": {
+              "type": "object"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "AvatarChoice": {
         "type": "object",
         "required": [
@@ -11053,6 +11331,14 @@
             "items": {
               "$ref": "#/components/schemas/CommentQuote"
             }
+          },
+          "render_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Immutable fragment for the currently public version, once rendering is activated."
           },
           "site_role": {
             "type": [
@@ -11620,6 +11906,14 @@
             "type": "integer",
             "format": "int32"
           },
+          "render_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Immutable rendered body selected by the public visibility snapshot."
+          },
           "show_in_nav": {
             "type": "boolean"
           },
@@ -12016,6 +12310,14 @@
             ],
             "format": "date-time"
           },
+          "render_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Immutable rendered body selected by the public visibility snapshot."
+          },
           "slug": {
             "type": "string"
           },
@@ -12300,6 +12602,22 @@
           "thread_id": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "ReadArtifacts": {
+        "type": "object",
+        "required": [
+          "keys"
+        ],
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Immutable render keys returned by a current public article, page or comment."
           }
         }
       },

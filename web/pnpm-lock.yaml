@@ -40,6 +40,9 @@ importers:
       exifr:
         specifier: 7.1.3
         version: 7.1.3
+      hast-util-to-html:
+        specifier: 9.0.5
+        version: 9.0.5
       katex:
         specifier: 'catalog:'
         version: 0.19.1

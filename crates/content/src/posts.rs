@@ -104,7 +104,7 @@ pub async fn list(
         return Err(Error::Validation("游标与标签筛选不匹配".into()));
     }
     let sql = format!(
-        "SELECT {SUMMARY} FROM posts p JOIN users u ON u.id=p.author_id LEFT JOIN post_stats s ON s.post_id=p.id WHERE {PUBLIC} AND ($1::uuid IS NULL OR EXISTS(SELECT 1 FROM post_tags pt WHERE pt.post_id=p.id AND pt.tag_id=$1)) AND ($2::timestamptz IS NULL OR (p.published_at,p.id) < ($2,$3::uuid)) ORDER BY p.published_at DESC,p.id DESC LIMIT $4"
+        "SELECT {SUMMARY} FROM render_public_posts p JOIN users u ON u.id=p.author_id LEFT JOIN post_stats s ON s.post_id=p.id WHERE {PUBLIC} AND ($1::uuid IS NULL OR EXISTS(SELECT 1 FROM public_post_tags pt WHERE pt.post_id=p.id AND pt.tag_id=$1)) AND ($2::timestamptz IS NULL OR (p.published_at,p.id) < ($2,$3::uuid)) ORDER BY p.published_at DESC,p.id DESC LIMIT $4"
     );
     let mut items: Vec<PostSummary> = query::all(
         db,
@@ -135,13 +135,26 @@ pub async fn list(
 }
 
 pub async fn by_slug(db: &DatabaseConnection, slug: &str) -> Result<Post> {
+    // Read the body and its tag identities in one MVCC snapshot during a generation switch.
+    #[derive(sea_orm::FromQueryResult)]
+    struct PublicPost {
+        #[sea_orm(nested(prefix = ""))]
+        post: Post,
+        tag_data: serde_json::Value,
+    }
     let sql = format!(
-        "SELECT {DETAIL},NULL::text AS editor_note FROM posts p JOIN users u ON u.id=p.author_id WHERE p.slug=$1 AND {PUBLIC}"
+        "SELECT {DETAIL},p.render_key,NULL::text AS editor_note,
+            coalesce((SELECT jsonb_agg(jsonb_build_object('id',t.id,'slug',coalesce(t.link_slug,t.slug),'name',t.name)
+                      ORDER BY coalesce(t.link_slug,t.slug)) FROM public_post_tags pt
+                      JOIN tags t ON t.id=pt.tag_id WHERE pt.post_id=p.id),'[]'::jsonb) AS tag_data
+         FROM render_public_posts p JOIN users u ON u.id=p.author_id WHERE p.slug=$1"
     );
-    let mut post = query::one::<Post, _>(db, &sql, vec![slug.to_owned().into()])
+    let row = query::one::<PublicPost, _>(db, &sql, vec![slug.to_owned().into()])
         .await?
         .ok_or(Error::NotFound)?;
-    post.tags = post_tags(db, post.id).await?;
+    let mut post = row.post;
+    post.tags = serde_json::from_value(row.tag_data)
+        .map_err(|err| Error::Database(sea_orm::DbErr::Json(err.to_string())))?;
     Ok(post)
 }
 
@@ -157,7 +170,7 @@ async fn owned_with_lock<C: ConnectionTrait>(
 ) -> Result<Post> {
     let lock = if lock { " FOR UPDATE OF p" } else { "" };
     let sql = format!(
-        "SELECT {DETAIL},p.editor_note FROM posts p JOIN users u ON u.id=p.author_id WHERE p.id=$1 AND p.deleted_at IS NULL{lock}"
+        "SELECT {DETAIL},NULL::uuid AS render_key,p.editor_note FROM posts p JOIN users u ON u.id=p.author_id WHERE p.id=$1 AND p.deleted_at IS NULL{lock}"
     );
     let mut post = query::one::<Post, _>(db, &sql, vec![id.into()])
         .await?

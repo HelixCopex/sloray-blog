@@ -2,8 +2,8 @@
 import { commentMarkdown } from '../lib/comment-markdown';
 import '../styles/code-lines.css';
 import type { components } from '../lib/schema';
-const { comment } = Astro.props as {comment: components['schemas']['Comment']};
+const { comment, html } = Astro.props as {comment: components['schemas']['Comment']; html?: string};
 ---
 {comment.body_format === 'markdown_v1'
-  ? <div class="comment-markdown" set:html={commentMarkdown(comment.body_md)} />
-  : <p class="comment-body">{comment.body_md}</p>}
+  ? <div class="comment-markdown" set:html={html ?? commentMarkdown(comment.body_md)} />
+  : html !== undefined ? <p class="comment-body" set:html={html} /> : <p class="comment-body">{comment.body_md}</p>}

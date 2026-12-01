@@ -7,6 +7,7 @@ pub mod health;
 pub mod media;
 pub mod pages;
 mod protection;
+pub mod rendering;
 pub mod search;
 pub mod session;
 pub mod settings;
@@ -47,6 +48,7 @@ use crate::{AppError, state::AppState};
 pub fn build(state: AppState) -> Router {
     Router::new()
         .merge(content::router())
+        .merge(rendering::router())
         .merge(friend_requests::router())
         .merge(tag_links::router())
         .merge(site_pages::router())

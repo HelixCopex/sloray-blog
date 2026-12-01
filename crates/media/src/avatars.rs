@@ -43,10 +43,9 @@ pub async fn public<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<Option<Vec<u
     let avatar = query::one::<Avatar, _>(
         db,
         "SELECT CASE WHEN a.avatar_source <> 'auto' THEN a.avatar_webp ELSE c.avatar_bytes END AS avatar_bytes
-         FROM comments c JOIN posts p ON p.id=c.post_id
+         FROM render_public_comments c
          LEFT JOIN site_account a ON c.user_id=a.user_id AND c.site_role IS NOT NULL
-         WHERE c.id=$1 AND c.status='approved'
-         AND p.status='published' AND p.published_at<=now() AND p.deleted_at IS NULL",
+         WHERE c.id=$1",
         vec![id.into()],
     )
     .await?;

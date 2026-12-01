@@ -154,6 +154,8 @@ jobs:
         run: |
           python3 scripts/smoke-migrations.py
           python3 scripts/smoke-content.py
+          python3 scripts/smoke-render.py
+          python3 scripts/smoke-render-worker.py
           python3 scripts/smoke-tag-links.py
           python3 scripts/smoke-revisions.py
           python3 scripts/smoke-pages.py
@@ -229,6 +231,9 @@ jobs:
         env:
           SLORAY_PUBLIC_SITE_URL: ""
         run: pnpm run build
+
+      - name: 生产 SSR 与持久化渲染器回归
+        run: pnpm run test:render
 
   governance:
     name: 治理门禁（行数上限 / 依赖许可证）

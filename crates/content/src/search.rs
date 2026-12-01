@@ -1,6 +1,9 @@
 use crate::{Error, Result, query, search_index};
 use chrono::{DateTime, Utc};
-use sea_orm::{DatabaseConnection, FromQueryResult};
+use sea_orm::{
+    AccessMode, DatabaseConnection, DatabaseTransaction, FromQueryResult, IsolationLevel,
+    TransactionTrait,
+};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -155,7 +158,23 @@ impl SearchIndex for PostgresSearch<'_> {
             })
             .transpose()?;
         let limit = limit.clamp(1, 50) as usize;
-        let config = search_index::settings(self.db).await?;
+        // Ranking, snippets and related tags use one published generation throughout a search.
+        let txn = self
+            .db
+            .begin_with_config(
+                Some(IsolationLevel::RepeatableRead),
+                Some(AccessMode::ReadOnly),
+            )
+            .await?;
+        #[derive(FromQueryResult)]
+        struct PublicSettings {
+            #[sea_orm(nested(prefix = ""))]
+            index: search_index::Settings,
+            rendered: bool,
+        }
+        let PublicSettings { index: config, rendered } = query::one(&txn,
+            "SELECT s.engine,s.config,c.active_version IS NOT NULL AS rendered FROM search_settings s CROSS JOIN render_control c",
+            vec![]).await?.ok_or(Error::NotFound)?;
         if cursor
             .as_ref()
             .is_some_and(|c| c.engine != config.engine || c.config != config.config)
@@ -173,14 +192,19 @@ impl SearchIndex for PostgresSearch<'_> {
                 .any(|word| word.starts_with('-') || word.eq_ignore_ascii_case("OR"));
         let input = SearchInput {
             config: &config.config,
+            tables: if rendered {
+                PUBLISHED_TABLES
+            } else {
+                SOURCE_TABLES
+            },
             text: &text,
             tag_prefix: simple_query.then_some(q),
             terms: highlight_terms(q),
         };
         let mut relaxed = cursor.as_ref().is_some_and(|c| c.relaxed);
-        let mut items = fetch(self.db, &input, relaxed, cursor.as_ref(), limit).await?;
+        let mut items = fetch(&txn, &input, relaxed, cursor.as_ref(), limit).await?;
         if cursor.is_none() && items.len() < limit && simple_query && !q.contains('-') {
-            let loose = fetch(self.db, &input, true, None, limit).await?;
+            let loose = fetch(&txn, &input, true, None, limit).await?;
             if loose.len() > items.len() {
                 items = loose;
                 relaxed = true;
@@ -214,8 +238,8 @@ impl SearchIndex for PostgresSearch<'_> {
                 .map(|hit| hit.id)
                 .collect::<Vec<_>>();
             query::all(
-                self.db,
-                RELATED_TAGS_SQL,
+                &txn,
+                &format!("WITH {} {RELATED_TAGS_SQL}", input.tables),
                 vec![
                     input.tag_prefix.map(str::to_owned).into(),
                     serde_json::json!(posts).into(),
@@ -225,6 +249,7 @@ impl SearchIndex for PostgresSearch<'_> {
         } else {
             vec![]
         };
+        txn.commit().await?;
         Ok(SearchPage {
             related_tags,
             items,
@@ -235,26 +260,37 @@ impl SearchIndex for PostgresSearch<'_> {
     }
 }
 
+// The snapshot has already fixed the mode. Give PostgreSQL only the applicable relations
+// so it can use the original GIN and tag indexes without planning two complete searches.
+const SOURCE_TABLES: &str = "render_public_posts AS NOT MATERIALIZED (SELECT * FROM posts),
+    render_public_pages AS NOT MATERIALIZED (SELECT * FROM pages),
+    public_post_tags AS NOT MATERIALIZED (SELECT * FROM render_source_tags),";
+const PUBLISHED_TABLES: &str =
+    "render_public_posts AS NOT MATERIALIZED (SELECT * FROM render_published_posts),
+    render_public_pages AS NOT MATERIALIZED (SELECT * FROM render_published_pages),
+    public_post_tags AS NOT MATERIALIZED (SELECT * FROM render_published_tags),";
+
 const SEARCH_SQL: &str = concat!(
-    "WITH input(prefix) AS (SELECT lower($11::text)), ",
+    "input(prefix) AS (SELECT lower($11::text)), ",
     include_str!("tag_matches.sql"),
     include_str!("search.sql")
 );
 const RELATED_TAGS_SQL: &str = concat!(
-    "WITH input(prefix) AS (SELECT lower($1::text)), ",
+    "input(prefix) AS (SELECT lower($1::text)), ",
     include_str!("tag_matches.sql"),
     include_str!("related_tags.sql")
 );
 
 struct SearchInput<'a> {
     config: &'a str,
+    tables: &'static str,
     text: &'a str,
     tag_prefix: Option<&'a str>,
     terms: Vec<String>,
 }
 
 async fn fetch(
-    db: &DatabaseConnection,
+    db: &DatabaseTransaction,
     input: &SearchInput<'_>,
     relaxed: bool,
     cursor: Option<&Cursor>,
@@ -262,7 +298,7 @@ async fn fetch(
 ) -> Result<Vec<SearchHit>> {
     query::all(
         db,
-        SEARCH_SQL,
+        &format!("WITH {} {SEARCH_SQL}", input.tables),
         vec![
             input.config.to_owned().into(),
             input.text.to_owned().into(),

@@ -28,6 +28,21 @@ pub const WORKER_UNIT_TEMPLATE: &str =
     include_str!("../../../deploy/systemd/sloray-worker.service.in");
 pub const WORKER_TIMER_TEMPLATE: &str =
     include_str!("../../../deploy/systemd/sloray-worker.timer.in");
+const RENDER_UNIT_TEMPLATE: &str = include_str!("../../../deploy/systemd/sloray-render.service.in");
+
+pub fn render_markdown_unit(bin: &Path, shared: &Path, web_entry: &Path) -> String {
+    RENDER_UNIT_TEMPLATE
+        .replace("@SLORAY_BIN@", &bin.display().to_string())
+        .replace("@SLORAY_SHARED@", &shared.display().to_string())
+        .replace(
+            "@WEB_WORKDIR@",
+            &web_entry
+                .parent()
+                .unwrap_or(Path::new("/"))
+                .display()
+                .to_string(),
+        )
+}
 
 pub fn render_worker_unit(bin: &Path, shared: &Path) -> String {
     WORKER_UNIT_TEMPLATE
@@ -86,10 +101,12 @@ pub fn write_units(
     api_unit: &str,
     web_unit: &str,
     worker_unit: &str,
+    render_unit: &str,
 ) -> anyhow::Result<Vec<PathBuf>> {
     assert_fully_rendered(api_unit)?;
     assert_fully_rendered(web_unit)?;
     assert_fully_rendered(worker_unit)?;
+    assert_fully_rendered(render_unit)?;
 
     std::fs::create_dir_all(dir)
         .map_err(|e| anyhow::anyhow!("创建 {} 失败：{e}", dir.display()))?;
@@ -99,6 +116,7 @@ pub fn write_units(
         ("sloray@.service", api_unit),
         ("sloray-web.service", web_unit),
         ("sloray-worker.service", worker_unit),
+        ("sloray-render.service", render_unit),
         ("sloray-worker.timer", WORKER_TIMER_TEMPLATE),
     ] {
         let path = dir.join(name);

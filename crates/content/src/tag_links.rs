@@ -7,8 +7,7 @@ use uuid::Uuid;
 
 pub(super) const TAG: &str = "t.id, t.name, COALESCE(t.link_slug,t.slug) AS slug";
 pub(super) const PUBLIC_TAG: &str = "EXISTS (
-    SELECT 1 FROM post_tags pt JOIN posts p ON p.id=pt.post_id
-    WHERE pt.tag_id=t.id AND p.status='published' AND p.deleted_at IS NULL AND p.published_at<=now()
+    SELECT 1 FROM public_post_tags pt WHERE pt.tag_id=t.id
 )";
 
 #[derive(Debug, Deserialize, ToSchema)]

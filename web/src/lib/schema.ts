@@ -798,6 +798,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/render-artifacts/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["render_read_artifacts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/search": {
         parameters: {
             query?: never;
@@ -938,6 +954,12 @@ export interface components {
             /** Format: uuid */
             next_after?: string | null;
         };
+        ArtifactBatch: {
+            /** @description Withdrawn, unknown, and superseded keys are omitted. */
+            items: {
+                [key: string]: Record<string, never>;
+            };
+        };
         AvatarChoice: {
             identifier: string;
             source: components["schemas"]["AvatarSource"];
@@ -983,6 +1005,11 @@ export interface components {
             /** Format: uuid */
             post_id: string;
             quotes: components["schemas"]["CommentQuote"][];
+            /**
+             * Format: uuid
+             * @description Immutable fragment for the currently public version, once rendering is activated.
+             */
+            render_key?: string | null;
             /** @description Local account role at submission. Historical and reader comments have no site role. */
             site_role?: string | null;
             status: string;
@@ -1127,6 +1154,11 @@ export interface components {
             id: string;
             /** Format: int32 */
             nav_order: number;
+            /**
+             * Format: uuid
+             * @description Immutable rendered body selected by the public visibility snapshot.
+             */
+            render_key?: string | null;
             show_in_nav: boolean;
             slug: string;
             status: string;
@@ -1228,6 +1260,11 @@ export interface components {
             license_version?: string | null;
             /** Format: date-time */
             published_at?: string | null;
+            /**
+             * Format: uuid
+             * @description Immutable rendered body selected by the public visibility snapshot.
+             */
+            render_key?: string | null;
             slug: string;
             source_author?: string | null;
             /** @description original, reprint or translation. */
@@ -1310,6 +1347,10 @@ export interface components {
             id: string;
             /** Format: uuid */
             thread_id: string;
+        };
+        ReadArtifacts: {
+            /** @description Immutable render keys returned by a current public article, page or comment. */
+            keys: string[];
         };
         RegisterInput: {
             /** Format: uuid */
@@ -2601,6 +2642,8 @@ export interface operations {
         responses: {
             204: {
                 headers: {
+                    /** @description 原文已保存。pending 表示成品生成中。待审核的评论可不返回此头。 */
+                    "X-Sloray-Render-State"?: "pending" | "ready";
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -4190,6 +4233,8 @@ export interface operations {
         responses: {
             201: {
                 headers: {
+                    /** @description 原文已保存。pending 表示成品生成中。待审核的评论可不返回此头。 */
+                    "X-Sloray-Render-State"?: "pending" | "ready";
                     [name: string]: unknown;
                 };
                 content: {
@@ -4562,6 +4607,8 @@ export interface operations {
         responses: {
             200: {
                 headers: {
+                    /** @description 原文已保存。pending 表示成品生成中。待审核的评论可不返回此头。 */
+                    "X-Sloray-Render-State"?: "pending" | "ready";
                     [name: string]: unknown;
                 };
                 content: {
@@ -5053,6 +5100,8 @@ export interface operations {
         responses: {
             201: {
                 headers: {
+                    /** @description 原文已保存。pending 表示成品生成中。待审核的评论可不返回此头。 */
+                    "X-Sloray-Render-State"?: "pending" | "ready";
                     [name: string]: unknown;
                 };
                 content: {
@@ -5300,6 +5349,8 @@ export interface operations {
         responses: {
             200: {
                 headers: {
+                    /** @description 原文已保存。pending 表示成品生成中。待审核的评论可不返回此头。 */
+                    "X-Sloray-Render-State"?: "pending" | "ready";
                     [name: string]: unknown;
                 };
                 content: {
@@ -8576,7 +8627,10 @@ export interface operations {
     pages_public_page: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 已生成的正文返回 render_key 和空原文，仅供按成品读取的客户端使用 */
+                "X-Sloray-Render-Manifest"?: "1";
+            };
             path: {
                 slug: string;
             };
@@ -9427,7 +9481,10 @@ export interface operations {
     content_get_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 已生成的正文返回 render_key 和空原文，仅供按成品读取的客户端使用 */
+                "X-Sloray-Render-Manifest"?: "1";
+            };
             path: {
                 slug: string;
             };
@@ -9558,7 +9615,10 @@ export interface operations {
                 cursor?: string;
                 limit?: number;
             };
-            header?: never;
+            header?: {
+                /** @description 已生成的正文返回 render_key 和空原文，仅供按成品读取的客户端使用 */
+                "X-Sloray-Render-Manifest"?: "1";
+            };
             path: {
                 slug: string;
             };
@@ -9695,6 +9755,8 @@ export interface operations {
         responses: {
             201: {
                 headers: {
+                    /** @description 原文已保存。pending 表示成品生成中。待审核的评论可不返回此头。 */
+                    "X-Sloray-Render-State"?: "pending" | "ready";
                     [name: string]: unknown;
                 };
                 content: {
@@ -9703,9 +9765,133 @@ export interface operations {
             };
             202: {
                 headers: {
+                    /** @description 原文已保存。pending 表示成品生成中。待审核的评论可不返回此头。 */
+                    "X-Sloray-Render-State"?: "pending" | "ready";
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description 统一错误信封 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 统一错误信封 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 统一错误信封 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 统一错误信封 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 统一错误信封 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 统一错误信封 */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 统一错误信封 */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 统一错误信封 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 统一错误信封 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 统一错误信封 */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 统一错误信封 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    render_read_artifacts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadArtifacts"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactBatch"];
+                };
             };
             /** @description 统一错误信封 */
             400: {

@@ -89,8 +89,8 @@ class ActionDialogs extends HTMLElement {
         if (published === 'verification-required') return;
         composer.reset();
         baseline = composer.snapshot();
-        notify(published ? '评论已发布。' : '评论已提交，审核通过后显示。', 'success');
-        if (published) {
+        notify(published === 'generating' ? '评论已提交，正文生成后即可查看。' : published ? '评论已发布。' : '评论已提交，审核通过后显示。', 'success');
+        if (published && published !== 'generating') {
           submitting = false;
           const url = new URL(location.href);
           url.searchParams.delete('comments');

@@ -20,6 +20,30 @@ pub(crate) struct Cli {
 
 #[derive(Subcommand)]
 pub(crate) enum Command {
+    /// 领取持久化渲染任务，串行驱动独立 Node 子进程。
+    RenderWorker {
+        /// 处理当前可领取的任务后退出。
+        #[arg(long)]
+        once: bool,
+        #[arg(
+            long,
+            env = "SLORAY_RENDER_ENTRY",
+            default_value_os_t = crate::render::default_entry()
+        )]
+        entry: PathBuf,
+    },
+    /// 准备、核查和切换 Markdown 公共成品。
+    Render {
+        #[command(subcommand)]
+        action: RenderAction,
+        #[arg(
+            long,
+            global = true,
+            env = "SLORAY_RENDER_ENTRY",
+            default_value_os_t = crate::render::default_entry()
+        )]
+        entry: PathBuf,
+    },
     /// 后台任务：定时发布与过期状态清理；--once 可用于调度器。
     Worker {
         #[arg(long)]
@@ -66,6 +90,25 @@ pub(crate) enum Command {
         #[arg(long)]
         rotate: bool,
     },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum RenderAction {
+    /// 登记此构建，无锁定长事务地分批回填已有内容。
+    Prepare,
+    /// 报告本构建的任务、重试和成功成品数量。
+    Status,
+    /// 在所有公开文档就绪之后切换。
+    Activate,
+    /// 恢复逐请求渲染，保留已有成品供检查和再次启用。
+    Disable,
+    /// 检查目标读端支持的成品格式。0 表示只支持旧版原文。
+    CheckReader {
+        #[arg(long)]
+        format: i32,
+    },
+    /// 输出发布目录清理时需要保留的渲染器指纹。
+    Retained,
 }
 
 #[derive(Subcommand)]

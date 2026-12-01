@@ -74,6 +74,7 @@
 | [0065](0065-post-attribution-and-licenses.md) | 按文章保存作品来源、署名与 CC 协议版本 | 已接受 |
 | [0066](0066-composable-pages-and-friend-requests.md) | 独立页面区块、隔离小组件与友链审核 | 已接受 |
 | [0067](0067-single-site-account.md) | 唯一可登录的站长账号与历史署名保留 | 已接受 |
+| [0068](0068-persisted-markdown.md) | 保存时生成 Markdown，按公开版本读取成品 | 已接受 |
 
 配套文档：[deployment.md](../deployment.md)（部署手册）、
 [search.md](../search.md)（检索设计）、[media.md](../media.md)（媒体设计）。

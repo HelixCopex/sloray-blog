@@ -70,18 +70,29 @@ pub async fn list(
     State(state): State<AppState>,
     Path(slug): Path<String>,
     Query(q): Query<PageQuery>,
-) -> Result<Json<CommentPage>> {
-    Ok(Json(
-        comments::list(
-            &state.db().await?,
-            &slug,
-            q.thread,
-            q.focus,
-            q.cursor.as_deref(),
-            q.limit,
-        )
-        .await?,
-    ))
+    headers: HeaderMap,
+) -> Result<Response> {
+    let mut page = comments::list(
+        &state.db().await?,
+        &slug,
+        q.thread,
+        q.focus,
+        q.cursor.as_deref(),
+        q.limit,
+    )
+    .await?;
+    if super::rendering::wants_manifest(&headers) {
+        for comment in &mut page.items {
+            if comment.render_key.is_some() {
+                comment.body_md.clear();
+            }
+        }
+    }
+    Ok((
+        [(axum::http::header::VARY, super::rendering::MANIFEST_HEADER)],
+        Json(page),
+    )
+        .into_response())
 }
 
 /// Site accounts publish immediately. Reader and guest visibility follows the current moderation policy.
@@ -165,7 +176,16 @@ pub async fn create(
     let published = comments::create(&txn, &slug, author, hash.0, input).await?;
     txn.commit().await?;
     Ok(match published {
-        Some(comment) => (StatusCode::CREATED, Json(comment)).into_response(),
+        Some(comment) => {
+            let state =
+                super::rendering::after_save(&state, &db, "comment", comment.id, None).await;
+            let status = if state.is_pending() {
+                StatusCode::ACCEPTED
+            } else {
+                StatusCode::CREATED
+            };
+            state.response(status, Json(comment))
+        }
         None => StatusCode::ACCEPTED.into_response(),
     })
 }
@@ -227,10 +247,16 @@ pub async fn moderate(
     Path(id): Path<Uuid>,
     headers: HeaderMap,
     Json(input): Json<ModerateComment>,
-) -> Result<StatusCode> {
+) -> Result<Response> {
     let actor = actor(&state, &headers, true).await?;
-    comments::moderate(&state.db().await?, actor, id, input).await?;
-    Ok(StatusCode::NO_CONTENT)
+    let db = state.db().await?;
+    let approved = input.status == "approved";
+    comments::moderate(&db, actor, id, input).await?;
+    if approved {
+        let state = super::rendering::after_save(&state, &db, "comment", id, None).await;
+        return Ok(state.response(StatusCode::NO_CONTENT, ()));
+    }
+    Ok(StatusCode::NO_CONTENT.into_response())
 }
 
 #[utoipa::path(operation_id="activity_get_stats", get,path="/api/v1/posts/{id}/stats",params(("id"=Uuid,Path)),responses((status=200,body=Stats),(status=404)))]

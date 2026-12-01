@@ -23,6 +23,10 @@ export async function resolveMedia(tree: Node, attributes: Map<number, ContentIm
     node.children?.forEach(visit);
   }
   if ([...attributes.values()].some(image => image.mediaId)) visit(tree);
+  return readMedia(ids);
+}
+
+export async function readMedia(ids: Set<string>) {
   const pending = [...ids], media = new Map<string, Media>();
   // Normal articles make one request. Chunk long articles without an N+1
   // lookup or an unbounded number of simultaneous API requests.
@@ -39,6 +43,31 @@ export function sourceSet(variants: Variant[]) {
     .map(([width, url]) => `${url} ${width}w`).join(', ');
 }
 
+export function inlineMedia(node: Node, image: ContentImage, media: Media | undefined): Node {
+  const variant = media?.variants.at(-1);
+  const alt = String(node.properties?.alt ?? '');
+  if (!media || !variant) return text(alt || '照片不可用');
+  const width = media.width, height = media.height;
+  const sized = Boolean(width && height);
+  const styles = sized ? [`--image-aspect:${width}/${height}`, `--image-width:${width}px`] : [];
+  if (image.placeholder) {
+    const [top, bottom] = image.placeholder.split(',');
+    styles.push(`--image-placeholder-top:${top}`, `--image-placeholder-bottom:${bottom}`);
+  }
+  const details = media.detail_variants;
+  const attributes = { ...node.properties };
+  delete attributes.src;
+  const img = element('img', {
+    src: variant.url, ...attributes, width, height, srcSet: sourceSet(media.variants),
+    sizes: 'auto, (min-width: 52rem) 704px, calc(100vw - 3rem)', decoding: 'async', loading: 'lazy',
+    ...(details?.length ? { dataFullImageSrc: details.at(-1)!.url, dataFullImageSrcset: sourceSet(details) } : {}),
+  }, []);
+  const frame = element('focus-image', { className: ['image-frame'], ...(!sized ? { 'data-unsized': '' } : {}),
+    ...(styles.length ? { style: styles.join(';') } : {}) }, [img]);
+  return alt.trim() ? element('span', { className: ['markdown-image'], ...(sized ? { style: `--image-width:${width}px` } : {}) },
+    [frame, element('span', { className: ['markdown-image-caption'], ariaHidden: 'true' }, [text(alt.trim())])]) : frame;
+}
+
 function photoInfo(photo?: PhotoAttributes, inheritedPlace?: string): Node | undefined {
   const rows: Node[] = [];
   function row(label: string, value?: string | null) {
@@ -53,7 +82,7 @@ function photoInfo(photo?: PhotoAttributes, inheritedPlace?: string): Node | und
 }
 
 export function photoFigure(node: Node, image: ContentImage, media: Media | undefined,
-  { gallery, eager, editor, defer }: { gallery?: Gallery; eager: boolean; editor: boolean; defer: boolean }) {
+  { gallery, eager, editor, defer }: { gallery?: { count: number; place?: string }; eager: boolean; editor: boolean; defer: boolean }) {
   const alt = String(node.properties?.alt ?? '');
   const children: Node[] = [];
   const display = media?.variants ?? [];
@@ -74,7 +103,7 @@ export function photoFigure(node: Node, image: ContentImage, media: Media | unde
     }
     const responsive = sourceSet(display);
     const detailSet = sourceSet(large);
-    const count = gallery?.photos.length ?? 1;
+    const count = gallery?.count ?? 1;
     const sizes = count > 2 ? threeColumns : count === 2 ? twoColumns : singleSize;
     const img = element('img', {
       src, alt, decoding: 'async', loading: eager ? 'eager' : 'lazy',

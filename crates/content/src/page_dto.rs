@@ -22,6 +22,9 @@ pub struct PageSummary {
 #[derive(Debug, Serialize, ToSchema, FromQueryResult)]
 pub struct Page {
     pub id: Uuid,
+    /// Immutable rendered body selected by the public visibility snapshot.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub render_key: Option<Uuid>,
     pub slug: String,
     pub title: String,
     pub summary: String,

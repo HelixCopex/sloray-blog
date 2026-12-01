@@ -1,6 +1,6 @@
 # ADR-0003：文章页走 SSR + HTTP 缓存，而不是「发布即重建」
 
-**状态**：已接受
+**状态**：已接受；发布后逐请求生成正文的部分 Superseded by [ADR-0068](0068-persisted-markdown.md)。
 
 缓存 TTL 部分 Superseded by [ADR-0014](0014-content-contract-and-ssr-build.md)；SSR 决策保持。
 

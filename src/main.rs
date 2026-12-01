@@ -22,6 +22,8 @@ use sloray_migration::{Migrator, MigratorTrait};
 use sloray_setup::{self as setup, systemd};
 
 mod cli;
+mod render;
+mod render_process;
 use cli::{Cli, Command, MigrateAction, SystemdAction};
 
 fn main() -> ExitCode {
@@ -75,6 +77,10 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
     sloray_web::telemetry::init(&config);
 
     match cli.command {
+        Command::RenderWorker { once, entry } => {
+            render::serve(config, cli.config, &entry, once).await
+        }
+        Command::Render { action, entry } => render::control(&config, &entry, action).await,
         Command::Openapi => unreachable!("上面已提前处理"),
         Command::Systemd { .. } => unreachable!("上面已提前处理"),
         Command::Serve { bind } => {
@@ -250,12 +256,14 @@ fn systemd_command(action: &SystemdAction) -> anyhow::Result<()> {
     let api_unit = systemd::render_api_unit(&bin, &shared);
     let web_unit = systemd::render_web_unit(&web_entry);
     let worker_unit = systemd::render_worker_unit(&bin, &shared);
+    let render_unit = systemd::render_markdown_unit(&bin, &shared, &web_entry);
 
     match action {
         SystemdAction::Print { .. } => {
             println!("{api_unit}");
             println!("{web_unit}");
             println!("{worker_unit}");
+            println!("{render_unit}");
             println!("{}", systemd::WORKER_TIMER_TEMPLATE);
             Ok(())
         }
@@ -263,6 +271,7 @@ fn systemd_command(action: &SystemdAction) -> anyhow::Result<()> {
             if !no_enable
                 && (!shared.is_dir()
                     || !web_entry.is_file()
+                    || !web_entry.with_file_name("render-worker.mjs").is_file()
                     || !std::process::Command::new("id")
                         .args(["-u", "sloray"])
                         .output()?
@@ -273,7 +282,8 @@ fn systemd_command(action: &SystemdAction) -> anyhow::Result<()> {
                     "启用前请完成 provision-debian.sh，准备 sloray 用户、shared 目录与 Web 构建产物；仅渲染可用 --no-enable"
                 );
             }
-            let written = systemd::write_units(dir, &api_unit, &web_unit, &worker_unit)?;
+            let written =
+                systemd::write_units(dir, &api_unit, &web_unit, &worker_unit, &render_unit)?;
             for path in &written {
                 println!("已写入 {}", path.display());
             }
@@ -282,7 +292,7 @@ fn systemd_command(action: &SystemdAction) -> anyhow::Result<()> {
                 println!("\n--no-enable：跳过 systemctl。请手动执行：");
                 println!("  systemctl daemon-reload");
                 println!(
-                    "  systemctl enable --now sloray@8080 sloray@8081 sloray-web sloray-worker.timer"
+                    "  systemctl enable --now sloray@8080 sloray@8081 sloray-web sloray-worker.timer sloray-render"
                 );
                 return Ok(());
             }
@@ -292,6 +302,7 @@ fn systemd_command(action: &SystemdAction) -> anyhow::Result<()> {
                 "sloray@8081",
                 "sloray-web",
                 "sloray-worker.timer",
+                "sloray-render",
             ];
             run_systemctl(&["daemon-reload"])?;
             let mut args = vec!["enable", "--now"];

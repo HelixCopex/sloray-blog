@@ -14,9 +14,10 @@ document.addEventListener('astro:page-load', () => {
       item.ariaBusy = 'true';
       controls.forEach(control => { control.disabled = true; });
       try {
+        let generating = false;
         await clientWrite('/admin/comments/' + item.dataset.id, 'PUT', {
           status: button.dataset.status, expected_status: list.dataset.queue,
-        });
+        }, undefined, response => { generating = response.headers.get('x-sloray-render-state') === 'pending'; });
         if (!list.isConnected) return;
         const neighbor = item.nextElementSibling ?? item.previousElementSibling;
         item.remove();
@@ -26,7 +27,7 @@ document.addEventListener('astro:page-load', () => {
           document.querySelector<HTMLElement>('[data-review-empty]')!.hidden = false;
         }
         (neighbor?.querySelector('button') ?? document.querySelector<HTMLAnchorElement>('.review-tabs [aria-current]'))?.focus();
-        notify('评论状态已更新。', 'success');
+        notify(generating ? '评论已通过审核，正在生成正文。' : '评论状态已更新。', 'success');
       } catch (error) {
         if (!list.isConnected) return;
         if (error instanceof ApiRequestError && error.status === 409) {

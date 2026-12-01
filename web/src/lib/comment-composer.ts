@@ -218,8 +218,10 @@ export function commentComposer(form: HTMLFormElement, signal: AbortSignal) {
       } satisfies components['schemas']['WriteComment'];
       // An older API rejects this envelope instead of publishing without the website.
       const payload = comment.personal_website_url ? { comment } : comment;
-      return clientWrite<components['schemas']['PublishedComment'] | undefined>(
+      let generating = false;
+      const published = await clientWrite<components['schemas']['PublishedComment'] | undefined>(
         '/posts/' + encodeURIComponent(slug) + '/comments', 'POST', payload, signal,
+        response => { generating = response.headers.get('x-sloray-render-state') === 'pending'; },
       ).catch(error => {
         if (run === generation) check?.discardSubmittedTicket();
         if (comment.personal_website_url && error instanceof ApiRequestError &&
@@ -228,6 +230,7 @@ export function commentComposer(form: HTMLFormElement, signal: AbortSignal) {
         }
         throw error;
       });
+      return generating ? 'generating' as const : published;
     },
   };
 }

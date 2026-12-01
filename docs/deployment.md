@@ -278,3 +278,21 @@ setup 测试为每次运行创建并删除独立数据库，验证并发 token�
 CI 运行 setup、内容/SSR、评论/计数、搜索、媒体、逻辑恢复与浏览器测试；数据库
 使用 PostgreSQL 18，客户端与服务大版本匹配，PITR 另起隔离集群。
 CI 不部署主机，workflow 本身通过 actionlint 静态检查。
+
+## Markdown 成品切换
+
+首次安装完成数据库配置、升级全部 API 和 Astro 后，启动 `sloray-render.service`。渲染 worker 可独立重启。安装向导尚未完成时，常驻进程等待数据库配置。准备与切换命令由部署账号在主机上执行，使用与 API 相同的数据库配置。
+
+```bash
+cd /srv/sloray/current
+export SLORAY_CONFIG_FILE=/srv/sloray/shared/config.json
+export SLORAY_RENDER_ENTRY="$PWD/web/dist/server/render-worker.mjs"
+./bin/sloray render prepare
+./bin/sloray render status
+# 核对候选成品、任务完成情况与运行中的读端后执行
+./bin/sloray render activate
+```
+
+启用前检查文章、独立页和评论的成品与原视图一致。候选集缺少公开内容的最新成品时，激活命令会拒绝切换。检查 `journalctl -u sloray-render` 与 `render status` 中的剩余/重试数量；恢复 worker 后继续处理已提交的任务。新旧版本短时共存时保留当前及上一次渲染器的发布目录。回退到尚未支持成品的读端前须让公开任务完成，再执行 `sloray render disable`。该命令会检查公开版本覆盖情况，避免读者提前看到已保存的新稿。
+
+保存后的渲染状态由 API 响应头 `X-Sloray-Render-State` 给出。生成延迟的站点先查看后台 worker 和数据库；需要测连接池时可临时为两个 API 分别开启 `RUST_LOG=warn,sqlx::pool::acquire=trace` 和 JSON 日志，使用 `acquired_after_secs` 统计每次成功借用连接耗时。

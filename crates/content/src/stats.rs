@@ -4,19 +4,23 @@ use uuid::Uuid;
 
 async fn visible<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<()> {
     #[derive(sea_orm::FromQueryResult)]
-    struct Exists {
-        present: bool,
+    struct Visible {
+        #[sea_orm(from_alias = "id")]
+        _id: Uuid,
     }
-    let row = query::one::<Exists,_>(db,"SELECT EXISTS(SELECT 1 FROM posts WHERE id=$1 AND status='published' AND deleted_at IS NULL AND published_at<=now()) AS present",vec![id.into()]).await?.ok_or(Error::NotFound)?;
-    if !row.present {
-        return Err(Error::NotFound);
-    }
+    query::one::<Visible, _>(
+        db,
+        "SELECT p.id FROM posts p JOIN render_public_posts v ON v.id=p.id
+         WHERE p.id=$1 AND p.status='published' AND p.deleted_at IS NULL FOR SHARE OF p",
+        vec![id.into()],
+    )
+    .await?
+    .ok_or(Error::NotFound)?;
     Ok(())
 }
 
 pub async fn get(db: &DatabaseConnection, id: Uuid, user: Option<Uuid>) -> Result<Stats> {
-    visible(db, id).await?;
-    query::one(db,"SELECT coalesce(s.view_count,0)::bigint AS view_count,coalesce(s.like_count,0)::bigint AS like_count,EXISTS(SELECT 1 FROM likes WHERE post_id=$1 AND user_id=$2) AS liked FROM posts p LEFT JOIN post_stats s ON s.post_id=p.id WHERE p.id=$1",vec![id.into(),user.into()]).await?.ok_or(Error::NotFound)
+    query::one(db,"SELECT coalesce(s.view_count,0)::bigint AS view_count,coalesce(s.like_count,0)::bigint AS like_count,EXISTS(SELECT 1 FROM likes WHERE post_id=$1 AND user_id=$2) AS liked FROM render_public_posts p LEFT JOIN post_stats s ON s.post_id=p.id WHERE p.id=$1",vec![id.into(),user.into()]).await?.ok_or(Error::NotFound)
 }
 
 pub async fn view(db: &DatabaseConnection, id: Uuid, visitor_hash: Vec<u8>) -> Result<()> {

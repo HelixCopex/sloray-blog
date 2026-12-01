@@ -3,6 +3,7 @@ use axum::{
     Json, Router,
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
+    response::Response,
     routing::{get, post, put},
 };
 use serde::Deserialize;
@@ -59,8 +60,15 @@ pub async fn review(
     headers: HeaderMap,
     Path(id): Path<Uuid>,
     Json(decision): Json<ReviewRequest>,
-) -> Result<StatusCode> {
+) -> Result<Response> {
     let actor = super::content::actor(&state, &headers, true).await?;
-    friend_requests::review(&state.db().await?, actor, id, decision).await?;
-    Ok(StatusCode::NO_CONTENT)
+    let db = state.db().await?;
+    let updated = friend_requests::review(&db, actor, id, decision).await?;
+    let render = match updated {
+        Some((page, version)) => {
+            super::rendering::after_save(&state, &db, "page", page, Some(version)).await
+        }
+        None => super::rendering::RenderState::Ready,
+    };
+    Ok(render.response(StatusCode::NO_CONTENT, ()))
 }

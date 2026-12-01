@@ -83,7 +83,10 @@ export function bindEditor() {
         missingMermaidSize = diagrams.unresolved;
       }
       if (editorMarkdown(textarea).text !== body.body_md) writeEditorMarkdown(textarea, body.body_md);
-      const result = await clientWrite<Post | Page>(id === 'new' ? `/admin/${kind}` : `/admin/${kind}/${id}`, id === 'new' ? 'POST' : 'PUT', body);
+      let generating = false;
+      const result = await clientWrite<Post | Page>(id === 'new' ? `/admin/${kind}` : `/admin/${kind}/${id}`, id === 'new' ? 'POST' : 'PUT', body, undefined, response => {
+        generating = response.headers.get('x-sloray-render-state') === 'pending';
+      });
       const unchanged = kind === 'posts' && result.version === Number(form.dataset.version);
       form.dataset.id = result.id; form.dataset.version = String(result.version);
       if (published && 'published_at' in result) {
@@ -103,7 +106,7 @@ export function bindEditor() {
       if (!licenseSaved) notify('正文已保存，当前服务未确认来源与许可。设置已保留，请在服务更新后重新保存。', 'warning');
       if (!noteSaved) notify('正文已保存，当前服务未确认保存备注。备注仍在此编辑区。', 'warning');
       if (!designSaved) notify('当前服务未确认保存页面区块，编辑内容仍在，更新服务后可重新保存。', 'warning');
-      if (noteSaved && licenseSaved && designSaved) notify(unchanged ? `内容未变更，仍为版本 ${result.version}。` : `已保存（版本 ${result.version}）。`, 'success');
+      if (noteSaved && licenseSaved && designSaved) notify(generating ? `已保存版本 ${result.version}，正文正在生成。` : unchanged ? `内容未变更，仍为版本 ${result.version}。` : `已保存（版本 ${result.version}）。`, 'success');
       if (prepared.unresolved) notify(`已保存正文；${prepared.unresolved} 张图片暂时无法读取尺寸。恢复图片连接后重新保存即可补全，或手动填写宽高。`, 'warning');
       if (missingMermaidSize) notify('已保存正文；部分 Mermaid 图表暂时无法写入占位尺寸。', 'warning');
       const link = document.querySelector<HTMLAnchorElement>('[data-public-link]');

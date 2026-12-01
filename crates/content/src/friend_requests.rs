@@ -77,8 +77,9 @@ pub async fn submit(
     link.normalize()?;
     // The share lock orders submissions with page edits and withdrawals.
     let sql = "WITH accepting AS (
-        SELECT id,design FROM pages WHERE slug=$1 AND deleted_at IS NULL AND status='published'
-        AND design->'blocks' @> '[{\"kind\":\"applications\"}]' FOR SHARE
+        SELECT p.id,v.design FROM pages p JOIN render_public_pages v ON v.id=p.id
+        WHERE v.slug=$1 AND p.deleted_at IS NULL AND p.status='published'
+        AND v.design->'blocks' @> '[{\"kind\":\"applications\"}]' FOR SHARE OF p
     ), inserted AS (
         INSERT INTO friend_requests(id,page_id,name,url,description,avatar_url)
         SELECT $2,id,$3,$4,$5,$6 FROM accepting WHERE NOT EXISTS (
@@ -142,7 +143,7 @@ pub async fn review(
     actor: Actor,
     id: Uuid,
     decision: ReviewRequest,
-) -> ContentResult<()> {
+) -> ContentResult<Option<(Uuid, i32)>> {
     administrator(actor)?;
     let txn = db.begin().await?;
     #[derive(FromQueryResult)]
@@ -160,7 +161,7 @@ pub async fn review(
     if request.status != "pending" {
         return Err(Error::Conflict);
     }
-    let status = match decision {
+    let (status, page) = match decision {
         ReviewRequest::Approve {
             page_version,
             block_index,
@@ -172,9 +173,12 @@ pub async fn review(
                 avatar_url: request.avatar_url,
             };
             pages::append_friend(&txn, request.page_id, page_version, block_index, link).await?;
-            RequestStatus::Approved
+            (
+                RequestStatus::Approved,
+                Some((request.page_id, page_version + 1)),
+            )
         }
-        ReviewRequest::Reject => RequestStatus::Rejected,
+        ReviewRequest::Reject => (RequestStatus::Rejected, None),
     };
     query::exec(
         &txn,
@@ -183,5 +187,5 @@ pub async fn review(
     )
     .await?;
     txn.commit().await?;
-    Ok(())
+    Ok(page)
 }

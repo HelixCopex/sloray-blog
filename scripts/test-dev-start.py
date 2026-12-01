@@ -41,9 +41,10 @@ def alive(pid):
 MOCK = '''#!/usr/bin/env python3
 import http.server, json, os, pathlib, subprocess, sys, time
 root = pathlib.Path(os.environ['DEV_TEST_ROOT'])
-mode = 'install' if 'install' in sys.argv else ('web' if '--port' in sys.argv else sys.argv[1])
+mode = 'install' if 'install' in sys.argv else ('build' if 'build' in sys.argv else ('web' if '--port' in sys.argv else sys.argv[1]))
 (root / (mode + '.json')).write_text(json.dumps({
     'pid': os.getpid(), 'config': os.environ['SLORAY_CONFIG_FILE'], 'args': sys.argv[1:]}))
+if mode == 'build': sys.exit(0)
 if mode == 'install':
     if os.environ.get('DEV_TEST_FAIL_INSTALL'): sys.exit(8)
     (root / 'web/node_modules').mkdir(exist_ok=True)
@@ -57,10 +58,10 @@ if mode == 'migrate':
     if os.environ.get('DEV_TEST_FAIL_MIGRATION'): sys.exit(9)
     (root / 'migrated').touch()
     sys.exit(0)
-if mode == 'worker': assert (root / 'migrated').exists(), '迁移成功前不能启动 worker'
+if mode in ('worker','render-worker'): assert (root / 'migrated').exists(), '迁移成功前不能启动 worker'
 if mode == 'worker' and os.environ.get('DEV_TEST_FAIL_WORKER'):
     sys.exit(7)
-if mode in ('worker', 'grandchild', 'migration-child'):
+if mode in ('worker', 'render-worker', 'grandchild', 'migration-child'):
     while True: time.sleep(1)
 if mode == 'serve':
     subprocess.Popen([sys.executable, __file__, 'grandchild'])
@@ -124,12 +125,12 @@ cp "$DEV_TEST_ROOT/tools/mock" "$DEV_TEST_ROOT/target/debug/sloray"
                                 stdout=output, stderr=output)
 
     def verify_cleanup():
-        for name in ("serve", "web", "worker", "grandchild", "migrate", "migration-child"):
+        for name in ("serve", "web", "worker", "render-worker", "grandchild", "migrate", "migration-child"):
             if (fixture / f"{name}.json").exists():
                 wait(lambda: not alive(record(name)["pid"]))
 
     def clear():
-        for name in ("install", "serve", "web", "worker", "grandchild", "migrate", "migration-child"):
+        for name in ("install", "build", "serve", "web", "worker", "render-worker", "grandchild", "migrate", "migration-child"):
             (fixture / f"{name}.json").unlink(missing_ok=True)
         for name in ("migrated", "finish-migration"):
             (fixture / name).unlink(missing_ok=True)
@@ -171,6 +172,7 @@ cp "$DEV_TEST_ROOT/tools/mock" "$DEV_TEST_ROOT/target/debug/sloray"
             assert not (fixture / "worker.json").exists(), "迁移尚未完成不能启动 worker"
             (fixture / "finish-migration").touch()
             wait(lambda: (fixture / "worker.json").exists())
+            wait(lambda: (fixture / "render-worker.json").exists())
             worker_pid = record("worker")["pid"]
             (fixture / "ready").unlink()
             wait(lambda: logs().count("HTTP 503") == 2)

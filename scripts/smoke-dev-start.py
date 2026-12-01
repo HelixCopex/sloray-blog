@@ -28,6 +28,19 @@ def png():
             + chunk(b"IEND", b""))
 
 
+def wait_for_workers(process, log):
+    # A clean developer checkout compiles the real production renderer first.
+    # The short HTTP readiness budget is inappropriate for a cold frontend build.
+    deadline = time.monotonic() + 180
+    while time.monotonic() < deadline:
+        if "worker 已持续运行" in Path(log.name).read_text():
+            return
+        if process.poll() is not None:
+            raise AssertionError(f"开发启动器在就绪前退出（状态 {process.returncode}）")
+        time.sleep(0.1)
+    raise AssertionError("等待开发构建、迁移与两个 worker 就绪超时")
+
+
 with module.Objects() as objects, App() as app:
     config_path = app.root / "config.json"
     config = json.loads(config_path.read_text())
@@ -48,13 +61,17 @@ with module.Objects() as objects, App() as app:
     assert app.sql("SELECT count(*) FROM seaql_migrations") == "4"
     assert app.sql("SELECT to_regclass('pages') IS NULL AND to_regclass('themes') IS NULL") == "t"
     app.api_port, app.web_port = port(), port()
-    env = app.env | {"SLORAY_DEV_API_PORT": str(app.api_port), "SLORAY_DEV_WEB_PORT": str(app.web_port)}
+    env = app.env | {"SLORAY_DEV_API_PORT": str(app.api_port), "SLORAY_DEV_WEB_PORT": str(app.web_port),
+                     "SLORAY_DEV_CACHE_DIR": str(app.root / "cache")}
+    renderer = app.root / "cache/dev-render-dist/server/render-worker.mjs"
+    assert not renderer.exists()
     process = app.spawn([str(ROOT / "scripts/dev-start.sh")], env)
-    app.wait(lambda: "worker 已持续运行" in Path(app.logs[-1].name).read_text())
+    wait_for_workers(process, app.logs[-1])
+    assert renderer.is_file(), "首次启动必须构建与生产相同的 Node 渲染入口"
     app.wait(lambda: app.request("/about", web=True)[0] == 200)
     assert app.request("/readyz", web=True)[0] == 200
-    assert app.sql("SELECT count(*) FROM seaql_migrations") == "24"
-    assert app.sql("SELECT count(*) FROM pg_tables WHERE schemaname='public'") == "32"
+    assert app.sql("SELECT count(*) FROM seaql_migrations") == "25"
+    assert app.sql("SELECT count(*) FROM pg_tables WHERE schemaname='public'") == "39"
     assert app.request("/posts/launch-upgrade", web=True)[0] == 200
     assert app.json(f"/api/v1/admin/posts/{post['id']}")[2]["body_md"] == "**保留正文**"
     status, _, state = app.json("/api/v1/theme", cookie=False)
@@ -77,7 +94,7 @@ with module.Objects() as objects, App() as app:
     island = re.search(r'/_server-islands/ThemeWorkbench\?[^"< ]+', html.decode()).group(0).replace("&amp;", "&")
     status, _, html = app.request(island, web=True, cookie=app.cookie)
     assert status == 200 and "开发启动主题" in html.decode()
-    print("PASS 自动升级四迁移旧库到 24 条迁移/32 表、保留原有文章、页面与主题 API/SSR/群岛可用")
+    print("PASS 自动升级四迁移旧库到 25 条迁移/39 表、保留原有文章、页面与主题 API/SSR/群岛可用")
     body = png()
     status, _, signed = app.json("/api/v1/admin/media/presign", "POST", {
         "content_type": "image/png", "size_bytes": len(body), "sha256": hashlib.sha256(body).hexdigest()})
@@ -110,9 +127,9 @@ with module.Objects() as objects, App() as app:
     print("PASS 统一启动器 Ctrl+C 停止真实服务，API / Astro 端口均释放")
     app.processes.remove(process)
     process = app.spawn([str(ROOT / "scripts/dev-start.sh")], env)
-    app.wait(lambda: "worker 已持续运行" in Path(app.logs[-1].name).read_text())
+    wait_for_workers(process, app.logs[-1])
     app.wait(lambda: app.request("/posts/launch-upgrade", web=True)[0] == 200)
-    assert app.sql("SELECT count(*) FROM seaql_migrations") == "24"
+    assert app.sql("SELECT count(*) FROM seaql_migrations") == "25"
     assert app.sql("SELECT count(*) FROM pages WHERE slug='about'") == "1"
     assert app.json("/api/v1/theme", cookie=False)[2]["package"] == package
     assert app.json(f"/api/v1/admin/posts/{post['id']}")[2]["body_md"] == "**保留正文**"

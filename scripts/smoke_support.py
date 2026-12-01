@@ -21,6 +21,10 @@ def port():
 
 
 class App:
+    def __init__(self, binary=None, api_environment=None):
+        self.binary = binary or ROOT / "target/debug/sloray"
+        self.api_environment = api_environment or {}
+
     def __enter__(self):
         try:
             return self._start()
@@ -41,9 +45,9 @@ class App:
         self.api_port = port()
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("SLORAY_")}
         self.env.update({"SLORAY_CONFIG_FILE": str(self.root / "config.json")})
-        binary = ROOT / "target/debug/sloray"
+        binary = self.binary
         token = subprocess.check_output([str(binary), "setup-token"], env=self.env, text=True, stderr=subprocess.DEVNULL).strip()
-        self.spawn([str(binary), "serve", "--bind", f"127.0.0.1:{self.api_port}"], self.env)
+        self.spawn([str(binary), "serve", "--bind", f"127.0.0.1:{self.api_port}"], self.env | self.api_environment)
         self.wait(lambda: self.request("/healthz")[0] == 200)
         status, headers, _ = self.request("/setup", form={"token": token, "db_url": self.url,
             "admin_email": "admin@example.com", "admin_name": "测试站长",
@@ -119,14 +123,16 @@ class App:
           SELECT gen_random_uuid(),id,sha256('{token}'::bytea),now()+interval '1 day' FROM legacy""")
         return f"sloray_session={token}; sloray_csrf={self.csrf}"
 
-    def start_web(self):
+    def start_web(self, upstreams=None, extra_env=None):
         self.web_port = port()
         # 复制到无 node_modules 的发布目录，防止构建机依赖掩盖遗漏。
-        shutil.copytree(ROOT / "web/dist", self.root / "dist")
-        env = self.env | {"HOST": "127.0.0.1", "PORT": str(self.web_port), "SLORAY_API_INTERNAL_URLS": f"http://127.0.0.1:1,http://127.0.0.1:{self.api_port}"}
+        if not (self.root / "dist").exists():
+            shutil.copytree(ROOT / "web/dist", self.root / "dist")
+        env = self.env | {"HOST": "127.0.0.1", "PORT": str(self.web_port), "SLORAY_API_INTERNAL_URLS": upstreams or f"http://127.0.0.1:1,http://127.0.0.1:{self.api_port}"} | (extra_env or {})
         node = os.environ.get("NODE_BIN", "node")
-        self.spawn([node, str(self.root / "dist/server/entry.mjs")], env)
+        process = self.spawn([node, str(self.root / "dist/server/entry.mjs")], env)
         self.wait(lambda: self.request("/about", web=True)[0] == 200)
+        return process
 
     def __exit__(self, *_args):
         for process in self.processes:

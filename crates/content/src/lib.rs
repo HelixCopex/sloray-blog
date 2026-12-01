@@ -14,6 +14,8 @@ mod post_attribution;
 pub mod posts;
 mod public_url;
 mod query;
+pub mod render_public;
+pub mod render_queue;
 pub mod revisions;
 pub mod search;
 pub mod search_index;

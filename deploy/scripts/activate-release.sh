@@ -10,13 +10,14 @@ LAYOUT_ONLY="${SLORAY_LAYOUT_ONLY:-0}"
 UNIT_DIR="${SLORAY_UNIT_DIR:-/etc/systemd/system}"
 SHARED_DIR="${SLORAY_SHARED:-$ROOT/shared}"
 API_INSTANCES=(sloray@8080 sloray@8081)
-UNIT_NAMES=(sloray@.service sloray-web.service sloray-worker.service sloray-worker.timer)
+UNIT_NAMES=(sloray@.service sloray-web.service sloray-worker.service sloray-worker.timer sloray-render.service)
 log() { printf '[activate] %s\n' "$*"; }
 die() { printf '[activate] 错误: %s\n' "$*" >&2; return 1; }
 
 [[ -d "$SRC" && -f "$SRC/VERSION" ]] || die "发布目录缺少 VERSION"
 [[ -x "$SRC/bin/sloray" ]] || die "发布目录缺少可执行的 bin/sloray"
 [[ -f "$SRC/web/dist/server/entry.mjs" ]] || die "发布目录缺少 Astro SSR 入口"
+[[ -f "$SRC/web/dist/server/render-worker.mjs" && -s "$SRC/web/dist/server/render-worker.version" && -s "$SRC/web/dist/server/render-reader.format" ]] || die "发布目录缺少 Markdown 渲染器、指纹或读端格式"
 [[ -x "$SRC/deploy/scripts/rollout.sh" ]] || die "发布目录缺少 rollout.sh"
 [[ "$KEEP_RELEASES" =~ ^[1-9][0-9]*$ ]] || die "KEEP_RELEASES 必须是正整数"
 VERSION="$(cat "$SRC/VERSION")"
@@ -28,6 +29,8 @@ for path in "$ROOT" "$UNIT_DIR" "$SHARED_DIR"; do
   [[ "$path" =~ ^/[A-Za-z0-9_./-]+$ ]] || die "部署路径只能包含字母、数字、斜杠、点、下划线和连字符"
 done
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=deploy/scripts/render-compat.sh
+source "$SCRIPT_DIR/render-compat.sh"
 python3 "$SCRIPT_DIR/validate-release.py" --directory "$SRC"
 RELEASES_DIR="$ROOT/releases"
 DEST="$RELEASES_DIR/$VERSION"
@@ -68,6 +71,15 @@ rollback() {
   trap - ERR INT TERM
   set +e
   log "发布失败，恢复上一版本与 systemd 单元"
+  if (( ! changed_current && ! changed_units && ! cutover )); then
+    log "服务与 current 尚未改动"
+    exit 1
+  fi
+  if (( changed_current )) && [[ "$LAYOUT_ONLY" != 1 && -n "$PREV" && -d "$PREV" ]] &&
+     ! check_render_reader "$DEST" "$PREV"; then
+    log "旧读端不能安全接管当前公开内容；保留当前版本。恢复兼容服务或等待待生成文章就绪，再回滚"
+    exit 1
+  fi
   if (( changed_current )); then
     if [[ -n "$PREV" && -d "$PREV" ]]; then
       if ! ln -sfn "$PREV" "$ROOT/.current.new" || ! mv -Tf "$ROOT/.current.new" "$ROOT/current"; then
@@ -78,6 +90,10 @@ rollback() {
     fi
   fi
   if [[ "$LAYOUT_ONLY" != 1 ]]; then
+    if [[ -f "$UNIT_DIR/sloray-render.service" ]]; then
+      systemctl stop sloray-render || restored=0
+      if [[ ! -f "$SNAPSHOT/sloray-render.service" ]]; then systemctl disable sloray-render || restored=0; fi
+    fi
     if (( changed_units )); then
       for name in "${UNIT_NAMES[@]}"; do
         if [[ -f "$SNAPSHOT/$name" ]]; then
@@ -91,6 +107,7 @@ rollback() {
     if [[ -n "$PREV" && -d "$PREV" ]]; then
       systemctl restart "${API_INSTANCES[@]}" sloray-web || restored=0
       if [[ -f "$UNIT_DIR/sloray-worker.timer" ]]; then systemctl start sloray-worker.timer; fi
+      if [[ -f "$UNIT_DIR/sloray-render.service" ]]; then systemctl start sloray-render || restored=0; fi
     else
       systemctl stop "${API_INSTANCES[@]}" sloray-web sloray-worker.timer || restored=0
     fi
@@ -112,6 +129,7 @@ cp -a "$SRC" "$DEST"
 if [[ ${EUID} -eq 0 ]]; then chown -R root:root "$DEST"; fi
 
 if [[ "$LAYOUT_ONLY" != 1 ]]; then
+  if [[ -n "$PREV" ]]; then check_render_reader "$PREV" "$DEST"; fi
   install -d -m 0755 "$UNIT_DIR"
   # 配置目录必须在服务启动前存在，且仅服务用户可写。
   install -d -m 0700 "$SHARED_DIR"
@@ -131,7 +149,7 @@ if [[ "$LAYOUT_ONLY" != 1 ]]; then
     fi
   done
   if (( changed_units )); then systemctl daemon-reload; fi
-  systemctl enable "${API_INSTANCES[@]}" sloray-web sloray-worker.timer
+  systemctl enable "${API_INSTANCES[@]}" sloray-web sloray-worker.timer sloray-render
 fi
 
 if (( cutover )); then touch "$comment_gate"; fi
@@ -146,10 +164,32 @@ trap - ERR INT TERM
 
 # 保留当前与上一版本；清理失败不影响已成功上线的服务。
 kept=0
+retained_versions=""
+if [[ "$LAYOUT_ONLY" != 1 ]] && [[ -f "$SHARED_DIR/config.json" || -f "${SLORAY_ENV_FILE:-/etc/sloray/api.env}" ]]; then
+  if ! retained_versions="$(render_admin "$DEST" retained)"; then
+    log "无法核查需保留的渲染器，跳过本次旧版本清理"
+    exit 0
+  fi
+fi
+declare -A protected=()
+for current_release in "$DEST" "$PREV"; do
+  if [[ -f "$current_release/web/dist/server/render-worker.version" ]]; then
+    fingerprint="$(cat "$current_release/web/dist/server/render-worker.version")"
+    [[ -z "$fingerprint" ]] || protected["$fingerprint"]=1
+  fi
+done
 while IFS= read -r old; do
   [[ -n "$old" ]] || continue
   kept=$((kept + 1))
   [[ "$old" == "$DEST" || "$old" == "$PREV" ]] && continue
+  if [[ -s "$old/web/dist/server/render-worker.version" ]]; then
+    fingerprint="$(cat "$old/web/dist/server/render-worker.version")"
+    if [[ "$fingerprint" =~ ^[a-fA-F0-9]{64}$ && -z ${protected[$fingerprint]:-} ]] &&
+       grep -Fxq -- "$fingerprint" <<< "$retained_versions"; then
+      protected["$fingerprint"]=1
+      continue
+    fi
+  fi
   if (( kept > KEEP_RELEASES )); then
     log "清理旧版本 $(basename "$old")"
     rm -rf -- "$old" || log "无法清理 $old"

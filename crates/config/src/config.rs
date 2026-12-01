@@ -122,6 +122,8 @@ pub struct Config {
     pub database_url: Option<String>,
     pub database_max_connections: u32,
     pub database_acquire_timeout_secs: u64,
+    /// Maximum time a successful save waits for the background renderer.
+    pub render_wait_ms: u64,
     /// 收到 SIGTERM 后允许在途请求完成的时间。
     pub shutdown_timeout_secs: u64,
 
@@ -158,6 +160,7 @@ impl Default for Config {
             database_url: None,
             database_max_connections: 10,
             database_acquire_timeout_secs: 5,
+            render_wait_ms: 500,
             shutdown_timeout_secs: 10,
             public_site_url: None,
             github_oauth: None,

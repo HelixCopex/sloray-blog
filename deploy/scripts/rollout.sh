@@ -36,6 +36,7 @@ wait_ready() {
 
 systemctl stop sloray-worker.timer
 systemctl stop sloray-worker.service
+systemctl stop sloray-render
 
 # 1) 迁移先跑，且只跑一次。
 #    失败就直接停 —— 绝不带着「旧代码 + 新 schema」继续跑。
@@ -81,4 +82,6 @@ wait_ready 4321 sloray-web /
 wait_ready 8080 sloray@8080 "/$PROBE"
 
 systemctl start sloray-worker.timer
+systemctl start sloray-render
+systemctl is-active --quiet sloray-render
 log "滚动发布完成"

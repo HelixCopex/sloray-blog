@@ -28,6 +28,10 @@ pub async fn connect_database(
         // SQL 日志交给 tracing 层，避免 sqlx 自己再打一份。
         .sqlx_logging(false)
         .set_application_name("sloray");
+    // Enable per-process pool acquisition timing with RUST_LOG=sqlx::pool::acquire=trace.
+    options.map_sqlx_postgres_pool_opts(|pool| {
+        pool.acquire_time_level("trace".parse().expect("valid trace log level"))
+    });
 
     Database::connect(options).await
 }

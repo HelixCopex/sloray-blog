@@ -19,7 +19,7 @@ Rust（axum + SeaORM）负责数据、鉴权与业务；Astro SSR 负责呈现�
 
 Nginx 是目标机器唯一的反向代理依赖。两个 API 共用 Postgres 会话、限流与配置，
 无需粘性会话；Web 是一个 SSR 实例。后台任务由同一个 `sloray` 二进制运行，
-systemd timer 每次执行 `worker --once` 并重新加载配置，没有另一套可执行文件。
+systemd timer 每次执行 `worker --once` 并重新加载配置。同一 Rust 二进制的常驻 `render-worker` 子命令另行驱动随发布包提供的 Node 渲染器。
 
 Postgres 保存文章、修订、评论、用户、会话、上传意图、计数权威记录和 outbox。
 浏览器把已处理的 WebP 写入公开桶，API 验证后登记权威清单。公开桶保存权威成品字节，需要单独备份。
@@ -143,6 +143,8 @@ ClientRouter 管理局部导航、历史与焦点。交互绑定 `astro:page-loa
 浏览器测试验证导航前后 window 状态保持、历史前进后退与换页后的表单绑定。
 后台设置与其他后台页共用请求内会话、持久 Dock/Tab、表单增强和 Toast；
 JSON 与原生 SSR 提交共用生成类型和输入模型。安装/救急 HTML 保持独立，字段与边界见[设置绑定](settings.md)。
+
+启用[持久化 Markdown 渲染](adr/0068-persisted-markdown.md)后，公开文章、页面和评论从 Postgres 的当前公开快照读取。SSR 先请求成品标识，按每进程 128 MiB 的预算复用热点片段，冷读批量加载已生成的 HTML 和目录。SSR 对媒体占位解析当前可用变体。后台编辑器可读取最新保存的原文。
 
 文章 JSON 与 HTML 是不同表示，分别计算 ETag。HTML ETag 包含最终渲染结果，
 所以评论、作者名、封面、模板和静态资源变化不会继续命中旧 HTML。

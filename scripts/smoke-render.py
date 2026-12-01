@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Verify real publication and enforce zero Markdown parses on the public SSR path."""
+import concurrent.futures
+import json
+import re
+import subprocess
+from smoke_support import App, ROOT
+
+entry = ROOT / "web/dist/server/render-worker.mjs"
+
+with App() as app:
+    def cli(*args, check=True):
+        run = subprocess.run([str(app.binary), *args, "--entry", str(entry)], env=app.env,
+                             capture_output=True, text=True)
+        if check:
+            assert run.returncode == 0, run.stderr
+        return run.returncode
+
+    def public(slug):
+        return app.json("/api/v1/posts/" + slug, cookie=False)
+
+    def fragments(keys):
+        status, _, data = app.json("/api/v1/render-artifacts/read", "POST", {"keys": keys}, cookie=False, csrf=False)
+        assert status == 200, data
+        return data["items"]
+
+    post = dict(slug="render-old", title="RenderOldTitle", body_md="# OldHeading\n\n**old-body**", status="published", tags=["old-tag"])
+    status, _, saved = app.json("/api/v1/admin/posts", "POST", post)
+    assert status == 201, saved
+    pid = saved["id"]
+    status, _, first = app.json("/api/v1/posts/render-old/comments", "POST", {"body_md":"**old-comment**","as_site_account":True})
+    assert status == 201, first
+    page = dict(slug="render-page", title="Blocks", summary="", body_md="# BODY", status="published",
+                show_in_nav=False, nav_order=1, design={"width":"reading","header":"plain","blocks":[
+                    {"kind":"body"},{"kind":"markdown","text":"## Extra\n\nA **block**"}]})
+    assert app.json("/api/v1/admin/pages","POST",page)[0] == 201
+    legacy = app.start_web(upstreams=f"http://127.0.0.1:{app.api_port}")
+    old_html = app.request("/posts/render-old",web=True)[2]
+    old_page = app.request("/render-page",web=True)[2]
+    assert b'<strong>old-body</strong>' in old_html and b'<strong>old-comment</strong>' in old_html
+    legacy.terminate()
+    legacy.wait(timeout=10)
+    app.processes.remove(legacy)
+    cli("render","prepare")
+    assert cli("render","activate",check=False) != 0
+    cli("render-worker","--once")
+    cli("render","activate")
+    key = public("render-old")[2]["render_key"]
+    ck = public("render-old/comments")[2]["items"][0]["render_key"]
+    assert set(fragments([key,ck])) == {key,ck}
+    response = app.request("/api/v1/posts/render-old", headers={"x-sloray-render-manifest":"1"})
+    assert json.loads(response[2])["body_md"] == "" and public("render-old")[2]["body_md"] == post["body_md"]
+    events = app.root / "fragment-events"
+    app.start_web(upstreams=f"http://127.0.0.1:{app.api_port}", extra_env={
+        "NODE_OPTIONS":"--import="+str(ROOT/"scripts/smoke-render-guard.mjs"), "SLORAY_TEST_RENDER_EVENTS":str(events)})
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
+        reads = list(executor.map(lambda _:app.request("/posts/render-old",web=True), range(8)))
+    assert all(status == 200 and html == old_html for status, _, html in reads)
+    assert app.request("/render-page",web=True)[2] == old_page
+    # Lazy render chunks may never be loaded on the public path. Confirm both
+    # declarations match the tripwire in this exact build, even in that case.
+    patterns = set()
+    for chunk in (app.root / "dist/server/chunks").glob("*.mjs"):
+        patterns.update(re.findall(r"function (renderArticle|commentMarkdown)\([^\n]*\) \{", chunk.read_text()))
+    assert patterns == {"renderArticle", "commentMarkdown"} and "guard installed" in events.read_text()
+    reads_of_key = [line for line in events.read_text().splitlines() if line.startswith('[') and key in json.loads(line)]
+    assert 1 <= len(reads_of_key) <= 2, reads_of_key
+    etag = reads[0][1]["etag"]
+    assert app.request("/posts/render-old",web=True,headers={"If-None-Match":etag})[0] == 304
+    print("PASS legacy and persisted HTML agree; cold, concurrent, hot, page and 304 requests tolerate disabled Markdown parsers")
+    post.update(slug="render-new", title="RenderNewTitle", body_md="**intermediate**", tags=["new-tag"])
+    status, headers, saved = app.json("/api/v1/admin/posts/"+pid,"PUT",post|{"version":saved["version"]})
+    assert status == 200 and headers["x-sloray-render-state"] == "pending"
+    post["body_md"] = "**final-text**"
+    status, _, saved = app.json("/api/v1/admin/posts/"+pid,"PUT",post|{"version":saved["version"]})
+    assert public("render-new")[0] == 404 and public("render-old")[2]["title"] == "RenderOldTitle"
+    assert app.json("/api/v1/posts?tag=new-tag",cookie=False)[2]["items"] == []
+    assert b"RenderOldTitle" in app.request("/rss.xml",web=True)[2]
+    cli("render-worker","--once")
+    assert public("render-old")[0] == 404 and public("render-new")[2]["title"] == "RenderNewTitle"
+    assert b"<strong>final-text</strong>" in app.request("/posts/render-new",web=True)[2]
+    assert key not in fragments([key])
+    status, headers, second = app.json("/api/v1/posts/render-new/comments","POST",{"body_md":"second","as_site_account":True})
+    assert status == 202 and headers["x-sloray-render-state"] == "pending", (status,headers,second)
+    assert len(public("render-new/comments")[2]["items"]) == 1
+    cli("render-worker","--once")
+    assert len(public("render-new/comments")[2]["items"]) == 2
+    assert app.json("/api/v1/admin/comments/"+first["id"],"PUT",{"status":"spam"})[0] == 204
+    assert ck not in fragments([ck]) and len(public("render-new/comments")[2]["items"]) == 1
+    current = public("render-new")[2]["render_key"]
+    last_etag = app.request("/posts/render-new",web=True)[1]["etag"]
+    assert app.json("/api/v1/admin/posts/"+pid,"PUT",post|{"version":saved["version"],"status":"draft"})[0] == 200
+    assert public("render-new")[0] == 404 and not fragments([current])
+    assert app.request("/posts/render-new",web=True,headers={"If-None-Match":last_etag})[0] == 404
+    print("PASS interrupted worker, consecutive saves, slug/list/RSS cutover, comment creation/moderation and immediate withdrawal")
