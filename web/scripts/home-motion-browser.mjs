@@ -204,6 +204,9 @@ async function checkHome(browser, fixture, options) {
     await page.locator(wallpaper + '[data-state="error"]').waitFor();
     assert.equal(await page.locator(wallpaper).evaluate(el => getComputedStyle(el, '::before').opacity), '0');
     await page.evaluate(() => scrollTo(0, 0));
+    // The image can fail while the returning page is still animating its surface.
+    await page.waitForFunction(() => scrollY === 0
+      && !document.querySelector('#page-content[data-page-motion], #page-surface[data-surface-motion]'));
     assert.deepEqual(await corner(), solid);
     console.log(`PASS ${options.viewport.width}px 首页，冷载 ${cold} 帧、热缓存 ${warm} 帧，换图、站内往返、整卡链接、局部刷新与焦点`);
   } finally {
