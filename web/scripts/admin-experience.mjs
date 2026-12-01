@@ -87,6 +87,8 @@ export async function testAdminChrome(page, origin, audit) {
   await modalNotice.getByRole('button',{name:'关闭通知',exact:true}).click();
   await modalNotice.waitFor({state:'detached'});
   await page.locator('#media-picker').getByRole('button',{name:'关闭',exact:true}).click();
+  // The editor receives keyboard input only after the native modal finishes closing.
+  await page.locator('#media-picker').waitFor({state:'hidden'});
   await page.locator('#title').fill('不可达图片仍可保存'); await page.locator('#slug').fill('unreachable-image');
   await page.locator('#body').fill('![离线图片](/unreachable-test-image.png)');
   await page.route('**/unreachable-test-image.png', route => route.abort('failed'));
