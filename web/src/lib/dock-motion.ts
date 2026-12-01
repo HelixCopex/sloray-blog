@@ -1,6 +1,7 @@
 import { dockItemDuration, dockItemEnterFrames, dockItemExitFrames, dockItemExitTiming } from './motion-tokens';
 
 const controls = 'nav a, .dock-context > *, .dock-tools > *, [data-dock-toggle]';
+const scrollContainers = '.dock-items, .dock-kept-items, .dock-overflow-items';
 
 interface ItemFrame {
   rect: DOMRect;
@@ -30,7 +31,7 @@ export class DockMotion {
     const scrollports = new Map<HTMLElement, { left: number; top: number; right: number; bottom: number }>();
     for (const node of panel.querySelectorAll<HTMLElement>(controls)) {
       if (!node.checkVisibility()) continue;
-      let scroller = node.closest<HTMLElement>('.dock-kept-items, .dock-overflow-items, .dock-items')!;
+      let scroller = node.closest<HTMLElement>(scrollContainers)!;
       if (getComputedStyle(scroller).overflow === 'visible') scroller = panel.querySelector<HTMLElement>('.dock-items')!;
       let scrollport = scrollports.get(scroller);
       if (!scrollport) {
@@ -60,7 +61,7 @@ export class DockMotion {
     this.animations.forEach(animation => animation.cancel());
     this.animations = [];
     this.layer?.remove(); this.layer = undefined;
-    this.dock.querySelector('.dock-items')?.classList.remove('dock-items-moving');
+    for (const port of this.dock.querySelectorAll('.dock-items-moving')) port.classList.remove('dock-items-moving');
     delete this.dock.dataset.moving;
   }
 
@@ -68,8 +69,11 @@ export class DockMotion {
     this.clear();
     if (!enabled || matchMedia('(prefers-reduced-motion: reduce)').matches) return Promise.resolve(true);
     const after = this.capture();
-    const items = this.dock.querySelector<HTMLElement>('.dock-items')!;
-    const scrollable = items.scrollHeight > items.clientHeight || items.scrollWidth > items.clientWidth;
+    // Measure before the translations expand scroll extents. On mobile the inner groups
+    // own scrolling; their final bounds would otherwise slice controls travelling from the old layout.
+    const fittingPorts = [...this.dock.querySelectorAll<HTMLElement>(scrollContainers)].filter(port =>
+      port.clientWidth > 0 && getComputedStyle(port).overflow !== 'visible' &&
+      port.scrollHeight <= port.clientHeight && port.scrollWidth <= port.clientWidth);
     const style = getComputedStyle(this.dock);
     const easing = style.getPropertyValue(curve).trim();
     // Read once, before animate/append writes; a long exit list must not force a layout per ghost.
@@ -118,7 +122,7 @@ export class DockMotion {
     }
     if (this.layer) this.dock.append(this.layer);
     if (!this.animations.length) return Promise.resolve(true);
-    if (!scrollable) items.classList.add('dock-items-moving');
+    for (const port of fittingPorts) port.classList.add('dock-items-moving');
     this.dock.dataset.moving = 'true';
     const animations = this.animations;
     return Promise.all(animations.map(animation => animation.finished)).then(() => {

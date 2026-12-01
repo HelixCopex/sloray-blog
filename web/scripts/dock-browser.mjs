@@ -140,6 +140,21 @@ export async function testDock(browser, origin) {
 
     await page.setViewportSize({width:390,height:844});
     await page.waitForFunction(() => !document.querySelector('[data-dock-toggle]').hidden);
+    await navigate(page, origin, '/posts/browser-seed'); await finish(page);
+    await navigate(page, origin, '/');
+    const clippedAt = await page.locator('[data-dock-key=home]').evaluate(home => {
+      const dock = home.closest('site-dock');
+      const animations = dock.getAnimations({subtree:true}).filter(a => a.id.startsWith('dock-'));
+      if (!animations.some(a => a.id === 'dock-item-move')) throw new Error('expected the mobile Dock to shrink');
+      return [0, 50, 100, 150].filter(time => {
+        animations.forEach(animation => { animation.currentTime = time; });
+        const {left, top, height} = home.getBoundingClientRect();
+        return !home.contains(document.elementFromPoint(left + 4, top + height / 2));
+      });
+    });
+    check(!clippedAt.length, 'retained mobile home icon clipped while Dock shrinks at ms: ' + clippedAt.join(', '));
+    console.log('PASS 390px Dock 收缩，主页按钮左缘在 0/50/100/150ms 均可命中');
+    await finish(page);
     const before = await primary(page), collapsed = await page.locator('.dock-base-surface').boundingBox();
     const oldToggle = await page.locator('[data-dock-toggle]').boundingBox();
     await page.locator('[data-dock-toggle]').evaluate(el => el.click());
@@ -204,8 +219,10 @@ export async function testDock(browser, origin) {
       const nav = document.querySelector('[data-dock-section=navigation]');
       for (let i = 0; i < 16; i++) { const a = nav.lastElementChild.cloneNode(true); a.dataset.dockKey = `long-${i}`; a.setAttribute('aria-label', `测试导航 ${i}`); a.hidden = true; nav.append(a); }
     });
-    await page.locator('[data-dock-toggle]').evaluate(el => el.click()); await finish(page);
-    check(await page.locator('.dock-overflow-items').evaluate(el => el.scrollHeight > el.clientHeight && getComputedStyle(el).overflowY === 'auto'), 'long rail does not scroll');
+    await page.locator('[data-dock-toggle]').evaluate(el => el.click()); await finishStage(page);
+    await page.waitForFunction(() => document.querySelector('site-dock').dataset.disclosure === 'open');
+    check(await page.locator('.dock-overflow-items').evaluate(el => el.scrollHeight > el.clientHeight && getComputedStyle(el).overflowY === 'auto'), 'long rail lost scrolling during expansion');
+    await finish(page);
     const toggle = await page.locator('[data-dock-toggle]').boundingBox();
     check(toggle.y >= 0 && toggle.y + toggle.height <= 320, 'long rail hides its collapse button');
     await page.locator('site-dock nav a').last().focus();

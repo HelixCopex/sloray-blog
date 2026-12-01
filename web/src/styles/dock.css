@@ -38,7 +38,6 @@
   .dock-toggle-slot,.dock-disclosure,.dock-overflow-items { display: contents; }
   .dock-kept-items { display: flex; flex-direction: inherit; gap: inherit; min-width: 0; }
   .dock-rail-surface, .dock-overflow-surface { display: none; }
-  .dock-items-moving { overflow: visible; }
   @supports (backdrop-filter: blur(20px)) { .dock-surface { background: var(--glass); backdrop-filter: blur(var(--panel-blur)) saturate(1.1); } }
   header.site .site-dock nav,.dock-context,.dock-tools { display: contents; }
   header.site .site-dock nav a { position: relative; display: grid; place-items: center; flex: 0 0 52px; width: 52px; min-width: 52px; height: 52px; min-height: 52px; padding: 0; border-radius: var(--shape-full); background: var(--surface-high); color: var(--fg-muted); }
@@ -108,6 +107,7 @@
     .site-dock[data-ready] .dock-panel { gap: 4px; }
     .site-dock[data-ready][data-has-overflow]:not([data-disclosure="closed"]) .dock-base-surface { right: 52px; }
   }
+  .site-dock[data-ready] .dock-items-moving { overflow: visible; }
   @media (prefers-reduced-motion: no-preference) {
     /* Independent scale composes with the Dock's layout-translation animation. */
     :is(.site-dock,.article-lightbox-tools) :is(nav a,.dock-tool) { scale: 1; transition: scale var(--dock-release-duration) var(--dock-hover-easing), background-color var(--dock-hover-duration) var(--dock-hover-easing), color var(--dock-hover-duration) var(--dock-hover-easing); }
