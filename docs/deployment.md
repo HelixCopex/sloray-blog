@@ -284,13 +284,18 @@ CI 不部署主机，workflow 本身通过 actionlint 静态检查。
 首次安装完成数据库配置、升级全部 API 和 Astro 后，启动 `sloray-render.service`。渲染 worker 可独立重启。安装向导尚未完成时，常驻进程等待数据库配置。准备与切换命令由部署账号在主机上执行，使用与 API 相同的数据库配置。
 
 ```bash
-cd /srv/sloray/current
-export SLORAY_CONFIG_FILE=/srv/sloray/shared/config.json
-export SLORAY_RENDER_ENTRY="$PWD/web/dist/server/render-worker.mjs"
-./bin/sloray render prepare
-./bin/sloray render status
+render_admin() {
+  sudo systemd-run --quiet --wait --pipe --collect \
+    --property=User=sloray --property=Group=sloray \
+    --property=EnvironmentFile=-/etc/sloray/api.env \
+    --setenv=SLORAY_CONFIG_FILE=/srv/sloray/shared/config.json \
+    /srv/sloray/current/bin/sloray render "$@" \
+    --entry /srv/sloray/current/web/dist/server/render-worker.mjs
+}
+render_admin prepare
+render_admin status
 # 核对候选成品、任务完成情况与运行中的读端后执行
-./bin/sloray render activate
+render_admin activate
 ```
 
 启用前检查文章、独立页和评论的成品与原视图一致。候选集缺少公开内容的最新成品时，激活命令会拒绝切换。检查 `journalctl -u sloray-render` 与 `render status` 中的剩余/重试数量；恢复 worker 后继续处理已提交的任务。新旧版本短时共存时保留当前及上一次渲染器的发布目录。回退到尚未支持成品的读端前须让公开任务完成，再执行 `sloray render disable`。该命令会检查公开版本覆盖情况，避免读者提前看到已保存的新稿。

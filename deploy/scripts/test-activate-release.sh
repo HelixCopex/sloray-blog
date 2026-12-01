@@ -17,13 +17,36 @@ PROXY_DIR="$WORK/etc/nginx"
 mkdir -p "$ROOT/releases" "$UNIT_DIR" "$PROXY_DIR"
 : > "$PROXY_DIR/sloray.conf"
 
-# 伪造 systemctl：记录调用但永远成功（沙箱里没有 systemd）。
+# 用文件记录 enable 和 start 状态，检查回滚时仍有操作单元所需的定义。
 BIN="$WORK/bin"; mkdir -p "$BIN"
 cat > "$BIN/systemctl" <<'SH'
 #!/usr/bin/env bash
 printf 'systemctl %s\n' "$*" >> "${SYSTEMCTL_LOG:-/dev/null}"
-if [[ "$1" == restart && "${RESTART_FAIL:-0}" == 1 ]]; then exit 1; fi
-exit 0
+set -eu
+cmd="$1"
+shift
+case "$cmd" in
+  is-enabled) [[ -L "$SLORAY_UNIT_DIR/test.wants/${!#}" ]]; exit ;;
+  restart) [[ "${RESTART_FAIL:-0}" == 0 ]] || exit 1 ;;
+  daemon-reload) exit 0 ;;
+esac
+for unit in "$@"; do
+  case "$unit" in
+    sloray@*) definition="sloray@.service" ;;
+    *.service|*.timer) definition="$unit" ;;
+    *) definition="$unit.service" ;;
+  esac
+  [[ -f "$SLORAY_UNIT_DIR/$definition" ]] || exit 1
+  case "$cmd" in
+    enable)
+      mkdir -p "$SLORAY_UNIT_DIR/test.wants"
+      ln -sfn "../$definition" "$SLORAY_UNIT_DIR/test.wants/$unit"
+      ;;
+    disable) rm -f "$SLORAY_UNIT_DIR/test.wants/$unit" ;;
+    start|restart) mkdir -p "$SLORAY_UNIT_DIR/test.active"; touch "$SLORAY_UNIT_DIR/test.active/$unit" ;;
+    stop) rm -f "$SLORAY_UNIT_DIR/test.active/$unit" ;;
+  esac
+done
 SH
 chmod +x "$BIN/systemctl"
 export PATH="$BIN:$PATH"
@@ -84,6 +107,23 @@ run_activate() {
     "$ACTIVATE" "$1"
 }
 
+echo "== 首次安装失败应恢复未安装状态 =="
+initial_failure="$(make_release initial-failure 1)"
+cat > "$initial_failure/deploy/scripts/rollout.sh" <<'SH'
+#!/bin/sh
+set -e
+systemctl start sloray@8080 sloray@8081 sloray-web sloray-worker.timer sloray-worker.service sloray-render
+exit 1
+SH
+if run_activate "$initial_failure" > "$WORK/first-failure.log" 2>&1; then
+  echo '  FAIL  首次安装失败却报告成功'; FAILED=1
+fi
+check "首次失败不留下 current 或悬空链接" no "$([[ -e "$ROOT/current" || -L "$ROOT/current" ]] && echo yes || echo no)"
+check "已启动的单元在删除定义前全部停止" "" "$(find "$UNIT_DIR/test.active" -type f -print)"
+check "首次 enable 产生的开机链接已撤销" "" "$(find "$UNIT_DIR/test.wants" -type l -print)"
+check "此次安装的单元已删除" "" "$(find "$UNIT_DIR" -maxdepth 1 -type f -print)"
+check "删除定义后重新载入 systemd" "systemctl daemon-reload" "$(tail -n 1 "$SYSTEMCTL_LOG")"
+
 echo "== 1) 首次安装 v1 =="
 release1="$(make_release v1 0)"
 if run_activate "$release1" > "$WORK/out1.log" 2>&1; then
@@ -131,6 +171,7 @@ fi
 check "旧协议切换期间已暂停评论写入" yes "$(test -f "$ROOT/gate-observed" && echo yes || echo no)"
 check "回滚后已恢复评论写入" no "$(test -f "$ROOT/.comment-cutover" && echo yes || echo no)"
 check "current 已回滚到 v2"   "$ROOT/releases/v2" "$(readlink -f "$ROOT/current")"
+check "原有五个开机链接在升级回滚后全部保留" 5 "$(find "$UNIT_DIR/test.wants" -type l | wc -l)"
 check "v2 的产物完好"         "v2"               "$(cat "$ROOT/current/VERSION")"
 check "v3 目录保留以便排查"   "yes"              "$([[ -d "$ROOT/releases/v3" ]] && echo yes || echo no)"
 check "回滚时重启了服务"      "yes"              "$(grep -q 'systemctl restart' "$SYSTEMCTL_LOG" && echo yes || echo no)"

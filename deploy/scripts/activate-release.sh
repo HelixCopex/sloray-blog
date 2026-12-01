@@ -10,6 +10,7 @@ LAYOUT_ONLY="${SLORAY_LAYOUT_ONLY:-0}"
 UNIT_DIR="${SLORAY_UNIT_DIR:-/etc/systemd/system}"
 SHARED_DIR="${SLORAY_SHARED:-$ROOT/shared}"
 API_INSTANCES=(sloray@8080 sloray@8081)
+ENABLE_UNITS=("${API_INSTANCES[@]}" sloray-web sloray-worker.timer sloray-render)
 UNIT_NAMES=(sloray@.service sloray-web.service sloray-worker.service sloray-worker.timer sloray-render.service)
 log() { printf '[activate] %s\n' "$*"; }
 die() { printf '[activate] 错误: %s\n' "$*" >&2; return 1; }
@@ -39,7 +40,11 @@ install -d -m 0755 "$RELEASES_DIR"
 exec 9>"$ROOT/.deploy.lock"
 flock -n 9 || die "另一个发布正在进行"
 [[ ! -e "$DEST" && ! -L "$DEST" ]] || die "版本已存在，拒绝覆盖：$VERSION"
-PREV="$(readlink -f "$ROOT/current" 2>/dev/null || true)"
+PREV=""
+if [[ -e "$ROOT/current" || -L "$ROOT/current" ]]; then
+  [[ -L "$ROOT/current" && -d "$ROOT/current" ]] || die "current 不是指向现有发布目录的链接"
+  PREV="$(readlink -e "$ROOT/current")"
+fi
 if [[ -f "$SRC/SHA256SUMS" ]]; then
   (cd "$SRC" && sha256sum -c --quiet SHA256SUMS) || die "发布目录校验失败"
 fi
@@ -66,12 +71,15 @@ if [[ "$LAYOUT_ONLY" != 1 ]]; then
 fi
 changed_current=0
 changed_units=0
+enable_attempted=0
+newly_enabled=()
+rollout_started=0
 rollback() {
   local rc=$? restored=1
   trap - ERR INT TERM
   set +e
   log "发布失败，恢复上一版本与 systemd 单元"
-  if (( ! changed_current && ! changed_units && ! cutover )); then
+  if (( ! changed_current && ! changed_units && ! enable_attempted && ! cutover )); then
     log "服务与 current 尚未改动"
     exit 1
   fi
@@ -79,6 +87,17 @@ rollback() {
      ! check_render_reader "$DEST" "$PREV"; then
     log "旧读端不能安全接管当前公开内容；保留当前版本。恢复兼容服务或等待待生成文章就绪，再回滚"
     exit 1
+  fi
+  if [[ "$LAYOUT_ONLY" != 1 ]]; then
+    # Stop the failed release while current and its unit definitions still exist.
+    if [[ -z "$PREV" ]] && (( rollout_started )); then
+      systemctl stop "${ENABLE_UNITS[@]}" sloray-worker.service || restored=0
+    elif [[ -n "$PREV" && -f "$UNIT_DIR/sloray-render.service" ]]; then
+      systemctl stop sloray-render || restored=0
+    fi
+    if (( enable_attempted && ${#newly_enabled[@]} )); then
+      systemctl disable "${newly_enabled[@]}" || restored=0
+    fi
   fi
   if (( changed_current )); then
     if [[ -n "$PREV" && -d "$PREV" ]]; then
@@ -90,10 +109,6 @@ rollback() {
     fi
   fi
   if [[ "$LAYOUT_ONLY" != 1 ]]; then
-    if [[ -f "$UNIT_DIR/sloray-render.service" ]]; then
-      systemctl stop sloray-render || restored=0
-      if [[ ! -f "$SNAPSHOT/sloray-render.service" ]]; then systemctl disable sloray-render || restored=0; fi
-    fi
     if (( changed_units )); then
       for name in "${UNIT_NAMES[@]}"; do
         if [[ -f "$SNAPSHOT/$name" ]]; then
@@ -106,10 +121,8 @@ rollback() {
     fi
     if [[ -n "$PREV" && -d "$PREV" ]]; then
       systemctl restart "${API_INSTANCES[@]}" sloray-web || restored=0
-      if [[ -f "$UNIT_DIR/sloray-worker.timer" ]]; then systemctl start sloray-worker.timer; fi
+      if [[ -f "$UNIT_DIR/sloray-worker.timer" ]]; then systemctl start sloray-worker.timer || restored=0; fi
       if [[ -f "$UNIT_DIR/sloray-render.service" ]]; then systemctl start sloray-render || restored=0; fi
-    else
-      systemctl stop "${API_INSTANCES[@]}" sloray-web sloray-worker.timer || restored=0
     fi
   fi
   if (( cutover )); then
@@ -149,7 +162,13 @@ if [[ "$LAYOUT_ONLY" != 1 ]]; then
     fi
   done
   if (( changed_units )); then systemctl daemon-reload; fi
-  systemctl enable "${API_INSTANCES[@]}" sloray-web sloray-worker.timer sloray-render
+  # enable can fail after creating only some of the boot links. Preserve the
+  # services that were already enabled and undo this attempt's links on rollback.
+  for unit in "${ENABLE_UNITS[@]}"; do
+    if ! systemctl is-enabled --quiet "$unit"; then newly_enabled+=("$unit"); fi
+  done
+  enable_attempted=1
+  systemctl enable "${ENABLE_UNITS[@]}"
 fi
 
 if (( cutover )); then touch "$comment_gate"; fi
@@ -158,7 +177,10 @@ ln -sfn "$DEST" "$ROOT/.current.new"
 changed_current=1
 mv -Tf "$ROOT/.current.new" "$ROOT/current"
 log "current → $VERSION"
-if [[ "$LAYOUT_ONLY" != 1 ]]; then "$ROOT/current/deploy/scripts/rollout.sh"; fi
+if [[ "$LAYOUT_ONLY" != 1 ]]; then
+  rollout_started=1
+  "$ROOT/current/deploy/scripts/rollout.sh"
+fi
 if (( cutover )); then rm -f -- "$comment_gate"; fi
 trap - ERR INT TERM
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Verify real publication and enforce zero Markdown parses on the public SSR path."""
+from datetime import datetime, timedelta, timezone
 import concurrent.futures
 import json
 import re
@@ -93,3 +94,16 @@ with App() as app:
     assert public("render-new")[0] == 404 and not fragments([current])
     assert app.request("/posts/render-new",web=True,headers={"If-None-Match":last_etag})[0] == 404
     print("PASS interrupted worker, consecutive saves, slug/list/RSS cutover, comment creation/moderation and immediate withdrawal")
+
+    scheduled = dict(slug="render-scheduled", title="Scheduled", body_md="**due**",
+                     status="scheduled", published_at=(datetime.now(timezone.utc) + timedelta(hours=1)).isoformat())
+    assert app.json("/api/v1/admin/posts", "POST", scheduled)[0] == 201
+    cli("render-worker", "--once")
+    assert public("render-scheduled")[0] == 404
+    app.sql("UPDATE posts SET published_at=now()-interval '1 second' WHERE slug='render-scheduled'")
+    subprocess.run([str(app.binary), "worker", "--once"], env=app.env, capture_output=True, check=True)
+    assert public("render-scheduled")[0] == 404
+    cli("render-worker", "--once")
+    status, _, html = app.request("/posts/render-scheduled", web=True)
+    assert status == 200 and b'<strong>due</strong>' in html
+    print("PASS scheduled post appears only after its due time and completed public snapshot")
