@@ -114,7 +114,11 @@ export async function testSurface(browser, origin) {
           await page.waitForFunction(count => window.__surfaceAnimations.length>count,count);
           const retarget=await page.evaluate(() => ({paint:window.__surfacePaints().filter(p => p.opacity>.005),mode:document.getElementById('page-surface').dataset.surfaceMotion,clock:window.__surfaceFocusAnimations.at(-1).startedAt,timings:window.__surfaceAnimations.filter(s => s.animation.playState!=='idle').map(s => ({start:s.startedAt,duration:s.duration}))}));
           check(samePaint(before,retarget.paint) && retarget.mode===expectedMode, 'island resize jumped its displayed background');
-          check(retarget.timings.every(t => t.duration===200-time && t.start+t.duration===retarget.clock+200), 'island resize extended the focus deadline');
+          // Equivalent WAAPI timestamps can differ in the last binary digit when read back in milliseconds.
+          const deadlineUs = Math.round(retarget.clock * 1000) + 200_000;
+          check(retarget.timings.length > 0 && retarget.timings.every(t =>
+            t.duration === 200 - time && Math.round((t.start + t.duration) * 1000) === deadlineUs
+          ), 'island resize missed the 200ms focus deadline: ' + JSON.stringify({time, deadlineUs, timings:retarget.timings}));
         }
       }
       await finishFocus(page); await clean(page);
