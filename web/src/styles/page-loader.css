@@ -1,0 +1,96 @@
+.loader-status {
+  position: fixed;
+  z-index: 35;
+  top: max(1rem, env(safe-area-inset-top));
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  user-select: none;
+  border-radius: var(--shape-full);
+  color: var(--on-primary-container);
+}
+
+.loader-status:has(> [data-page-loader]:not([hidden])) {
+  background: var(--primary-container);
+  box-shadow: var(--elevation-1);
+}
+
+.loader-container:not([hidden]) {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+}
+
+.loader-shape {
+  width: 38px;
+  height: 38px;
+  background: currentColor;
+  --soft-burst: path("M17 3 Q19 -2 21 3 23 8 27 5 31 2 30 7 28 12 33 12 38 13 35 16 31 19 35 22 38 25 33 26 28 26 30 31 31 36 27 33 23 30 21 35 19 40 17 35 15 30 11 33 7 36 8 31 10 26 5 26 0 25 3 22 7 19 3 16 0 13 5 12 10 12 8 7 7 2 11 5 15 8 17 3 Z");
+  clip-path: var(--soft-burst);
+}
+
+.loader-message {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loader-message:not(:empty) {
+    position: static;
+    width: auto;
+    height: auto;
+    padding-inline-end: 1rem;
+    clip-path: none;
+    font-size: .875rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .loader-shape { forced-color-adjust: none; background: CanvasText; }
+}
+
+/* Matching quadratic segments interpolate between the seven expressive silhouettes. */
+@media (prefers-reduced-motion: no-preference) {
+  .loader-shape {
+    --settle: cubic-bezier(.24, .74, .24, 1.08);
+    animation: page-loader-morph 4550ms var(--settle) infinite,
+      page-loader-turn 2600ms var(--settle) infinite,
+      page-loader-rotate 4666ms linear infinite;
+  }
+
+  @keyframes page-loader-morph {
+    0%, 100% { clip-path: var(--soft-burst); }
+    /* Nine-lobed cookie */
+    14.286% { clip-path: path("M17 2 Q19 -1 21 2 24 6 28 5 32 4 31 8 31 12 35 14 39 16 37 17 36 18 34 20 33 21 35 25 36 29 32 29 28 30 27 34 26 38 22 35 19 33 16 35 12 38 11 34 10 30 6 29 2 29 3 25 5 21 4 20 2 18 1 17 -1 16 3 14 7 12 7 8 6 4 10 5 14 6 17 2 Z"); }
+    /* Pentagon */
+    28.571% { clip-path: path("M17 2 Q19 0 21 2 24 3 26 5 28 7 30 8 33 10 35 11 37 13 36 16 35 18 34 21 34 24 33 26 32 29 31 32 30 34 27 34 25 34 22 34 19 34 16 34 13 34 11 34 8 34 7 32 6 29 5 26 4 24 4 21 3 18 2 16 1 13 3 11 5 10 8 8 10 7 12 5 14 3 17 2 Z"); }
+    /* Pill */
+    42.857% { clip-path: path("M9 9 Q11 9 15 9 19 9 23 9 27 9 29 9 31 10 32 11 34 12 35 14 36 15 37 17 37 19 37 21 36 23 35 24 34 26 32 27 31 28 29 29 27 29 23 29 19 29 15 29 11 29 9 29 7 28 6 27 4 26 3 24 2 23 1 21 1 19 1 17 2 15 3 14 4 12 6 11 7 10 9 9 Z"); }
+    /* Sun */
+    57.143% { clip-path: path("M16 3 Q19 -1 22 3 24 7 29 6 33 5 33 7 32 9 32 12 31 14 35 16 39 19 35 22 31 24 32 29 33 33 31 33 29 32 26 32 24 31 22 35 19 39 16 35 14 31 9 32 5 33 5 31 6 29 6 26 7 24 3 22 -1 19 3 16 7 14 6 9 5 5 7 5 9 6 12 6 14 7 16 3 Z"); }
+    /* Four-lobed cookie */
+    71.429% { clip-path: path("M16 5 Q19 6 22 5 24 3 27 3 31 3 33 5 35 7 35 11 35 14 33 16 32 19 33 22 35 24 35 27 35 31 33 33 31 35 27 35 24 35 22 33 19 32 16 33 14 35 11 35 7 35 5 33 3 31 3 27 3 24 5 22 6 19 5 16 3 14 3 11 3 7 5 5 7 3 11 3 14 3 16 5 Z"); }
+    /* Oval */
+    85.714% { clip-path: path("M16 8 Q19 8 22 8 24 8 27 9 29 10 31 11 33 12 34 14 36 15 36 17 36 19 36 21 36 23 34 24 33 26 31 27 29 28 27 29 24 30 22 30 19 30 16 30 14 30 11 29 9 28 7 27 5 26 4 24 2 23 2 21 2 19 2 17 2 15 4 14 5 12 7 11 9 10 11 9 14 8 16 8 Z"); }
+  }
+
+  @keyframes page-loader-turn {
+    0% { transform: rotate(0); }
+    25% { transform: rotate(90deg); }
+    50% { transform: rotate(180deg); }
+    75% { transform: rotate(270deg); }
+    100% { transform: rotate(360deg); }
+  }
+
+  @keyframes page-loader-rotate {
+    from { rotate: 0deg; }
+    to { rotate: 360deg; }
+  }
+}

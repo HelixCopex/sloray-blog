@@ -1,6 +1,8 @@
 ---
 import { ClientRouter } from 'astro:transitions';
 import icons from '../assets/material-icons.svg?raw';
+import pageLoader from '../assets/page-loader.html?raw';
+import pageLoaderScript from '../lib/page-loader.js?raw';
 import { defaultTheme, themeCss, cssForStyle, safeImageUrl } from '../lib/theme.mjs';
 import Nav from '../components/Nav.astro';
 import '../styles/latin-font.css';
@@ -8,6 +10,7 @@ import '../styles/global.css';
 import '../styles/dock.css';
 import '../styles/home.css';
 import '../styles/page-motion.css';
+import '../styles/page-loader.css';
 import '../styles/images.css';
 import '../styles/toasts.css';
 import '../styles/overlay-scrollbar.css';
@@ -68,6 +71,8 @@ const pageTitle = title.includes('静线数据库') ? title.replaceAll('静线�
   </head>
 
   <body data-navigation="side" data-post-style={theme.layout.posts} data-background={wallpaper ? 'image' : undefined}>
+    <Fragment set:html={pageLoader} />
+    <script is:inline set:html={pageLoaderScript} />
     <site-wallpaper class="site-background" aria-hidden="true" data-src={wallpaper || undefined}
       transition:persist={`wallpaper-${encodeURIComponent(wallpaper)}`} transition:animate="none"></site-wallpaper>
     <Fragment set:html={icons} />

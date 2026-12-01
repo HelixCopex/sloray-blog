@@ -5,6 +5,7 @@ import { testExperience, testIdentity } from './experience-browser.mjs';
 import { testMotion } from './motion-browser.mjs';
 import { testDock } from './dock-browser.mjs';
 import { testNavigationMotion } from './navigation-motion.mjs';
+import { testPageLoader } from './page-loader-browser.mjs';
 import { testSurface } from './surface-browser.mjs';
 import { testAdminChrome } from './admin-experience.mjs';
 import { testRichMarkdown } from './markdown-browser.mjs';
@@ -76,6 +77,7 @@ try {
     await testScrollAndDockRules(page, origin);
     await testPostImageBackfill(page, origin);
   } else if (process.env.SLORAY_TEST_MOTION === 'only') {
+    await testPageLoader(browser, origin);
     await testMotion(page, origin, audit);
     await testNavigationMotion(page, origin);
     await testSurface(browser, origin);
@@ -111,6 +113,7 @@ try {
   await testDialogMotion(browser, origin, axeSource);
   await testExperience(page, origin, audit);
   await testDock(browser, origin);
+  await testPageLoader(browser, origin);
   await testMotion(page, origin, audit);
   await testNavigationMotion(page, origin);
   await testSurface(browser, origin);

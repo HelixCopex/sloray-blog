@@ -78,10 +78,12 @@ pub fn page(title: &str, body: &str) -> String {
 <style>{latin_font}
 {css}
 {toast_css}
+{loader_css}
 {forms_css}
 </style>
 </head>
-<body>{icons}<a class="skip-link" href='#content'>跳到内容</a><main id="content" tabindex="-1">
+<body>{loader}<script>{loader_script}</script>
+{icons}<a class="skip-link" href='#content'>跳到内容</a><main id="content" tabindex="-1">
 {body}
 </main>
 <footer>sloray-blog · <code>{version}</code></footer>
@@ -101,6 +103,9 @@ document.querySelector('.skip-link').addEventListener('click', event => {{
         css = include_str!("../../../web/src/styles/material.css"),
         icons = include_str!("../../../web/src/assets/material-icons.svg"),
         toast_css = include_str!("../../../web/src/styles/toasts.css"),
+        loader = include_str!("../../../web/src/assets/page-loader.html"),
+        loader_css = include_str!("../../../web/src/styles/page-loader.css"),
+        loader_script = include_str!("../../../web/src/lib/page-loader.js"),
         forms_css = include_str!("../../../web/src/styles/forms.css"),
         scroll_script = include_str!("../../../web/src/lib/scroll-motion.js"),
         toast_script = include_str!("../../../web/src/lib/toast-runtime.js"),
