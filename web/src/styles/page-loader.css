@@ -10,6 +10,11 @@
   user-select: none;
   border-radius: var(--shape-full);
   color: var(--on-primary-container);
+  opacity: 0;
+}
+
+.loader-status[data-loading] {
+  opacity: 1;
 }
 
 .loader-status:has(> [data-page-loader]:not([hidden])) {
@@ -58,6 +63,14 @@
 
 /* Each contour starts at the top and uses 20 clockwise cubic segments. Matching smooth tangents keep the joins rounded throughout a morph. */
 @media (prefers-reduced-motion: no-preference) {
+  .loader-status {
+    transition: opacity var(--md-duration-short-3) var(--md-easing-standard);
+  }
+
+  .loader-status[data-loading] {
+    transition-duration: var(--md-duration-short-4);
+  }
+
   .loader-shape {
     --settle: cubic-bezier(.24, .74, .24, 1.08);
     animation: page-loader-morph 4550ms var(--settle) infinite,
