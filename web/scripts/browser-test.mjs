@@ -240,18 +240,21 @@ try {
   check(await page.locator('#body').inputValue() === originalBody, 'copy action changed body');
   await audit();
   await page.getByRole('button', {name:'设为封面',exact:true}).click();
+  await page.getByRole('dialog', {name:'媒体选择器'}).waitFor({state:'hidden'});
   check(await page.locator('#cover-media').inputValue(), 'cover was not selected');
   await page.locator('#body').fill(originalBody + '\n\n' + markdown);
   await page.locator('[data-markdown-preview] img').waitFor();
   await page.getByRole('button', {name:'发布文章',exact:true}).click();
   await page.waitForURL(/\/admin\/posts\/[0-9a-f-]+$/);
+  // Start with unavailable storage and an empty document image cache so the save uses library metadata.
+  const publicImagePattern = '**/test-public/**';
+  await page.route(publicImagePattern, route => route.abort('failed'));
+  await page.reload();
   await page.locator('#editor[data-bound=true]').waitFor();
   await page.locator('#summary').fill('再次保存');
   const externalDimensions = '{width=400 height=200}';
   const unsized = markdown.replace(/\{width=400 height=200\}$/, '');
   await page.locator('#body').fill(originalBody + '\n\n' + markdown + '\n\n' + unsized);
-  const publicImagePattern = '**/test-public/**';
-  await page.route(publicImagePattern, route => route.abort('failed'));
   await page.getByRole('button', {name:'发布文章',exact:true}).click();
   await page.getByText('已保存（版本 2）。', {exact:true}).waitFor();
   check((await page.locator('#body').inputValue()).endsWith(externalDimensions), 'save did not capture external image dimensions');
@@ -261,10 +264,11 @@ try {
   check(revisions.items.some(revision => revision.body_md.endsWith(externalDimensions)), 'revision history lost image dimensions');
   await page.unroute(publicImagePattern);
   await page.getByRole('button', {name:'打开媒体选择器',exact:true}).click();
-  await page.getByRole('button', {name:'复制图片 Markdown',exact:true}).waitFor();
+  const copyImage = page.getByRole('button', {name:'复制 Markdown',exact:true});
+  await copyImage.waitFor();
   await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', {configurable:true, value:{writeText:async () => {throw new Error('denied');}}}); });
-  await page.getByRole('button', {name:'复制图片 Markdown',exact:true}).click();
-  await page.getByText('浏览器未允许自动复制，请复制下方已选中的 Markdown 链接。', {exact:true}).waitFor();
+  await copyImage.click();
+  await page.getByText('请复制下方选中的 Markdown。', {exact:true}).waitFor();
   check((await page.locator('[data-markdown-copy]').inputValue()).startsWith('![图片]('), 'manual-copy fallback missing');
   await page.getByRole('button', {name:'关闭',exact:true}).click();
   console.log('PASS Markdown 实时预览/分栏/清洗、未保存离开提示、移动布局、媒体复用与 Markdown 剪贴板及拒绝权限退路');

@@ -41,7 +41,10 @@ export async function testExperience(page, origin, audit) {
   await page.locator('reading-progress').waitFor({state:'attached'});
   check(await page.locator('reading-tools,.reader-bar').count() === 0, 'removed reader controls remain');
   check(await page.locator('.reading-summary').textContent() === '在文字与交互之间，留出阅读的空间。', 'summary missing');
-  check(await page.locator('.discussion button,.discussion form').count() === 0, 'article still contains actions');
+  const discussion = page.getByRole('region', { name: '读者讨论' });
+  check(await discussion.getByRole('button', { name: '评论帮助', exact: true }).isVisible(), 'comment help is missing');
+  check(await discussion.locator('form, button:not([data-comment-help-open], [data-quote])').count() === 0,
+    'comment composition and likes belong in the Dock');
   await testDockActions(page, origin, audit);
   check(await page.getByRole('navigation',{name:'章节'}).getByRole('link').count() === 1, 'article headings not in TOC');
   await audit();
@@ -176,7 +179,8 @@ export async function testIdentity(page, context, origin, audit) {
 }
 
 async function testDockActions(page, origin, audit) {
-  check(await page.locator('site-dock [data-dock-key=home] img').getAttribute('src') === '/favicon.svg', 'home favicon is outside Dock');
+  check(await page.locator('site-dock [data-dock-key=home] img').getAttribute('src') === '/still-ray.svg',
+    'default home emblem is missing from the Dock');
   await page.getByRole('button',{name:'评论',exact:true}).click();
   await page.locator('#comment-body').fill('保留的评论草稿');
   await page.screenshot({path:'/tmp/sloray-comment-dialog.png'});
