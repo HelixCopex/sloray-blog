@@ -1,51 +1,115 @@
 ---
-import PageHeader from '../components/ui/PageHeader.astro';
 import Icon from '../components/ui/Icon.astro';
+import SearchRelevance from '../components/SearchRelevance.astro';
+import SearchTags from '../components/SearchTags.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { ApiRequestError, serverGet } from '../lib/api';
 import { highlightSearchTerms } from '../lib/search-text';
 import type { components } from '../lib/schema';
 type SearchPage = components['schemas']['SearchPage'];
 Astro.response.headers.set('Cache-Control', 'no-store');
-const q = Astro.url.searchParams.get('q') ?? '';
+const q = (Astro.url.searchParams.get('q') ?? '').trim();
 const cursor = Astro.url.searchParams.get('cursor');
 let results: SearchPage | undefined;
 let errorMessage: string | undefined;
-if (q.trim()) {
-  try { results = await serverGet<SearchPage>(`/search?q=${encodeURIComponent(q)}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`); }
-  catch (error) {
+if (q) {
+  try {
+    const params = new URLSearchParams({ q });
+    if (cursor) params.set('cursor', cursor);
+    results = await serverGet<SearchPage>(`/search?${params}`);
+  } catch (error) {
     const invalid = error instanceof ApiRequestError && error.status === 422;
     Astro.response.status = invalid ? 422 : 503;
-    errorMessage = invalid ? error.message : '搜索暂时不可用。';
+    errorMessage = invalid ? error.message : '搜索暂时不可用，请稍后重试。';
   }
 }
+const tags = results?.related_tags ?? [];
 const highlight = (text: string) => highlightSearchTerms(text, results?.highlight_terms ?? []);
 ---
-<BaseLayout title="全站搜索">
-  <PageHeader title="全站搜索" />
-  <form method="get" action="/search" role="search" aria-label="全站搜索">
-    <label for="search-q">关键词</label><input id="search-q" type="search" name="q" value={q} required maxlength="300" />
-    <button type="submit" class="filled"><Icon name="search" />搜索</button><p class="hint">支持引号短语、OR 和 -排除词。</p>
-  </form>
-  {errorMessage && <p role="alert">{errorMessage}</p>}
-  {results && (results.items.length ? <ul class="search-results">{results.items.map(hit => (
-    <li><article class="post-card card-filled">
-      <p class="search-result-type">{hit.kind === 'page' ? '页面' : '文章'}{hit.exact_match === false && ' · 部分匹配'}</p>
-      <h2 class:list={[{ 'post-title': hit.kind === 'post' }]}><a href={hit.kind === 'page' ? `/${encodeURIComponent(hit.slug)}` : `/posts/${encodeURIComponent(hit.slug)}`}>
-        {highlight(hit.title).map(part => part.match ? <mark>{part.text}</mark> : part.text)}
-      </a></h2>
-      {(hit.excerpt ?? hit.summary) && <p class="search-excerpt">
-        {highlight(hit.excerpt ?? hit.summary).map(part => part.match ? <mark>{part.text}</mark> : part.text)}
-      </p>}
-    </article></li>
-  ))}</ul> : <p>没有找到相关的文章或页面。</p>)}
-  {results?.next_cursor && <a href={`?q=${encodeURIComponent(q)}&cursor=${encodeURIComponent(results.next_cursor)}`}>下一页</a>}
+<BaseLayout title={q ? `${q} · 全站搜索` : '全站搜索'}>
+  <div class="search-page">
+    <h1>全站搜索</h1>
+    <form method="get" action="/search" role="search" aria-label="全站搜索">
+      <div class="search-bar">
+        <input id="search-q" type="search" name="q" value={q} aria-label="关键词" placeholder="搜索文章、页面或标签" required maxlength="300" />
+        <button type="submit" class="icon-button filled" aria-label="搜索"><Icon name="search" /></button>
+      </div>
+      <p class="hint">支持引号短语、OR 和 -排除词。</p>
+    </form>
+    {errorMessage && <p class="notice err" role="alert">{errorMessage}
+      {cursor && Astro.response.status === 422 && <a href={`?q=${encodeURIComponent(q)}`}>重新搜索</a>}
+    </p>}
+    {results && <div class:list={['results-layout', { 'has-tags': tags.length > 0 }]}>
+      {tags.length > 0 && <SearchTags tags={tags} />}
+      <section class="documents" aria-label="文章与页面">
+        {results.items.length ? <>
+          <header>
+            <h2>文章与页面</h2>
+            <details class="ranking-help">
+              <summary>按关联度排序</summary>
+              <p>完整匹配排在部分匹配之前。同一组内，分数综合标题、摘要、正文和标签的命中情况。标签之间的分数取决于它们在公开文章中共同出现的频率。</p>
+            </details>
+          </header>
+          <ol class="search-results" role="list">{results.items.map(hit => (
+            <li><article><a class="result-link" aria-labelledby={`hit-${hit.kind}-${hit.id}`}
+              href={hit.kind === 'page' ? `/${encodeURIComponent(hit.slug)}` : `/posts/${encodeURIComponent(hit.slug)}`}>
+              <div class="result-meta">
+                <span>{hit.kind === 'page' ? '页面' : '文章'}{!hit.exact_match && ' · 部分匹配'}{hit.match_reason === 'tag' ? ' · 标签命中' : hit.match_reason === 'text_and_tag' ? ' · 文字与标签命中' : ''}</span>
+                {hit.relevance != null && <SearchRelevance score={hit.relevance} />}
+              </div>
+              <h3 class:list={[{ 'post-title': hit.kind === 'post' }]} id={`hit-${hit.kind}-${hit.id}`}>
+                {highlight(hit.title).map(part => part.match ? <mark>{part.text}</mark> : part.text)}
+              </h3>
+              {(hit.excerpt || hit.summary) && <p class="search-excerpt">
+                {highlight(hit.excerpt || hit.summary).map(part => part.match ? <mark>{part.text}</mark> : part.text)}
+              </p>}
+            </a></article></li>
+          ))}</ol>
+        </> : <p class="empty">没有找到{tags.length ? '匹配的文章或页面。' : '相关的文章、页面或标签。'}</p>}
+        {results.next_cursor && <a class="button-link tonal" rel="next" href={`?q=${encodeURIComponent(q)}&cursor=${encodeURIComponent(results.next_cursor)}`}>下一页</a>}
+      </section>
+    </div>}
+  </div>
 </BaseLayout>
 <style>
-  .search-results { display: grid; gap: .75rem; padding: 0; list-style: none; }
-  .search-result-type { margin: 0 0 .25rem; color: var(--on-surface-variant); font-size: .875rem; }
-  .search-results h2 { margin: 0; overflow-wrap: anywhere; }
-  .search-excerpt { margin: .5rem 0 0; overflow-wrap: anywhere; }
-  .search-results mark { color: var(--on-primary-container); background: var(--primary-container); }
-  @media (forced-colors: active) { .search-results mark { color: MarkText; background: Mark; } }
+  .search-page { container: search / inline-size; }
+  h1 { margin: 0 0 1.25rem; }
+  .search-bar { display: flex; align-items: center; gap: .25rem; max-width: 48rem; padding: .25rem; border-radius: var(--shape-full); background: var(--surface-high); }
+  .search-bar:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .search-bar input { min-width: 0; padding-inline: 1.25rem .25rem; color: var(--on-surface); background: transparent; border: 0; border-radius: inherit; }
+  .search-bar input:focus-visible { outline: 0; }
+  .search-bar button { flex-shrink: 0; }
+  .hint { margin: .6rem 1rem 0; color: var(--on-surface-variant); font-size: .875rem; }
+  .results-layout { display: grid; gap: 1.5rem; align-items: start; margin-block-start: 2rem; }
+  .documents { min-width: 0; }
+  .documents header, .result-meta { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .25rem 1rem; }
+  .documents header { margin: 0 0 .8rem; }
+  h2 { margin: 0; font-size: 1.25rem; }
+  .ranking-help { color: var(--on-surface-variant); font-size: .8125rem; }
+  .ranking-help summary { min-height: 48px; align-content: center; cursor: pointer; color: var(--primary); }
+  .ranking-help[open] { flex: 1 0 100%; }
+  .ranking-help p { margin: 0 0 .5rem; max-inline-size: 62ch; }
+  .result-meta, .empty { color: var(--on-surface-variant); }
+  .result-meta { font-size: .8125rem; }
+  .search-results { display: grid; gap: .2rem; margin: 0 0 1.25rem; padding: 0; list-style: none; }
+  .result-link { display: block; padding: 1rem 1.25rem; border-radius: var(--shape-extra-small); background: var(--surface-low); color: var(--on-surface); text-decoration: none; overflow-wrap: anywhere; }
+  li:first-child .result-link { border-start-start-radius: var(--shape-extra-large); border-start-end-radius: var(--shape-extra-large); }
+  li:last-child .result-link { border-end-start-radius: var(--shape-extra-large); border-end-end-radius: var(--shape-extra-large); }
+  .result-link:is(:hover,:focus-visible) { background: var(--surface-container); }
+  .result-link:is(:hover,:focus-visible) h3 { text-decoration: underline; }
+  h3 { margin: .3rem 0; color: var(--primary); font-size: clamp(1.05rem, 3cqi, 1.35rem); font-weight: 650; }
+  .search-excerpt { margin: .35rem 0 0; }
+  mark { border-radius: .2em; color: var(--on-primary-container); background: var(--primary-container); }
+  .empty { margin: 0; }
+  .notice a { margin-inline-start: .5rem; }
+  @container search (min-width: 48rem) {
+    .has-tags { grid-template-columns: minmax(0, 1fr) minmax(14rem, 30%); }
+    .has-tags > :global(.search-tags) { grid-column: 2; grid-row: 1; }
+    .has-tags > .documents { grid-column: 1; grid-row: 1; }
+  }
+  @media (forced-colors: active) {
+    mark { color: MarkText; background: Mark; }
+    .search-bar, .result-link { border: 1px solid CanvasText; }
+    .result-link { color: LinkText; }
+  }
 </style>

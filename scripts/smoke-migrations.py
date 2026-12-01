@@ -11,11 +11,11 @@ with App() as app:
     def down_to(version):
         cli('down', str(cli('status').count('Applied') - version))
     status=cli('status')
-    assert status.count('Applied')==17,status
+    assert status.count('Applied')==19,status
     down_to(0)
     assert app.sql("SELECT count(*) FROM pg_tables WHERE schemaname='public'")=='1'
     cli('up')
-    assert app.sql("SELECT count(*) FROM pg_tables WHERE schemaname='public'")=='28'
+    assert app.sql("SELECT count(*) FROM pg_tables WHERE schemaname='public'")=='29'
     assert app.sql("SELECT column_default FROM information_schema.columns WHERE table_name='pages' AND column_name='dock_icon'") == "'article'::text"
     assert app.sql("SELECT count(*) FROM information_schema.columns WHERE column_name IN ('editor_note','mobile_dock')") == '4'
     # Existing data before retention, with identical timestamps in each article.
@@ -81,6 +81,12 @@ with App() as app:
     after = legacy('old writer after migration', 'approved')
     assert app.sql(f"SELECT count(*) FROM comments WHERE id IN ('{before}','{after}') AND personal_website_url IS NULL") == '2'
     print('PASS 个人网站 expand 迁移保留历史评论，旧写入无需新列')
+    down_to(17)
+    app.sql("INSERT INTO tags(id,slug,name) VALUES(gen_random_uuid(),'existing-tag','existing-tag')")
+    cli('up')
+    app.sql("INSERT INTO tags(id,slug,name) VALUES(gen_random_uuid(),'legacy-insert','legacy-insert')")
+    assert app.sql("SELECT count(*) FROM tags t JOIN tag_links l ON l.tag_id=t.id AND l.slug=t.slug WHERE t.link_slug IS NULL AND t.slug IN ('existing-tag','legacy-insert')") == '2'
+    print('PASS 迁移登记已有标签路径，并兼容旧版文章的标签写入')
     cli('fresh')
-    assert cli('status').count('Applied')==17
-    print('PASS 17 条迁移 Applied；旧修订裁剪、媒体清单与页面索引迁移、down all → up、回到第八版 → up、fresh，28 张表重建成功')
+    assert cli('status').count('Applied')==19
+    print('PASS 19 条迁移 Applied；旧修订裁剪、媒体清单与页面索引迁移、down all → up、回到第八版 → up、fresh，29 张表重建成功')

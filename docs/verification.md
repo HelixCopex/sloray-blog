@@ -2496,3 +2496,19 @@ python3 scripts/lighthouse.py --profiles mobile desktop --pages comment-open com
 python3 scripts/lighthouse.py --profiles mobile desktop --pages comment-help-open comment-composer-help-open \
   comment-faces-open comment-guest-faces-open --minimum 90 --output .dev-cache/comment-audit/panels
 ```
+
+## 2026-12-01 标签网络、链接名和搜索关联度
+
+本地 PostgreSQL 18.7 的隔离测试库中有 4,096 个公开标签，组成 2,048 对互不相连的标签。
+首页 API 在一次测量中用时 12.46 ms，返回的 18 个节点包含 9 条真实配对。
+对一个选择性前缀运行 `EXPLAIN ANALYZE`，默认计划使用了名称和链接名的两个 SP-GiST 索引，耗时 1.40 ms。
+同机连续 25 次 HTTP 搜索的中位数为 4.18 ms，P95 为 7.35 ms。[数据库用例](../scripts/smoke-tag-discovery.py)
+
+Chromium 从首页普通链接开始遍历 241 个标签的 6 页目录，逐项核对链接，无重复或遗漏。
+关闭 JavaScript 后，320、390、768 和 1440 px 四种宽度均能切换中心标签并访问归档。
+另在真实 API 上修改链接名，用新名字搜索并进入归档，验证了标签命中、共现来源和草稿隔离。
+浅色桌面与深色手机上的密集标签组件均通过 axe WCAG A/AA 检查。[布局用例](../web/scripts/tag-network-browser.mjs) · [搜索与改名用例](../web/scripts/search-tags-browser.mjs)
+
+Lighthouse 13.6.0 对首页、公开标签目录、标签搜索结果和已登录的标签管理页分别执行一次手机和桌面冷缓存审计。
+8 份报告的 Performance、Accessibility、Best Practices、SEO 均为 100。原始报告保存于
+`.dev-cache/tag-discovery/lighthouse/`，逐页数据见其中的 `summary.json`。

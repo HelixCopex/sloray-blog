@@ -151,7 +151,7 @@
     .post-timeline > li::after { transition: box-shadow var(--md-duration-short-3) var(--md-easing-standard); }
   }
   @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
-    .home-stream [data-widget-loaded] > :is(.tag-list, .page-directory), .home-directory > .page-directory {
+    .home-stream [data-widget-loaded] > :is(.tag-network, .page-directory), .home-directory > .page-directory {
       animation: home-list-in var(--md-duration-short-3) var(--md-easing-standard);
     }
   }

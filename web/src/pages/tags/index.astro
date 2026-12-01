@@ -1,0 +1,33 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import PageHeader from '../../components/ui/PageHeader.astro';
+import { ApiRequestError, serverGet } from '../../lib/api';
+import type { components } from '../../lib/schema';
+
+const cursor = Astro.url.searchParams.get('cursor');
+const path = cursor ? `/tags?cursor=${encodeURIComponent(cursor)}` : '/tags';
+let page: components['schemas']['TagDirectory'] | undefined;
+try {
+  const query = new URLSearchParams({ limit: '48' });
+  if (cursor) query.set('cursor', cursor);
+  page = await serverGet(`/tag-directory?${query}`);
+} catch (error) {
+  Astro.response.status = error instanceof ApiRequestError && error.status === 400 ? 400 : 503;
+}
+Astro.response.headers.set('Cache-Control', 'no-store');
+---
+<BaseLayout title="全部标签" description="按标签浏览已发布的文章。" canonicalPath={path}>
+  <PageHeader title="全部标签" description="选择标签，阅读这个主题下的文章。" />
+  {page?.items.length ? <ul class="tag-list tag-directory-list">
+    {page.items.map(tag => <li><a href={`/tags/${encodeURIComponent(tag.slug)}`}>{tag.name}</a></li>)}
+  </ul> : <p class="muted">{page ? (cursor ? '已经浏览完所有标签。' : '还没有公开标签。')
+    : Astro.response.status === 400 ? '这个分页链接无效。' : '暂时无法读取标签，请稍后再试。'}</p>}
+  <nav class="tag-directory-nav" aria-label="标签目录分页">
+    {cursor && <a class="button-link text" href="/tags">返回第一页</a>}
+    {page?.next_cursor && <a class="button-link tonal" rel="next" href={`/tags?cursor=${encodeURIComponent(page.next_cursor)}`}>下一页</a>}
+  </nav>
+</BaseLayout>
+<style>
+  .tag-directory-list { padding: clamp(.875rem, 3vw, 2rem); border-radius: var(--shape-extra-large); background: var(--surface-container); gap: .25rem .5rem; }
+  .tag-directory-nav { display: flex; flex-wrap: wrap; gap: .5rem; }
+</style>

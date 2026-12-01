@@ -22,7 +22,7 @@ export async function testWidgetReservations(browser, origin) {
       await page.locator('[data-widget-placeholder]').first().waitFor();
       const before = await page.evaluate(geometry);
       assert.ok(before.length > 0, 'homepage needs widgets for this regression');
-      assert.equal(await page.locator('[data-widget-loaded]').count(), 0, 'island response bypassed the test gate');
+      assert.equal(await page.locator('[data-widget-loaded]:not([data-kind="tags"])').count(), 0, 'island response bypassed the test gate');
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       for (const item of before) {
         if (['tags','pages'].includes(item.kind)) assert.ok(item.bodyHeight >= 80, JSON.stringify(item));

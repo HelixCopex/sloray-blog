@@ -69,6 +69,7 @@
 | [0060](0060-guest-comment-step-up.md) | 访客无感验证按需补验 | 已接受 |
 | [0061](0061-comment-personal-websites.md) | 评论头像上的个人网站与审核计数 | 已接受 |
 | [0062](0062-lightbox-spring-motion.md) | 图片灯箱使用临界阻尼曲线 | 已接受 |
+| [0063](0063-server-rendered-tag-network.md) | 首页同步渲染标签关联网络并提供分页目录 | 已接受 |
 
 配套文档：[deployment.md](../deployment.md)（部署手册）、
 [search.md](../search.md)（检索设计）、[media.md](../media.md)（媒体设计）。

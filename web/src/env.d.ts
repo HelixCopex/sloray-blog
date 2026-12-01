@@ -20,6 +20,7 @@ declare namespace App {
     mobileDock?: import('./lib/schema').components['schemas']['ThemePackage']['mobile_dock'];
     theme?: import('./lib/schema').components['schemas']['ThemePackage'];
     sessionPromise?: Promise<import('./lib/api').Session>;
+    tagNetworkPromise?: Promise<import('./lib/schema').components['schemas']['TagNetwork']>;
     apiBase?: string;
     csrfCookie?: string;
   }

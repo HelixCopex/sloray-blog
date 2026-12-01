@@ -1,0 +1,18 @@
+---
+interface Props { score: number }
+const { score } = Astro.props;
+---
+<span class="relevance">
+  <meter aria-hidden="true" value={score} min="0" max="100"></meter>
+  <span>关联度 <b>{score}</b><span class="maximum">/100</span></span>
+</span>
+<style>
+  .relevance { display: inline-flex; align-items: center; gap: .45rem; white-space: nowrap; color: var(--on-surface-variant); font-size: .8125rem; font-variant-numeric: tabular-nums; }
+  b { color: var(--on-surface); font-weight: 650; }
+  .maximum { font-size: .75rem; }
+  meter { appearance: none; inline-size: 2.1rem; block-size: .3rem; border: 0; border-radius: 1rem; background: var(--outline-variant); }
+  meter::-webkit-meter-bar { block-size: .3rem; border: 0; border-radius: 1rem; background: var(--outline-variant); }
+  meter::-webkit-meter-optimum-value { border-radius: inherit; background: var(--primary); }
+  meter::-moz-meter-bar { border-radius: inherit; background: var(--primary); }
+  @media (forced-colors: active) { meter { appearance: auto; } }
+</style>

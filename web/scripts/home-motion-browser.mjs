@@ -110,11 +110,11 @@ async function checkCards(page, mobile) {
 
 async function checkRefresh(page, fixture) {
   const widget = page.locator('widget-card', { has: page.locator('[data-kind="tags"]') });
-  const button = widget.getByRole('button', { name: '刷新标签' });
+  const button = widget.getByRole('button', { name: '刷新标签关联网络' });
   const list = widget.getByRole('link', { name: '设计' });
   await list.waitFor();
   const verifyLists = () => page.waitForFunction(() => {
-    const lists = [...document.querySelectorAll('.home-stream :is(.tag-list, .page-directory)')];
+    const lists = [...document.querySelectorAll('.home-stream :is(.tag-network, .page-directory)')];
     return lists.length === 3 && lists.every(el => window.listDurations.get(el) === '0.15s');
   });
   await verifyLists();
@@ -245,7 +245,7 @@ async function checkStatic(browser, fixture, options) {
         const { frames, fade } = window.wallpaperSamples.get(el);
         return !fade && frames.every(value => value === 1);
       }));
-      const list = page.locator('widget-card .tag-list');
+      const list = page.locator('widget-card .tag-network');
       await list.waitFor();
       assert.equal(await list.evaluate(el => getComputedStyle(el).animationName), 'none');
       await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -269,7 +269,7 @@ async function checkIslandPreloads(browser, fixture) {
     await page.locator('.home-directory a[href="/about"]').waitFor();
     await page.waitForFunction(() => [...document.querySelectorAll('widget-card')].every(card =>
       card.querySelector('[data-widget-loaded]:not([data-widget-error])')));
-    const islands = await page.locator('widget-card, .home-directory').count();
+    const islands = await page.locator('widget-card:not(:has([data-kind="tags"])), .home-directory').count();
     const preloads = await page.locator('link[rel="preload"][as="fetch"]').evaluateAll(links =>
       links.filter(link => new URL(link.href).pathname.startsWith('/_server-islands/')).map(link => link.href));
     const gets = requests.filter(request => request.method() === 'GET').map(request => request.url());
@@ -283,7 +283,7 @@ async function checkIslandPreloads(browser, fixture) {
     await page.goto(fixture.origin);
     await checkRequests(0);
     await page.locator('widget-card .tag-list a').click();
-    await page.getByRole('heading', { name: '标签：design' }).waitFor();
+    await page.getByRole('heading', { name: '标签：设计' }).waitFor();
     requests.length = 0;
     await page.goBack();
     await checkRequests(0);

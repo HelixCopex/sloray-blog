@@ -108,7 +108,7 @@ class DockSearch extends HTMLElement {
     this.form.dataset.scope = scope;
     const inPage = scope === 'page';
     this.input.placeholder = inPage ? '查找' : '全站搜索';
-    this.input.setAttribute('aria-label', inPage ? '在当前内容中查找' : '搜索文章和页面');
+    this.input.setAttribute('aria-label', inPage ? '在当前内容中查找' : '搜索文章、页面或标签');
     this.findControls.hidden = !inPage;
     this.finder?.destroy();
     this.finder = undefined;

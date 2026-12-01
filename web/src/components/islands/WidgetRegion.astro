@@ -12,7 +12,8 @@ const { row, index } = Astro.props;
   <div class="widget-grid">
     {(row.widgets ?? []).map((widget, i) => <widget-card class="home-widget card-filled" data-source={`/fragments/widgets?row=${index}&widget=${i}`}>
       <WidgetHeading widget={widget} heading={row.title ? 'h3' : 'h2'} />
-      <div data-widget-content><HomeWidget server:defer widget={widget}><HomeWidget slot="fallback" widget={widget} loading /></HomeWidget></div>
+      <div data-widget-content>{widget.kind === 'tags' ? <HomeWidget widget={widget} /> :
+        <HomeWidget server:defer widget={widget}><HomeWidget slot="fallback" widget={widget} loading /></HomeWidget>}</div>
       <button type="button" class="icon-button text widget-refresh" disabled aria-label={`刷新${widget.title || widgetLabels[widget.kind]}`} data-widget-refresh><Icon name="refresh" /></button>
     </widget-card>)}
   </div>

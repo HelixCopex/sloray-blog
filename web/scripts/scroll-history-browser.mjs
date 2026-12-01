@@ -39,18 +39,18 @@ export async function testScrollHistory(browser, origin) {
       `${deltas.length} wheel inputs produced ${ends} scrollend events and ${writes} history writes`);
 
     await page.locator('widget-card .tag-list a').click();
-    await waitForPage('/tags/design', '标签：design');
+    await waitForPage('/tags/design', '标签：设计');
     await waitForPosition(0);
     await page.goBack();
     await waitForPage('/', '首页引言');
     await traverseOnScrollEnd(240, 1);
-    await waitForPage('/tags/design', '标签：design');
+    await waitForPage('/tags/design', '标签：设计');
     await waitForPosition(0);
     await traverseOnScrollEnd(90, -1);
     await waitForPage('/', '首页引言');
     await waitForPosition(240);
     await page.goForward();
-    await waitForPage('/tags/design', '标签：design');
+    await waitForPage('/tags/design', '标签：设计');
     await waitForPosition(90);
 
     // Discard the scrolled forward entry and reuse its index for a fresh link.

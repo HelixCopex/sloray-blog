@@ -5,6 +5,7 @@ import material from '../styles/material.css?raw';
 import global from '../styles/global.css?raw';
 import dock from '../styles/dock.css?raw';
 import home from '../styles/home.css?raw';
+import network from '../styles/tag-network.css?raw';
 import icons from '../assets/material-icons.svg?raw';
 import { embeddedLatinFont } from './embedded-latin-font';
 import { homeComposer } from './home-composer';
@@ -53,7 +54,7 @@ class ThemeWorkbench extends HTMLElement {
     const updatePreview = async () => {
       const face = await embeddedLatinFont();
       if (!this.isConnected) return;
-      preview.srcdoc = previewHtml(read(), face + `@layer material { ${material} }` + global.replace("@import './material.css' layer(material);", '') + dock + home, this.querySelector<HTMLInputElement>('[data-preview-dark]')!.checked ? 'dark' : 'light', icons, location.origin);
+      preview.srcdoc = previewHtml(read(), face + `@layer material { ${material} }` + global.replace("@import './material.css' layer(material);", '') + dock + home + network, this.querySelector<HTMLInputElement>('[data-preview-dark]')!.checked ? 'dark' : 'light', icons, location.origin);
     };
     const library = () => {
       this.querySelector('[data-active]')!.textContent = `已启用：${state.package.name}。修改主题库后需要重新启用。`;

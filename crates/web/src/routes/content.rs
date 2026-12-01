@@ -8,6 +8,7 @@ use axum::{
     routing::get,
 };
 use serde::Deserialize;
+use sloray_content::tag_network::{TagNetwork, network};
 use sloray_content::{Actor, dto::*, posts, revisions};
 use uuid::Uuid;
 
@@ -15,7 +16,9 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/posts", get(list_posts))
         .route("/api/v1/posts/{slug}", get(get_post))
+        .route("/api/v1/tag-directory", get(tag_directory))
         .route("/api/v1/tags", get(list_tags))
+        .route("/api/v1/tags/network", get(tag_network))
         .route("/api/v1/admin/posts", get(admin_posts).post(create_post))
         .route(
             "/api/v1/admin/posts/{id}",
@@ -33,6 +36,25 @@ pub struct ListQuery {
 }
 fn default_limit() -> u32 {
     20
+}
+
+#[derive(Deserialize)]
+pub struct DirectoryQuery {
+    cursor: Option<Uuid>,
+    #[serde(default = "default_limit")]
+    limit: u32,
+}
+
+#[utoipa::path(operation_id="content_tag_directory", get, path="/api/v1/tag-directory",
+    params(("cursor"=Option<Uuid>, Query), ("limit"=Option<u32>, Query)),
+    responses((status=200, body=sloray_content::tag_directory::TagDirectory)))]
+pub async fn tag_directory(
+    State(state): State<AppState>,
+    Query(query): Query<DirectoryQuery>,
+) -> Result<Json<sloray_content::tag_directory::TagDirectory>> {
+    Ok(Json(
+        sloray_content::tag_directory::list(&state.db().await?, query.cursor, query.limit).await?,
+    ))
 }
 
 #[utoipa::path(operation_id="content_list_posts", get, path="/api/v1/posts", params(("cursor"=Option<String>, Query), ("tag"=Option<String>, Query), ("limit"=Option<u32>, Query)), responses((status=200, body=PostPage)))]
@@ -115,6 +137,11 @@ pub async fn get_post(
 #[utoipa::path(operation_id="content_list_tags", get, path="/api/v1/tags", responses((status=200, body=Vec<Tag>)))]
 pub async fn list_tags(State(state): State<AppState>) -> Result<Json<Vec<Tag>>> {
     Ok(Json(posts::tags(&state.db().await?).await?))
+}
+
+#[utoipa::path(operation_id="content_tag_network", get, path="/api/v1/tags/network", responses((status=200, body=TagNetwork)))]
+pub async fn tag_network(State(state): State<AppState>) -> Result<Json<TagNetwork>> {
+    Ok(Json(network(&state.db().await?).await?))
 }
 
 pub(super) async fn actor(state: &AppState, headers: &HeaderMap, writing: bool) -> Result<Actor> {

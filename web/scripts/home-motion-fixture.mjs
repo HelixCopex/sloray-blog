@@ -22,10 +22,12 @@ export async function homeFixture() {
     published_at: i ? '2025-12-01' : '2026-11-01', body_md: '正文', tags: [],
     cover_thumbnail_url: i ? null : '/still-ray.svg',
   }));
-  const fixture = { theme, imageBodies: new Map(), refreshes: 0, tagsUnavailable: false,
+  const design = { id: '00000000-0000-4000-8000-000000000001', slug: 'design', name: '设计', post_count: 1 };
+  const fixture = { theme, imageBodies: new Map(), refreshes: 0, tagsUnavailable: false, networkReads: 0,
+    tags: [design], network: { nodes: [design], edges: [], total_tags: 1 },
     wallpaperGate: Promise.resolve(), islandGate: Promise.resolve(), refreshGate: Promise.resolve() };
   const server = createServer(async (req, res) => {
-    const { pathname } = new URL(req.url, 'http://localhost');
+    const { pathname, searchParams } = new URL(req.url, 'http://localhost');
     if (pathname.startsWith('/wallpaper/')) {
       await fixture.wallpaperGate;
       if (pathname.endsWith('/missing.svg')) return res.writeHead(404).end();
@@ -35,19 +37,31 @@ export async function homeFixture() {
       const fill = pathname.endsWith('/sky.svg') ? '#284e82' : '#306a48';
       return res.writeHead(200, headers).end(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="${fill}"/></svg>`);
     }
-    if (pathname === '/_server-islands/PageDirectory' || pathname === '/api/v1/tags') await fixture.islandGate;
+    if (pathname === '/_server-islands/PageDirectory') await fixture.islandGate;
     if (pathname === '/fragments/widgets') {
       fixture.refreshes++;
       await fixture.refreshGate;
     }
     if (!pathname.startsWith('/api/v1/')) return handler(req, res);
     const json = (data, status = 200) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(data));
+    if (pathname.startsWith('/api/v1/tags/by-slug/')) {
+      const tag = fixture.tags.find(t => t.slug === decodeURIComponent(pathname.split('/').at(-1)));
+      return tag ? json(tag) : json({}, 404);
+    }
     switch (pathname.slice('/api/v1'.length)) {
       case '/theme': return json({ package: theme, version: 1 });
       case '/site': return json({ identity: { site_name: '动效测试' } });
       case '/posts': return json({ items: posts });
       case '/pages': return json({ items: [{ slug: 'about', title: '关于' }] });
-      case '/tags': return fixture.tagsUnavailable ? json({}, 503) : json([{ slug: 'design', name: '设计' }]);
+      case '/tags': return json(fixture.tags);
+      case '/tags/network':
+        fixture.networkReads++;
+        return fixture.tagsUnavailable ? json({}, 503) : json(fixture.network);
+      case '/tag-directory': {
+        const start = fixture.tags.findIndex(tag => tag.id === searchParams.get('cursor')) + 1;
+        const items = fixture.tags.slice(start, start + Number(searchParams.get('limit') || 20));
+        return json({ items, next_cursor: start + items.length < fixture.tags.length ? items.at(-1).id : null });
+      }
       case '/posts/covered': return json(posts[0]);
       case '/posts/plain': return json(posts[1]);
       default: return json({ items: [] });

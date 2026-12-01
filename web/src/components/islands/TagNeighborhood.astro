@@ -1,0 +1,16 @@
+---
+import type { Neighborhood } from '../../lib/tag-neighborhoods';
+interface Props { group: Neighborhood; id?: string }
+const { group: { center, neighbors }, id } = Astro.props;
+const href = (slug: string) => `/tags/${encodeURIComponent(slug)}`;
+---
+<div class:list={['network-plot', { 'network-balanced': neighbors.length === 4 }]} id={id} role="group" aria-label={`与${center.name}关联的标签`}>
+  <a class="network-center" href={href(center.slug)}>
+    <strong>{center.name}</strong><small>{center.post_count} 篇文章</small>
+  </a>
+  <ul class="network-branches" role="list">
+    {neighbors.map(({ node, sharedPosts, affinity }) => <li style={`--edge-width:${1 + 3 * affinity}px`}>
+      <a href={href(node.slug)}><strong>{node.name}</strong><small>共同出现 {sharedPosts} 篇</small></a>
+    </li>)}
+  </ul>
+</div>

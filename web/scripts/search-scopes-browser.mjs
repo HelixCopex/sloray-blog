@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { testTagSearch } from './search-tags-browser.mjs';
 
 async function assertInlineFindControls(form, original) {
   assert.deepEqual(await form.boundingBox(), original, 'switching scope resized or moved the search panel');
@@ -232,4 +233,5 @@ export async function testSearchScopes(browser, origin, axeSource) {
     assert.equal(await body.textContent(), original);
     console.log('PASS 模拟触屏点按开关两侧并保持展开、320px 长正文跳转、HTML 高亮回退和原文恢复');
   } finally { await fallback.close(); }
+  await testTagSearch(browser, origin, axeSource);
 }

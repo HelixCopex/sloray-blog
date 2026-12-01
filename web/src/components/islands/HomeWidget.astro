@@ -1,28 +1,32 @@
 ---
-import { serverGet, type Tag } from '../../lib/api';
+import { serverGet } from '../../lib/api';
 import { allPublicPages } from '../../lib/pages';
 import type { components } from '../../lib/schema';
 import Icon from '../ui/Icon.astro';
+import TagNetwork from './TagNetwork.astro';
 interface Props { widget: components['schemas']['HomeWidget']; loading?: boolean }
 const { widget, loading = false } = Astro.props;
-let tags: Tag[] = [];
+let network: components['schemas']['TagNetwork'] | undefined;
 let pages: Awaited<ReturnType<typeof allPublicPages>> = [];
 let failed = false;
 try {
-  if (!loading && widget.kind === 'tags') tags = (await serverGet<Tag[]>('/tags')).slice(0, 12);
+  if (!loading && widget.kind === 'tags') {
+    Astro.locals.tagNetworkPromise ??= serverGet('/tags/network');
+    network = await Astro.locals.tagNetworkPromise;
+  }
   if (!loading && widget.kind === 'pages') pages = await allPublicPages();
 } catch { failed = true; }
 ---
 <div class="widget-body" data-kind={widget.kind} data-widget-loaded={!loading || undefined}
   data-widget-placeholder={loading || undefined} data-widget-error={failed || undefined}>
-  {failed ? <p role="alert">暂时无法读取，点击刷新重试。</p> : <>
+  {failed ? <p role="alert">暂时无法读取，点击刷新重试。{widget.kind === 'tags' && <a href="/tags">浏览标签目录</a>}</p> : <>
     {widget.kind === 'note' && widget.text && <p class="widget-note">{widget.text}</p>}
-    {loading && (widget.kind === 'tags' || widget.kind === 'pages') ? <>
+    {loading && widget.kind === 'pages' ? <>
       <div class="widget-placeholder-list" aria-hidden="true"><span></span><span></span><span></span></div>
-      <span class="widget-loading-label" role="status">正在载入{widget.kind === 'tags' ? '标签' : '页面目录'}…</span>
-      <noscript><p class="hint">启用 JavaScript 后可查看{widget.kind === 'tags' ? '标签' : '页面目录'}。</p></noscript>
+      <span class="widget-loading-label" role="status">正在载入页面目录…</span>
+      <noscript><p class="hint">启用 JavaScript 后可查看页面目录。</p></noscript>
     </> : <>
-      {widget.kind === 'tags' && <>{tags.length ? <ul class="tag-list">{tags.map(tag => <li><a href={`/tags/${encodeURIComponent(tag.slug)}`}>{tag.name}</a></li>)}</ul> : <p class="muted">暂无标签。</p>}</>}
+      {network && <TagNetwork network={network} />}
       {widget.kind === 'pages' && <>{pages.length ? <ul class="page-directory">{pages.map(page => <li><a href={`/${encodeURIComponent(page.slug)}`}>{page.title}</a></li>)}</ul> : <p class="muted">还没有公开页面。</p>}</>}
     </>}
     {widget.kind === 'subscribe' && <>{widget.text && <p>{widget.text}</p>}<a class="button-link tonal" href="/rss.xml" data-astro-reload><Icon name="rss" />订阅 RSS</a></>}

@@ -4,15 +4,16 @@
 def seed_search_content(app):
     spacing = ('记录沿河步道的环境音，并检查测量仪器的时间戳。' * 12 + '\n\n') * 10
     articles = [
-        dict(slug='search-acoustics', title='河岸声学记录', summary='一组现场录音。', status='published', body_md=(
+        dict(slug='search-acoustics', title='河岸声学记录', summary='一组现场录音。', status='published',
+             tags=['水听器', '声景', '水声观测', '谱图', '采样器'], body_md=(
             '## 桥下\n\n回**声**来自桥洞。\n\n' + spacing
             + '## 下游\n\nRust 工具记录潮汐，并分析 signal processing。这里还有回声。\n\n'
             + '<details>\n<summary>录音附记</summary>\n\n最后一处回声较短。\n\n</details>\n'
         )),
         dict(slug='search-runtime', title='Rust Rust Rust 运行时笔记', status='published',
-             body_md='异步调度、事件循环与 `poll_ready`。'),
+             body_md='异步调度、事件循环与 `poll_ready`。', tags=['声景']),
         dict(slug='search-scheduled', title='潮汐 测试预约文章', status='scheduled',
-             published_at='2099-01-01T00:00:00Z', body_md='未来文章，Rust。'),
+             published_at='2099-01-01T00:00:00Z', body_md='未来文章，Rust。', tags=['水听器', '未公开样签']),
     ]
     pages = [
         dict(slug='search-tide-handbook', title='潮汐观测手册', summary='OpenTelemetry 采样指南。',

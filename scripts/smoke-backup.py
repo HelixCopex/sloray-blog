@@ -6,7 +6,9 @@ import uuid
 from smoke_support import App, ROOT
 
 with App() as app:
-    assert app.json('/api/v1/admin/posts','POST',{'slug':'backup','title':'恢复验证','body_md':'权威原文','status':'published'})[0]==201
+    assert app.json('/api/v1/admin/posts','POST',{'slug':'backup','title':'恢复验证','body_md':'权威原文','status':'published','tags':['备份']})[0]==201
+    tag = app.json('/api/v1/tags')[2][0]
+    assert app.json(f"/api/v1/admin/tags/{tag['id']}", 'PUT', {'slug': 'backup-tag', 'previous_slug': tag['slug']})[0] == 200
     package = app.json('/api/v1/theme', cookie=False)[2]['package']
     package['css'] = '.hero { padding: 2rem; }'
     theme = app.json('/api/v1/admin/themes', 'POST', {'package': package})[2]
@@ -23,9 +25,9 @@ with App() as app:
     app.sql(f'CREATE DATABASE "{name}" TEMPLATE template0 ENCODING \'UTF8\'',app.base)
     try:
         subprocess.check_call(['pg_restore','--exit-on-error','--no-owner','--no-privileges','--dbname',url,str(dump)],stdout=subprocess.DEVNULL)
-        for table in ['users','sessions','posts','post_revisions','tags','post_tags','comments','comment_quotes','comment_readers','comment_oauth_flows','comment_challenges','comment_tickets','comment_moderation_policy','media','post_view_daily','post_stats','likes','outbox','request_limits','privacy_secrets','search_settings','media_uploads','media_upload_manifests','pages','themes','theme_settings','site_identity','seaql_migrations']:
+        for table in ['users','sessions','posts','post_revisions','tags','tag_links','post_tags','comments','comment_quotes','comment_readers','comment_oauth_flows','comment_challenges','comment_tickets','comment_moderation_policy','media','post_view_daily','post_stats','likes','outbox','request_limits','privacy_secrets','search_settings','media_uploads','media_upload_manifests','pages','themes','theme_settings','site_identity','seaql_migrations']:
             sql=f'SELECT coalesce(jsonb_agg(row_to_json(t) ORDER BY row_to_json(t)::text)::text,\'[]\') FROM "{table}" t'
             assert app.sql(sql)==app.sql(sql,url),table
-        print('PASS 0600 逻辑备份、SHA-256 校验、空库完整恢复，28 张表内容与迁移记录逐表一致')
+        print('PASS 0600 逻辑备份、SHA-256 校验、空库完整恢复，29 张表内容与迁移记录逐表一致')
     finally:
         app.sql(f'DROP DATABASE "{name}" WITH (FORCE)',app.base)

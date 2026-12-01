@@ -1,0 +1,95 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import PageHeader from '../../components/ui/PageHeader.astro';
+import Icon from '../../components/ui/Icon.astro';
+import { ApiRequestError, serverGet, serverWrite } from '../../lib/api';
+import type { components } from '../../lib/schema';
+import { serverSession } from '../../lib/server-session';
+
+Astro.response.headers.set('Cache-Control', 'no-store');
+if (!['GET', 'HEAD', 'POST'].includes(Astro.request.method)) {
+  return new Response('请求方式不受支持', { status: 405, headers: { Allow: 'GET, HEAD, POST' } });
+}
+const cookie = Astro.request.headers.get('cookie') ?? '';
+const params = new URLSearchParams();
+const q = Astro.url.searchParams.get('q') ?? '';
+const after = Astro.url.searchParams.get('after');
+if (q) params.set('q', q);
+if (after) params.set('after', after);
+
+let list: components['schemas']['AdminTagPage'] | undefined;
+let csrf = '';
+let problem = '';
+let editedId = '';
+let editedSlug = '';
+try {
+  const session = await serverSession(Astro);
+  if (!session.user) return Astro.redirect('/login');
+  if (session.user.role !== 'admin') return new Response('权限不足', { status: 403 });
+  csrf = session.csrf_token;
+  list = await serverGet(`/admin/tags?${params}`, { headers: { cookie } });
+  if (Astro.request.method === 'POST') {
+    const data = await Astro.request.formData();
+    editedId = String(data.get('id') ?? '');
+    editedSlug = String(data.get('slug') ?? '').trim();
+    if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(editedId)) throw new ApiRequestError(400, 'bad_request', '标签标识无效。');
+    await serverWrite(Astro.locals.apiBase!, `/admin/tags/${editedId}`, 'PUT', {
+      slug: editedSlug,
+      previous_slug: data.get('previous_slug'),
+    }, { cookie, 'x-csrf-token': String(data.get('csrf_token') ?? '') });
+    params.set('saved', editedId);
+    return Astro.redirect(`/admin/tags?${params}#tag-${editedId}`, 303);
+  }
+} catch (error) {
+  Astro.response.status = error instanceof ApiRequestError ? error.status : 503;
+  problem = error instanceof ApiRequestError
+    ? error.status === 409 ? '链接名已被占用，或这个标签已在别处修改。请核对当前地址后重试。' : error.message
+    : '标签服务暂时不可用，请稍后重试。';
+}
+const next = new URLSearchParams(params);
+if (list?.next_after) next.set('after', list.next_after);
+---
+<AdminLayout title="标签管理">
+  <PageHeader title="标签管理" description="编辑标签在 /tags/ 后的链接名。保存后，旧地址会转到新地址。" />
+  <form class="filter" method="get" action="/admin/tags" role="search" aria-label="筛选标签">
+    <label for="tag-filter">查找标签</label>
+    <div><input id="tag-filter" name="q" type="search" value={q} maxlength="160" placeholder="标签名称或链接名" />
+      <button class="tonal" type="submit"><Icon name="search" />查找</button></div>
+  </form>
+  {problem && <p class="notice err" role="alert">{problem}</p>}
+  {!problem && Astro.url.searchParams.has('saved') && <p class="notice ok" role="status">标签链接已保存。</p>}
+  {list && (list.items.length ? <ul class="manage-tags">
+    {list.items.map(tag => <li id={`tag-${tag.id}`}>
+      <div class="identity"><span class="tag-icon"><Icon name="tag" /></span>
+        <div><strong>{tag.name}</strong><span class="current-path">/tags/{tag.slug}</span></div>
+      </div>
+      <form method="post" class="tag-edit" action={`/admin/tags?${params}`}>
+        <input type="hidden" name="id" value={tag.id} />
+        <input type="hidden" name="previous_slug" value={tag.slug} />
+        <input type="hidden" name="csrf_token" value={csrf} />
+        <input aria-label={`${tag.name}的链接名`} name="slug" value={editedId === tag.id ? editedSlug : tag.slug}
+          required maxlength="160" autocomplete="off" spellcheck="false" />
+        <button class="tonal" type="submit" aria-label={`保存${tag.name}的链接名`}>保存</button>
+      </form>
+    </li>)}
+  </ul> : <p class="card card-filled">{q ? '没有找到匹配的标签。' : '还没有标签。在文章编辑器中为文章填写标签后，可以在此设置链接名。'}</p>)}
+  {list?.next_after && <a class="button-link outlined" href={`/admin/tags?${next}`}>下一页</a>}
+</AdminLayout>
+<style>
+  .filter { max-width: 36rem; margin-bottom: 1.5rem; }
+  .filter label { margin: 0 0 .5rem; }
+  .filter > div, .tag-edit { display: flex; align-items: center; gap: .5rem; }
+  .filter input, .tag-edit input { min-width: 0; margin: 0; flex: 1; }
+  .filter button, .tag-edit button { margin: 0; flex: none; }
+  .manage-tags { display: grid; gap: .1875rem; margin: 1rem 0; padding: 0; list-style: none; }
+  .manage-tags li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(14rem, 1fr); align-items: center; gap: 1rem; padding: 1rem 1.25rem; border-radius: var(--shape-small); background: var(--surface-container); }
+  .manage-tags li:first-child { border-start-start-radius: var(--shape-large); border-start-end-radius: var(--shape-large); }
+  .manage-tags li:last-child { border-end-start-radius: var(--shape-large); border-end-end-radius: var(--shape-large); }
+  .identity { display: flex; align-items: center; gap: .75rem; overflow-wrap: anywhere; }
+  .tag-icon { width: 2.5rem; height: 2.5rem; flex: none; display: grid; place-items: center; border-radius: var(--shape-full); background: var(--secondary-container); color: var(--on-secondary-container); }
+  .current-path { display: block; margin-top: .125rem; font-size: .8125rem; color: var(--on-surface-variant); }
+  .tag-edit { margin: 0; }
+  @media (max-width: 640px) {
+    .manage-tags li { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+  }
+</style>

@@ -11,6 +11,7 @@ pub mod session;
 pub mod settings;
 pub mod site;
 pub mod site_pages;
+pub mod tag_links;
 pub mod themes;
 pub mod users;
 
@@ -45,6 +46,7 @@ use crate::{AppError, state::AppState};
 pub fn build(state: AppState) -> Router {
     Router::new()
         .merge(content::router())
+        .merge(tag_links::router())
         .merge(site_pages::router())
         .merge(themes::router())
         .merge(activity::router())

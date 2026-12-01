@@ -1,4 +1,5 @@
 //! 文章读写、授权、游标和修订在业务层保持一致。
+use crate::tag_links::{PUBLIC_TAG, TAG};
 use crate::{Actor, Error, Result, dto::*, query};
 use chrono::{DateTime, Utc};
 use sea_orm::{ConnectionTrait, DatabaseConnection, TransactionTrait};
@@ -78,20 +79,37 @@ pub async fn list(
                 .map_err(|_| Error::Validation("游标无效".into()))
         })
         .transpose()?;
+    // Bind the cursor to the original tag key so bookmarks keep their place after renames.
+    let filter: Option<Tag> = if let Some(slug) = tag {
+        let sql = format!(
+            "SELECT t.id,t.slug,t.name FROM tag_links l JOIN tags t ON t.id=l.tag_id
+             WHERE l.slug=$1 AND {PUBLIC_TAG}"
+        );
+        let Some(tag) = query::one(db, &sql, vec![slug.to_owned().into()]).await? else {
+            return Ok(PostPage {
+                items: Vec::new(),
+                next_cursor: None,
+            });
+        };
+        Some(tag)
+    } else {
+        None
+    };
+    let key = filter.as_ref().map(|tag| tag.slug.as_str());
     if cursor
         .as_ref()
-        .is_some_and(|value| value.tag.as_deref() != tag)
+        .is_some_and(|value| value.tag.as_deref() != key)
     {
         return Err(Error::Validation("游标与标签筛选不匹配".into()));
     }
     let sql = format!(
-        "SELECT {SUMMARY} FROM posts p JOIN users u ON u.id=p.author_id LEFT JOIN post_stats s ON s.post_id=p.id WHERE {PUBLIC} AND ($1::text IS NULL OR EXISTS(SELECT 1 FROM post_tags pt JOIN tags t ON t.id=pt.tag_id WHERE pt.post_id=p.id AND t.slug=$1)) AND ($2::timestamptz IS NULL OR (p.published_at,p.id) < ($2,$3::uuid)) ORDER BY p.published_at DESC,p.id DESC LIMIT $4"
+        "SELECT {SUMMARY} FROM posts p JOIN users u ON u.id=p.author_id LEFT JOIN post_stats s ON s.post_id=p.id WHERE {PUBLIC} AND ($1::uuid IS NULL OR EXISTS(SELECT 1 FROM post_tags pt WHERE pt.post_id=p.id AND pt.tag_id=$1)) AND ($2::timestamptz IS NULL OR (p.published_at,p.id) < ($2,$3::uuid)) ORDER BY p.published_at DESC,p.id DESC LIMIT $4"
     );
     let mut items: Vec<PostSummary> = query::all(
         db,
         &sql,
         vec![
-            tag.map(str::to_owned).into(),
+            filter.as_ref().map(|tag| tag.id).into(),
             cursor.as_ref().map(|c| c.time).into(),
             cursor.as_ref().map(|c| c.id).into(),
             (i64::from(limit) + 1).into(),
@@ -105,7 +123,7 @@ pub async fn list(
             serde_json::to_vec(&Cursor {
                 time: last.published_at.ok_or(Error::NotFound)?,
                 id: last.id,
-                tag: tag.map(str::to_owned),
+                tag: key.map(str::to_owned),
             })
             .map_err(|e| Error::Validation(e.to_string()))?,
         ))
@@ -151,11 +169,15 @@ async fn owned_with_lock<C: ConnectionTrait>(
 }
 
 pub async fn tags(db: &DatabaseConnection) -> Result<Vec<Tag>> {
-    query::all(db, &format!("SELECT DISTINCT t.id,t.slug,t.name FROM tags t JOIN post_tags pt ON pt.tag_id=t.id JOIN posts p ON p.id=pt.post_id WHERE {PUBLIC} ORDER BY t.slug"), vec![]).await
+    let sql = format!("SELECT {TAG} FROM tags t WHERE {PUBLIC_TAG} ORDER BY slug");
+    query::all(db, &sql, vec![]).await
 }
 
 async fn post_tags<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<Vec<Tag>> {
-    query::all(db, "SELECT t.id,t.slug,t.name FROM tags t JOIN post_tags pt ON pt.tag_id=t.id WHERE pt.post_id=$1 ORDER BY t.slug", vec![id.into()]).await
+    let sql = format!(
+        "SELECT {TAG} FROM tags t JOIN post_tags pt ON pt.tag_id=t.id WHERE pt.post_id=$1 ORDER BY slug"
+    );
+    query::all(db, &sql, vec![id.into()]).await
 }
 
 pub async fn admin_list(
@@ -217,8 +239,9 @@ pub async fn save(
                 .unwrap_or_else(Utc::now)
         })
     });
+    let tag_ids = crate::tag_links::article_tag_ids(&txn, &input.tags).await?;
     let current = match current {
-        Some(mut post) if unchanged(&post, &input, published_at) => {
+        Some(mut post) if unchanged(&post, &input, published_at, &tag_ids) => {
             if let Some(note) = &input.editor_note
                 && post.editor_note.as_deref().unwrap_or_default() != note
             {
@@ -274,22 +297,24 @@ pub async fn save(
         vec![id.into()],
     )
     .await?;
-    for tag in input.tags {
-        query::exec(
-            &txn,
-            "INSERT INTO tags(id,slug,name) VALUES($1,$2,$2) ON CONFLICT(slug) DO NOTHING",
-            vec![Uuid::now_v7().into(), tag.clone().into()],
-        )
-        .await?;
-        query::exec(&txn, "INSERT INTO post_tags(post_id,tag_id) SELECT $1,id FROM tags WHERE slug=$2 ON CONFLICT DO NOTHING", vec![id.into(), tag.into()]).await?;
-    }
+    query::exec(
+        &txn,
+        "INSERT INTO post_tags(post_id,tag_id) SELECT $1,unnest($2::uuid[])",
+        vec![id.into(), tag_ids.into()],
+    )
+    .await?;
     crate::search_index::index(&txn, crate::search_index::Document::Post, id).await?;
     let post = owned(&txn, id, actor).await?;
     txn.commit().await?;
     Ok(post)
 }
 
-fn unchanged(post: &Post, input: &WritePost, published_at: Option<DateTime<Utc>>) -> bool {
+fn unchanged(
+    post: &Post,
+    input: &WritePost,
+    published_at: Option<DateTime<Utc>>,
+    tag_ids: &[Uuid],
+) -> bool {
     use std::collections::BTreeSet;
     post.slug == input.slug
         && post.title == input.title
@@ -299,12 +324,8 @@ fn unchanged(post: &Post, input: &WritePost, published_at: Option<DateTime<Utc>>
         && post.published_at == published_at
         && post.cover_media_id == input.cover_media_id
         && post.lang == input.lang
-        && post
-            .tags
-            .iter()
-            .map(|tag| &tag.slug)
-            .collect::<BTreeSet<_>>()
-            == input.tags.iter().collect::<BTreeSet<_>>()
+        && post.tags.iter().map(|tag| &tag.id).collect::<BTreeSet<_>>()
+            == tag_ids.iter().collect::<BTreeSet<_>>()
 }
 
 pub async fn delete(db: &DatabaseConnection, actor: Actor, id: Uuid, version: i32) -> Result<()> {

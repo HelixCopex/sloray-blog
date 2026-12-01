@@ -33,6 +33,7 @@ try {
   Astro.response.status = error instanceof ApiRequestError ? error.status : 503;
 }
 const localDate = post?.published_at ? new Date(new Date(post.published_at).getTime() + 8 * 3600 * 1000).toISOString().slice(0, 16) : '';
+const tagLabels = post?.tags.filter(tag => tag.name !== tag.slug).map(tag => `${tag.name}（${tag.slug}）`) ?? [];
 ---
 <AdminLayout title={post ? `编辑：${post.title}` : '新建文章'}>
   <PageHeader title={post ? '编辑文章' : '新建文章'} />
@@ -44,7 +45,9 @@ const localDate = post?.published_at ? new Date(new Date(post.published_at).getT
       <label for="summary">摘要</label><textarea id="summary" name="summary" maxlength="1000">{post?.summary}</textarea>
       {admin && <button type="button" data-open-media class="tonal editor-action-fallback"><Icon name="image" />打开媒体选择器</button>}
       <MarkdownEditor value={post?.body_md} note={post?.editor_note} thumbnailActions />
-      <label for="tags">标签（逗号分隔）</label><input id="tags" name="tags" value={post?.tags.map(t => t.slug).join(', ') ?? ''} />
+      <label for="tags">标签（逗号分隔）</label><input id="tags" name="tags" value={post?.tags.map(tag => tag.slug).join(', ') ?? ''}
+        aria-describedby={tagLabels.length ? 'tag-display-names' : undefined} />
+      {tagLabels.length > 0 && <p class="hint" id="tag-display-names">{tagLabels.join(' · ')}</p>}
       <label for="status">保存后状态</label><select id="status" name="status"><option value="draft" selected={!post || post.status === 'draft'}>草稿（仅后台可见）</option><option value="published" selected={post?.status === 'published'}>发布（立即公开）</option><option value="scheduled" selected={post?.status === 'scheduled'}>定时发布</option></select>
       <div data-publish-time><label for="published">发布时间（北京时间）</label><input id="published" name="published_at" type="datetime-local" value={localDate} /><p class="hint">定时发布必须填写未来时间；立即发布可以留空。</p></div>
       <CoverPicker id={post?.cover_media_id} canChoose={admin} />

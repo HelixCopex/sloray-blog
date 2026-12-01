@@ -167,7 +167,7 @@ def seed(app, objects, theme_file=None):
     sample = (ROOT / "docs/markdown-sample.md").read_text()
     payload = {"slug": "lighthouse-sample", "title": "河岸观测手记",
                "summary": "傍晚沿河步行，记录桥下夜鹭停留的位置和水面光线。\n第二天回到同一处，对照照片与现场笔记。\n文末附上两次观测的时间和天气。",
-               "body_md": sample, "status": "published", "tags": ["观测"], "cover_media_id": cover_id}
+               "body_md": sample, "status": "published", "tags": ["观测", "自然笔记"], "cover_media_id": cover_id}
     status, _, post = app.json("/api/v1/admin/posts", "POST", payload | {"body_md": "# 初稿\n\n观测开始。"})
     assert status == 201
     for revision in range(4):
@@ -223,13 +223,16 @@ def seed(app, objects, theme_file=None):
         ("about", "/about", "关于", False, 200),
         ("page", "/reading", "阅读指南", False, 200),
         ("tag", "/tags/观测", "标签：观测", False, 200),
+        ("tag-directory", "/tags", "全部标签", False, 200),
         ("search", "/search", "全站搜索", False, 200),
         ("search-results", "/search?q=观测", 'href="/posts/lighthouse-sample"', False, 200),
+        ("search-tag", "/search?q=自然笔记", "与「自然笔记」共同出现", False, 200),
         ("search-empty", "/search?q=zznomatchzz", "没有找到", False, 200),
         ("not-found", "/missing-page", "页面不存在", False, 404),
         ("not-found-template", "/missing/path", "404", False, 404),
         ("login", "/login", "current-password", False, 200),
         ("setup", "/setup", "初始化 sloray-blog", False, 200),
+        ("admin-tags", "/admin/tags", "标签管理", True, 200),
         ("posts", "/admin/posts", "河岸观测手记", True, 200),
         ("post-new", "/admin/posts/new", 'id="editor"', True, 200),
         ("post-edit", f"/admin/posts/{post['id']}", 'data-markdown-preview', True, 200),

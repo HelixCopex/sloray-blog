@@ -154,6 +154,7 @@ jobs:
         run: |
           python3 scripts/smoke-migrations.py
           python3 scripts/smoke-content.py
+          python3 scripts/smoke-tag-links.py
           python3 scripts/smoke-revisions.py
           python3 scripts/smoke-pages.py
           python3 scripts/smoke-themes.py
@@ -162,6 +163,7 @@ jobs:
           python3 scripts/smoke-activity.py
           python3 scripts/smoke-comment-policy.py
           python3 scripts/smoke-search.py
+          python3 scripts/smoke-tag-discovery.py
           python3 scripts/smoke-media.py
           python3 scripts/smoke-backup.py
       - name: 获取固定版本的 FCaptcha 对照样本
@@ -185,6 +187,7 @@ jobs:
           SLORAY_TEST_DATABASE_URL: postgres://sloray:sloray@localhost:5432/sloray
         run: |
           node web/scripts/home-motion-browser.mjs
+          node web/scripts/tag-network-browser.mjs
           python3 scripts/smoke-browser.py
           SLORAY_TEST_DISCUSSION=only python3 scripts/smoke-browser.py
 

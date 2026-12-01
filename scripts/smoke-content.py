@@ -36,6 +36,7 @@ with App() as app:
     assert status == 303
     author_cookie = headers["set-cookie"].split(";", 1)[0]
     assert app.request(f"/api/v1/admin/posts/{identifier}", cookie=author_cookie)[0] == 403
+    assert app.request("/api/v1/admin/tags", cookie=author_cookie)[0] == 403
     print("PASS 会话与作者权限，公共详情支持 ETag/304")
     app.start_web()
     status, headers, html = app.request("/posts/%E6%B5%8B%E8%AF%95%E6%96%87%E7%AB%A0", web=True)

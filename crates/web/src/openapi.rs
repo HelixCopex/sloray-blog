@@ -1,6 +1,6 @@
 use crate::routes::{
     activity, captcha, comment_auth, content, media, search, session, settings, site, site_pages,
-    themes, users,
+    tag_links, themes, users,
 };
 use utoipa::OpenApi;
 
@@ -10,7 +10,12 @@ use utoipa::OpenApi;
     paths(
         content::list_posts,
         content::get_post,
+        content::tag_directory,
         content::list_tags,
+        content::tag_network,
+        tag_links::public_tag,
+        tag_links::admin_list,
+        tag_links::update,
         content::admin_posts,
         content::admin_post,
         content::create_post,
