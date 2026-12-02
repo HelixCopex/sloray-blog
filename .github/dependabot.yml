@@ -1,0 +1,62 @@
+version: 2
+
+# Dependabot 从默认分支（main）读取本文件，版本更新 PR 指向 dev，
+# 与 AGENTS.md 的分支规则一致。安全更新 PR 由默认分支触发时，
+# 需要先把变更整理进 dev，见 CONTRIBUTING.md 的「安全与依赖」。
+updates:
+  - package-ecosystem: cargo
+    directory: '/'
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+      time: '04:00'
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: 'chore(deps)'
+      include: scope
+    labels:
+      - dependencies
+    groups:
+      cargo-minor-and-patch:
+        patterns: ['*']
+        update-types: ['minor', 'patch']
+
+  - package-ecosystem: npm
+    directory: '/web'
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+      time: '04:30'
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: 'chore(deps)'
+      include: scope
+    labels:
+      - dependencies
+    groups:
+      web-minor-and-patch:
+        patterns: ['*']
+        update-types: ['minor', 'patch']
+
+  - package-ecosystem: github-actions
+    directory: '/'
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+      time: '05:00'
+      timezone: Asia/Shanghai
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: 'chore(actions)'
+      include: scope
+    labels:
+      - dependencies
+    groups:
+      actions-minor-and-patch:
+        patterns: ['*']
+        update-types: ['minor', 'patch']
