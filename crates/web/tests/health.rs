@@ -152,6 +152,7 @@ async fn setup_page_is_reachable_when_unconfigured() {
     // /setup 必须能打开。
     let (status, body) = send(routes::build(unconfigured_state()), "/setup").await;
     assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("<title>初始化静缐博客</title>"));
     assert!(body.contains("<form"), "应当是表单页，实际：{body}");
     assert!(body.contains("name=\"token\""), "缺少 token 输入框");
     assert!(body.contains("name=\"db_url\""), "缺少数据库连接串输入框");

@@ -11,6 +11,7 @@
 | 你要做的事 | 先读 |
 |---|---|
 | 改任何代码 | 本文件第 1、2 节 |
+| 改界面或主题 | [界面分隔符](docs/themes.md#界面分隔符)与[控件与卡片](docs/themes.md#控件与卡片) |
 | 开始开发、提交或发布 | 第 5.4 节 + [`CONTRIBUTING.md`](CONTRIBUTING.md) |
 | 加依赖 | 本文件第 4 节 |
 | 改数据库 schema | [`docs/architecture.md`](docs/architecture.md) + 第 5.2 节的迁移纪律 |
@@ -80,6 +81,7 @@ config  ←  store  ←  auth  ←  setup  ←  web
 * **不允许 OpenSSL / native-tls**：统一走 rustls（由 `[bans]` 强制）。
 * **迁移一旦发布就不再修改**，只能追加新迁移。
 * **密钥绝不入库**：`api.env`、`config.json`、`setup-token` 都在 `.gitignore` 里。
+* **界面的结构化分隔符必须用 SVG 或 Canvas 绘制。** 禁止用 Unicode 或 ASCII 字符（如 `・`、`|`）分隔导航项、元数据或页脚链接，也禁止通过 CSS 伪元素或图形里的文字绘制这些字符。纯装饰图形从无障碍树隐藏，分组和顺序由 HTML 表达。详见[界面分隔符](docs/themes.md#界面分隔符)。
 
 ---
 

@@ -253,7 +253,7 @@ def seed(app, objects, theme_file=None):
         ("not-found-template", "/missing/path", "404", False, 404),
         ("login", "/login", "current-password", False, 200),
         ("login-password-updated", "/login?password=updated", "密码已更新，请使用新密码登录。", False, 200),
-        ("setup", "/setup", "初始化 sloray-blog", False, 200),
+        ("setup", "/setup", "初始化静缐博客", False, 200),
         ("admin-tags", "/admin/tags", "标签管理", True, 200),
         ("posts", "/admin/posts", "河岸观测手记", True, 200),
         ("post-new", "/admin/posts/new", 'id="editor"', True, 200),

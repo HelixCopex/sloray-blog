@@ -91,7 +91,7 @@ fn render_setup(mode: SetupMode, notice: Option<(&str, &str)>, form: Option<&Set
     let body = format!(
         r#"{banner}{notice_html}
 <header class="page-heading">
-<h1><svg class="icon" aria-hidden="true"><use href='#mi-settings'/></svg> 初始化 sloray-blog</h1>
+<h1><svg class="icon" aria-hidden="true"><use href='#mi-settings'/></svg> 初始化静缐博客</h1>
 <p class="sub">所有字段都可以之后再改（登录后进入「设置」）。</p>
 </header>
 
@@ -177,7 +177,7 @@ fn render_setup(mode: SetupMode, notice: Option<(&str, &str)>, form: Option<&Set
         s3_access_key_id = html::escape(&s3(form, |f| &f.s3_access_key_id)),
     );
 
-    html::page("初始化 sloray-blog", &body)
+    html::page("初始化静缐博客", &body)
 }
 
 /// `GET /setup`

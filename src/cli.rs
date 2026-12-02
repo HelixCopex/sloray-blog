@@ -3,11 +3,7 @@ use sloray_setup::systemd;
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(
-    name = "sloray",
-    version,
-    about = "sloray-blog 服务：Rust API + 迁移 + systemd 安装"
-)]
+#[command(name = "sloray", version, about)]
 pub(crate) struct Cli {
     /// 运行时配置文件路径（默认 /srv/sloray/shared/config.json）。
     /// 也可以用环境变量 `SLORAY_CONFIG_FILE` 指定。

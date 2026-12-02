@@ -99,7 +99,8 @@ install -m 0755 target/release/sloray "$STAGE/bin/"
 cp -r web/dist "$STAGE/web/dist"
 rsync -a --exclude=__pycache__ --exclude='*.pyc' deploy/ "$STAGE/deploy/"
 cp -r docs    "$STAGE/docs"
-cp README.md LICENSE "$STAGE/"
+cp README*.md CONTRIBUTING.md AGENTS.md LICENSE deny.toml "$STAGE/"
+install -D -m 0644 web/public/still-ray.svg "$STAGE/web/public/still-ray.svg"
 echo "$VERSION" > "$STAGE/VERSION"
 
 # SHA256SUMS 被 find 明确排除，不会读写同一文件。

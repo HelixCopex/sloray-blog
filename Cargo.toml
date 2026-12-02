@@ -1,6 +1,6 @@
 [package]
 name = "sloray"
-description = "sloray-blog 单一二进制：serve / migrate / systemd / setup-token"
+description = "用于运行和管理静缐博客的命令行工具"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
