@@ -284,7 +284,7 @@ CI 运行 setup、内容/SSR、评论/计数、搜索、媒体、逻辑恢复与
 ## 9. SV1 自动部署
 
 维护者使用贡献指南里的原子推送命令。main CI 完成后，检查 GitHub 的 `Deploy SV1`
-运行。它展示版本、完整 SHA、dev CI 和本次主机任务号。成功时应同时满足
+运行。它展示版本、完整 SHA、main CI 和本次主机任务号。成功时应同时满足
 GitHub production 部署成功、SV1 的 `/srv/sloray/current/COMMIT` 记录该 SHA、HTTPS 首页
 与 `/readyz` 均返回 200。
 

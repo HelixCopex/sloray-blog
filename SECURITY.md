@@ -71,7 +71,7 @@
 - **依赖合规门禁**：CI 与本地共用 `./scripts/check-architecture.sh`，其中 `cargo deny check` 检查安全公告、许可证、来源与禁用依赖（[deny.toml](deny.toml)）。
 - **OpenSSF Scorecard**：每周评估分支保护、Token 权限、依赖更新等供应链实践并上传 SARIF（`.github/workflows/scorecard.yml`）。
 - **发布溯源**：发布包由 GitHub Actions 构建并生成 SLSA provenance，部署端在安装前验证来源与摘要。
-- **分支与标签规则**：`dev`/`main` 要求线性历史，禁止强推与删除；`main` 只允许维护者更新，并要求 `dev` 已运行的 CI 检查通过；`v*` 发布标签创建后不可改写或删除。
+- **分支与标签规则**：`dev`/`main` 要求线性历史，禁止强推与删除；`main` 只允许维护者更新，并以 main 推送触发的完整 CI 作为发布门禁；`v*` 发布标签创建后不可改写或删除。
 - **最小权限的 Actions**：工作流按作业声明 `permissions`，发布、部署与签名工作流固定到提交 SHA。
 
 如果你发现上述检查本身失效、可被绕过或配置错误，也请按私有报告流程告知。

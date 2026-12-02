@@ -284,13 +284,16 @@ deploy/scripts/test-activate-release.sh  # 发布切换与回滚
   cherry-pick、squash merge 或 rebase merge；发布 SHA 必须保留不变。
 * **版本是否递增、递增到哪个版本及是否发布，由项目维护者（仓库所有者）决定**。
   CI、脚本和 AI 代理不得自行递增版本、创建发布标签或推进 `main`。
-* 获准版本更改仍提交到 `dev`，**包含版本更改的最新 SHA 必须通过完整 push CI**。
-  旧提交或 PR 的成功不能替代；新增提交后重新验证并确认发布 SHA。
-* 发布须记录批准版本、SHA 与成功的 CI run，再一次 `--ff-only` 推进 `main`。
-  无法快进、CI 未全部成功或未得到维护者发布决定时，停止发布。
+* **完整 CI（八项检查 + 打包 + 签署）只在 `main` 推送和手动 `workflow_dispatch`
+  运行**。`dev` 推送按改动路径选择性运行相关作业；纯文档改动只跑轻量文档检查。
+  dev 的部分检查不能替代 main 的完整 CI。
+* 获准版本更改提交到 `dev` 后快进到 `main`，**main 的完整 push CI 必须全部成功**。
+  失败、取消或未运行的作业都不算通过；旧提交或 PR 的成功不能替代。
+* 发布须记录批准版本、SHA 与成功的 main CI run，再一次 `--ff-only` 推进 `main`。
+  无法快进、main CI 未全部成功或未得到维护者发布决定时，停止发布。
 * 托管侧的 `dev` / `main` / `v*` ruleset 与本节一致：线性历史、禁止强推与删除，
-  `main` 要求 dev 已运行的 CI 检查，标签创建后不可改写或删除。这些设置不会随
-  仓库文件自动恢复；管理员逃生通道只用于仓库恢复，不能替代正常发布流程。
+  `main` 只允许维护者更新，标签创建后不可改写或删除。这些设置不会随仓库文件
+  自动恢复；管理员逃生通道只用于仓库恢复，不能替代正常发布流程。
 
 详细步骤见 [`CONTRIBUTING.md`](CONTRIBUTING.md)，决策见
 [ADR-0019](docs/adr/0019-linear-history-and-dev-releases.md)。

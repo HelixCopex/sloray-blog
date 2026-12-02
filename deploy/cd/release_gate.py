@@ -78,15 +78,6 @@ def verify_ref(api, sha, version):
     require(target["type"] == "commit" and target["sha"] == sha, "版本标签未指向发布提交")
 
 
-def approved_dev(api, repo_id, workflow, sha):
-    for run in api.get(f"/actions/workflows/{workflow}/runs",
-                       branch="dev", event="push", head_sha=sha, status="success", per_page=100)["workflow_runs"]:
-        if (matches(run, repo_id, workflow, "dev", sha) and run["conclusion"] == "success"
-                and checked(api, run["id"], CHECKS)):
-            return run["id"]
-    raise ValueError("找不到同一 SHA 上通过全部八项检查的 dev push CI")
-
-
 def artifact(api, run, name):
     candidates = [item["id"] for item in api.get(
         f"/actions/runs/{run}/artifacts", name=name, per_page=100,
@@ -105,8 +96,7 @@ def release(api, mode, repo_id, sha, run_id, attempt, version):
     if mode == "deploy":
         require(run["status"] == "completed" and run["conclusion"] == "success"
                 and checked(api, run_id, CHECKS | {PACKAGE, SEAL}), "main 的完整 CI 尚未成功")
-    reviewed = approved_dev(api, repo_id, workflow, sha)
-    result = {"version": version, "commit": sha, "dev_ci": reviewed}
+    result = {"version": version, "commit": sha}
     result["archive_id"] = artifact(api, run_id, f"sloray-package-{sha}")
     if mode == "deploy":
         result["bundle_id"] = artifact(api, run_id, f"sloray-provenance-{sha}")

@@ -4,6 +4,7 @@ on:
   push:
     branches: [dev, main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -17,6 +18,31 @@ env:
   ASTRO_TELEMETRY_DISABLED: 1
 
 jobs:
+  changes:
+    name: 改动范围
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+      deploy: ${{ steps.filter.outputs.deploy }}
+      docs_only: ${{ steps.filter.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: 识别改动范围
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.sha }}
+        run: >-
+          python3 scripts/classify-changes.py
+          --event "$EVENT_NAME" --before "$BEFORE_SHA"
+          --base "$BASE_SHA" --head "$HEAD_SHA"
+
   history:
     name: 线性历史（禁止 merge commit）
     runs-on: ubuntu-latest
@@ -38,6 +64,11 @@ jobs:
 
   rust:
     name: Rust（fmt / clippy / test）
+    needs: changes
+    if: >-
+      needs.changes.outputs.backend == 'true' ||
+      github.ref == 'refs/heads/main' ||
+      github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -75,6 +106,11 @@ jobs:
 
   migrations:
     name: 迁移（Postgres 18 上 up / down / up）
+    needs: changes
+    if: >-
+      needs.changes.outputs.backend == 'true' ||
+      github.ref == 'refs/heads/main' ||
+      github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -197,6 +233,11 @@ jobs:
 
   web:
     name: Astro（check / build）
+    needs: changes
+    if: >-
+      needs.changes.outputs.frontend == 'true' ||
+      github.ref == 'refs/heads/main' ||
+      github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -237,6 +278,11 @@ jobs:
 
   governance:
     name: 治理门禁（行数上限 / 依赖许可证）
+    needs: changes
+    if: >-
+      needs.changes.outputs.backend == 'true' ||
+      github.ref == 'refs/heads/main' ||
+      github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -261,6 +307,11 @@ jobs:
 
   deployment:
     name: 部署脚本（语法 / 切换 / 回滚 / Nginx）
+    needs: changes
+    if: >-
+      needs.changes.outputs.deploy == 'true' ||
+      github.ref == 'refs/heads/main' ||
+      github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -307,6 +358,11 @@ jobs:
 
   recovery:
     name: 物理备份与按时间点恢复
+    needs: changes
+    if: >-
+      needs.changes.outputs.deploy == 'true' ||
+      github.ref == 'refs/heads/main' ||
+      github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -334,6 +390,11 @@ jobs:
 
   msrv:
     name: 最低 Rust 版本（1.94.1）
+    needs: changes
+    if: >-
+      needs.changes.outputs.backend == 'true' ||
+      github.ref == 'refs/heads/main' ||
+      github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -383,7 +444,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: 核对 main、版本标签与同 SHA 的 dev CI
+      - name: 核对 main、版本标签与发布制品
         id: approval
         env:
           GH_TOKEN: ${{ github.token }}

@@ -125,14 +125,14 @@ def main():
         print(details, file=sys.stderr)
     finally:
         env = os.environ
-        dev_link = ""
-        if env.get("DEV_CI_RUN", "").isdigit():
-            dev_link = f"\n- [dev CI]({env['GITHUB_SERVER_URL']}/{env['GITHUB_REPOSITORY']}/actions/runs/{env['DEV_CI_RUN']})"
+        ci_link = ""
+        if env.get("CI_RUN", "").isdigit():
+            ci_link = f"\n- [main CI]({env['GITHUB_SERVER_URL']}/{env['GITHUB_REPOSITORY']}/actions/runs/{env['CI_RUN']})"
         with open(env["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
             print(f"## SV1 {mode} · {result}\n\n"
                   f"- Release: `{env['RELEASE_VERSION']}` / `{env['RELEASE_COMMIT']}`\n"
                   f"- Request: `{env['GITHUB_RUN_ID']}-{env['GITHUB_RUN_ATTEMPT']}`\n"
-                  f"- {details}{dev_link}", file=summary)
+                  f"- {details}{ci_link}", file=summary)
     return int(result != "success")
 
 

@@ -14,8 +14,6 @@ class FakeGitHub:
     commit = "a" * 40
     tag_commit = commit
     head = commit
-    dev_event = "push"
-    dev_check = "success"
     main_check = "success"
     conclusion = "success"
     repo = 101
@@ -42,16 +40,11 @@ class FakeGitHub:
             return {"id": 3}
         if path == "/actions/runs/2":
             return self.run("main", "push")
-        if path == "/actions/workflows/3/runs":
-            return {"workflow_runs": [self.run("dev", self.dev_event)]}
         if path.endswith("/jobs"):
-            expected = gate.CHECKS
-            if path == "/actions/runs/2/jobs":
-                expected = expected | {gate.PACKAGE, gate.SEAL}
+            expected = gate.CHECKS | {gate.PACKAGE, gate.SEAL}
             return {"jobs": [
                 {"name": name, "conclusion": (
-                    self.dev_check if path == "/actions/runs/1/jobs"
-                    else self.main_check if name == gate.SEAL else "success"
+                    self.main_check if name == gate.SEAL else "success"
                 )} for name in expected
             ]}
         if path.endswith("/artifacts"):
@@ -66,14 +59,14 @@ class PolicyTests(unittest.TestCase):
 
     def test_exact_successful_release(self):
         self.assertEqual(self.release(FakeGitHub()), {
-            "version": "v0.3.0", "commit": FakeGitHub.commit, "dev_ci": 1, "archive_id": 10, "bundle_id": 11,
+            "version": "v0.3.0", "commit": FakeGitHub.commit, "archive_id": 10, "bundle_id": 11,
         })
 
     def test_stale_wrong_or_incomplete_release_stops(self):
         for field, value in (
-            ("dev_event", "pull_request"), ("dev_check", "skipped"), ("main_check", "failure"),
-            ("conclusion", "cancelled"), ("tag_commit", "d" * 40), ("head", "d" * 40),
-            ("attempt", 3), ("repo", 999), ("duplicate", True),
+            ("main_check", "failure"), ("conclusion", "cancelled"),
+            ("tag_commit", "d" * 40), ("head", "d" * 40), ("attempt", 3),
+            ("repo", 999), ("duplicate", True),
         ):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 api = FakeGitHub()

@@ -34,14 +34,18 @@
 
 | 分支 | 职责 | 更新规则 |
 |---|---|---|
-| `dev` | 日常开发与集成 | 后续开发更改提交到这里，推送触发完整 CI |
-| `main` | 已获项目维护者批准的版本 | 每个版本只从通过 CI 的 `dev` 快进合并一次 |
+| `dev` | 日常开发与集成 | 后续开发更改提交到这里；推送按改动范围运行相关检查 |
+| `main` | 已获项目维护者批准的版本 | 每个版本只从 `dev` 快进合并一次；main 的完整 CI 是发布门禁 |
 | 临时工作分支 | 短期隔离改动 | 从 `dev` 建立，整理后以线性历史集成回 `dev` |
 
 **所有分支必须保持线性历史，不允许产生 merge commit。** 合并使用
 `git merge --ff-only`；发生分叉时先整理尚未共享的工作提交，不能用普通 merge
 或 `--no-ff` 绕过约束。CI 检查 `dev` / `main` 的 push 和 PR 的真实提交历史，PR 的检查对象
 是源分支提交，不把 GitHub 自动生成的测试合并提交算作贡献历史。
+
+推送 `dev` 时，`CI` 工作流先识别改动范围：纯文档改动只跑文档检查；后端、前端、
+部署脚本各自运行相关作业，未识别的路径会保守地跑完整矩阵。**完整八项检查、打包与
+签署只在 `main` 推送和手动 `workflow_dispatch` 时运行**，它是唯一的发布门禁。
 
 `main` 不接受日常开发、独立修复、直接版本提交或 cherry-pick。紧急修复也先进入
 `dev`，经过同样的 CI 与维护者发布决定。发布时必须保留 `dev` 的原始提交 SHA，
@@ -123,6 +127,9 @@ Performance、Accessibility、Best Practices、SEO **四项都须 ≥90**；仅�
 安全相关改动不能以关闭告警、跳过检查或放宽权限的方式「通过」；失败的检查
 须修复，或在提交说明与 [已知问题](docs/known-issues.md)中记录实际理由。
 
+`dev` 的按路径检查只覆盖相关作业；提交前仍按上面的范围在本地验证。需要发布前
+跑完整矩阵时，手动触发 `CI` 工作流的 `workflow_dispatch`。
+
 提交说明应写清问题、结果与验证证据；报告实际命令输出和环境限制，不能把本地
 通过等同于远程 CI 通过。生成契约、锁文件与文档应随对应改动一起提交。
 已知问题及当前处理决定见 [已知问题记录](docs/known-issues.md)；已记录的问题仍须
@@ -135,29 +142,28 @@ CI 通过只是发布的必要条件，不能触发自动版本递增或自动�
 
 每个版本按以下顺序执行：
 
-1. 将本次版本的全部开发改动提交到 `dev`，先确认开发 CI 通过。
+1. 将本次版本的全部开发改动提交到 `dev`，确认 `dev` 上按改动范围运行的检查通过。
 2. 由维护者明确决定发布及目标版本号。未经决定，任何人或自动化都不能递增版本。
 3. 在 `dev` 提交批准的版本更改：同步 `Cargo.toml` 的 workspace 版本、内部 path
    依赖版本及 `Cargo.lock` 的 workspace 包版本，用 `sloray openapi` 重新生成
    `docs/api/openapi.json`，更新相关发布文档；执行门禁并推送。
-4. 等待**包含版本提交的 `dev` 最新 SHA** 的全部 CI 作业成功。失败、取消、仍在运行
-   或应运行却未运行的作业都不算通过；PR CI 或旧提交的成功不能代替这次 push CI。
-5. 记录维护者批准的目标版本号、提交 SHA 和对应成功的 CI run。此后 `dev` 若新增
-   提交，必须重新验证并由维护者确认新的发布 SHA。
-6. 将 `main` **一次快进**到该 SHA。若无法快进，停止发布并协调历史，不能改用
+4. 记录维护者批准的目标版本号与提交 SHA。此后 `dev` 若新增提交，由维护者确认是
+   否仍为同一个发布 SHA。
+5. 将 `main` **一次快进**到该 SHA。若无法快进，停止发布并协调历史，不能改用
    squash、rebase merge、merge commit 或强推。一个版本不能分批多次推进 `main`。
-7. 在 `main` 的该提交上创建批准版本对应的注解 `v<版本号>` 标签，并与 `main` 一起原子推送。
-   同一提交的 `main` 完整 CI 和成品签署成功后，GitHub Actions 自动部署到 SV1。
-   开发继续在 `dev`。[部署手册](docs/deployment.md#9-sv1-自动部署)
+6. 在 `main` 的该提交上创建批准版本对应的注解 `v<版本号>` 标签，并与 `main` 一起原子推送。
+   同一提交的 `main` 完整 CI（八项检查 + 打包 + 签署）成功后，GitHub Actions 自动
+   部署到 SV1；失败或取消必须停止发布，不能绕过。开发继续在 `dev`。
+   [部署手册](docs/deployment.md#9-sv1-自动部署)
 
-以下命令只在上述批准和 CI 确认完成后执行。`APPROVED_SHA` 与 `APPROVED_VERSION`
+以下命令只在上述批准完成后执行。`APPROVED_SHA` 与 `APPROVED_VERSION`
 必须替换为已记录的真实值，不能把示例当作发布授权：
 
 ```bash
 (
   set -e
   git fetch origin
-  APPROVED_SHA='<维护者批准且 dev push CI 全部成功的完整 SHA>'
+  APPROVED_SHA='<维护者批准并即将快进到 main 的完整 SHA>'
   APPROVED_VERSION='<维护者批准的递增版本号，不带 v>'
   test "$(git rev-parse origin/dev)" = "$APPROVED_SHA"
   test -z "$(git status --porcelain)"
@@ -180,8 +186,8 @@ CI 通过只是发布的必要条件，不能触发自动版本递增或自动�
 仓库内的 CI 与文档不能替代 GitHub 的分支保护。当前托管侧启用并应保持生效的设置：
 
 - `dev` / `main` 分支 ruleset：要求线性历史，禁止强推与删除；临时分支同样受线性历史约束。
-- `main` ruleset：只允许维护者更新，并要求 `dev` 已运行的八项 CI 检查在该提交上通过。
-  `main` 自己的打包和签署在快进推送后运行，是线上部署门槛。
+- `main` ruleset：只允许维护者更新。`main` 推送触发的完整 CI（八项检查 + 打包 +
+  签署）是唯一的发布门禁。
 - `v*` 标签 ruleset：创建后不可改写或删除；只有维护者能创建。
 - 安全功能：Code scanning（CodeQL）、Secret scanning 与 push protection、
   Dependabot alerts 与 security updates、私有漏洞报告、Dependency Review、

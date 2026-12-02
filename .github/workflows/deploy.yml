@@ -35,7 +35,7 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
-      - name: 核对两个分支的门禁与制品
+      - name: 核对 main 门禁与发布制品
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -54,5 +54,5 @@ jobs:
           CD_HOST_KEY: ${{ vars.SV1_HOST_KEY }}
           CD_HOST: ${{ secrets.SV1_HOST }}
           RELEASE_VERSION: ${{ steps.release.outputs.version }}
-          DEV_CI_RUN: ${{ steps.release.outputs.dev_ci }}
+          CI_RUN: ${{ github.event.workflow_run.id }}
         run: python3 deploy/cd/send_release.py production "$RUNNER_TEMP/sloray-release"
