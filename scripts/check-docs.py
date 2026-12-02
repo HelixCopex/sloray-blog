@@ -22,7 +22,10 @@ EXTERNAL = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|//|#|/)", re.IGNORECASE)
 
 def markdown_files():
     result = subprocess.run(
-        ["git", "ls-files", "*.md"], check=True, capture_output=True, text=True
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "*.md"],
+        check=True,
+        capture_output=True,
+        text=True,
     )
     return [Path(line) for line in result.stdout.splitlines() if line]
 

@@ -1,6 +1,6 @@
 # ADR-0019：线性历史与 dev 驱动的人工批准发布
 
-* 状态：已接受
+* 状态：已接受。发布前完整 CI 的要求由 [ADR-0070](0070-ci-scoped-checks-and-main-release-gate.md) 部分修订。
 * 日期：2026-10-09
 
 ## 约束

@@ -1,6 +1,7 @@
 # ADR-0069：main 通过 CI 后自动部署到 SV1
 
 状态为已接受。取代 [ADR-0011](0011-build-on-vps.md) 的正式构建位置决策。
+第 1 条的 dev 完整 CI 前提由 [ADR-0070](0070-ci-scoped-checks-and-main-release-gate.md) 部分修订。
 
 SV1 同时运行两份 API、PostgreSQL、Astro 和渲染进程。主机有两核、约 2 GiB 内存，接入时未启用 swap。发布构建可能与正在服务的进程竞争 CPU 和内存。独立编译产物还能在 install 前验证实际分发的二进制、SSR 入口和渲染器。维护者选择让 Actions 经 SSH 交付并显示最终上线结果。
 
