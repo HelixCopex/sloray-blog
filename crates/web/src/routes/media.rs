@@ -6,13 +6,17 @@ use axum::{
     routing::get,
 };
 use serde::Deserialize;
-use sloray_media::{dto::*, manifests, uploads};
+use sloray_media::{dto::*, gc, manifests, uploads};
 use uuid::Uuid;
 
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/admin/media", get(list).post(register))
         .route("/api/v1/admin/media/library", get(library))
+        .route(
+            "/api/v1/admin/media/cleanup",
+            get(cleanup_preview).post(cleanup_bucket),
+        )
         .route("/api/v1/admin/media/uploads", axum::routing::post(permit))
         .route(
             "/api/v1/admin/media/uploads/{id}",
@@ -29,6 +33,28 @@ async fn admin(state: &AppState, headers: &HeaderMap, writing: bool) -> Result<U
         return Err(AppError::Forbidden);
     }
     Ok(actor.id)
+}
+
+#[utoipa::path(operation_id="media_cleanup_preview", get,path="/api/v1/admin/media/cleanup",responses((status=200,body=gc::BucketCleanup),(status=403)))]
+pub async fn cleanup_preview(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<gc::BucketCleanup>> {
+    admin(&state, &headers, false).await?;
+    Ok(Json(
+        gc::cleanup_public_bucket(&state.db().await?, &state.config().await, false).await?,
+    ))
+}
+
+#[utoipa::path(operation_id="media_cleanup", post,path="/api/v1/admin/media/cleanup",responses((status=200,body=gc::BucketCleanup),(status=403)))]
+pub async fn cleanup_bucket(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<gc::BucketCleanup>> {
+    admin(&state, &headers, true).await?;
+    Ok(Json(
+        gc::cleanup_public_bucket(&state.db().await?, &state.config().await, true).await?,
+    ))
 }
 
 #[derive(Deserialize)]

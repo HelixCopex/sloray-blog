@@ -510,6 +510,16 @@ test('default and custom theme fonts retain their cascade in the page and previe
     }
   }
 });
+test('code fonts are bundled and the page layout has no external font service', async () => {
+  const layout = await fs.readFile(new URL('../src/layouts/BaseLayout.astro', import.meta.url), 'utf8');
+  const mono = await fs.readFile(new URL('../src/styles/mono-font.css', import.meta.url), 'utf8');
+  const font = await fs.stat(new URL('../src/assets/jetbrains-mono-latin.woff2', import.meta.url));
+  assert.doesNotMatch(layout, /fonts\.googleapis\.com|fonts\.gstatic\.com/);
+  assert.match(layout, /import '\.\.\/styles\/mono-font\.css';/);
+  assert.match(mono, /font-family: "JetBrains Mono";/);
+  assert.match(mono, /url\("\.\.\/assets\/jetbrains-mono-latin\.woff2"\)/);
+  assert.ok(font.size > 1000);
+});
 test('CSS cannot terminate style elements and theme dimensions stay bounded', () => {
   const p = structuredClone(defaultTheme); p.css = '</style><script>alert(1)</script>'; p.layout.width = Infinity; p.layout.columns = 100;
   const css = themeCss(p); assert.doesNotMatch(css, /</); assert.match(css, /--content-width:1600px/); assert.match(css, /--post-columns:3/);

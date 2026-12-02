@@ -36,7 +36,7 @@
 | [0027](0027-five-revision-retention-and-editor-restore.md) | 五版本修订保留、相邻差异与编辑区正文恢复 | 已接受 |
 | [0028](0028-browser-mermaid-diagrams.md) | Mermaid 源码回退、按需加载与浏览器沙盒内绘图 | 已接受 |
 | [0029](0029-server-rendered-mathml.md) | 正文公式的服务端 MathML 渲染与移动端排版 | 已接受 |
-| [0030](0030-diagram-frames-and-online-code-font.md) | 图表稳定占位、展开动效与在线代码字体 | 已接受 |
+| [0030](0030-diagram-frames-and-online-code-font.md) | 图表稳定占位、展开动效与在线代码字体 | 第 3 项由 ADR-0071 取代 |
 | [0031](0031-continuous-dock-and-mobile-side-rail.md) | 连续 Dock、手机侧边竖列与操作集形变 | 已接受 |
 | [0032](0032-anchored-mobile-dock-and-blur-dissolve.md) | 固定手机底栏入口、独立侧栏与快速模糊溶解 | 已接受 |
 | [0033](0033-shared-settings-frontend-and-dock-preference.md) | 设置页统一前端绑定与手机侧栏展开偏好 | 已接受 |
@@ -77,6 +77,7 @@
 | [0068](0068-persisted-markdown.md) | 保存时生成 Markdown，按公开版本读取成品 | 已接受 |
 | [0069](0069-ci-built-releases-for-sv1.md) | main 通过 CI 后自动部署到 SV1 | 取代 ADR-0011 的正式构建位置 |
 | [0070](0070-ci-scoped-checks-and-main-release-gate.md) | CI 按改动范围运行，完整门禁只在 main | 部分修订 ADR-0019 / ADR-0069 |
+| [0071](0071-self-hosted-code-font.md) | 代码字体改为站内自托管，移除 Google Fonts 运行时依赖 | 已接受，取代 ADR-0030 第 3 项 |
 
 配套文档：[deployment.md](../deployment.md)（部署手册）、
 [search.md](../search.md)（检索设计）、[media.md](../media.md)（媒体设计）。

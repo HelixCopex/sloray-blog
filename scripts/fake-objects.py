@@ -3,10 +3,11 @@ import base64
 import hashlib
 import http.server
 import json
+import re
 import threading
 import time
 import urllib.parse
-from xml.sax.saxutils import escape
+from xml.sax.saxutils import escape, unescape
 
 
 class Objects:
@@ -30,11 +31,16 @@ class Objects:
                 if self.command != 'HEAD': self.wfile.write(body)
             def key(self):
                 return urllib.parse.unquote(urllib.parse.urlsplit(self.path).path).removeprefix('/test/').replace('/test-public/', 'public/', 1)
+            def bucket(self):
+                path = urllib.parse.unquote(urllib.parse.urlsplit(self.path).path)
+                return 'public' if path == '/test-public' or path.startswith('/test-public/') else 'legacy'
+            def stored_key(self, real_key):
+                return 'public/' + real_key if self.bucket() == 'public' else real_key
             def do_OPTIONS(self): self.reply(204)
             def do_PUT(self):
                 key = self.key()
                 body = self.rfile.read(int(self.headers.get('Content-Length', '0')))
-                query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query, keep_blank_values=True)
                 checksum = self.headers.get('x-amz-checksum-sha256') or query.get('x-amz-checksum-sha256', [None])[0]
                 if checksum and checksum != base64.b64encode(hashlib.sha256(body).digest()).decode():
                     return self.reply(400, b'<Error><Code>BadDigest</Code></Error>')
@@ -48,11 +54,23 @@ class Objects:
                 self.reply(200, mime=obj[1], length=len(obj[0]), extra={'ETag': '"test-etag"'})
             def do_GET(self):
                 if 'list-type=2' in self.path:
+                    query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                    prefix = query.get('prefix', [''])[0]
+                    bucket = self.bucket()
                     xml = '<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><IsTruncated>false</IsTruncated>'
                     for key, (body, _mime, modified, _cache) in owner.objects.items():
-                        if key.startswith('private/'):
-                            stamp = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(modified))
-                            xml += f'<Contents><Key>{escape(key)}</Key><LastModified>{stamp}</LastModified><Size>{len(body)}</Size></Contents>'
+                        if bucket == 'public':
+                            if not key.startswith('public/'):
+                                continue
+                            real = key.removeprefix('public/')
+                        else:
+                            if not key.startswith('private/'):
+                                continue
+                            real = key
+                        if prefix and not real.startswith(prefix):
+                            continue
+                        stamp = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(modified))
+                        xml += f'<Contents><Key>{escape(real)}</Key><LastModified>{stamp}</LastModified><Size>{len(body)}</Size></Contents>'
                     return self.reply(200, (xml + '</ListBucketResult>').encode())
                 if self.key().startswith('private/') and 'Authorization' not in self.headers:
                     return self.reply(403)
@@ -67,6 +85,18 @@ class Objects:
                 owner.objects.pop(self.key(), None)
                 self.reply(204)
             def do_POST(self):
+                query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query, keep_blank_values=True)
+                if 'delete' in query:
+                    body = self.rfile.read(int(self.headers.get('Content-Length', '0'))).decode()
+                    deleted = []
+                    for real in re.findall(r'<Key>(.*?)</Key>', body):
+                        real = unescape(real)
+                        owner.objects.pop(self.stored_key(real), None)
+                        deleted.append(f'<Deleted><Key>{escape(real)}</Key></Deleted>')
+                    result = ('<?xml version="1.0" encoding="UTF-8"?>'
+                              '<DeleteResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+                              + ''.join(deleted) + '</DeleteResult>')
+                    return self.reply(200, result.encode())
                 body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
                 owner.purges.append(body)
                 self.reply(500 if owner.fail_purge else 200, json.dumps({'success': not owner.fail_purge}).encode(), 'application/json')

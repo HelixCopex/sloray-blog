@@ -9,6 +9,7 @@ import { insertBodyText } from './editor-format';
 
 type Media = components['schemas']['LibraryItem'];
 type LibraryPage = components['schemas']['LibraryPage'];
+type BucketCleanup = components['schemas']['BucketCleanup'];
 interface Card { li: HTMLLIElement; visual: HTMLElement; thumbnail?: HTMLImageElement; actions: HTMLDivElement; detail: HTMLElement }
 
 function action(text: string, kind: string) {
@@ -30,6 +31,7 @@ export function bindMediaPicker() {
   const refresh = root.querySelector<HTMLButtonElement>('[data-refresh-media]')!;
   const more = root.querySelector<HTMLButtonElement>('[data-more-media]')!;
   const copyField = root.querySelector<HTMLTextAreaElement>('[data-markdown-copy]')!;
+  const cleanBucket = root.querySelector<HTMLButtonElement>('[data-clean-media-bucket]');
   const manage = root.dataset.manage === 'true';
   const allowCover = root.dataset.allowCover === 'true';
   const cards = new Map<string, Card>(), deleted = new Set<string>();
@@ -193,6 +195,23 @@ export function bindMediaPicker() {
 
   refresh.addEventListener('click', () => void load(), { signal });
   more.addEventListener('click', () => void load(true), { signal });
+  cleanBucket?.addEventListener('click', async () => {
+    cleanBucket.disabled = true;
+    try {
+      const preview = await clientGet<BucketCleanup>('/admin/media/cleanup', { signal });
+      if (!preview.removed) {
+        notify('存储桶没有需要清理的对象。', 'success');
+        return;
+      }
+      if (!confirm(`发现 ${preview.removed} 个超过 24 小时且未被任何图片记录或上传许可引用的对象。确认从存储桶删除？`)) return;
+      const result = await clientWrite<BucketCleanup>('/admin/media/cleanup', 'POST', {}, signal);
+      notify(`已清理 ${result.removed} 个存储桶对象。`, 'success');
+    } catch (error) {
+      if (!signal.aborted) notify(error instanceof Error ? error.message : '清理存储桶失败。', 'error');
+    } finally {
+      cleanBucket.disabled = false;
+    }
+  }, { signal });
   if (!dialog || !popup) { void load(); return; }
   function open(origin: HTMLElement) {
     if (body) range = [body.selectionStart, body.selectionEnd];

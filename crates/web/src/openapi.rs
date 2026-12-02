@@ -71,6 +71,8 @@ use utoipa::OpenApi;
         search::search,
         media::list,
         media::library,
+        media::cleanup_preview,
+        media::cleanup_bucket,
         media::permit,
         media::complete,
         media::cancel,

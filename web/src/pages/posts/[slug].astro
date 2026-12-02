@@ -15,6 +15,7 @@ import Discussion from '../../components/Discussion.astro';
 import ActionDialogs from '../../components/ActionDialogs.astro';
 import ReadingProgress from '../../components/islands/ReadingProgress.astro';
 import ReadingToc from '../../components/islands/ReadingToc.astro';
+import NotFound from '../../components/NotFound.astro';
 let post: Post | undefined;
 let content = '';
 let headings: { depth: number; slug: string; text: string }[] = [];
@@ -33,6 +34,7 @@ try {
   Astro.response.status = error instanceof ApiRequestError && error.status === 404 ? 404 : 503;
   Astro.response.headers.set('Cache-Control', 'no-store');
 }
+const missing = !post && Astro.response.status === 404;
 if (post?.cover_media_id) {
   try { cover = await serverGet<components['schemas']['Media']>(`/media/${post.cover_media_id}`); } catch { /* 删除或处理失败的图片不阻止正文阅读。 */ }
 }
@@ -53,7 +55,7 @@ const jsonLd = post && JSON.stringify({
   license: kind === 'original' ? license : undefined, image: cover?.variants.at(-1)?.url, url: articleUrl,
 }).replace(/</g, '\\u003c');
 ---
-<BaseLayout title={post?.title ?? '文章不可用'} description={post?.summary} dockContext={post ? { kind: 'post', id: post.id, slug: post.slug, author_id: post.author_id } : undefined}>
+<BaseLayout title={post?.title ?? (missing ? '页面不存在' : '文章暂时不可用')} description={post?.summary} dockContext={post ? { kind: 'post', id: post.id, slug: post.slug, author_id: post.author_id } : undefined} bare={missing}>
   <Fragment slot="dialogs">{post && <ActionDialogs />}</Fragment>
   {post ? <article class="reading-page" data-defer-prose>
     <header class="reading-header">
@@ -81,5 +83,6 @@ const jsonLd = post && JSON.stringify({
     </div>
     </div>
     <ArticleLightbox />
-  </article> : <><h1>{Astro.response.status === 404 ? '文章不存在' : '文章暂时不可用'}</h1><p><a href="/">返回首页</a></p></>}
+  </article> : missing ? <NotFound title="文章不存在" message="这篇文章可能已被撤回、删除，或链接有误。" />
+    : <><h1>文章暂时不可用</h1><p><a href="/">返回首页</a></p></>}
 </BaseLayout>

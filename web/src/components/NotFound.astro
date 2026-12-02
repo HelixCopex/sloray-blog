@@ -1,0 +1,15 @@
+---
+import '../styles/not-found.css';
+interface Props {
+  title?: string;
+  message?: string;
+}
+const { title = '页面不存在', message = '抱歉，这个页面不存在。' } = Astro.props;
+---
+<section class="not-found" aria-labelledby="not-found-title">
+  <p class="not-found-code" aria-hidden="true">404</p>
+  <p class="not-found-face" aria-hidden="true">( ^_^ * )</p>
+  <h1 id="not-found-title" class="not-found-title">{title}</h1>
+  <p class="not-found-message">{message}</p>
+  <a class="not-found-home" href="/">返回首页</a>
+</section>

@@ -8,7 +8,14 @@ const Heading = manage ? 'h2' : 'h3';
 ---
 <div data-media-picker data-allow-cover={String(allowCover)} data-manage={String(manage)}>
   <MediaUpload heading={Heading} />
-  <div class="picker-heading media-library-heading"><Heading>媒体库</Heading><button type="button" class="text" data-refresh-media><Icon name="refresh" />刷新媒体</button></div>
+  <div class="picker-heading media-library-heading">
+    <Heading>媒体库</Heading>
+    <div class="media-library-actions">
+      <button type="button" class="text" data-refresh-media><Icon name="refresh" />刷新媒体</button>
+      {manage && <button type="button" class="text danger" data-clean-media-bucket><Icon name="delete" />清理存储桶</button>}
+    </div>
+  </div>
+  {manage && <p class="hint">清理会删除公开媒体桶中超过 24 小时、且不被任何图片记录或上传许可引用的对象。</p>}
   {!manage && <p class="hint">点击照片加入选区，确认插入后更新正文。</p>}
   {!manage && <div class="media-selection-bar" data-selection-bar hidden>
     <button type="button" class="text" data-review-selection>已选照片</button>

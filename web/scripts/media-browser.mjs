@@ -372,6 +372,19 @@ export async function testMediaBatch(page, origin, audit) {
   await waitFor(page, '[data-media-picker][data-bound=true]', 'visible');
   await waitFor(page, '#image-file:enabled', 'visible');
   assert.equal(await page.locator('[data-upload]').isEnabled(), false);
+  const cleanupCalls = [];
+  await page.route('**/api/v1/admin/media/cleanup', async route => {
+    cleanupCalls.push(route.request().method());
+    await route.fulfill({ status: 200, contentType: 'application/json',
+      body: JSON.stringify({ scanned: 3, retained: 2, removed: 1 }) });
+  });
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: '清理存储桶', exact: true }).click();
+  await page.getByText('已清理 1 个存储桶对象。', { exact: true }).waitFor();
+  assert.deepEqual(cleanupCalls, ['GET', 'POST']);
+  assert.equal(await page.getByRole('button', { name: '清理存储桶', exact: true }).isEnabled(), true);
+  await page.unroute('**/api/v1/admin/media/cleanup');
+  console.log('PASS 媒体管理页预览并确认清理存储桶');
   const { small, portrait: jpeg, p3, reference } = await fixtures(page);
   const tiles = page.locator('[data-media-list] li[data-id]');
   const initial = await tiles.count();

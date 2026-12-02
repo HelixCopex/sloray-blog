@@ -6,6 +6,7 @@ import pageLoaderScript from '../lib/page-loader.js?raw';
 import { defaultTheme, themeCss, cssForStyle, safeImageUrl, footerContent } from '../lib/theme.mjs';
 import Nav from '../components/Nav.astro';
 import '../styles/latin-font.css';
+import '../styles/mono-font.css';
 import '../styles/global.css';
 import '../styles/dock.css';
 import '../styles/home.css';
@@ -22,9 +23,12 @@ interface Props {
   description?: string;
   canonicalPath?: string;
   dockContext?: DockContext;
+  /** 错误页等自包含视图：不渲染站点导航、页脚和背景。 */
+  bare?: boolean;
 }
 
 const { title, description } = Astro.props;
+const bare = Astro.props.bare ?? false;
 const dockContext = Astro.props.dockContext ?? { kind: Astro.url.pathname === '/' ? 'home' : Astro.url.pathname === '/search' ? 'search' : Astro.url.pathname.startsWith('/admin') ? 'admin' : 'other' };
 const theme = Astro.locals.theme ?? defaultTheme;
 const wallpaper = safeImageUrl(theme.background?.image_url);
@@ -43,9 +47,6 @@ const pageTitle = Astro.url.pathname === '/' ? siteName : `${title} - ${siteName
     <script is:inline>if ('PointerEvent' in window && 'ResizeObserver' in window && CSS.supports('scrollbar-width', 'none')) document.documentElement.dataset.overlayScrollbars = '';</script>
     <title>{pageTitle}</title>
     <link rel="icon" href={favicon} />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&amp;display=optional" /></noscript>
     <link rel="alternate" type="application/rss+xml" title={siteName} href="/rss.xml" />
     <script is:inline>try { const appearance = localStorage.getItem('sloray-appearance'); if (appearance === 'light' || appearance === 'dark') document.documentElement.dataset.appearance = appearance; } catch {}</script>
     <meta name="description" content={description?.trim() || `${pageTitle}。记录、分享与讨论，在文字里连接想法。`} />
@@ -73,17 +74,17 @@ const pageTitle = Astro.url.pathname === '/' ? siteName : `${title} - ${siteName
     <style is:inline set:html={cssForStyle(theme.css ?? '')} />
   </head>
 
-  <body data-navigation="side" data-post-style={theme.layout.posts} data-background={wallpaper ? 'image' : undefined}>
+  <body data-navigation={bare ? undefined : 'side'} data-post-style={theme.layout.posts} data-background={!bare && wallpaper ? 'image' : undefined} data-bare={bare ? '' : undefined}>
     <div transition:persist="page-loader" set:html={pageLoader} />
     <script is:inline set:html={pageLoaderScript} />
-    <site-wallpaper class="site-background" aria-hidden="true" data-src={wallpaper || undefined}
-      transition:persist={`wallpaper-${encodeURIComponent(wallpaper)}`} transition:animate="none"></site-wallpaper>
+    {!bare && <site-wallpaper class="site-background" aria-hidden="true" data-src={wallpaper || undefined}
+      transition:persist={`wallpaper-${encodeURIComponent(wallpaper)}`} transition:animate="none"></site-wallpaper>}
     <Fragment set:html={icons} />
     <a class="skip-link" href="#content">跳到内容</a>
-    <header class="site">
+    {!bare && <header class="site">
       <span class="site-title">{siteName}</span>
       <Nav context={dockContext} />
-    </header>
+    </header>}
 
     <slot name="chrome" />
 
@@ -92,9 +93,9 @@ const pageTitle = Astro.url.pathname === '/' ? siteName : `${title} - ${siteName
       <div id="page-content"><slot /></div>
     </main>
 
-    <slot name="dialogs" />
-    <toast-stack class="toast-stack" popover="manual" aria-label="操作通知" transition:persist="site-toasts" transition:animate="none"></toast-stack>
-    {dockContext.kind !== 'admin' && <footer class="site"><div class="footer-content">
+    {!bare && <slot name="dialogs" />}
+    {!bare && <toast-stack class="toast-stack" popover="manual" aria-label="操作通知" transition:persist="site-toasts" transition:animate="none"></toast-stack>}
+    {!bare && dockContext.kind !== 'admin' && <footer class="site"><div class="footer-content">
       {footer.text && <span>{footer.text}</span>}
       {footer.links.map(link => <a href={link.href}>{link.label}</a>)}
     </div></footer>}
@@ -102,5 +103,4 @@ const pageTitle = Astro.url.pathname === '/' ? siteName : `${title} - ${siteName
 </html>
 <script>
   import '../lib/interactions';
-  import '../lib/code-font';
 </script>

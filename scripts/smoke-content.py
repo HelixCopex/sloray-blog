@@ -33,6 +33,11 @@ with App() as app:
     assert app.request("/api/v1/admin/tags", cookie=legacy)[0] == 401
     print("PASS 历史作者会话无法访问文章和标签后台，公共详情支持 ETag/304")
     app.start_web()
+    for path in ("/missing/path", "/missing-page"):
+        status, _, missing = app.request(path, web=True)
+        assert status == 404 and b'( ^_^ * )' in missing and b'data-bare' in missing, (path, status)
+        assert b'fonts.googleapis.com' not in missing and b'fonts.gstatic.com' not in missing, path
+    print("PASS 独立 404 视图保持错误状态，站点 HTML 不引用外部字体服务")
     status, headers, html = app.request("/posts/%E6%B5%8B%E8%AF%95%E6%96%87%E7%AB%A0", web=True)
     assert status == 200, status
     assert b'<strong>' in html and b'window.pwned' not in html and b'onerror=' not in html and b'javascript:' not in html
@@ -51,7 +56,8 @@ with App() as app:
     assert app.request("/posts/%E6%B5%8B%E8%AF%95%E6%96%87%E7%AB%A0", headers={"If-None-Match": headers["etag"]}, web=True)[0] == 404
     assert app.json(f"/api/v1/admin/posts/{identifier}", "DELETE", {"version": 3})[0] == 204
     assert app.json(f"/api/v1/admin/posts/{identifier}")[0] == 404
-    print("PASS 撤回后旧 ETag 不会返回 304；软删除后后台和公开接口不可见")
+    assert app.json("/api/v1/admin/tags")[2]["items"] == []
+    print("PASS 撤回后旧 ETag 不会返回 304；软删除后后台和公开接口不可见，无文章使用的标签同步回收")
 
     article = {"slug": "credits", "title": "翻译", "body_md": "正文", "status": "published"}
     status, _, first = app.json("/api/v1/admin/posts", "POST", article)

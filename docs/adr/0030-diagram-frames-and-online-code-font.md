@@ -1,6 +1,6 @@
 # ADR-0030：图表稳定占位与在线代码字体
 
-- 状态：已接受
+- 状态：已接受。第 3 项 Superseded by [ADR-0071](0071-self-hosted-code-font.md)。
 - 第 5 项收回曲线 Superseded by [ADR-0039](0039-dock-search-and-comment-transform.md)。
 - 日期：2026-11-16
 

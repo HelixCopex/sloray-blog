@@ -8,7 +8,8 @@ Postgres 登记成品清单，公开桶内的 WebP 字节与清单共同纳入�
 
 在 `/admin/settings` 的对象存储区域填写 S3 endpoint、region、Access Key ID 和 Secret Access Key，
 在图片与缓存区域填写 `media_public_bucket` 和 `media_public_base_url`。公开地址应使用独立媒体域名，
-生产 R2 绑定自定义域名。应用凭据拥有该桶的读写权限，浏览器获得每档成品的短期 PUT 许可。
+生产 R2 绑定自定义域名。应用凭据拥有该桶的读写权限，并支持 `ListBucket` 与 `DeleteObject`
+供后台清理孤儿对象；浏览器只获得每档成品的短期 PUT 许可。
 首次安装可以稍后配置媒体。Secret 或 CDN Token 留空时沿用原值。
 
 对公开桶设置 CORS，允许后台的精确 Origin。PUT 发往 S3 endpoint，公开 URL 供读者读取。
@@ -127,6 +128,11 @@ API 给成品分配 `media/<id>/v2/<档位>.webp`。许可有效 10 分钟，签
 `media-gc` 默认列出上传许可过期 24 小时以上的未登记清单所占用的键。
 确认后用 `media-gc --apply` 回收并投递 CDN 清理。活动、完成的清单受到保护。
 上传错误详情记录阶段、存储端点、HTTP 响应和可读的请求编号。签名 URL 与请求头值留在内存。
+
+媒体管理页的“清理存储桶”会列举当前公开媒体桶，删除超过 24 小时且不被任何
+`media` 记录、旧版本派生图或有效上传许可引用的对象。页面先显示待删除数量，
+确认后才实际删除并投递 CDN 清理；宽限期内刚上传的对象和旧私有原图桶不在此操作范围。
+接口为 `GET /api/v1/admin/media/cleanup`（预览）与同一路径的 `POST`（执行），仅管理员可用。
 
 备份 Postgres 和公开桶。恢复同一不可变 URL 时按清单校验 SHA-256 后放回同一键。
 需要超过已有灯箱分辨率时，从作者设备重新导出，并用新媒体替换正文引用。

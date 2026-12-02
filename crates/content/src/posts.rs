@@ -358,6 +358,19 @@ pub async fn delete(db: &DatabaseConnection, actor: Actor, id: Uuid, version: i3
     if query::exec(&txn, "UPDATE posts SET deleted_at=now(),updated_at=now(),version=version+1 WHERE id=$1 AND version=$2 AND deleted_at IS NULL", vec![id.into(), version.into()]).await? != 1 {
         return Err(Error::Conflict);
     }
+    // 标签由文章编辑流程创建，没有独立的生命周期。文章软删除后如果没有其他
+    // 未删除文章引用，就同事务回收标签本身；tag_links 与残留的 post_tags
+    // 由外键级联删除，避免后台标签页继续显示只属于已删文章的条目。
+    query::exec(
+        &txn,
+        "DELETE FROM tags t
+         WHERE NOT EXISTS (
+             SELECT 1 FROM post_tags pt JOIN posts p ON p.id=pt.post_id
+             WHERE pt.tag_id=t.id AND p.deleted_at IS NULL
+         )",
+        vec![],
+    )
+    .await?;
     txn.commit().await?;
     Ok(())
 }

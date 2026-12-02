@@ -19,6 +19,12 @@ with App() as app:
     article, first = post("first", ["摄影", "日记"])
     _, draft = post("draft-only", ["隐藏"], "draft")
     _, second = post("second", ["摄影"])
+    _, doomed = post("doomed", ["摄影", "只删一次"], "draft")
+    assert app.json(f"/api/v1/admin/posts/{doomed['id']}", "DELETE", {"version": doomed["version"]})[0] == 204
+    assert [t["name"] for t in app.json("/api/v1/admin/tags?q=只删一次")[2]["items"]] == []
+    assert [t["name"] for t in app.json("/api/v1/admin/tags?q=摄影")[2]["items"]] == ["摄影"]
+    assert app.sql("SELECT count(*) FROM tag_links WHERE slug='只删一次'") == '0'
+    print("PASS 删除文章后仅回收没有其他未删除文章使用的标签，共享标签保留")
     photo, diary = (next(tag for tag in first["tags"] if tag["name"] == name) for name in ("摄影", "日记"))
     assert app.json("/api/v1/admin/tags", cookie=False)[0] == 401
     assert [t["name"] for t in app.json("/api/v1/admin/tags?q=隐藏")[2]["items"]] == ["隐藏"]

@@ -1,6 +1,7 @@
 ---
 import StandalonePage from '../components/StandalonePage.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
+import NotFound from '../components/NotFound.astro';
 import { serverGet, ApiRequestError, type Page } from '../lib/api';
 import { currentBlocks, renderKey, manifestRead } from '../lib/artifact-reader';
 let page: Page | undefined;
@@ -13,10 +14,13 @@ try {
   page = undefined;
   Astro.response.status = error instanceof ApiRequestError && error.status === 404 ? 404 : 503;
 }
+const missing = !page && Astro.response.status === 404;
 ---
-<BaseLayout title={page?.title ?? '页面不可用'} description={page?.summary} dockContext={page ? { kind: 'page', id: page.id, slug: page.slug } : undefined}>
-  {page ? <StandalonePage page={page} renderedBlocks={blocks} /> : <>
-    <h1>{Astro.response.status === 404 ? '页面不存在' : '页面暂时不可用'}</h1>
-    <p><a href="/">返回首页</a></p>
-  </>}
+<BaseLayout title={page?.title ?? (missing ? '页面不存在' : '页面暂时不可用')} description={page?.summary} dockContext={page ? { kind: 'page', id: page.id, slug: page.slug } : undefined} bare={missing}>
+  {page ? <StandalonePage page={page} renderedBlocks={blocks} />
+    : missing ? <NotFound message="这个地址没有对应的内容。" />
+    : <>
+      <h1>页面暂时不可用</h1>
+      <p><a href="/">返回首页</a></p>
+    </>}
 </BaseLayout>

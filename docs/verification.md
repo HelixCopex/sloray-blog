@@ -2672,3 +2672,45 @@ CodeQL 路径忽略提交 `1a4d135` 只改工作流：CI 运行「改动范围�
 CodeQL 自身分析 [46953193223](https://github.com/HelixCopex/sloray-blog/actions/runs/46953193223)
 success；没有文档改动，Docs 工作流不触发。此后纯文档提交由 Docs 工作流检查，
 CodeQL 不再为 Markdown 和 `docs/` 改动启动分析。
+
+## 站内字体、标签回收、存储桶清理与 404 改造（2026-12-03）
+
+本轮把代码字体改为随构建分发的 JetBrains Mono，删除文章时同事务回收无文章使用的标签，
+在媒体管理页增加公开桶孤儿对象清理，并按深色居中样式重做公开 404 视图；README 只保留中文。
+
+实际执行：
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test -p sloray-content -p sloray-media -p sloray-web
+CARGO_HOME="$PWD/.dev-cache/cargo" ./scripts/check-architecture.sh
+(cd web && pnpm run check && pnpm run test && pnpm run test:render)
+(cd web && pnpm run api:check && pnpm run build)
+python3 scripts/check-api.py --validate
+python3 scripts/test-api-contract.py
+python3 scripts/check-docs.py
+git diff --check
+```
+
+结果：fmt 与 clippy 退出 0；改动范围的 38 个 Rust 测试全部通过；
+架构门禁的单文件行数、advisories / bans / licenses / sources、依赖方向与版本检查全部通过；
+Astro check 为 0 errors / 0 warnings / 5 个既有提示，前端 47 项测试、3 项渲染产物测试通过；
+OpenAPI 一致性、7 项 API 契约测试、类型生成漂移检查和 91 个 Markdown 文件的链接/锚点检查通过。
+
+真实数据库与本地 S3 协议模拟器上的实际输出：
+
+```text
+PASS 独立 404 视图保持错误状态，站点 HTML 不引用外部字体服务
+PASS 撤回后旧 ETag 不会返回 304；软删除后后台和公开接口不可见，无文章使用的标签同步回收
+PASS 删除文章后仅回收没有其他未删除文章使用的标签，共享标签保留
+PASS 清理公开桶只删除超期且无记录引用的对象，保留在用成品、宽限期内上传和私有原图
+PASS 媒体管理页预览并确认清理存储桶
+PASS 浏览器只传 WebP，DISPLAY-P3 样块转 sRGB 149,78,54，EXIF 竖幅 1600×2600，样片合计 309190 / 326932 B
+PASS 1280px 相册为 3 列瀑布流，选中 display-320.webp，灯箱按需载入，拍摄信息与 axe
+```
+
+404 另用生产构建在 1094×733 的 Chromium 中核验：HTTP 404、单一 `h1`、无外部字体资源、
+无横向溢出；`/missing-page` 与 `/missing/path` 分别覆盖动态页面和静态 404 路由。
+本轮没有执行全量 Lighthouse 审计；`404` 不属于 Lighthouse 分类评分页面，
+按项目约定使用响应状态与渲染结果单独验证。
