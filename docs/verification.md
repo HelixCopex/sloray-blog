@@ -2588,3 +2588,38 @@ Lighthouse 13.6.0 定向审计结果如下。账号页的两个设备均使用�
 混合流量的请求快慢差异很大。合并样本 P50 从 75.9 ms 降至 32.2 ms；若先计算每轮 P50 再取三轮中位数，则从 15.5 ms 升至 24.5 ms。小样本短测不足以推断该场景的典型请求延迟。成品模式混合轮次的连接池获取 P95 分别为 API 1 的 2.11–3.00 ms、API 2 的 1.24–3.75 ms。SSR 进程采样峰值为 154.1 MiB，独立 worker 加 Node 子进程为 165.8 MiB。128 MiB 是热点缓存预算，两组均保留 worker 以比较写入竞争。以上数据不包含 OpenResty、TLS 或公网延迟。
 
 本机同样 1,152 次成功，热门文章从 66.5 提升到 164.6 请求/秒，P95 从 157.6 降至 57.4 ms。可在目标机器使用相同脚本复测。SV1 数据文件 SHA-256 为 `1134449889c337acc4948228fbcb671e5a09ec0008a95ab58663a02622486635`。
+
+## v0.2.1 中英文 README、安全策略与 GitHub 安全功能（2026-12-03）
+
+本次改动只涉及文档、社区文件与 GitHub Actions 配置。本地实际执行：
+
+```bash
+actionlint .github/workflows/*.yml
+git diff --check
+# 另用内联 Python 检查新增 YAML 解析、相对链接和标题锚点
+```
+
+`actionlint 1.7.12` 退出码为 0，仓库全部 6 个工作流通过检查；新增的 3 个工作流、`dependabot.yml` 和 3 个 issue 模板均能解析；README、SECURITY、CONTRIBUTING、AGENTS、部署与开发文档里的相对链接和标题锚点全部存在；`git diff --check` 无输出。
+
+通过 GitHub API（管理员权限）核对仓库设置，下列值均来自 API 返回值：
+
+```text
+secret_scanning=enabled secret_scanning_push_protection=enabled
+dependabot_alerts=enabled dependabot_security_updates=enabled
+private_vulnerability_reporting=enabled code_scanning_default_setup=not-configured
+allow_merge_commit=false allow_squash_merge=false allow_rebase_merge=true
+delete_branch_on_merge=true
+rulesets=linear-history(dev,main) / main-publishing-authority(main, 8 required checks)
+          / immutable-release-tags(v*)
+```
+
+`secret_scanning_validity_checks` 与 `secret_scanning_non_provider_patterns` 属于 GitHub Secret Protection 的附加能力，当前仓库计划下不可用，保持禁用。
+
+推送后远程执行结果：
+
+| 工作流 | 提交 | 结果 | 运行 |
+|---|---|---|---|
+| CI | `949c246` | 八项检查全部 success，发布作业 skipped | [46938526600](https://github.com/HelixCopex/sloray-blog/actions/runs/46938526600) |
+| CodeQL | `949c246` | Rust / JavaScript-TypeScript / Actions 三项 success | [46938526472](https://github.com/HelixCopex/sloray-blog/actions/runs/46938526472) |
+
+Dependency Review 只在 pull request 上运行，本次直接推送 `dev` 未触发；OpenSSF Scorecard 在 `main` 推送和每周计划时运行。文档与配置改动没有执行 Lighthouse 全量审计或本地全量测试。
