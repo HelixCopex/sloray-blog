@@ -14,6 +14,7 @@
 | 改界面或主题 | [界面分隔符](docs/themes.md#界面分隔符)与[控件与卡片](docs/themes.md#控件与卡片) |
 | 开始开发、提交或发布 | 第 5.4 节 + [`CONTRIBUTING.md`](CONTRIBUTING.md) |
 | 加依赖 | 本文件第 4 节 |
+| 报告安全漏洞或改安全配置 | [`SECURITY.md`](SECURITY.md) + 第 1.5 节 |
 | 改数据库 schema | [`docs/architecture.md`](docs/architecture.md) + 第 5.2 节的迁移纪律 |
 | 改部署流程 | [`docs/deployment.md`](docs/deployment.md) |
 | 想推翻某个既有决定 | 先写一条新 ADR 取代旧的，不要直接改历史 |
@@ -82,6 +83,18 @@ config  ←  store  ←  auth  ←  setup  ←  web
 * **迁移一旦发布就不再修改**，只能追加新迁移。
 * **密钥绝不入库**：`api.env`、`config.json`、`setup-token` 都在 `.gitignore` 里。
 * **界面的结构化分隔符必须用 SVG 或 Canvas 绘制。** 禁止用 Unicode 或 ASCII 字符（如 `・`、`|`）分隔导航项、元数据或页脚链接，也禁止通过 CSS 伪元素或图形里的文字绘制这些字符。纯装饰图形从无障碍树隐藏，分组和顺序由 HTML 表达。详见[界面分隔符](docs/themes.md#界面分隔符)。
+
+### 1.5 安全功能与漏洞披露
+
+* **安全漏洞按 [`SECURITY.md`](SECURITY.md) 私有报告**；禁止在公开 issue、PR、
+  讨论或评论中披露未修复漏洞的细节。
+* **不得关闭、删除或降低安全检查级别**：包括 CodeQL 代码扫描、Dependency Review、
+  Dependabot、OpenSSF Scorecard、secret scanning 与 push protection。
+* **secret scanning 拦截提交时先轮换凭据**，不要用 allowlist、跳过或关闭开关"解决"。
+* **安全告警须在发布前处理**；暂时不处理的，在 [`docs/known-issues.md`](docs/known-issues.md)
+  记录影响、理由与复查条件，并在发布说明中披露实际门禁结果。
+* **分支与标签 ruleset 属于托管设置**：不得为了让某次改动通过而关闭线性历史、
+  强推保护或必需检查。管理员逃生通道只用于仓库恢复，不用于绕过发布流程。
 
 ---
 
@@ -234,6 +247,10 @@ deploy/scripts/test-activate-release.sh  # 发布切换与回滚
 **"我本地跑过了"必须是真的跑过。** 报告结果时请贴出实际输出，
 不要凭印象说"应该没问题"。
 
+安全相关改动还要检查 push 与 PR 上的 CodeQL、Dependency Review 和 Dependabot 结果。
+失败的检查不能靠关闭告警、跳过检查或放宽权限来通过；修复不了时按
+[`docs/known-issues.md`](docs/known-issues.md) 记录理由，并在提交说明中写清实际结果。
+
 ### 5.2 迁移的两阶段纪律（expand / contract）
 
 回滚能回滚二进制，**不回滚数据库 schema**。所以迁移必须向后兼容：
@@ -271,6 +288,9 @@ deploy/scripts/test-activate-release.sh  # 发布切换与回滚
   旧提交或 PR 的成功不能替代；新增提交后重新验证并确认发布 SHA。
 * 发布须记录批准版本、SHA 与成功的 CI run，再一次 `--ff-only` 推进 `main`。
   无法快进、CI 未全部成功或未得到维护者发布决定时，停止发布。
+* 托管侧的 `dev` / `main` / `v*` ruleset 与本节一致：线性历史、禁止强推与删除，
+  `main` 要求 dev 已运行的 CI 检查，标签创建后不可改写或删除。这些设置不会随
+  仓库文件自动恢复；管理员逃生通道只用于仓库恢复，不能替代正常发布流程。
 
 详细步骤见 [`CONTRIBUTING.md`](CONTRIBUTING.md)，决策见
 [ADR-0019](docs/adr/0019-linear-history-and-dev-releases.md)。
@@ -305,3 +325,4 @@ sudo cargo run --bin sloray -- systemd install
 | 为什么这么决定 | `docs/adr/` |
 | 依赖合规策略 | `deny.toml` |
 | 已知问题与处理决定 | `docs/known-issues.md` |
+| 安全策略与漏洞报告 | `SECURITY.md` |

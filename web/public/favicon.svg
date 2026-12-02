@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"
      viewBox="-76 -68 160 160" role="img" aria-labelledby="title desc" xml:lang="zh-CN">
-  <title id="title">静线数据库 · 驻光</title>
-  <desc id="desc">光点与小圆衬底同心，两道弧线的尖端伸出圆外，分别指向左下与右上。</desc>
+  <title id="title">SloRAY（静缐博客）</title>
+  <desc id="desc">SloRAY 的博客图标：被两道弧线环绕的光点。</desc>
   <style>
     @media (prefers-color-scheme: dark) {
       #disc { fill: #002e69; }

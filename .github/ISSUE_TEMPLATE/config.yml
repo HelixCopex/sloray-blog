@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 私密报告安全漏洞
+    url: https://github.com/HelixCopex/sloray-blog/security/advisories/new
+    about: 不要在公开 issue 中披露未修复漏洞；请使用 GitHub 私有漏洞报告。
+  - name: 部署与开发文档
+    url: https://github.com/HelixCopex/sloray-blog/tree/dev/docs
+    about: 部署、本地开发、架构与主题说明都在这里。

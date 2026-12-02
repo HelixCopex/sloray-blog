@@ -324,6 +324,78 @@ GitHub production 部署成功、SV1 的 `/srv/sloray/current/COMMIT` 记录该 
 它验证来源、摘要、版本及健康状态，并比较演练前后服务的 InvocationID 与 `current/COMMIT`。
 当前版本推进后，若需要再次演练，应先同步更新演练工作流和接收端的基线。
 
+## 10. 卸载与彻底清理
+
+卸载会删除数据库、媒体对象和发布目录，**没有回滚**。先按[备份与恢复](backup.md)完成备份，
+确认不再需要站内内容，并想清楚域名、对象存储和 GitHub 部署凭据的处置方式。
+
+以下命令假设使用默认路径和 systemd 单元；自定义 `SLORAY_ROOT`、`SLORAY_ETC`、端口或
+Nginx 文件名时按实际值替换。使用 SV1 自动部署的主机还要清理发布接收器，见第 7 步。
+
+1. 停止并禁用服务。缺少某个单元时忽略对应错误：
+
+   ```bash
+   sudo systemctl disable --now \
+     sloray@8080 sloray@8081 sloray-web sloray-worker.timer \
+     sloray-worker.service sloray-render.service
+   ```
+
+2. 删除 systemd 单元并重载：
+
+   ```bash
+   sudo rm -f /etc/systemd/system/sloray@.service \
+     /etc/systemd/system/sloray-web.service \
+     /etc/systemd/system/sloray-worker.service \
+     /etc/systemd/system/sloray-worker.timer \
+     /etc/systemd/system/sloray-render.service
+   sudo systemctl daemon-reload
+   sudo systemctl reset-failed
+   ```
+
+3. 移除 Nginx 站点并重载。证书由目标主机自己的 ACME 流程签发，
+   按该流程删除对应证书与续期任务；不要让 Nginx 继续代理已删除的上游。
+
+   ```bash
+   sudo rm -f /etc/nginx/sites-enabled/sloray /etc/nginx/sites-available/sloray
+   sudo nginx -t && sudo systemctl reload nginx
+   ```
+
+4. 删除应用与配置。`/srv/sloray/shared/config.json` 与 `/etc/sloray/api.env`
+   含密钥和连接串，删除前确认没有其它服务引用：
+
+   ```bash
+   sudo rm -rf /srv/sloray /etc/sloray
+   ```
+
+5. 删除数据库与角色（不可逆）。角色仍被其它数据库对象引用时先处理引用，不能强删。
+   中文检索扩展和 `pg_jieba` 等系统包按主机策略决定是否卸载：
+
+   ```bash
+   sudo -u postgres dropdb sloray
+   sudo -u postgres psql -v ON_ERROR_STOP=1 -c 'DROP ROLE sloray;'
+   ```
+
+6. 清理对象存储与 CDN：删除公开桶与私有桶中的对象，吊销应用使用的 S3 密钥、桶策略
+   和 CDN token，并清理缓存规则。只删 CDN 缓存不会删除对象。
+
+7. 清理 GitHub 与发布接收器：在仓库 Settings → Environments 删除 `production` 中
+   不再使用的 `SV1_HOST`、`SV1_DEPLOY_KEY`、`SV1_HOST_KEY`；删除 SV1 上的接收账号、
+   `authorized_keys` 与 sudoers 规则；吊销不再使用的 OAuth App、PAT 和部署密钥。
+
+8. 删除系统用户。先确认没有进程和文件仍由该用户拥有；用户的 home 就是
+   `/srv/sloray`，在第 4 步已经删除：
+
+   ```bash
+   sudo pkill -u sloray || true
+   sudo userdel sloray
+   ```
+
+9. 处理 DNS 与防火墙：移除指向该服务器的域名记录。仅当这台主机专用且不再提供
+   其它服务时，才关闭 80/443 并卸载 Nginx、PostgreSQL 等软件包；保留 SSH 管理通道。
+
+10. 保留备份并轮换凭据：备份按保留策略存放，确认不再需要后再删除；
+    轮换所有曾存放在该主机上的密钥，避免已经删除的副本仍可访问任何资源。
+
 ## Markdown 成品切换
 
 首次安装完成数据库配置、升级全部 API 和 Astro 后，启动 `sloray-render.service`。渲染 worker 可独立重启。安装向导尚未完成时，常驻进程等待数据库配置。准备与切换命令由部署账号在主机上执行，使用与 API 相同的数据库配置。

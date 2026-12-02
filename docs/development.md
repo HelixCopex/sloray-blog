@@ -5,6 +5,7 @@
 生产主机使用 [部署手册](deployment.md)，不要在开发机器运行 Debian 初始化脚本。
 开始开发前切换到 `dev`；后续更改提交到 `dev`，所有分支保持线性历史。
 提交与维护者批准发布的完整流程见 [贡献指南](../CONTRIBUTING.md)。
+安全漏洞请按 [安全策略](../SECURITY.md) 私有报告，不要在公开 issue、PR 或评论中披露细节。
 
 ## 1. 安装并确认工具
 
@@ -237,6 +238,12 @@ pnpm --dir web run build
 node web/scripts/home-motion-browser.mjs
 SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-pages.py
 ```
+
+涉及认证、会话、评论验证、上传、渲染或依赖的改动，推送后还要检查 CodeQL、
+Dependency Review 和 Dependabot 的结果；不能靠关闭告警或跳过检查来代替修复。
+依赖变更先用 `cargo deny check`（或 `./scripts/check-architecture.sh`）确认公告、
+许可证和来源，再按 [AGENTS.md 第 4 节](../AGENTS.md#4-依赖管理)更新锁文件。
+安全问题的报告与披露方式见 [SECURITY.md](../SECURITY.md)。
 
 手动复测访客评论延迟时，在本机测试站用日常浏览器打开测试文章，在开发者工具的代码段中运行
 [评论计时脚本](../web/scripts/comment-timing-snippet.js)。用同一设备、浏览器和网络分别在开框后尽快提交、

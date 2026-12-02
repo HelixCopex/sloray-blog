@@ -3,12 +3,32 @@
 本指南适用于人类贡献者与 AI 编码代理。架构、依赖、迁移和验证的硬性约定以
 [AGENTS.md](AGENTS.md) 为准；分支策略的决策记录见
 [ADR-0019](docs/adr/0019-linear-history-and-dev-releases.md)。
+安全漏洞请按 [SECURITY.md](SECURITY.md) 私有报告，不要在公开 issue、PR 或评论中披露细节。
 
 ## 开始之前
 
 先阅读 [项目概览](README.md)、[架构](docs/architecture.md) 和
 [本地开发指南](docs/development.md)。修改部署、检索或媒体时，再阅读对应专项文档。
+报告或修改安全边界前，先读[安全策略](SECURITY.md)。
 新增架构决策须追加 ADR，不能改写已经接受的历史决策。
+
+## 安全与依赖
+
+安全漏洞不要在公开 issue、PR 或评论里披露，按 [SECURITY.md](SECURITY.md)
+使用 GitHub 私有漏洞报告。一般的安全加固（依赖升级、权限收紧、输入校验）
+按正常改动提交，并在说明里写清威胁和验证证据。
+
+- 不要把真实密钥、token、Cookie 或生产数据写进提交、测试夹具和 issue。
+  secret scanning push protection 会拦截支持的密钥格式；被拦截时先轮换凭据，
+  不要在仓库设置里加 allowlist 绕过。
+- 依赖变更遵守 [AGENTS.md 第 4 节](AGENTS.md#4-依赖管理)：先确认许可证与公告，
+  统一写进 `[workspace.dependencies]`，并提交 `Cargo.lock` / `web/pnpm-lock.yaml`。
+- CodeQL、Dependency Review、OpenSSF Scorecard 与 Dependabot 是仓库安全门禁的一部分。
+  不要删除、禁用或降低它们的检查级别；告警须在发布前处理，或在
+  [已知问题](docs/known-issues.md)记录理由与复查条件。
+- Dependabot 版本更新 PR 指向 `dev`。安全更新 PR 由默认分支触发时，
+  先把变更整理进 `dev`（rebase 成单提交或做等效修改），不要直接合并到 `main`。
+  版本更新按正常 CI 流程集成到 `dev`。
 
 ## 分支与线性历史
 
@@ -57,6 +77,7 @@ git pull --ff-only origin dev
 | 性能优化 | `perf(comments): avoid fetching article bodies for comments` |
 | 界面样式 | `style(web): use Material shape tokens in admin controls` |
 | 文档、测试或依赖维护 | `docs: document commit message format`、`test(web): cover keyboard navigation`、`chore(deps): update Astro` |
+| CI 与安全配置 | `ci(security): enable code scanning and dependency review` |
 
 标题与正文之间空一行。需要解释原因、兼容性或验证结果时，在正文记录背景和实际证据，
 也可引用随提交更新的验证记录。推送前用 `git log --reverse --oneline origin/dev..HEAD`
@@ -98,6 +119,10 @@ Performance、Accessibility、Best Practices、SEO **四项都须 ≥90**；仅�
 涉及数据库或部署时额外执行 `deploy/scripts/test-activate-release.sh`，并按变更
 范围执行真实数据库、浏览器或恢复验证。完整要求见 [AGENTS.md 第 5 节](AGENTS.md#5-提交与审查)。
 
+仓库还会在 push 和 PR 上运行 CodeQL、Dependency Review 与 OpenSSF Scorecard。
+安全相关改动不能以关闭告警、跳过检查或放宽权限的方式「通过」；失败的检查
+须修复，或在提交说明与 [已知问题](docs/known-issues.md)中记录实际理由。
+
 提交说明应写清问题、结果与验证证据；报告实际命令输出和环境限制，不能把本地
 通过等同于远程 CI 通过。生成契约、锁文件与文档应随对应改动一起提交。
 已知问题及当前处理决定见 [已知问题记录](docs/known-issues.md)；已记录的问题仍须
@@ -113,7 +138,8 @@ CI 通过只是发布的必要条件，不能触发自动版本递增或自动�
 1. 将本次版本的全部开发改动提交到 `dev`，先确认开发 CI 通过。
 2. 由维护者明确决定发布及目标版本号。未经决定，任何人或自动化都不能递增版本。
 3. 在 `dev` 提交批准的版本更改：同步 `Cargo.toml` 的 workspace 版本、内部 path
-   依赖版本及 `Cargo.lock` 的 workspace 包版本，更新相关发布文档；执行门禁并推送。
+   依赖版本及 `Cargo.lock` 的 workspace 包版本，用 `sloray openapi` 重新生成
+   `docs/api/openapi.json`，更新相关发布文档；执行门禁并推送。
 4. 等待**包含版本提交的 `dev` 最新 SHA** 的全部 CI 作业成功。失败、取消、仍在运行
    或应运行却未运行的作业都不算通过；PR CI 或旧提交的成功不能代替这次 push CI。
 5. 记录维护者批准的目标版本号、提交 SHA 和对应成功的 CI run。此后 `dev` 若新增
@@ -149,14 +175,25 @@ CI 通过只是发布的必要条件，不能触发自动版本递增或自动�
 执行前确认本地 `main` 与 `origin/main` 一致；若本地有独立提交，先协调。
 推送若因并发更新被拒绝，重新读取远程状态与 CI 证据，不强推。
 
-## GitHub 配置边界
+## GitHub 配置与安全功能
 
-仓库内的 CI 与文档不能替代 GitHub 的分支保护。维护者配置仓库规则时，应对
-`dev` / `main` 要求线性历史、禁止强推与删除。对 `main` 要求 `dev` 已运行的八项
-CI 检查并限制只有维护者可以更新。`main` 自己的打包和签署在快进推送后运行，
-是线上部署门槛。`v*` 正式标签只允许维护者创建，禁止改写和删除。临时分支同样受线性历史约束。
+仓库内的 CI 与文档不能替代 GitHub 的分支保护。当前托管侧启用并应保持生效的设置：
+
+- `dev` / `main` 分支 ruleset：要求线性历史，禁止强推与删除；临时分支同样受线性历史约束。
+- `main` ruleset：只允许维护者更新，并要求 `dev` 已运行的八项 CI 检查在该提交上通过。
+  `main` 自己的打包和签署在快进推送后运行，是线上部署门槛。
+- `v*` 标签 ruleset：创建后不可改写或删除；只有维护者能创建。
+- 安全功能：Code scanning（CodeQL）、Secret scanning 与 push protection、
+  Dependabot alerts 与 security updates、私有漏洞报告、Dependency Review、
+  OpenSSF Scorecard。
+
+规则集为管理员保留恢复用的绕过权限。它只用于修复规则配置或仓库事故，
+不能用来跳过 CI、强推共享分支或改写已经发布的标签。
 
 GitHub 上的普通 merge 按钮会生成合并提交；发布应使用上面的快进流程。
 若保护规则只允许平台 PR 合并、阻止维护者快进推送，应先调整为允许受控发布，
 不能通过 squash/rebase merge 改写已经通过 CI 的发布 SHA。
-这些托管平台设置需在 GitHub 实际配置后才能算生效；本指南不表示它们已启用。
+
+工作流、Dependabot 配置与安全策略随仓库版本控制；ruleset 和安全开关属于托管设置，
+不会随仓库文件自动恢复。维护者更换仓库或重建时，按本节重新核对，
+不要关闭 push protection、Code scanning 或私有漏洞报告来绕过门禁。
