@@ -3,8 +3,21 @@ name: CodeQL
 on:
   push:
     branches: [dev, main]
+    # 纯文档改动由 Docs 工作流检查，不必启动 CodeQL 分析。
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/PULL_REQUEST_TEMPLATE.md'
+      - 'LICENSE'
   pull_request:
     branches: [dev, main]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/PULL_REQUEST_TEMPLATE.md'
+      - 'LICENSE'
   schedule:
     # 每周一 02:17 UTC（北京时间 10:17）复查默认分支。
     - cron: '17 2 * * 1'
