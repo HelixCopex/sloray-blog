@@ -2659,3 +2659,16 @@ git diff --check
 图片路径与锚点；CD 门禁测试 4 项通过；YAML 解析与 `git diff --check` 通过。
 发布后 `main` 的“必需检查”规则由 main CI 门禁取代，ruleset 只保留 update / creation
 限制，管理员绕过仅用于恢复。
+### 按改动范围选择作业的实测
+
+纯文档提交 `16bc90a` 的 CI 只运行「改动范围」和「线性历史」，其余八项重作业全部
+skipped：[CI 46952893092](https://github.com/HelixCopex/sloray-blog/actions/runs/46952893092)。
+[Docs 46952892576](https://github.com/HelixCopex/sloray-blog/actions/runs/46952892576)
+success。该提交推送时 CodeQL 还没有路径忽略，额外启动的分析被后续推送按
+concurrency 取消。
+
+CodeQL 路径忽略提交 `1a4d135` 只改工作流：CI 运行「改动范围」「线性历史」
+「部署脚本」「物理备份」四项并通过（[46953193177](https://github.com/HelixCopex/sloray-blog/actions/runs/46953193177)），
+CodeQL 自身分析 [46953193223](https://github.com/HelixCopex/sloray-blog/actions/runs/46953193223)
+success；没有文档改动，Docs 工作流不触发。此后纯文档提交由 Docs 工作流检查，
+CodeQL 不再为 Markdown 和 `docs/` 改动启动分析。
