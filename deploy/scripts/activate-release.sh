@@ -74,9 +74,11 @@ elif [[ -n "$DIGEST" ]]; then
   [[ "$(cat "$SRC/COMMIT")" == "${SLORAY_RELEASE_COMMIT:?}" ]] || die "正式发布的提交不匹配"
   validation+=(--sealed)
   if [[ -e "$DEST" || -L "$DEST" ]]; then
-    [[ -d "$DEST" && ! -L "$DEST" && -f "$DEST/.archive-sha256" && -f "$DEST/COMMIT" ]] \
-      && [[ "$(cat "$DEST/.archive-sha256")" == "$DIGEST" && "$(cat "$DEST/COMMIT")" == "$SLORAY_RELEASE_COMMIT" ]] \
-      && cmp -s "$SRC/SHA256SUMS" "$DEST/SHA256SUMS" || die "已存在的版本与正式发布包不一致：$VERSION"
+    if [[ ! -d "$DEST" || -L "$DEST" || ! -f "$DEST/.archive-sha256" || ! -f "$DEST/COMMIT" ]] \
+      || [[ "$(cat "$DEST/.archive-sha256")" != "$DIGEST" || "$(cat "$DEST/COMMIT")" != "$SLORAY_RELEASE_COMMIT" ]] \
+      || ! cmp -s "$SRC/SHA256SUMS" "$DEST/SHA256SUMS"; then
+      die "已存在的版本与正式发布包不一致：$VERSION"
+    fi
     validation+=(--installed)
     SRC="$DEST"
     reuse=1
