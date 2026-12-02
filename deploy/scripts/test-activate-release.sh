@@ -244,6 +244,60 @@ drained="$(make_release drained 1)"
 if run_activate "$drained" > "$WORK/drained.log" 2>&1; then FAILED=1; fi
 check "全部源与公开成品一致时恢复旧版本" "$ROOT/releases/v5" "$(readlink -f "$ROOT/current")"
 
+echo "== 9) 正式部署的复查、回滚、同包重试与主机任务中断 =="
+baseline="$(make_release v1.0.0 0)"
+run_activate "$baseline" > "$WORK/cd-baseline.log" 2>&1
+cat > "$WORK/site-hook" <<'SH'
+#!/usr/bin/env bash
+set -eu
+case "$1" in
+  renderer) printf '%064d\n' 1 ;;
+  guard) [[ ${CD_STALE:-0} == 0 ]] ;;
+  verify) test "$(readlink -f "$SLORAY_ROOT/current")" = "$2" ;;
+  complete)
+    test "$(readlink -f "$SLORAY_ROOT/current")" = "$2"
+    if [[ ${CD_INTERRUPTED:-0} == 1 ]]; then kill -KILL "$PPID"; fi
+    [[ ${CD_INCOMPLETE:-0} == 0 ]]
+    ;;
+  restore) test "$(readlink -f "$SLORAY_ROOT/current")" = "$2" ;;
+  api) ;;
+  *) exit 1 ;;
+esac
+SH
+chmod +x "$WORK/site-hook"
+seal_fixture() {
+  printf '%040d\n' 2 > "$1/COMMIT"
+  # shellcheck disable=SC2094
+  (cd "$1" && find . -type f ! -path ./SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+}
+run_cd() {
+  SLORAY_CD_HOOK="$WORK/site-hook" SLORAY_ARCHIVE_SHA256="${CD_TEST_DIGEST:-$(printf '%064d' 1)}" \
+    SLORAY_RELEASE_VERSION="$(cat "$1/VERSION")" SLORAY_RELEASE_COMMIT="$(cat "$1/COMMIT")" \
+    SLORAY_CD_ROLLBACK_FILE="$WORK/rollback" run_activate "$1"
+}
+candidate="$(make_release v1.1.0 0)"
+seal_fixture "$candidate"
+if CD_STALE=1 run_cd "$candidate" > "$WORK/cd-stale.log" 2>&1; then FAILED=1; fi
+check "过期 main 在切流量前中止" v1.0.0 "$(cat "$ROOT/current/VERSION")"
+if CD_INCOMPLETE=1 run_cd "$candidate" > "$WORK/cd-candidate.log" 2>&1; then FAILED=1; fi
+check "候选渲染器未就绪时恢复上一版与单元" v1.0.0 "$(cat "$ROOT/current/VERSION")"
+check "回滚标记只在复查恢复后写入" yes "$(test -f "$WORK/rollback" && echo yes || echo no)"
+run_cd "$candidate" > "$WORK/cd-retry.log" 2>&1
+check "同包重试复用已校验的版本目录" v1.1.0 "$(cat "$ROOT/current/VERSION")"
+: > "$SYSTEMCTL_LOG"
+run_cd "$candidate" > "$WORK/cd-repeat.log" 2>&1
+check "已上线的重复请求只复查，不重启服务" "" "$(cat "$SYSTEMCTL_LOG")"
+if CD_TEST_DIGEST="$(printf '%064d' 2)" run_cd "$candidate" > "$WORK/cd-digest.log" 2>&1; then FAILED=1; fi
+check "同版本不同摘要拒绝覆盖" yes "$(grep -q '与正式发布包不一致' "$WORK/cd-digest.log" && echo yes || echo no)"
+interrupted="$(make_release v1.2.0 0)"
+seal_fixture "$interrupted"
+if CD_INTERRUPTED=1 run_cd "$interrupted" > "$WORK/cd-interrupt.log" 2>&1; then FAILED=1; fi
+check "进程被终止后激活状态可恢复" yes "$(test -d "$ROOT/.activation" && echo yes || echo no)"
+run_cd "$interrupted" > "$WORK/cd-resume.log" 2>&1
+check "中断重试先恢复再重新激活" yes "$(grep -q '恢复未完成的发布' "$WORK/cd-resume.log" && echo yes || echo no)"
+check "恢复重试完成并关闭激活记录" v1.2.0 "$(cat "$ROOT/current/VERSION")"
+check "激活记录已清理" no "$(test -e "$ROOT/.activation" && echo yes || echo no)"
+
 echo
 if (( FAILED )); then
   echo "结果：有失败项"

@@ -1,7 +1,8 @@
 # 部署手册
 
 目标：Debian 12/13，Nginx + 两个 Rust API 实例 + 一个 Astro SSR 进程，
-Postgres 保存业务状态，R2 保存媒体。编译在目标机器进行，CI 负责质量门。
+Postgres 保存业务状态，R2 保存媒体。正式 SV1 发布由 Actions 构建并经 SSH 交付，
+其它主机可运行本手册的目标机编译或离线安装步骤。
 代理选型见 [ADR-0013](adr/0013-nginx-reverse-proxy.md)。
 
 本地运行和排错使用 [开发指南](development.md)。本手册中的 sudo、系统服务、
@@ -77,6 +78,7 @@ sudo -u postgres psql -d sloray -tAc \
 
 生产部署使用维护者批准并已从 `dev` 快进到 `main` 的版本标签。
 版本递增、最新 `dev` 完整 CI 与一次快进的顺序见 [贡献指南](../CONTRIBUTING.md)。
+SV1 已安装的站点使用[自动部署](#9-sv1-自动部署)。本节命令用于手工安装。
 下例中的 `<批准的版本号>` 必须替换为实际已批准的版本，不带 `v`。
 
 ```bash
@@ -277,7 +279,50 @@ setup 测试为每次运行创建并删除独立数据库，验证并发 token�
 其它真实数据库验证命令及实际输出集中在 [verification.md](verification.md)。
 CI 运行 setup、内容/SSR、评论/计数、搜索、媒体、逻辑恢复与浏览器测试；数据库
 使用 PostgreSQL 18，客户端与服务大版本匹配，PITR 另起隔离集群。
-CI 不部署主机，workflow 本身通过 actionlint 静态检查。
+工作流通过 actionlint 静态检查。部署方式和故障处理见下节。
+
+## 9. SV1 自动部署
+
+维护者使用贡献指南里的原子推送命令。main CI 完成后，检查 GitHub 的 `Deploy SV1`
+运行。它展示版本、完整 SHA、dev CI 和本次主机任务号。成功时应同时满足
+GitHub production 部署成功、SV1 的 `/srv/sloray/current/COMMIT` 记录该 SHA、HTTPS 首页
+与 `/readyz` 均返回 200。
+
+### 接入与密钥轮换
+
+- `production` 环境只允许 `main`，`cd-rehearsal` 环境只允许 `dev`。两个环境
+  各配置 `SV1_HOST`、独立的 `SV1_DEPLOY_KEY` 密钥和变量 `SV1_HOST_KEY`。
+  在已确认可信的管理 SSH 连接上读取 Ed25519 主机公钥。变量写为
+  `ssh-ed25519 <base64 公钥>`。Actions 直接使用该指纹连接，首次接入不从网络扫描信任。
+- 用 root 通过现有管理通道上传审核后的部署脚本、两份专用公钥和官方
+  `gh_2.92.0_linux_amd64.tar.gz`。在对应检出目录运行
+  `deploy/cd/bootstrap-sv1.sh <deploy.pub> <rehearsal.pub> <gh.tar.gz>`。
+  脚本校验 CLI 下载、固定强制命令、安装仅限该接收器的 sudo 规则，并读一次站点健康状态。
+  它使用当前的 OpenResty、TLS 和 Node 配置。版本脚本或验证工具变更时通过管理通道更新接收器。
+- 轮换时生成新的专用 Ed25519 密钥，先由 root 在相应的
+  `/var/lib/sloray-cd-ssh/<账号>/.ssh/authorized_keys` 增加带相同 `restrict,command`
+  的新公钥，再更新 GitHub 环境密钥。验证新身份的 `status <run-id>-<attempt>` 后撤掉旧公钥。
+  管理 SSH、数据库、R2 和站长密钥留在原有位置。
+
+### 状态、重试与回切
+
+- main CI 某作业失败时，修复后续版本或重跑失败门禁。门禁全绿后自动触发部署。
+  成品保留 30 天。若过期，重跑完整 main CI。若相同版本已安装而新构建的摘要不同，
+  优先用原制品恢复或批准一个新版本。
+- Actions 断开时，安装由 SV1 上的 systemd 继续执行。查看
+  `journalctl -u sloray-cd-production-<run-id>-<attempt>`。主机中断后的重试会恢复
+  持久化激活记录，再使用同一安装包继续。成功版本的重复请求只检查健康。
+- 需要手工回切时，暂停新的发布并由 SV1 管理员执行
+  `/usr/local/libexec/sloray-cd/server.py rollback v<已安装版本>`。
+  回切使用事务日志、读端兼容检查和原有的双 API 滚动重启。成功后从公网检查首页与就绪状态。
+  数据库保留向后兼容的新 schema。定时发布、渲染和 Web 任一健康检查失败时先查对应 journal。
+- 渲染器指纹变化后，旧代继续提供公开视图。候选准备成功后每 10 秒进行一次数据库覆盖检查，
+  最多等待约 10 分钟。待公开内容覆盖后执行原子切换。超时时恢复上一应用版本，
+  已完成的候选结果可随同包重试复用。单实例 Astro 重启仍有短暂中断。
+
+首次演练使用 GitHub 的 `Rehearse SV1 deployment` 检出和打包 `v0.2.0`，借专用身份上传。
+它验证来源、摘要、版本及健康状态，并比较演练前后服务的 InvocationID 与 `current/COMMIT`。
+当前版本推进后，若需要再次演练，应先同步更新演练工作流和接收端的基线。
 
 ## Markdown 成品切换
 

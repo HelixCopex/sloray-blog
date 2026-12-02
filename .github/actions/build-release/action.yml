@@ -1,0 +1,28 @@
+name: Build Debian release
+description: Build and smoke-test an amd64 Sloray installation package
+inputs:
+  source:
+    description: Checked-out source directory
+    required: true
+  commit:
+    description: Exact source commit
+    required: true
+  output:
+    description: Directory for the installation package
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        RELEASE_SOURCE: ${{ inputs.source }}
+        RELEASE_COMMIT: ${{ inputs.commit }}
+        RELEASE_OUTPUT: ${{ inputs.output }}
+      run: |
+        mkdir -p "$RELEASE_OUTPUT"
+        docker run --rm --platform linux/amd64 \
+          --mount "type=bind,source=$(realpath "$RELEASE_SOURCE"),target=/source" \
+          --mount "type=bind,source=$(realpath "$RELEASE_OUTPUT"),target=/out" \
+          --mount "type=bind,source=$GITHUB_ACTION_PATH/../../../deploy/cd,target=/builder,readonly" \
+          rust:1.98.1-bookworm@sha256:c49256cbe5ea0188bc658a689500d70c41eb51f009a7a7be209caf60a944f3ec \
+          bash /builder/package-release.sh "$RELEASE_COMMIT"

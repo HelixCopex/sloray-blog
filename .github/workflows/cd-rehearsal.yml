@@ -1,0 +1,73 @@
+name: Rehearse SV1 deployment
+
+on:
+  push:
+    branches: [dev]
+    paths: [.github/workflows/cd-rehearsal.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  BASELINE: 2c1370985842ff36fc5c6b831a544a205ea8b491
+
+jobs:
+  rehearsal-package:
+    if: github.repository == 'HelixCopex/sloray-blog' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ env.BASELINE }}
+          path: rehearsal-source
+          persist-credentials: false
+      - uses: ./.github/actions/build-release
+        with:
+          source: ${{ github.workspace }}/rehearsal-source
+          commit: ${{ env.BASELINE }}
+          output: ${{ runner.temp }}/sloray-rehearsal
+      - id: provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: ${{ runner.temp }}/sloray-rehearsal/sloray-linux-amd64.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: rehearsal-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/sloray-rehearsal/sloray-linux-amd64.tar.gz
+            ${{ steps.provenance.outputs.bundle-path }}
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: 7
+
+  rehearse:
+    needs: rehearsal-package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: cd-rehearsal
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: rehearsal-${{ github.sha }}
+          path: ${{ runner.temp }}/sloray-rehearsal
+      - name: 核对生产基线并演练受限上传
+        env:
+          CD_SSH_KEY: ${{ secrets.SV1_DEPLOY_KEY }}
+          CD_HOST_KEY: ${{ vars.SV1_HOST_KEY }}
+          CD_HOST: ${{ secrets.SV1_HOST }}
+          RELEASE_VERSION: v0.2.0
+          RELEASE_COMMIT: ${{ env.BASELINE }}
+        run: python3 deploy/cd/send_release.py rehearsal "$RUNNER_TEMP/sloray-rehearsal"

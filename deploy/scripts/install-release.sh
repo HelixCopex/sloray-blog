@@ -16,7 +16,10 @@
 set -euo pipefail
 
 ROOT="${SLORAY_ROOT:-/srv/sloray}"
+VERIFY_ONLY=0
+if [[ "${1:-}" == "--verify-only" ]]; then VERIFY_ONLY=1; shift; fi
 TARBALL="${1:?用法: sudo install-release.sh <sloray-<version>.tar.gz>}"
+EXPECTED_DIGEST="${SLORAY_ARCHIVE_SHA256:-}"
 
 log() { printf '[release] %s\n' "$*"; }
 die() { printf '[release] 错误: %s\n' "$*" >&2; exit 1; }
@@ -26,7 +29,13 @@ die() { printf '[release] 错误: %s\n' "$*" >&2; exit 1; }
 TARBALL="$(readlink -f "$TARBALL")"
 
 # ---- 校验完整性 ----
-if [[ -f "${TARBALL}.sha256" ]]; then
+if [[ -n "$EXPECTED_DIGEST" ]]; then
+  [[ "$EXPECTED_DIGEST" =~ ^[a-f0-9]{64}$ ]] || die "无效的正式发布摘要"
+  printf '%s  %s\n' "$EXPECTED_DIGEST" "$TARBALL" | sha256sum -c --strict --quiet \
+    || die "正式发布包摘要不匹配"
+elif [[ "$VERIFY_ONLY" == 1 ]]; then
+  die "演练须提供可信的发布摘要"
+elif [[ -f "${TARBALL}.sha256" ]]; then
   ( cd "$(dirname "$TARBALL")" && sha256sum -c --quiet "$(basename "${TARBALL}.sha256")" ) \
     || die "sha256 校验失败，拒绝安装"
   log "发布包校验和通过"
@@ -45,9 +54,19 @@ tar --no-same-owner --no-same-permissions -xzf "$TARBALL" -C "$STAGE"
 SRC="$(find "$STAGE" -mindepth 1 -maxdepth 1 -type d)"
 [[ -n "$SRC" && -f "$SRC/VERSION" ]] || die "发布包结构不对：缺少 VERSION 文件"
 
-python3 "$SCRIPT_DIR/validate-release.py" --directory "$SRC"
+validation=(--directory "$SRC")
+if [[ -n "$EXPECTED_DIGEST" ]]; then
+  [[ -f "$SRC/COMMIT" && "$(cat "$SRC/COMMIT")" == "${SLORAY_RELEASE_COMMIT:?}" ]] || die "包内 COMMIT 不匹配"
+  [[ "$(cat "$SRC/VERSION")" == "${SLORAY_RELEASE_VERSION:?}" ]] || die "包内 VERSION 不匹配"
+  validation+=(--sealed)
+fi
+python3 "$SCRIPT_DIR/validate-release.py" "${validation[@]}"
 if [[ -f "$SRC/SHA256SUMS" ]]; then
   ( cd "$SRC" && sha256sum -c --quiet SHA256SUMS ) || die "包内文件校验失败"
+fi
+if (( VERIFY_ONLY )); then
+  log "发布包、提交与版本校验通过"
+  exit 0
 fi
 
 # ---- 交给共享的安装逻辑 ----

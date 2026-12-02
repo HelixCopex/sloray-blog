@@ -8,6 +8,8 @@ import tarfile
 
 def archive(path):
     tops=set()
+    names=set()
+    size=0
     with tarfile.open(path, 'r:gz') as bundle:
         for member in bundle:
             name=pathlib.PurePosixPath(member.name)
@@ -15,16 +17,28 @@ def archive(path):
                 raise ValueError('发布包含越界路径')
             if not (member.isfile() or member.isdir()):
                 raise ValueError('发布包不能包含链接、设备或其它特殊文件')
+            if name in names or len(names)>=100_000:
+                raise ValueError('发布包的路径重复或文件数量超限')
+            names.add(name)
+            size+=member.size
+            if size>1024**3:
+                raise ValueError('发布包解压大小超限')
             tops.add(name.parts[0])
     if len(tops)!=1: raise ValueError('发布包必须只有一个根目录')
 
 
-def directory(path):
+def directory(path, sealed=False, installed=False):
     root=pathlib.Path(path).resolve()
+    files=set()
     for file in root.rglob('*'):
         if file.is_symlink() or not (file.is_file() or file.is_dir()):
             raise ValueError('发布目录不能含符号链接或特殊文件')
+        if file.is_file():
+            files.add(file.relative_to(root))
     checksum=root/'SHA256SUMS'
+    if sealed and not checksum.is_file():
+        raise ValueError('正式发布包缺少 SHA256SUMS')
+    listed=set()
     if checksum.exists():
         for line in checksum.read_text().splitlines():
             match=re.fullmatch(r'[0-9a-fA-F]{64} [ *](.+)',line)
@@ -33,13 +47,21 @@ def directory(path):
             if name.is_absolute() or '..' in name.parts:
                 raise ValueError('校验清单不能引用发布目录之外的文件')
             if not (root/name).is_file(): raise ValueError('校验清单引用不存在的文件')
+            if name in listed:
+                raise ValueError('校验清单包含重复路径')
+            listed.add(name)
+    if sealed:
+        reserved=pathlib.Path('.archive-sha256')
+        if (not installed and reserved in files) or listed!=files-{pathlib.Path('SHA256SUMS'), reserved}:
+            raise ValueError('校验清单必须覆盖发布包内全部文件')
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(); parser.add_argument('--archive'); parser.add_argument('--directory')
+    parser.add_argument('--sealed', action='store_true'); parser.add_argument('--installed', action='store_true')
     args=parser.parse_args()
     try:
         if args.archive: archive(args.archive)
-        elif args.directory: directory(args.directory)
+        elif args.directory: directory(args.directory, args.sealed, args.installed)
         else: parser.error('需要 archive 或 directory')
     except (ValueError, OSError, tarfile.TarError) as error:
         raise SystemExit(str(error))

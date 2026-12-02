@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Stream one immutable release to the constrained SV1 SSH command."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+
+class DeliveryError(Exception):
+    pass
+
+
+def fingerprint(path):
+    with path.open("rb") as data:
+        return hashlib.file_digest(data, "sha256").hexdigest()
+
+
+def delivery(mode, directory):
+    archive = directory / "sloray-linux-amd64.tar.gz"
+    bundles = [path for path in directory.iterdir() if path.suffix in (".jsonl", ".json")]
+    if len(bundles) != 1:
+        raise DeliveryError("需要唯一的构建来源证明")
+    bundle = bundles[0]
+    env = os.environ
+    request_id = f"{env['GITHUB_RUN_ID']}-{env['GITHUB_RUN_ATTEMPT']}"
+    version, commit, source = env["RELEASE_VERSION"], env["RELEASE_COMMIT"], env["GITHUB_SHA"]
+    host, host_key = env["CD_HOST"], env["CD_HOST_KEY"].strip()
+    if not re.fullmatch(r"[a-zA-Z0-9][.a-zA-Z0-9-]*", host) or not re.fullmatch(
+        r"ssh-ed25519 [a-zA-Z0-9+/=]+", host_key,
+    ):
+        raise DeliveryError("缺少 SV1 SSH 地址或已核验的 Ed25519 主机公钥")
+    private_key = env["CD_SSH_KEY"].strip()
+    if not private_key.startswith("-----BEGIN OPENSSH PRIVATE KEY-----"):
+        raise DeliveryError("缺少 SV1 部署环境的专用 SSH 密钥")
+    user = {"production": "sloray-deploy", "rehearsal": "sloray-rehearse"}[mode]
+    metadata = [request_id, version, commit, source, fingerprint(archive), fingerprint(bundle),
+                str(archive.stat().st_size), str(bundle.stat().st_size)]
+    if any(not re.fullmatch(r"[a-zA-Z0-9.-]+", value) for value in metadata):
+        raise DeliveryError("发布参数有误")
+    with tempfile.TemporaryDirectory() as private, tempfile.TemporaryFile() as payload:
+        key = Path(private) / "key"
+        key.touch(mode=0o600)
+        key.write_text(private_key + "\n")
+        known_hosts = Path(private) / "known_hosts"
+        known_hosts.write_text("sloray-sv1 " + host_key + "\n")
+        ssh = [
+            "ssh", "-F", "/dev/null", "-T", "-i", str(key),
+            "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
+            "-o", f"UserKnownHostsFile={known_hosts}", "-o", "GlobalKnownHostsFile=/dev/null",
+            "-o", "HostKeyAlias=sloray-sv1", "-o", "ConnectTimeout=12",
+            "-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=3", f"{user}@{host}",
+        ]
+        for file in (archive, bundle):
+            with file.open("rb") as part:
+                shutil.copyfileobj(part, payload)
+
+        def call(command, stream=None):
+            try:
+                response = subprocess.run(
+                    [*ssh, command], stdin=stream if stream is not None else subprocess.DEVNULL,
+                    capture_output=True, text=True, timeout=150 if stream is not None else 25,
+                )
+                result = json.loads(response.stdout)
+                if result["state"] == "rejected":
+                    if result["reason"] in {"another-upload-in-progress", "another-task-in-progress"}:
+                        return {"state": "uploaded"}
+                    raise DeliveryError(result["reason"])
+                return result
+            except (subprocess.TimeoutExpired, ValueError, KeyError):
+                return {"state": "unreachable"}
+
+        for retry in range(3):
+            status = call(f"status {request_id}")
+            if status["state"] not in {"missing", "unreachable", "uploaded"}:
+                break
+            payload.seek(0)
+            status = call("submit " + " ".join(metadata), payload)
+            if status["state"] not in {"missing", "unreachable", "uploaded"}:
+                break
+            time.sleep(3 * (retry + 1))
+
+        last = ""
+        deadline = time.monotonic() + 1250
+        while time.monotonic() < deadline:
+            state = status["state"]
+            if state != last:
+                print(f"SV1 {request_id}: {state}", flush=True)
+                last = state
+            if state == "success":
+                if status.get("current") != commit:
+                    raise DeliveryError("SV1 返回的运行提交与发布提交不同")
+                return status
+            if state in {"failed", "rolled_back", "interrupted"}:
+                raise DeliveryError(f"{state} ({status.get('reason', 'installation')})")
+            if state in {"missing", "uploaded"}:
+                raise DeliveryError("SV1 尚未接收并启动此发布")
+            time.sleep(5)
+            status = call(f"status {request_id}")
+    raise DeliveryError("等待 SV1 超时。主机任务独立运行，可按本次编号查询状态。")
+
+
+def main():
+    mode = sys.argv[1]
+    result = "failure"
+    details = ""
+    try:
+        status = delivery(mode, Path(sys.argv[2]))
+        subprocess.run(
+            ["curl", "-fsS", "--retry", "4", "--retry-all-errors", "--max-time", "8",
+             "-o", "/dev/null", "https://blog.sloray.com/",
+             "--next", "-fsS", "--retry", "4", "--retry-all-errors", "--max-time", "8",
+             "-o", "/dev/null", "https://blog.sloray.com/readyz"],
+            check=True,
+        )
+        result = "success"
+        details = f"current/COMMIT: `{status['current']}`"
+    except (DeliveryError, KeyError, OSError, subprocess.CalledProcessError) as error:
+        details = str(error)
+        print(details, file=sys.stderr)
+    finally:
+        env = os.environ
+        dev_link = ""
+        if env.get("DEV_CI_RUN", "").isdigit():
+            dev_link = f"\n- [dev CI]({env['GITHUB_SERVER_URL']}/{env['GITHUB_REPOSITORY']}/actions/runs/{env['DEV_CI_RUN']})"
+        with open(env["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+            print(f"## SV1 {mode} · {result}\n\n"
+                  f"- Release: `{env['RELEASE_VERSION']}` / `{env['RELEASE_COMMIT']}`\n"
+                  f"- Request: `{env['GITHUB_RUN_ID']}-{env['GITHUB_RUN_ATTEMPT']}`\n"
+                  f"- {details}{dev_link}", file=summary)
+    return int(result != "success")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

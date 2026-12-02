@@ -1,6 +1,6 @@
 # ADR-0011：在 VPS 上编译部署，而不是在 CI 构建二进制
 
-**状态**：已接受
+**状态**：已接受。Superseded by [ADR-0069](0069-ci-built-releases-for-sv1.md)（正式发布）
 
 ## 背景
 

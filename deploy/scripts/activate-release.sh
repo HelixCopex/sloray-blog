@@ -3,27 +3,23 @@
 # 代理配置与 TLS 由主机运维维护，应用发布不覆盖 Nginx 配置。
 set -Eeuo pipefail
 
-SRC="${1:?用法: activate-release.sh <发布目录>}"
+MODE=install
+if [[ "${1:-}" == --installed || "${1:-}" == --recover ]]; then MODE="${1#--}"; shift; fi
+SRC="${1:-}"
 ROOT="${SLORAY_ROOT:-/srv/sloray}"
 KEEP_RELEASES="${KEEP_RELEASES:-5}"
 LAYOUT_ONLY="${SLORAY_LAYOUT_ONLY:-0}"
 UNIT_DIR="${SLORAY_UNIT_DIR:-/etc/systemd/system}"
 SHARED_DIR="${SLORAY_SHARED:-$ROOT/shared}"
+CD_HOOK="${SLORAY_CD_HOOK:-}"
+DIGEST="${SLORAY_ARCHIVE_SHA256:-}"
 API_INSTANCES=(sloray@8080 sloray@8081)
 ENABLE_UNITS=("${API_INSTANCES[@]}" sloray-web sloray-worker.timer sloray-render)
 UNIT_NAMES=(sloray@.service sloray-web.service sloray-worker.service sloray-worker.timer sloray-render.service)
 log() { printf '[activate] %s\n' "$*"; }
 die() { printf '[activate] 错误: %s\n' "$*" >&2; return 1; }
 
-[[ -d "$SRC" && -f "$SRC/VERSION" ]] || die "发布目录缺少 VERSION"
-[[ -x "$SRC/bin/sloray" ]] || die "发布目录缺少可执行的 bin/sloray"
-[[ -f "$SRC/web/dist/server/entry.mjs" ]] || die "发布目录缺少 Astro SSR 入口"
-[[ -f "$SRC/web/dist/server/render-worker.mjs" && -s "$SRC/web/dist/server/render-worker.version" && -s "$SRC/web/dist/server/render-reader.format" ]] || die "发布目录缺少 Markdown 渲染器、指纹或读端格式"
-[[ -x "$SRC/deploy/scripts/rollout.sh" ]] || die "发布目录缺少 rollout.sh"
 [[ "$KEEP_RELEASES" =~ ^[1-9][0-9]*$ ]] || die "KEEP_RELEASES 必须是正整数"
-VERSION="$(cat "$SRC/VERSION")"
-[[ "$VERSION" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ && "$VERSION" != *..* ]] \
-  || die "非法 VERSION：$VERSION"
 ROOT="$(readlink -m "$ROOT")"
 [[ "$ROOT" != / ]] || die "发布根目录不能是 /"
 for path in "$ROOT" "$UNIT_DIR" "$SHARED_DIR"; do
@@ -32,26 +28,78 @@ done
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=deploy/scripts/render-compat.sh
 source "$SCRIPT_DIR/render-compat.sh"
-python3 "$SCRIPT_DIR/validate-release.py" --directory "$SRC"
+# shellcheck source=deploy/scripts/activation-journal.sh
+source "$SCRIPT_DIR/activation-journal.sh"
 RELEASES_DIR="$ROOT/releases"
-DEST="$RELEASES_DIR/$VERSION"
+JOURNAL="$ROOT/.activation"
 install -d -m 0755 "$RELEASES_DIR"
 # 同一主机只允许一个发布者，防止互相切换 symlink 与清理版本。
 exec 9>"$ROOT/.deploy.lock"
 flock -n 9 || die "另一个发布正在进行"
-[[ ! -e "$DEST" && ! -L "$DEST" ]] || die "版本已存在，拒绝覆盖：$VERSION"
+if [[ -n "$CD_HOOK" ]]; then
+  [[ "$CD_HOOK" == /* && -x "$CD_HOOK" && "$LAYOUT_ONLY" != 1 ]] || die "无效的正式发布验收入口"
+fi
+if [[ -e "$JOURNAL" || -L "$JOURNAL" ]]; then
+  [[ -n "$CD_HOOK" ]] || die "检测到未完成的发布，请先用 SV1 部署入口恢复"
+  log "恢复未完成的发布"
+  restore_activation || die "恢复失败，保留现场"
+fi
+if [[ "$MODE" == recover ]]; then exit 0; fi
+
+[[ -d "$SRC" && -f "$SRC/VERSION" ]] || die "发布目录缺少 VERSION"
+[[ -x "$SRC/bin/sloray" ]] || die "发布目录缺少可执行的 bin/sloray"
+[[ -f "$SRC/web/dist/server/entry.mjs" ]] || die "发布目录缺少 Astro SSR 入口"
+[[ -f "$SRC/web/dist/server/render-worker.mjs" && -s "$SRC/web/dist/server/render-worker.version" && -s "$SRC/web/dist/server/render-reader.format" ]] || die "发布目录缺少 Markdown 渲染器、指纹或读端格式"
+[[ -x "$SRC/deploy/scripts/rollout.sh" ]] || die "发布目录缺少 rollout.sh"
+VERSION="$(cat "$SRC/VERSION")"
+[[ "$VERSION" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ && "$VERSION" != *..* ]] || die "非法 VERSION：$VERSION"
+DEST="$RELEASES_DIR/$VERSION"
 PREV=""
 if [[ -e "$ROOT/current" || -L "$ROOT/current" ]]; then
   [[ -L "$ROOT/current" && -d "$ROOT/current" ]] || die "current 不是指向现有发布目录的链接"
   PREV="$(readlink -e "$ROOT/current")"
 fi
+if [[ -n "$CD_HOOK" ]]; then
+  [[ -n "$PREV" && "$(dirname "$PREV")" == "$RELEASES_DIR" ]] || die "正式自动部署需要已安装的基线"
+fi
+
+validation=()
+reuse=0
+if [[ "$MODE" == installed ]]; then
+  [[ -n "$CD_HOOK" && ! -L "$SRC" && "$(realpath "$SRC")" == "$DEST" ]] || die "回切必须指定已安装的发布目录"
+  [[ ! -f "$DEST/.archive-sha256" ]] || validation+=(--sealed --installed)
+  reuse=1
+elif [[ -n "$DIGEST" ]]; then
+  [[ "$DIGEST" =~ ^[a-f0-9]{64}$ && "$VERSION" == "${SLORAY_RELEASE_VERSION:?}" ]] || die "无效的正式发布摘要或版本"
+  [[ "$(cat "$SRC/COMMIT")" == "${SLORAY_RELEASE_COMMIT:?}" ]] || die "正式发布的提交不匹配"
+  validation+=(--sealed)
+  if [[ -e "$DEST" || -L "$DEST" ]]; then
+    [[ -d "$DEST" && ! -L "$DEST" && -f "$DEST/.archive-sha256" && -f "$DEST/COMMIT" ]] \
+      && [[ "$(cat "$DEST/.archive-sha256")" == "$DIGEST" && "$(cat "$DEST/COMMIT")" == "$SLORAY_RELEASE_COMMIT" ]] \
+      && cmp -s "$SRC/SHA256SUMS" "$DEST/SHA256SUMS" || die "已存在的版本与正式发布包不一致：$VERSION"
+    validation+=(--installed)
+    SRC="$DEST"
+    reuse=1
+  fi
+fi
+if (( ! reuse )); then
+  [[ ! -e "$DEST" && ! -L "$DEST" ]] || die "版本已存在，拒绝覆盖：$VERSION"
+fi
+python3 "$SCRIPT_DIR/validate-release.py" --directory "$SRC" "${validation[@]}"
 if [[ -f "$SRC/SHA256SUMS" ]]; then
   (cd "$SRC" && sha256sum -c --quiet SHA256SUMS) || die "发布目录校验失败"
 fi
+if [[ -n "$CD_HOOK" && "$PREV" == "$DEST" ]]; then
+  "$CD_HOOK" guard
+  "$CD_HOOK" verify "$DEST"
+  log "$VERSION 已上线，通过健康复查"
+  exit 0
+fi
 
 # 在触碰 current 或单元前保存回滚材料。
-SNAPSHOT="$(mktemp -d)"
-trap 'rm -rf "$SNAPSHOT"' EXIT
+SNAPSHOT="$(mktemp -d "$ROOT/.snapshot.XXXXXXXX")"
+COPY=""
+trap '[[ "$SNAPSHOT" == "$JOURNAL" ]] || rm -rf -- "$SNAPSHOT"; if [[ -n "$COPY" ]]; then rm -rf -- "$COPY"; fi' EXIT
 if [[ "$LAYOUT_ONLY" != 1 ]]; then
   for name in "${UNIT_NAMES[@]}"; do
     [[ ! -L "$UNIT_DIR/$name" ]] || die "单元目标不能是符号链接：$name"
@@ -79,6 +127,15 @@ rollback() {
   trap - ERR INT TERM
   set +e
   log "发布失败，恢复上一版本与 systemd 单元"
+  if [[ -d "$JOURNAL" ]]; then
+    if restore_activation; then
+      log "回滚完成"
+      if [[ -n "${SLORAY_CD_ROLLBACK_FILE:-}" ]]; then touch -- "$SLORAY_CD_ROLLBACK_FILE"; fi
+    else
+      log "回滚未完成，保留激活记录 $JOURNAL"
+    fi
+    exit 1
+  fi
   if (( ! changed_current && ! changed_units && ! enable_attempted && ! cutover )); then
     log "服务与 current 尚未改动"
     exit 1
@@ -137,12 +194,23 @@ rollback() {
 }
 trap rollback ERR INT TERM
 
-log "安装 $VERSION → $DEST"
-cp -a "$SRC" "$DEST"
-if [[ ${EUID} -eq 0 ]]; then chown -R root:root "$DEST"; fi
+if (( ! reuse )); then
+  log "安装 $VERSION → $DEST"
+  COPY="$(mktemp -d "$ROOT/.install.XXXXXXXX")"
+  cp -a -- "$SRC/." "$COPY/"
+  if [[ ${EUID} -eq 0 ]]; then chown -R root:root "$COPY"; fi
+  chmod 0755 "$COPY"
+  if [[ -n "$DIGEST" ]]; then printf '%s\n' "$DIGEST" > "$COPY/.archive-sha256"; fi
+  mv -T -- "$COPY" "$DEST"
+  COPY=""
+fi
 
 if [[ "$LAYOUT_ONLY" != 1 ]]; then
   if [[ -n "$PREV" ]]; then check_render_reader "$PREV" "$DEST"; fi
+  if [[ -n "$CD_HOOK" ]]; then
+    "$CD_HOOK" guard
+    record_activation
+  fi
   install -d -m 0755 "$UNIT_DIR"
   # 配置目录必须在服务启动前存在，且仅服务用户可写。
   install -d -m 0700 "$SHARED_DIR"
@@ -171,6 +239,7 @@ if [[ "$LAYOUT_ONLY" != 1 ]]; then
   systemctl enable "${ENABLE_UNITS[@]}"
 fi
 
+if [[ -n "$CD_HOOK" ]]; then "$CD_HOOK" guard; fi
 if (( cutover )); then touch "$comment_gate"; fi
 ln -sfn "$DEST" "$ROOT/.current.new"
 # 设置标志先于 mv：即使 mv 被信号打断也能恢复到已知状态。
@@ -182,6 +251,10 @@ if [[ "$LAYOUT_ONLY" != 1 ]]; then
   "$ROOT/current/deploy/scripts/rollout.sh"
 fi
 if (( cutover )); then rm -f -- "$comment_gate"; fi
+if [[ -n "$CD_HOOK" ]]; then
+  "$CD_HOOK" complete "$DEST"
+  finish_activation
+fi
 trap - ERR INT TERM
 
 # 保留当前与上一版本；清理失败不影响已成功上线的服务。

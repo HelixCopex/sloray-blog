@@ -75,6 +75,7 @@
 | [0066](0066-composable-pages-and-friend-requests.md) | 独立页面区块、隔离小组件与友链审核 | 已接受 |
 | [0067](0067-single-site-account.md) | 唯一可登录的站长账号与历史署名保留 | 已接受 |
 | [0068](0068-persisted-markdown.md) | 保存时生成 Markdown，按公开版本读取成品 | 已接受 |
+| [0069](0069-ci-built-releases-for-sv1.md) | main 通过 CI 后自动部署到 SV1 | 取代 ADR-0011 的正式构建位置 |
 
 配套文档：[deployment.md](../deployment.md)（部署手册）、
 [search.md](../search.md)（检索设计）、[media.md](../media.md)（媒体设计）。

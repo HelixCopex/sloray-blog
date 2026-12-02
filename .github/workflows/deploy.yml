@@ -1,0 +1,58 @@
+name: Deploy SV1
+
+on:
+  workflow_run:
+    workflows: [CI]
+    branches: [main]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy production
+    if: >-
+      github.repository == 'HelixCopex/sloray-blog' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: https://blog.sloray.com/
+    concurrency:
+      group: sloray-production
+      cancel-in-progress: false
+    env:
+      RELEASE_COMMIT: ${{ github.event.workflow_run.head_sha }}
+      RELEASE_CI_RUN: ${{ github.event.workflow_run.id }}
+      RELEASE_CI_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: 核对两个分支的门禁与制品
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 deploy/cd/release_gate.py deploy
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: ${{ steps.release.outputs.archive_id }},${{ steps.release.outputs.bundle_id }}
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+          path: ${{ runner.temp }}/sloray-release
+          merge-multiple: true
+          digest-mismatch: error
+      - name: 上传并等待 SV1 上线
+        env:
+          CD_SSH_KEY: ${{ secrets.SV1_DEPLOY_KEY }}
+          CD_HOST_KEY: ${{ vars.SV1_HOST_KEY }}
+          CD_HOST: ${{ secrets.SV1_HOST }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          DEV_CI_RUN: ${{ steps.release.outputs.dev_ci }}
+        run: python3 deploy/cd/send_release.py production "$RUNNER_TEMP/sloray-release"
