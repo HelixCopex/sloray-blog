@@ -8,7 +8,13 @@ export async function testExperience(page, origin, audit) {
   check(await page.getByRole('link', {name:'首页',exact:true}).count() === 0, 'home navigation button remains');
   await page.evaluate(() => { window.__widgetProof = 'stable'; });
   await page.locator('widget-card').first().getByRole('button').click();
-  await page.getByText('已更新', {exact:true}).waitFor();
+  const notice = page.getByRole('status').filter({has:page.getByText('已更新', {exact:true})});
+  const dismiss = notice.getByRole('button', {name:'关闭通知',exact:true});
+  // Keyboard focus keeps the toast fully visible throughout its own audit.
+  await dismiss.focus();
+  await audit();
+  await dismiss.press('Enter');
+  await notice.waitFor({state:'detached'});
   check(await page.evaluate(() => window.__widgetProof) === 'stable', 'widget refresh reloaded document');
   check(await page.locator('.site-dock').innerText() === '', 'Dock contains visible text');
   check(await page.locator('body').evaluate(el => getComputedStyle(el).backgroundImage) === 'none', 'default background gradient remains');
