@@ -20,7 +20,7 @@ tar -xzf "$gh_archive" --strip-components=2 -C "$stage" gh_2.92.0_linux_amd64/bi
 install -d -m 0755 -o root -g root "$dest" "$dest/installer" /var/lib/sloray-cd-ssh
 install -d -m 0700 -o root -g root /var/lib/sloray-cd{,/production,/rehearsal}
 install -m 0755 -o root -g root server.py site-check.sh ssh-gate "$stage/gh" "$dest/"
-install -m 0755 -o root -g root ../scripts/{activate-release.sh,install-release.sh} "$dest/installer/"
+install -m 0755 -o root -g root ../scripts/{activate-release.sh,install-release.sh,rollout.sh} "$dest/installer/"
 install -m 0644 -o root -g root ../scripts/{activation-journal.sh,render-compat.sh,validate-release.py} "$dest/installer/"
 
 for account in sloray-deploy sloray-rehearse; do

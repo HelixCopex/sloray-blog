@@ -41,12 +41,14 @@ systemctl stop sloray-render
 # 1) 迁移先跑，且只跑一次。
 #    失败就直接停 —— 绝不带着「旧代码 + 新 schema」继续跑。
 #    注意：已配置的实例也可以直接在 /setup 里由向导跑迁移（同一把咨询锁）。
-log "执行数据库迁移"
 # systemd-run 使用与 API 相同的 EnvironmentFile，避免 env 与 CLI 配置分叉。
 # 文件尚不存在时是首次部署，先启动 setup；向导负责迁移。
 SHARED_DIR="${SLORAY_SHARED:-$ROOT/shared}"
 ENV_FILE="${SLORAY_ENV_FILE:-/etc/sloray/api.env}"
-if [[ -f "$SHARED_DIR/config.json" ]] || { [[ -f "$ENV_FILE" ]] && grep -Eq '^SLORAY_DATABASE_URL=.+' "$ENV_FILE"; }; then
+if [[ "${1:-}" == --no-migrate ]]; then
+  log "回切应用，保留现有数据库 schema"
+elif [[ -f "$SHARED_DIR/config.json" ]] || { [[ -f "$ENV_FILE" ]] && grep -Eq '^SLORAY_DATABASE_URL=.+' "$ENV_FILE"; }; then
+  log "执行数据库迁移"
   systemd-run --quiet --wait --pipe --collect \
     --property=User=sloray --property=Group=sloray \
     --property="EnvironmentFile=-$ENV_FILE" \

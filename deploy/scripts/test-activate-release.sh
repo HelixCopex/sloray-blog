@@ -254,6 +254,7 @@ case "$1" in
   renderer) printf '%064d\n' 1 ;;
   guard) [[ ${CD_STALE:-0} == 0 ]] ;;
   verify) test "$(readlink -f "$SLORAY_ROOT/current")" = "$2" ;;
+  restart) printf 'operator restart\n' >> "$SYSTEMCTL_LOG" ;;
   complete)
     test "$(readlink -f "$SLORAY_ROOT/current")" = "$2"
     if [[ ${CD_INTERRUPTED:-0} == 1 ]]; then kill -KILL "$PPID"; fi
@@ -297,6 +298,11 @@ run_cd "$interrupted" > "$WORK/cd-resume.log" 2>&1
 check "中断重试先恢复再重新激活" yes "$(grep -q '恢复未完成的发布' "$WORK/cd-resume.log" && echo yes || echo no)"
 check "恢复重试完成并关闭激活记录" v1.2.0 "$(cat "$ROOT/current/VERSION")"
 check "激活记录已清理" no "$(test -e "$ROOT/.activation" && echo yes || echo no)"
+: > "$SYSTEMCTL_LOG"
+SLORAY_CD_HOOK="$WORK/site-hook" SLORAY_ROOT="$ROOT" SLORAY_UNIT_DIR="$UNIT_DIR" \
+  "$ACTIVATE" --installed "$ROOT/releases/v1.1.0" > "$WORK/cd-operator.log" 2>&1
+check "人工回切直接重启已安装版本" v1.1.0 "$(cat "$ROOT/current/VERSION")"
+check "人工回切通过主机入口执行" yes "$(grep -q 'operator restart' "$SYSTEMCTL_LOG" && echo yes || echo no)"
 
 echo
 if (( FAILED )); then

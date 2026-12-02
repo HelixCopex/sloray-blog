@@ -59,6 +59,7 @@ case "$operation" in
   renderer) active_renderer "$2" ;;
   api) api_health "$2" ;;
   health) health ;;
+  restart) "$HERE/installer/rollout.sh" --no-migrate ;;
   verify)
     health
     [[ "$(active_renderer "$2")" == "$(cat "$2/web/dist/server/render-worker.version")" ]]

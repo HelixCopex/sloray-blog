@@ -25,6 +25,9 @@ cat > "$WORK/bin/curl" <<'SH'
 #!/usr/bin/env bash
 printf 'curl %s\n' "$*" >> "$TEST_LOG"
 case "${!#}" in
+  http://127.0.0.1:8081/readyz)
+    if [[ "${SECOND_API_FAIL:-0}" == 1 ]]; then exit 22; fi
+    ;;
   http://127.0.0.1:4321/)
     if [[ "${WEB_FAIL:-0}" == 1 ]]; then exit 22; fi
     # 首次请求到达时 SSR 可能还没启动。
@@ -66,11 +69,25 @@ if grep -q 'systemctl restart' "$TEST_LOG"; then echo 'FAIL 迁移失败后重�
 echo 'PASS 迁移失败在重启前中止'
 
 : > "$TEST_LOG"
+MIGRATION_RC=1 "$SCRIPT_DIR/rollout.sh" --no-migrate > "$WORK/rollback.log"
+if grep -q 'systemd-run' "$TEST_LOG"; then echo 'FAIL 人工回切执行了旧迁移'; exit 1; fi
+grep -q 'systemctl restart sloray@8081' "$TEST_LOG"
+echo 'PASS 人工回切保留已迁移的 schema 并逐个重启 API'
+
+: > "$TEST_LOG"
 if PROBE_ALWAYS_FAIL=1 "$SCRIPT_DIR/rollout.sh" > "$WORK/timeout.log" 2>&1; then
   echo 'FAIL 等待超时被忽略'; exit 1
 fi
 if grep -q 'systemctl restart sloray@8081' "$TEST_LOG"; then echo 'FAIL 第一实例失败后重启了第二实例'; exit 1; fi
 echo 'PASS 第一实例就绪超时后保留第二实例'
+
+: > "$TEST_LOG"
+if SECOND_API_FAIL=1 "$SCRIPT_DIR/rollout.sh" > "$WORK/second-timeout.log" 2>&1; then
+  echo 'FAIL 第二个 API 未就绪却继续发布'; exit 1
+fi
+grep -q 'systemctl restart sloray@8081' "$TEST_LOG"
+if grep -q 'systemctl restart sloray-web' "$TEST_LOG"; then echo 'FAIL API 未就绪却切换了 SSR'; exit 1; fi
+echo 'PASS 第二个 API 就绪超时后中止 SSR 切换'
 
 : > "$TEST_LOG"
 if WEB_FAIL=1 "$SCRIPT_DIR/rollout.sh" > "$WORK/web-timeout.log" 2>&1; then

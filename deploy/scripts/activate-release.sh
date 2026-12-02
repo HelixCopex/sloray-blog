@@ -250,7 +250,11 @@ mv -Tf "$ROOT/.current.new" "$ROOT/current"
 log "current → $VERSION"
 if [[ "$LAYOUT_ONLY" != 1 ]]; then
   rollout_started=1
-  "$ROOT/current/deploy/scripts/rollout.sh"
+  if [[ "$MODE" == installed ]]; then
+    "$CD_HOOK" restart
+  else
+    "$ROOT/current/deploy/scripts/rollout.sh"
+  fi
 fi
 if (( cutover )); then rm -f -- "$comment_gate"; fi
 if [[ -n "$CD_HOOK" ]]; then
