@@ -2623,3 +2623,39 @@ rulesets=linear-history(dev,main) / main-publishing-authority(main, 8 required c
 | CodeQL | `949c246` | Rust / JavaScript-TypeScript / Actions 三项 success | [46938526472](https://github.com/HelixCopex/sloray-blog/actions/runs/46938526472) |
 
 Dependency Review 只在 pull request 上运行，本次直接推送 `dev` 未触发；OpenSSF Scorecard 在 `main` 推送和每周计划时运行。文档与配置改动没有执行 Lighthouse 全量审计或本地全量测试。
+
+## v0.2.1 发布与按路径 CI（2026-12-03）
+
+`4004f6a` 的 dev CI 与 CodeQL 成功后，维护者批准 v0.2.1。`main` 快进到该 SHA，创建注解标签 `v0.2.1` 并原子推送。远程结果：
+
+| 工作流 | 提交 | 结果 | 运行 |
+|---|---|---|---|
+| CI（main） | `4004f6a` | success（八项检查 + 打包 + 签署） | [46947580871](https://github.com/HelixCopex/sloray-blog/actions/runs/46947580871) |
+| Deploy SV1 | `4004f6a` | success | [46950403123](https://github.com/HelixCopex/sloray-blog/actions/runs/46950403123) |
+| CodeQL（main） | `4004f6a` | success | [46947580684](https://github.com/HelixCopex/sloray-blog/actions/runs/46947580684) |
+| OpenSSF Scorecard（main） | `4004f6a` | success | [46947580526](https://github.com/HelixCopex/sloray-blog/actions/runs/46947580526) |
+
+生产检查：`https://blog.sloray.com/` 与 `/readyz` 返回 HTTP 200，`/healthz` 返回
+`{"status":"ok","version":"0.2.1"}`。
+
+随后推送按路径运行的 CI 优化提交 `b08abfa` 与 ADR 提交 `481f963`。`481f963` 包含
+`scripts/check-docs.py` 修改，分类偏保守，实际运行完整矩阵并通过：
+[CI 46949216220](https://github.com/HelixCopex/sloray-blog/actions/runs/46949216220)。
+同一提交的 [Docs 46949216484](https://github.com/HelixCopex/sloray-blog/actions/runs/46949216484)
+与 [CodeQL 46949216122](https://github.com/HelixCopex/sloray-blog/actions/runs/46949216122) 也成功。
+
+本地实际执行：
+
+```bash
+actionlint .github/workflows/*.yml
+python3 scripts/check-docs.py
+(cd deploy/cd && python3 test_cd.py)
+python3 -m py_compile scripts/classify-changes.py scripts/check-docs.py \
+  deploy/cd/release_gate.py deploy/cd/send_release.py deploy/cd/test_cd.py
+git diff --check
+```
+
+`actionlint 1.7.12` 通过全部 7 个工作流；`check-docs.py` 检查 90 个 Markdown 文件的相对链接、
+图片路径与锚点；CD 门禁测试 4 项通过；YAML 解析与 `git diff --check` 通过。
+发布后 `main` 的“必需检查”规则由 main CI 门禁取代，ruleset 只保留 update / creation
+限制，管理员绕过仅用于恢复。
