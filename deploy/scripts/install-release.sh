@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
 #
-# 从发布包（tarball）安装。适用于离线环境或 CI 预构建二进制的场景。
-#
-# 主路径其实是 deploy-on-vps.sh（在服务器上编译）—— 见 docs/deployment.md。
-# 这个脚本保留下来是因为它更适合：只能走离线介质、或不想在 VPS 上装 Rust 工具链的场合。
+# 从 CI 制品或离线发布包（tarball）安装。见 docs/deployment.md。
 #
 # 真正的"安装"逻辑在 activate-release.sh 里，这里只负责校验与解包，
 # 避免同一套切换/回滚逻辑被实现两遍。
@@ -49,7 +46,8 @@ python3 "$SCRIPT_DIR/validate-release.py" --archive "$TARBALL"
 # ---- 解包 ----
 STAGE="$(mktemp -d)"
 trap 'rm -rf "${STAGE}"' EXIT
-tar --no-same-owner --no-same-permissions -xzf "$TARBALL" -C "$STAGE"
+# 仍在 mktemp 创建的私有父目录中。接收端的 077 不得带入服务用户要读取的发布文件。
+(umask 022 && tar --no-same-owner --no-same-permissions -xzf "$TARBALL" -C "$STAGE")
 
 SRC="$(find "$STAGE" -mindepth 1 -maxdepth 1 -type d)"
 [[ -n "$SRC" && -f "$SRC/VERSION" ]] || die "发布包结构不对：缺少 VERSION 文件"

@@ -17,6 +17,8 @@ def archive(path):
                 raise ValueError('发布包含越界路径')
             if not (member.isfile() or member.isdir()):
                 raise ValueError('发布包不能包含链接、设备或其它特殊文件')
+            if member.mode & 0o7000:
+                raise ValueError('发布包不能包含特殊权限位')
             if name in names or len(names)>=100_000:
                 raise ValueError('发布包的路径重复或文件数量超限')
             names.add(name)
@@ -29,10 +31,14 @@ def archive(path):
 
 def directory(path, sealed=False, installed=False):
     root=pathlib.Path(path).resolve()
+    reserved=pathlib.Path('.archive-sha256')
     files=set()
     for file in root.rglob('*'):
         if file.is_symlink() or not (file.is_file() or file.is_dir()):
             raise ValueError('发布目录不能含符号链接或特殊文件')
+        required_mode=0o005 if file.is_dir() or file==root/'bin/sloray' else 0o004
+        if sealed and not (installed and file==root/reserved) and file.stat().st_mode & required_mode != required_mode:
+            raise ValueError(f'服务用户无法读取发布文件：{file.relative_to(root)}')
         if file.is_file():
             files.add(file.relative_to(root))
     checksum=root/'SHA256SUMS'
@@ -51,7 +57,6 @@ def directory(path, sealed=False, installed=False):
                 raise ValueError('校验清单包含重复路径')
             listed.add(name)
     if sealed:
-        reserved=pathlib.Path('.archive-sha256')
         if (not installed and reserved in files) or listed!=files-{pathlib.Path('SHA256SUMS'), reserved}:
             raise ValueError('校验清单必须覆盖发布包内全部文件')
 

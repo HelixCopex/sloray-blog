@@ -24,4 +24,16 @@ with tempfile.TemporaryDirectory() as tmp:
     (root/'SHA256SUMS').write_text('0'*64+'  ../../etc/passwd\n')
     try: validate.directory(root); raise AssertionError('checksum escape accepted')
     except ValueError: pass
+    strict=root/'sealed'
+    strict.mkdir()
+    (strict/'VERSION').write_text('v1.0.0\n')
+    (strict/'SHA256SUMS').write_text('0'*64+'  VERSION\n')
+    (strict/'VERSION').chmod(0o600)
+    try: validate.directory(strict, sealed=True)
+    except ValueError as error: assert '服务用户无法读取' in str(error)
+    else: raise AssertionError('private runtime file accepted by the sealed installer')
+    (strict/'VERSION').chmod(0o644)
+    (strict/'SHA256SUMS').chmod(0o644)
+    validate.directory(strict, sealed=True)
     print('PASS 发布包正常路径可接受；拒绝绝对/穿越路径、符号/硬链接、设备与校验清单越界')
+    print('PASS 正式发布要求服务用户可读的权限')

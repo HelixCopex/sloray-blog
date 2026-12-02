@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs in the pinned release builder. /source is a disposable checkout.
 set -euo pipefail
+umask 022
 commit="${1:?expected source commit}"
 [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
 cd /source

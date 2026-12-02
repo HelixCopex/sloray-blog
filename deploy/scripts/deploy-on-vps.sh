@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# 在 VPS 上编译并发布 —— **Cargo 部署的主路径**。
+# 在 VPS 上编译并手工发布；SV1 的自动发布流程见 docs/deployment.md。
 #
 # 为什么在目标机器上编译：
 #   * glibc 兼容性问题根本不存在 —— 链接的就是本机 libc，
