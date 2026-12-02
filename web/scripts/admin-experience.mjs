@@ -59,6 +59,10 @@ export async function testAdminChrome(page, origin, audit) {
   await testAdminTabMotion(page);
   await page.locator('[data-media-picker][data-bound=true]').waitFor({state:'attached'});
   await page.waitForFunction(() => window.__snapshotSkipped !== undefined);
+  await page.waitForFunction(() => {
+    const input = document.querySelector('#image-file');
+    return input instanceof HTMLInputElement && !input.disabled;
+  });
   check(await page.evaluate(() => window.__adminTabs === document.querySelector('.admin-bar') && !document.querySelector('#content').contains(window.__adminTabs)), 'admin tabs were animated or replaced');
   check(await page.evaluate(() => window.__snapshotSkipped), 'native screenshot overlay is still active');
   check(await page.getByRole('navigation',{name:'后台导航'}).getByRole('link',{name:'媒体',exact:true}).getAttribute('aria-current') === 'page', 'persistent admin tab state is stale');

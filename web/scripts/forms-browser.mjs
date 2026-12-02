@@ -36,7 +36,10 @@ export async function testToastDesign(page, audit) {
       detail:{kind,id:`design-${kind}`,message:`${({info:'信息通知',success:'已保存',warning:'请检查输入',error:'操作未完成'})[kind]}：测试 <strong>文字</strong> 按原样显示。`},
     }));
     // Pause all four existing timers while responsive audits inspect their styles.
-    document.querySelectorAll('.toast').forEach(node => node.dispatchEvent(new PointerEvent('pointerenter')));
+    document.querySelectorAll('.toast').forEach(node => {
+      node.dataset.testPaused = '';
+      node.dispatchEvent(new PointerEvent('pointerenter'));
+    });
   });
   assert.equal(await page.locator('.toast').count(), 4);
   assert.equal(await page.locator('.toast strong').count(), 0, 'toast content must remain plain text');

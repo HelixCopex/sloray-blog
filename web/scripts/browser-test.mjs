@@ -42,8 +42,24 @@ function check(value, message) { if (!value) throw new Error(message); }
 async function audit() {
   await page.waitForFunction(() => !document.querySelector('#page-content[data-page-motion], [data-chapter-motion], reading-toc .disclosure-moving, site-dock[data-moving]'));
   await page.evaluate(() => Promise.all([...document.querySelectorAll('.toast')].flatMap(node => node.getAnimations().map(animation => animation.finished.catch(() => {})))));
+  // Keep a toast from starting its fade-out while axe samples colors. Fully
+  // visible toasts are still audited; closing ones have already lost contrast
+  // by design and are removed by the runtime on the next animation frame.
+  await page.evaluate(() => {
+    for (const node of document.querySelectorAll('.toast[data-closing]')) node.remove();
+    for (const node of document.querySelectorAll('.toast:not([data-test-paused])')) {
+      node.dataset.auditPaused = '';
+      node.dispatchEvent(new PointerEvent('pointerenter'));
+    }
+  });
   await page.evaluate(axeSource);
   const result = await page.evaluate(async () => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a','wcag2aa','wcag21aa'] } }));
+  await page.evaluate(() => {
+    for (const node of document.querySelectorAll('.toast[data-audit-paused]')) {
+      delete node.dataset.auditPaused;
+      node.dispatchEvent(new PointerEvent('pointerleave'));
+    }
+  });
   check(result.violations.length === 0, JSON.stringify(result.violations.map(v => ({ id:v.id, targets:v.nodes.map(n => ({target:n.target,summary:n.failureSummary})) }))));
   check(await page.locator('h1').count() === 1, 'single h1 required');
 }
