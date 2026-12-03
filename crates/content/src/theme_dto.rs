@@ -70,6 +70,14 @@ pub struct HomeRow {
     #[serde(default)]
     pub widgets: Vec<HomeWidget>,
 }
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct CountdownItem {
+    pub title: String,
+    /// 公历目标日期（YYYY-MM-DD，按 Asia/Shanghai 解释）。
+    pub date: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct HomeWidget {
@@ -78,6 +86,9 @@ pub struct HomeWidget {
     pub title: String,
     #[serde(default)]
     pub text: String,
+    /// 倒计时事件列表；仅 `countdown` 小组件可用，留空默认倒数下一公历新年。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<CountdownItem>,
 }
 
 impl Default for ThemePackage {

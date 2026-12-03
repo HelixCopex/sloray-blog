@@ -215,6 +215,9 @@ def seed(app, objects, theme_file=None):
     app.sql("""INSERT INTO comments(id,post_id,guest_name,body_md,status,submission_reason,policy_version)
         SELECT gen_random_uuid(),id,'访客','想了解这张照片的拍摄时间。','pending','manual',1
         FROM posts WHERE slug='lighthouse-sample'""")
+    app.sql("""INSERT INTO guestbook_messages(id,author_name,body,status,submission_reason,policy_version)
+        VALUES (gen_random_uuid(),'路过的读者','很喜欢这里的文字与排版节奏。','approved','auto_approved',1),
+               (gen_random_uuid(),'新访客','这是一条待审核的首页留言。','pending','manual',1)""")
     # Rebuild derived search data through the normal worker, never write a second authority.
     subprocess.run([str(ROOT / "target/debug/sloray"), "worker", "--once"], env=app.env,
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -269,6 +272,7 @@ def seed(app, objects, theme_file=None):
         ("friend-requests-rejected", "/admin/friend-requests?status=rejected", "友邻 rejected", True, 200),
         ("comment-policy", "/admin/comments?view=rules", "data-policy-form", True, 200),
         ("comments", "/admin/comments", "data-moderation", True, 200),
+        ("messages", "/admin/messages", "data-moderation", True, 200),
         ("media", "/admin/media", "媒体管理", True, 200),
         ("themes", "/admin/themes", "主题", True, 200),
         ("footer-link-open", "/admin/themes", "主题", True, 200),

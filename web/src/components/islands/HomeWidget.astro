@@ -1,35 +1,37 @@
 ---
 import { serverGet } from '../../lib/api';
-import { allPublicPages } from '../../lib/pages';
 import type { components } from '../../lib/schema';
-import Icon from '../ui/Icon.astro';
-import PageDirectory from '../PageDirectory.astro';
+import CountdownWidget from './CountdownWidget.astro';
+import GuestbookWidget from './GuestbookWidget.astro';
 import TagNetwork from './TagNetwork.astro';
+
 interface Props { widget: components['schemas']['HomeWidget']; loading?: boolean }
 const { widget, loading = false } = Astro.props;
 let network: components['schemas']['TagNetwork'] | undefined;
-let pages: Awaited<ReturnType<typeof allPublicPages>> = [];
+let messages: components['schemas']['GuestbookPage'] | undefined;
 let failed = false;
 try {
   if (!loading && widget.kind === 'tags') {
     Astro.locals.tagNetworkPromise ??= serverGet('/tags/network');
     network = await Astro.locals.tagNetworkPromise;
   }
-  if (!loading && widget.kind === 'pages') pages = await allPublicPages();
+  if (!loading && widget.kind === 'messages') {
+    Astro.locals.guestbookPromise ??= serverGet('/messages?limit=6');
+    messages = await Astro.locals.guestbookPromise;
+  }
 } catch { failed = true; }
 ---
 <div class="widget-body" data-kind={widget.kind} data-widget-loaded={!loading || undefined}
   data-widget-placeholder={loading || undefined} data-widget-error={failed || undefined}>
-  {failed ? <p role="alert">暂时无法读取，点击刷新重试。{widget.kind === 'tags' && <a href="/tags">浏览标签目录</a>}</p> : <>
-    {widget.kind === 'note' && widget.text && <p class="widget-note">{widget.text}</p>}
-    {loading && widget.kind === 'pages' ? <>
-      <div class="widget-placeholder-list" aria-hidden="true"><span></span><span></span><span></span></div>
-      <span class="widget-loading-label" role="status">正在载入页面目录…</span>
-      <noscript><p class="hint">启用 JavaScript 后可查看页面目录。</p></noscript>
-    </> : <>
+  {widget.kind === 'messages' ? (
+    <GuestbookWidget text={widget.text} page={messages} loading={loading} failed={failed} />
+  ) : failed ? (
+    <p role="alert">暂时无法读取，点击刷新重试。{widget.kind === 'tags' && <a href="/tags">浏览标签目录</a>}</p>
+  ) : (
+    <>
+      {widget.kind === 'note' && widget.text && <p class="widget-note">{widget.text}</p>}
+      {widget.kind === 'countdown' && <CountdownWidget items={widget.items} />}
       {network && <TagNetwork network={network} />}
-      {widget.kind === 'pages' && <>{pages.length ? <PageDirectory pages={pages} /> : <p class="muted">还没有公开页面。</p>}</>}
-    </>}
-    {widget.kind === 'subscribe' && <>{widget.text && <p>{widget.text}</p>}<a class="button-link tonal" href="/rss.xml" data-astro-reload><Icon name="rss" />订阅 RSS</a></>}
-  </>}
+    </>
+  )}
 </div>

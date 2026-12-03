@@ -25,7 +25,7 @@ const edges = [0, 6, 12].flatMap(base => [1, 2, 3, 4, 5].map((offset, i) => ({
 })));
 fixture.network = { nodes, edges, groups, total_tags: fixture.tags.length };
 fixture.theme.layout.home_rows = [
-  { kind: 'widgets', widgets: [{ kind: 'tags' }, { kind: 'subscribe', text: '在阅读器里接收新文章。' }] },
+  { kind: 'widgets', widgets: [{ kind: 'tags' }, { kind: 'countdown', items: [{ title: '新年', date: '2027-01-01' }] }] },
   { kind: 'posts', title: '文章' },
 ];
 fixture.theme.background.image_url = '';

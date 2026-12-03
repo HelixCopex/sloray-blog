@@ -1,0 +1,35 @@
+---
+import { countdownEntries } from '../../lib/countdown.mjs';
+import type { components } from '../../lib/schema';
+
+interface Props {
+  items?: components['schemas']['CountdownItem'][];
+}
+const entries = countdownEntries(Astro.props.items);
+---
+<div class="countdown-widget">
+  <ul class="countdown-list" role="list">
+    {entries.map(entry => (
+      <li class="countdown-item" data-state={entry.status}>
+        <div class="countdown-meta">
+          <strong class="countdown-title">{entry.title}</strong>
+          <span class="countdown-date">
+            <time datetime={entry.date}>{entry.formatted}</time>
+            <span>{entry.weekday}</span>
+          </span>
+        </div>
+        <div class="countdown-badge" aria-label={entry.accessible}>
+          {entry.status === 'today' ? (
+            <span class="countdown-today">就是今天</span>
+          ) : (
+            <>
+              <span class="countdown-prefix">{entry.label}</span>
+              <span class="countdown-days">{entry.days}</span>
+              <span class="countdown-unit">天</span>
+            </>
+          )}
+        </div>
+      </li>
+    ))}
+  </ul>
+</div>

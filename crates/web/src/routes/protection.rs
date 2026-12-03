@@ -64,6 +64,8 @@ pub async fn protect(State(state): State<AppState>, mut request: Request, next: 
         Some(("comment-oauth", 600, 20))
     } else if writing && path.ends_with("/comments") && !path.contains("/admin/") {
         Some(("comments", 600, 5))
+    } else if writing && path == "/api/v1/messages" {
+        Some(("messages", 600, 5))
     } else if writing && path.starts_with("/api/v1/pages/") && path.ends_with("/friend-requests") {
         Some(("friend-requests", 900, 5))
     } else if writing && path.ends_with("/view") {

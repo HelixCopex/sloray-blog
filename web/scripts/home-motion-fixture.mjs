@@ -10,10 +10,11 @@ export async function homeFixture() {
   theme.layout.home_rows = [
     { kind: 'posts', title: '文章' },
     { kind: 'hero', title: '首页引言' },
-    { kind: 'pages' },
     { kind: 'widgets', title: '探索', widgets: [
-      { kind: 'note', text: '首屏便笺' }, { kind: 'subscribe', text: '订阅说明' },
-      { kind: 'tags' }, { kind: 'pages' },
+      { kind: 'note', text: '首屏便笺' },
+      { kind: 'countdown', items: [{ title: '动效发布日', date: '2027-01-01' }] },
+      { kind: 'tags' },
+      { kind: 'messages', text: '留言引导语' },
     ] },
   ];
   theme.background = { image_url: '/wallpaper/sky.svg', blur: 6, overlay: 5, panel_blur: 5 };
@@ -37,7 +38,7 @@ export async function homeFixture() {
       const fill = pathname.endsWith('/sky.svg') ? '#284e82' : '#306a48';
       return res.writeHead(200, headers).end(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="${fill}"/></svg>`);
     }
-    if (pathname === '/_server-islands/PageDirectory') await fixture.islandGate;
+    if (pathname === '/_server-islands/HomeWidget') await fixture.islandGate;
     if (pathname === '/fragments/widgets') {
       fixture.refreshes++;
       await fixture.refreshGate;
@@ -53,6 +54,7 @@ export async function homeFixture() {
       case '/site': return json({ identity: { site_name: '动效测试' } });
       case '/posts': return json({ items: posts });
       case '/pages': return json({ items: [{ slug: 'about', title: '关于' }] });
+      case '/messages': return json({ items: [{ id: '00000000-0000-4000-8000-000000000002', site_role: null, author_name: '测试访客', email_verified: false, personal_website_url: null, body: '首屏测试留言', status: 'approved', created_at: '2026-12-01T00:00:00Z' }], next_cursor: null });
       case '/tags': return json(fixture.tags);
       case '/tags/network':
         fixture.networkReads++;

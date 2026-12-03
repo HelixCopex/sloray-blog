@@ -1,9 +1,0 @@
----
-import { allPublicPages } from '../lib/pages';
-import type { PageSummary } from '../lib/api';
-import Icon from './ui/Icon.astro';
-interface Props { pages?: PageSummary[] }
-let { pages } = Astro.props;
-if (!pages) pages = await allPublicPages().catch(() => []);
----
-<ul class="page-directory">{pages.map(page => <li><a href={`/${encodeURIComponent(page.slug)}`}><Icon name={page.dock_icon} />{page.title}</a></li>)}</ul>

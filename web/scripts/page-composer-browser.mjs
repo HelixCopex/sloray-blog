@@ -97,7 +97,19 @@ async function testFriendApplication(admin, origin, audit) {
     const session = await (await guest.request.get(origin + '/api/v1/auth/session')).json();
     assert.ok(!session.user);
     await visitor.goto(origin + '/composer-bookmarks');
-    await visitor.getByText('填写申请', { exact: true }).click();
+    const disclosure = visitor.locator('.friend-apply details');
+    const summary = disclosure.locator(':scope > summary');
+    await summary.evaluate(el => {
+      const details = el.closest('details');
+      details.addEventListener('click', () => {
+        const running = details.getAnimations().find(a => a.id === 'panel-expand');
+        if (running) details.__expandTiming = running.effect.getTiming();
+      }, { once: true });
+    });
+    await summary.click();
+    const timing = await disclosure.evaluate(el => el.__expandTiming);
+    assert.ok(timing && timing.duration === 350 && timing.easing === 'cubic-bezier(0.05, 0.7, 0.1, 1)', `friend-apply expansion must use MD3 tokens: ${JSON.stringify(timing)}`);
+    assert.equal(await summary.getAttribute('aria-expanded'), 'true');
     const application = visitor.locator('friend-application');
     await application.getByLabel('站点名称').fill(siteName);
     await application.getByLabel('站点网址').fill(siteUrl);

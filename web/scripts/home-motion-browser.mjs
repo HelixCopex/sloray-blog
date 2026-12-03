@@ -114,7 +114,7 @@ async function checkRefresh(page, fixture) {
   const list = widget.locator('a[href="/tags/design"]');
   await list.waitFor();
   const verifyLists = () => page.waitForFunction(() => {
-    const lists = [...document.querySelectorAll('.home-stream :is(.tag-network, .page-directory)')];
+    const lists = [...document.querySelectorAll('.home-stream [data-widget-loaded] > :is(.tag-network, .countdown-widget, .guestbook)')];
     return lists.length === 3 && lists.every(el => window.listDurations.get(el) === '0.15s');
   });
   await verifyLists();
@@ -160,13 +160,11 @@ async function checkHome(browser, fixture, options) {
     assert.equal(await page.locator(wallpaper).evaluate(el => getComputedStyle(el, '::before').opacity), '0');
     assert.equal(await page.locator('#page-content').evaluate(el => getComputedStyle(el).opacity), '1');
     await page.getByRole('link', { name: '带封面文章' }).click({ trial: true });
-    for (const text of ['首页引言', '首屏便笺', '订阅说明']) assert.ok(await page.getByText(text, { exact: true }).isVisible());
-    const directoryHeading = await page.locator('.home-directory h2').elementHandle();
+    for (const text of ['首页引言', '首屏便笺', '动效发布日', '留言引导语']) assert.ok(await page.getByText(text, { exact: true }).isVisible());
     const corner = () => page.screenshot({ clip: { x: 0, y: 0, width: 1, height: 1 } });
     const solid = await corner();
     islands.resolve();
-    await page.locator('.home-directory a').waitFor();
-    assert.ok(await directoryHeading.evaluate(el => el.isConnected));
+    await page.getByText('首屏测试留言', { exact: true }).waitFor();
     const tagLink = page.locator('widget-card a[href="/tags/design"]');
     await tagLink.waitFor();
     const original = await page.locator(wallpaper).elementHandle();
@@ -236,10 +234,10 @@ async function checkStatic(browser, fixture, options) {
       return [style.opacity, style.transitionDuration, style.filter, style.backgroundImage.includes('/wallpaper/sky.svg')];
     };
     assert.deepEqual(await page.locator(wallpaper).evaluate(staticPaint), ['1', '0s', 'blur(6px)', true]);
-    assert.ok(await page.getByRole('link', { name: '订阅 RSS' }).isVisible());
+    assert.ok(await page.getByText('动效发布日', { exact: true }).isVisible());
     if (options.javaScriptEnabled === false) {
       assert.equal(islandRequests.length, 0, 'a scriptless page should not preload server islands');
-      assert.ok(await page.locator('.directory-loading').isHidden());
+      assert.ok(await page.locator('.guestbook-skeleton').isHidden());
       assert.ok(await page.getByRole('link', { name: '带封面文章' }).isVisible());
     } else {
       await page.waitForFunction(() => document.querySelector('site-wallpaper')?.dataset.state === 'ready' &&
@@ -269,10 +267,9 @@ async function checkIslandPreloads(browser, fixture) {
   const page = await browser.newPage();
   const requests = recordIslandRequests(page);
   async function checkRequests(expectedPostRequests) {
-    await page.locator('.home-directory a[href="/about"]').waitFor();
     await page.waitForFunction(() => [...document.querySelectorAll('widget-card')].every(card =>
       card.querySelector('[data-widget-loaded]:not([data-widget-error])')));
-    const islands = await page.locator('widget-card:not(:has([data-kind="tags"])), .home-directory').count();
+    const islands = await page.locator('widget-card:not(:has([data-kind="tags"], [data-kind="countdown"]))').count();
     const preloads = await page.locator('link[rel="preload"][as="fetch"]').evaluateAll(links =>
       links.filter(link => new URL(link.href).pathname.startsWith('/_server-islands/')).map(link => link.href));
     const gets = requests.filter(request => request.method() === 'GET').map(request => request.url());

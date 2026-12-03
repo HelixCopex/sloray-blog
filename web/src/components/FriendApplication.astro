@@ -6,21 +6,23 @@ const { id, slug, preview } = Astro.props;
 <section class="friend-apply" aria-labelledby={id}>
   <h2 class="page-block-heading" id={id}>申请友链</h2>
   <p>提交你的站点，站长审核通过后会在此展示。</p>
-  <details>
+  <details class="friend-apply-disclosure">
     <summary><Icon name="add" />填写申请</summary>
-    <friend-application data-slug={slug} data-preview={preview || undefined}>
-      <form method="post">
-        <fieldset disabled aria-label="友链申请信息">
-          <label>站点名称<input name="name" type="text" required maxlength="80" autocomplete="organization" /></label>
-          <label>站点网址<input name="url" type="url" required maxlength="2048" autocomplete="url" inputmode="url" placeholder="https://example.com" /></label>
-          <label>一句话介绍（选填）<textarea name="description" rows="2" maxlength="300"></textarea></label>
-          <label>头像网址（选填）<input name="avatar_url" type="url" maxlength="2048" inputmode="url" /></label>
-          <button class="filled" type="submit"><Icon name="send" />提交申请</button>
-        </fieldset>
-        <p class="friend-feedback" role="status" aria-live="polite">{preview ? '预览模式下无法提交申请。' : ''}</p>
-        {!preview && <noscript>启用 JavaScript 后可提交友链申请。</noscript>}
-      </form>
-    </friend-application>
+    <animated-disclosure class="friend-apply-panel">
+      <friend-application data-slug={slug} data-preview={preview || undefined}>
+        <form method="post">
+          <fieldset disabled aria-label="友链申请信息">
+            <label>站点名称<input name="name" type="text" required maxlength="80" autocomplete="organization" /></label>
+            <label>站点网址<input name="url" type="url" required maxlength="2048" autocomplete="url" inputmode="url" placeholder="https://example.com" /></label>
+            <label>一句话介绍（选填）<textarea name="description" rows="2" maxlength="300"></textarea></label>
+            <label>头像网址（选填）<input name="avatar_url" type="url" maxlength="2048" inputmode="url" /></label>
+            <button class="filled" type="submit"><Icon name="send" />提交申请</button>
+          </fieldset>
+          <p class="friend-feedback" role="status" aria-live="polite">{preview ? '预览模式下无法提交申请。' : ''}</p>
+          {!preview && <noscript>启用 JavaScript 后可提交友链申请。</noscript>}
+        </form>
+      </friend-application>
+    </animated-disclosure>
   </details>
 </section>
 <script>

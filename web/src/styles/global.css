@@ -31,8 +31,7 @@ footer.site { width: min(calc(100% - 3rem), var(--content-width)); margin-inline
 .post-list { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(var(--post-columns), minmax(0,1fr)); gap: 1.25rem; }
 .post-list li { min-width: 0; }
 body[data-post-style="list"] .post-list { grid-template-columns: 1fr; }
-.tag-list,.page-directory { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; padding: 0; }
-.tag-list { gap: 0 .5rem; }
+.tag-list { display: flex; flex-wrap: wrap; gap: 0 .5rem; list-style: none; padding: 0; }
 .tag-list:empty { display: none; }
 .tag-list li { min-inline-size: 0; max-inline-size: 100%; }
 /* The visible capsule is 32px tall; its full 48px link remains easy to tap. */
@@ -41,10 +40,8 @@ body[data-post-style="list"] .post-list { grid-template-columns: 1fr; }
 .tag-list a::before, .topic-tags a { background-color: color-mix(in srgb, var(--on-secondary-container) var(--tag-state-tint, 0%), var(--secondary-container)); }
 @media (hover: hover) { .tag-list a:hover::before, .topic-tags a:hover { --tag-state-tint: 8%; } }
 .tag-list a:is(:focus-visible, :active)::before, .topic-tags a:is(:focus-visible, :active, [data-pressed]) { --tag-state-tint: 12%; }
-.page-directory .icon { flex-basis: 1.125rem; width: 1.125rem; height: 1.125rem; }
-.page-directory a { display: inline-flex; align-items: center; gap: .5rem; min-height: 48px; border: 0; border-radius: var(--shape-large); padding: .5rem .875rem; background: var(--surface-container); text-decoration: none; }
 @media (prefers-reduced-motion: no-preference) { .tag-list a::before { transition: --tag-state-tint .2s var(--md-easing-standard); } }
-@media (forced-colors: active) { .tag-list a::before,.page-directory a,footer.site { border: 1px solid CanvasText; } }
+@media (forced-colors: active) { .tag-list a::before,footer.site { border: 1px solid CanvasText; } }
 article:has(>.prose),:is(main,#page-content)>.prose { max-width: var(--reading-width); margin-inline: auto; }
 .cover { max-width: 100%; height: auto; border-radius: var(--shape-large); }
 .discussion { margin-top: 2rem; padding: clamp(1rem, 3vw, 2rem); border: 0; border-radius: var(--shape-extra-large); background: var(--surface-container); }
@@ -97,6 +94,10 @@ theme-workbench { display: block; }
 @media (prefers-reduced-motion: no-preference) { .connected-buttons .connected-button { transition: border-radius .2s var(--md-easing-standard), background-color .2s var(--md-easing-standard), color .2s var(--md-easing-standard); } }
 .composer-row { background: var(--surface-container); }
 .composer-widget { margin-block-start: .75rem; padding: .75rem 1rem; border-radius: var(--shape-large); background: var(--surface-high); }
+.composer-countdown { display: grid; gap: .625rem; margin-block: .75rem; }
+.composer-countdown .hint { margin: 0; }
+.composer-countdown-item { margin: 0; padding: .75rem 1rem; border-radius: var(--shape-medium); background: var(--surface-container); }
+.composer-countdown > button { justify-self: start; }
 .composer-row .actions button { min-width: 0; padding-inline: .8rem; }
 [data-markdown-preview] { min-height: 10rem; max-height: 40rem; overflow: auto; padding: 1rem; border: 0; border-radius: var(--shape-large); background: var(--surface); }
 @media screen and (scripting: enabled) {

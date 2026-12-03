@@ -95,6 +95,80 @@ pub async fn list(
         .into_response())
 }
 
+pub(super) struct AuthorSubmission<'a> {
+    pub as_site_account: bool,
+    pub verified_email: Option<&'a str>,
+    pub guest_email: Option<&'a str>,
+    pub guest_name: &'a str,
+    pub captcha_token: Option<&'a str>,
+}
+
+pub(super) async fn resolve_author(
+    state: &AppState,
+    txn: &sea_orm::DatabaseTransaction,
+    headers: &HeaderMap,
+    hash: &ClientHash,
+    input: AuthorSubmission<'_>,
+) -> Result<comments::Byline> {
+    use crate::AppError;
+    use sloray_auth::readers;
+    let account = session::optional_user(state, headers).await?;
+    if let Some(account) = account {
+        let mailbox = readers::Mailbox::from_address(&account.email);
+        Ok(comments::Byline {
+            user_id: Some(account.id),
+            site_role: Some(account.role),
+            name: account.display_name,
+            email_hash: mailbox.digest,
+            cravatar_hash: mailbox.cravatar_hash,
+            qq_number: mailbox.qq_number,
+            github_id: None,
+            verified_at: None,
+        })
+    } else if input.as_site_account {
+        Err(AppError::Unauthorized)
+    } else if let Some(selected) = input.verified_email {
+        let token = sloray_auth::read_cookie(headers, readers::READER_COOKIE)
+            .ok_or(AppError::Unauthorized)?;
+        let reader = readers::current(txn, &token)
+            .await?
+            .ok_or(AppError::Unauthorized)?;
+        let mailbox = reader
+            .verified_mailbox(selected)
+            .ok_or(AppError::Forbidden)?;
+        Ok(comments::Byline {
+            user_id: None,
+            site_role: None,
+            name: reader.login,
+            email_hash: mailbox.digest,
+            cravatar_hash: mailbox.cravatar_hash,
+            qq_number: mailbox.qq_number,
+            github_id: Some(reader.github_id),
+            verified_at: Some(reader.verified_at),
+        })
+    } else {
+        let mailbox = input
+            .guest_email
+            .and_then(readers::Mailbox::guest)
+            .ok_or_else(|| AppError::Validation("请填写有效邮箱".into()))?;
+        let origin = super::captcha::origin(state, headers).await?;
+        let token = input.captcha_token.unwrap_or("");
+        if !sloray_captcha::redeem(txn, token, &hash.0, &origin).await? {
+            return Err(AppError::Validation("请重新完成人机验证".into()));
+        }
+        Ok(comments::Byline {
+            user_id: None,
+            site_role: None,
+            name: input.guest_name.to_owned(),
+            email_hash: mailbox.digest,
+            cravatar_hash: mailbox.cravatar_hash,
+            qq_number: mailbox.qq_number,
+            github_id: None,
+            verified_at: None,
+        })
+    }
+}
+
 /// Site accounts publish immediately. Reader and guest visibility follows the current moderation policy.
 #[utoipa::path(operation_id="activity_create", post,path="/api/v1/posts/{slug}/comments",params(("slug"=String,Path)),request_body=CommentSubmission,responses((status=201,body=PublishedComment),(status=202),(status=403),(status=422),(status=429)))]
 pub async fn create(
@@ -105,9 +179,7 @@ pub async fn create(
     Json(submission): Json<CommentSubmission>,
 ) -> Result<Response> {
     session::verify_csrf(&headers)?;
-    use crate::AppError;
     use sea_orm::TransactionTrait;
-    use sloray_auth::readers;
     let input = match submission {
         CommentSubmission::Plain(comment)
         | CommentSubmission::Wrapped(CommentEnvelope { comment }) => comment,
@@ -116,63 +188,21 @@ pub async fn create(
         return Ok(StatusCode::ACCEPTED.into_response());
     }
     let db = state.db().await?;
-    let account = session::optional_user(&state, &headers).await?;
     let txn = db.begin().await?;
-    let author = if let Some(account) = account {
-        let mailbox = readers::Mailbox::from_address(&account.email);
-        comments::Byline {
-            user_id: Some(account.id),
-            site_role: Some(account.role),
-            name: account.display_name,
-            email_hash: mailbox.digest,
-            cravatar_hash: mailbox.cravatar_hash,
-            qq_number: mailbox.qq_number,
-            github_id: None,
-            verified_at: None,
-        }
-    } else if input.as_site_account {
-        return Err(AppError::Unauthorized);
-    } else if let Some(selected) = &input.verified_email {
-        let token = sloray_auth::read_cookie(&headers, readers::READER_COOKIE)
-            .ok_or(AppError::Unauthorized)?;
-        let reader = readers::current(&txn, &token)
-            .await?
-            .ok_or(AppError::Unauthorized)?;
-        let mailbox = reader
-            .verified_mailbox(selected)
-            .ok_or(AppError::Forbidden)?;
-        comments::Byline {
-            user_id: None,
-            site_role: None,
-            name: reader.login,
-            email_hash: mailbox.digest,
-            cravatar_hash: mailbox.cravatar_hash,
-            qq_number: mailbox.qq_number,
-            github_id: Some(reader.github_id),
-            verified_at: Some(reader.verified_at),
-        }
-    } else {
-        let mailbox = input
-            .guest_email
-            .as_deref()
-            .and_then(readers::Mailbox::guest)
-            .ok_or_else(|| AppError::Validation("请填写有效邮箱".into()))?;
-        let origin = super::captcha::origin(&state, &headers).await?;
-        let token = input.captcha_token.as_deref().unwrap_or("");
-        if !sloray_captcha::redeem(&txn, token, &hash.0, &origin).await? {
-            return Err(AppError::Validation("请重新完成人机验证".into()));
-        }
-        comments::Byline {
-            user_id: None,
-            site_role: None,
-            name: input.guest_name.clone(),
-            email_hash: mailbox.digest,
-            cravatar_hash: mailbox.cravatar_hash,
-            qq_number: mailbox.qq_number,
-            github_id: None,
-            verified_at: None,
-        }
-    };
+    let author = resolve_author(
+        &state,
+        &txn,
+        &headers,
+        &hash,
+        AuthorSubmission {
+            as_site_account: input.as_site_account,
+            verified_email: input.verified_email.as_deref(),
+            guest_email: input.guest_email.as_deref(),
+            guest_name: &input.guest_name,
+            captcha_token: input.captcha_token.as_deref(),
+        },
+    )
+    .await?;
     let published = comments::create(&txn, &slug, author, hash.0, input).await?;
     txn.commit().await?;
     Ok(match published {

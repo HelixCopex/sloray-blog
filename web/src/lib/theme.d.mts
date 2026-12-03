@@ -12,4 +12,5 @@ export function safeImageUrl(value?: string | null): string;
 export function backgroundCss(background?: import('./schema').components['schemas']['ThemeBackground'] | null): string;
 
 export const widgetLabels: Record<string, string>;
+export const widgetIcons: Record<string, string>;
 export function homeRows(theme: ThemePackage): (import('./schema').components['schemas']['HomeRow'] & { widgets: import('./schema').components['schemas']['HomeWidget'][] })[];

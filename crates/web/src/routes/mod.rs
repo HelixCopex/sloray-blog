@@ -3,6 +3,7 @@ pub mod captcha;
 pub mod comment_auth;
 pub mod content;
 pub mod friend_requests;
+pub mod guestbook;
 pub mod health;
 pub mod media;
 pub mod pages;
@@ -50,6 +51,7 @@ pub fn build(state: AppState) -> Router {
         .merge(content::router())
         .merge(rendering::router())
         .merge(friend_requests::router())
+        .merge(guestbook::router())
         .merge(tag_links::router())
         .merge(site_pages::router())
         .merge(themes::router())

@@ -1,5 +1,6 @@
 /** Pure theme presentation helpers shared by SSR, preview and tests. */
 import { commentWebsite } from './comment-website.ts';
+import { countdownEntries } from './countdown.mjs';
 import { timelineEntries } from './post-dates.mjs';
 
 export const defaultTheme = {
@@ -84,10 +85,8 @@ export function previewHtml(theme, styles, appearance = 'light', icons = '', ori
     { published_at: '2026-10-05', title: '把想法写下来', summary: '从第一份草稿到定稿的写作记录。' },
     { published_at: '2025-12-28', title: '分享一段旅程', summary: '沿途的停靠点和步行路线。' },
   ];
-  const pageDirectory = '<ul class="page-directory"><li><a href="#"><svg class="icon" aria-hidden="true"><use href="#mi-info"/></svg>关于</a></li><li><a href="#"><svg class="icon" aria-hidden="true"><use href="#mi-groups"/></svg>友链</a></li></ul>';
   function previewRow(row) {
     if (row.kind === 'hero') return `<section class="hero"><h1>${esc(row.title || l.hero_title || '静线数据库')}</h1>${l.hero_description ? `<p>${esc(l.hero_description)}</p>` : ''}</section>`;
-    if (row.kind === 'pages') return `<section><h2>页面</h2>${pageDirectory}</section>`;
     if (row.kind === 'posts') {
       const entries = timelineEntries(samplePosts).map(({ post, date, startsYear }) => {
         const marker = startsYear ? `<li class="timeline-year"><time datetime="${date.year}">${date.year}</time></li>` : '';
@@ -98,23 +97,60 @@ export function previewHtml(theme, styles, appearance = 'light', icons = '', ori
     }
     const heading = row.title ? 'h3' : 'h2';
     const widgets = row.widgets.map(widget => {
-      const body = widget.kind === 'tags' ? `<div class="tag-network"><div class="tag-topics">${[
-        ['书评', '阅读', '随笔'], ['旅行', '摄影', '街头'],
-      ].map((tags, i) => `<details class="tag-topic"${i === 0 ? ' open' : ''}><summary><span class="topic-name">${tags[0]}与${tags[1]}</span><svg class="icon" aria-hidden="true"><use href="#mi-expand"/></svg></summary>
-        <ul class="topic-tags">${tags.map(tag => `<li><a href="#">${tag}</a></li>`).join('')}</ul></details>`).join('')}</div><a class="network-directory" href="#">全部 6 个标签</a></div>`
-        : widget.kind === 'pages' ? pageDirectory
-        : (widget.text ? `<p>${esc(widget.text)}</p>` : '') + (widget.kind === 'subscribe' ? '<a class="button-link tonal" href="#">订阅 RSS</a>' : '');
-      return `<article class="home-widget card-filled"><div class="widget-heading"><${heading}>${esc(widget.title || widgetLabels[widget.kind])}</${heading}></div><div class="widget-body" data-kind="${esc(widget.kind)}">${body}</div></article>`;
+      let body = '';
+      if (widget.kind === 'tags') {
+        body = `<div class="tag-network"><div class="tag-topics">${[
+          ['书评', '阅读', '随笔'], ['旅行', '摄影', '街头'],
+        ].map((tags, i) => `<details class="tag-topic"${i === 0 ? ' open' : ''}><summary><span class="topic-name">${tags[0]}与${tags[1]}</span><svg class="icon" aria-hidden="true"><use href="#mi-expand"/></svg></summary>
+        <ul class="topic-tags">${tags.map(tag => `<li><a href="#">${tag}</a></li>`).join('')}</ul></details>`).join('')}</div><a class="network-directory" href="#">全部 6 个标签</a></div>`;
+      } else if (widget.kind === 'countdown') {
+        const items = countdownEntries(widget.items).map(entry => {
+          const badge = entry.status === 'today'
+            ? '<span class="countdown-today">就是今天</span>'
+            : `<span class="countdown-prefix">${esc(entry.label)}</span><span class="countdown-days">${entry.days}</span><span class="countdown-unit">天</span>`;
+          return `<li class="countdown-item" data-state="${esc(entry.status)}"><div class="countdown-meta"><strong class="countdown-title">${esc(entry.title)}</strong><span class="countdown-date"><time datetime="${esc(entry.date)}">${esc(entry.formatted)}</time><span>${esc(entry.weekday)}</span></span></div><div class="countdown-badge" aria-label="${esc(entry.accessible)}">${badge}</div></li>`;
+        }).join('');
+        body = `<div class="countdown-widget"><ul class="countdown-list" role="list">${items}</ul></div>`;
+      } else if (widget.kind === 'messages') {
+        const intro = widget.text ? `<p class="guestbook-intro">${esc(widget.text)}</p>` : '';
+        const samples = [
+          { name: '远山', time: '2026/12/02', text: '很喜欢这里的排版和阅读节奏，路过留个脚印。' },
+          { name: '林栖', time: '2026/11/28', text: '期待下一篇读书笔记。' },
+        ].map(item => `<li class="guestbook-item"><div class="guestbook-item-head"><span class="guestbook-avatar" aria-hidden="true">${esc(Array.from(item.name)[0])}</span><strong class="guestbook-author">${esc(item.name)}</strong><time class="guestbook-time">${esc(item.time)}</time></div><p class="guestbook-body">${esc(item.text)}</p></li>`).join('');
+        body = `<div class="guestbook">${intro}<div class="guestbook-compose-preview"><span class="button-link tonal"><svg class="icon" aria-hidden="true"><use href="#mi-edit"/></svg>写留言</span></div><ol class="guestbook-list" role="list">${samples}</ol></div>`;
+      } else if (widget.text) {
+        body = `<p class="widget-note">${esc(widget.text)}</p>`;
+      }
+      const icon = widgetIcons[widget.kind] ?? 'article';
+      return `<article class="home-widget card-filled"><div class="widget-heading"><span class="widget-icon"><svg class="icon" aria-hidden="true"><use href="#mi-${esc(icon)}"/></svg></span><${heading}>${esc(widget.title || widgetLabels[widget.kind])}</${heading}></div><div class="widget-body" data-kind="${esc(widget.kind)}">${body}</div></article>`;
     });
     return `<section class="widget-region">${row.title ? `<h2>${esc(row.title)}</h2>` : ''}<div class="widget-grid">${widgets.join('')}</div></section>`;
   }
   return `<!doctype html><html lang="zh-CN" data-appearance="${appearance === 'dark' ? 'dark' : 'light'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: ${esc(imageSources.join(' ').replaceAll("'", '%27'))}; font-src data:; form-action 'none'"><title>主题预览</title><style>${cssForStyle(styles)}</style><style>${themeCss({ ...theme, css: '' })}</style><style>${cssForStyle(theme.css ?? '')}</style></head><body data-navigation="side" data-background="${safeImageUrl(theme.background?.image_url) ? 'image' : ''}" data-post-style="${l.posts === 'list' ? 'list' : 'cards'}">${icons}<div class="site-background" aria-hidden="true"></div><header class="site"><span class="site-title">静线数据库</span><div class="site-dock" data-ready="true" data-expanded="false" data-disclosure="closed"><div class="dock-panel"><div class="dock-surface dock-base-surface" aria-hidden="true"></div><div class="dock-items"><nav aria-label="快捷导航"><a href="#" aria-label="主页" title="主页" aria-current="page"><span class="dock-symbol"><img src="/still-ray.svg" class="dock-favicon" alt="" width="28" height="28"></span></a><a href="#" aria-label="搜索" title="搜索"><span class="dock-symbol"><svg class="icon" aria-hidden="true"><use href="#mi-search"/></svg></span></a></nav><div class="dock-toggle-slot"><div class="dock-disclosure"><div class="dock-surface dock-rail-surface" aria-hidden="true"></div><div class="dock-overflow-items"><nav aria-label="站点导航"><a href="#" aria-label="关于" title="关于"><span class="dock-symbol"><svg class="icon" aria-hidden="true"><use href="#mi-info"/></svg></span></a></nav><div class="dock-tools"><button class="dock-tool text" aria-label="外观"><svg class="icon" aria-hidden="true"><use href="#mi-dark"/></svg></button><button class="dock-tool text" aria-label="返回顶部"><svg class="icon" aria-hidden="true"><use href="#mi-up"/></svg></button></div></div><button class="dock-tool text dock-toggle" aria-label="展开导航"><svg class="icon" aria-hidden="true"><use href="#mi-expand"/></svg></button></div></div></div></div></div></header><main><div id="page-surface" aria-hidden="true"></div><div id="page-content"><ol class="home-stream">${rows.map(row => `<li class="home-row">${previewRow(row)}</li>`).join('')}</ol></div></main><footer class="site"><div class="footer-content">${footerItems}</div></footer></body></html>`;
 }
 
-export const widgetLabels = { note: '留言', pages: '页面', tags: '探索标签', subscribe: '订阅' };
+export const widgetLabels = { tags: '探索标签', countdown: '倒计时日历', messages: '留言', note: '便笺' };
+export const widgetIcons = { tags: 'tag', countdown: 'calendar', messages: 'comment', note: 'edit' };
 export function homeRows(theme) {
-  if (theme.layout.home_rows?.length) return theme.layout.home_rows.map(row => ({ ...row, widgets: row.widgets ?? [] }));
-  return theme.layout.home_blocks.map(kind => ({ kind, title: '', widgets: kind === 'widgets' ? [
-    { kind: 'tags', title: '', text: '' }, { kind: 'subscribe', title: '', text: '' },
-  ] : [] }));
+  if (theme.layout.home_rows?.length) {
+    return theme.layout.home_rows.flatMap(row => {
+      if (row.kind === 'hero' || row.kind === 'posts') return [{ ...row, widgets: [] }];
+      if (row.kind !== 'widgets') return [];
+      const widgets = (row.widgets ?? []).filter(widget => Object.hasOwn(widgetLabels, widget.kind));
+      return widgets.length ? [{ ...row, widgets }] : [];
+    });
+  }
+  return theme.layout.home_blocks.flatMap(kind => {
+    if (kind === 'hero' || kind === 'posts') return [{ kind, title: '', widgets: [] }];
+    if (kind !== 'widgets') return [];
+    return [{
+      kind,
+      title: '',
+      widgets: [
+        { kind: 'tags', title: '', text: '' },
+        { kind: 'countdown', title: '', text: '', items: [] },
+        { kind: 'messages', title: '', text: '' },
+      ],
+    }];
+  });
 }

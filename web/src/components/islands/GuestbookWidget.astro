@@ -1,0 +1,130 @@
+---
+import { commentWebsite } from '../../lib/comment-website';
+import type { components } from '../../lib/schema';
+import Icon from '../ui/Icon.astro';
+
+interface Props {
+  text?: string;
+  page?: components['schemas']['GuestbookPage'];
+  loading?: boolean;
+  failed?: boolean;
+}
+
+const { text = '', page, loading = false, failed = false } = Astro.props;
+const dateFmt = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+const fullFmt = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai', dateStyle: 'medium', timeStyle: 'short',
+});
+const items = (page?.items ?? []).map(item => {
+  const created = new Date(item.created_at);
+  return {
+    ...item,
+    initial: Array.from(item.author_name.trim())[0] ?? '客',
+    website: commentWebsite(item.personal_website_url),
+    shortDate: dateFmt.format(created),
+    fullDate: fullFmt.format(created),
+    roleLabel: item.site_role === 'admin' ? '站长' : item.site_role ? '作者' : undefined,
+  };
+});
+---
+<div class="guestbook">
+  {text && <p class="guestbook-intro">{text}</p>}
+  <details class="guestbook-compose">
+    <summary><Icon name="edit" />写留言</summary>
+    <animated-disclosure class="guestbook-compose-panel">
+      <guestbook-composer>
+        <form class="guestbook-form" data-guestbook-form novalidate>
+          <fieldset class="guestbook-fieldset" disabled aria-label="留言表单">
+            <div class="guestbook-identity" data-gb-guest>
+              <label>昵称<input name="guest_name" type="text" required maxlength="80" autocomplete="nickname" placeholder="怎么称呼你" /></label>
+              <label>邮箱（不公开）<input name="guest_email" type="email" required maxlength="254" autocomplete="email" placeholder="name@example.com" /></label>
+              <button type="button" class="text guestbook-oauth" data-gb-github hidden>通过 GitHub 验证邮箱</button>
+            </div>
+            <div class="guestbook-identity" data-gb-reader hidden>
+              <div class="guestbook-byline">
+                <strong data-gb-reader-name></strong>
+                <span class="email-proof" role="img" aria-label="GitHub 已验证邮箱" title="GitHub 已验证邮箱"><Icon name="check" /></span>
+                <button type="button" class="text" data-gb-reader-logout>退出</button>
+              </div>
+              <label>已验证邮箱<select name="verified_email" disabled required></select></label>
+            </div>
+            <div class="guestbook-byline" data-gb-site hidden>
+              <strong data-gb-site-name></strong>
+              <span class="email-proof site-proof" aria-hidden="true"><Icon name="check" /></span>
+              <small data-gb-site-role></small>
+            </div>
+            <label class="guestbook-span" data-gb-website-wrap>个人网站（选填）<input name="personal_website_url" type="url" maxlength="2048" inputmode="url" placeholder="https://example.com" /></label>
+            <label class="guestbook-span">
+              <span class="guestbook-label-row">
+                <span>留言内容</span>
+                <span class="guestbook-count" data-gb-count aria-hidden="true">0 / 500</span>
+              </span>
+              <textarea name="body" rows="3" required maxlength="500" placeholder="写下想说的话…"></textarea>
+            </label>
+            <div class="honeypot" aria-hidden="true">
+              <label>Website<input name="website" tabindex="-1" autocomplete="off" /></label>
+            </div>
+            <section class="guestbook-verification guestbook-span" data-guest-verification hidden aria-label="人机验证">
+              <p data-verification-help>请完成复选框验证，然后再次发送留言。</p>
+              <div data-checkbox-host></div>
+              <div class="guestbook-verification-actions">
+                <button type="button" class="text" data-checkbox-edit>返回编辑</button>
+                <button type="button" class="text" data-checkbox-reload>重新加载验证</button>
+              </div>
+            </section>
+            <p class="guestbook-error guestbook-span" data-gb-error role="alert" hidden></p>
+            <div class="guestbook-submit-row guestbook-span">
+              <button type="submit" class="filled"><Icon name="send" /><span data-gb-submit-label>发送留言</span></button>
+              <p class="guestbook-status" data-gb-status role="status" aria-live="polite"></p>
+            </div>
+          </fieldset>
+          <noscript><p class="hint">启用 JavaScript 后可发表留言。</p></noscript>
+        </form>
+      </guestbook-composer>
+    </animated-disclosure>
+  </details>
+
+  {loading ? (
+    <>
+      <div class="guestbook-skeleton" aria-hidden="true"><span></span></div>
+      <span class="widget-loading-label" role="status">正在载入留言…</span>
+      <noscript><p class="hint">启用 JavaScript 后可查看留言列表。</p></noscript>
+    </>
+  ) : failed ? (
+    <p role="alert">暂时无法读取留言，点击刷新重试。</p>
+  ) : items.length ? (
+    <>
+      <ol class="guestbook-list" data-guestbook-list role="list">
+        {items.map(item => (
+          <li class="guestbook-item">
+            <div class="guestbook-item-head">
+              <span class="guestbook-avatar" data-role={item.site_role || undefined} aria-hidden="true">{item.initial}</span>
+              <span class="guestbook-author-group">
+                {item.website ? (
+                  <a class="guestbook-author" href={item.website} target="_blank" rel="noopener noreferrer ugc">{item.author_name}</a>
+                ) : (
+                  <strong class="guestbook-author">{item.author_name}</strong>
+                )}
+                {item.roleLabel && (
+                  <span class="email-proof site-proof" role="img" aria-label={item.roleLabel} title={item.roleLabel}><Icon name="check" /></span>
+                )}
+                {!item.roleLabel && item.email_verified && (
+                  <span class="email-proof" role="img" aria-label="GitHub 已验证邮箱" title="GitHub 已验证邮箱"><Icon name="check" /></span>
+                )}
+              </span>
+              <time class="guestbook-time" datetime={item.created_at} title={item.fullDate}>{item.shortDate}</time>
+            </div>
+            <p class="guestbook-body">{item.body}</p>
+          </li>
+        ))}
+      </ol>
+      {page?.next_cursor && (
+        <button type="button" class="tonal guestbook-more" data-guestbook-more data-cursor={page.next_cursor}>查看更多留言</button>
+      )}
+    </>
+  ) : (
+    <p class="guestbook-empty">还没有留言，来写下第一条吧。</p>
+  )}
+</div>

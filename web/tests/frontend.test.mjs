@@ -4,7 +4,8 @@ import fs from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import ts from 'typescript';
-import { defaultTheme, themeCss, previewHtml, backgroundCss } from '../src/lib/theme.mjs';
+import { defaultTheme, homeRows, themeCss, previewHtml, backgroundCss, widgetLabels } from '../src/lib/theme.mjs';
+import { countdownEntries, defaultCountdownItems, parseCountdownDate } from '../src/lib/countdown.mjs';
 import { mediaMarkdown } from '../src/lib/media-markdown.mjs';
 import { timelineEntries } from '../src/lib/post-dates.mjs';
 import './media-upload-batch.test.mjs';
@@ -474,10 +475,50 @@ test('page icon choices resolve to local symbols and the about preview uses its 
 });
 
 test('theme preview uses the chosen block order and escapes all HTML text', () => {
-  const p = structuredClone(defaultTheme); p.layout.home_blocks = ['posts','hero','pages']; p.layout.hero_title = '<img src=x onerror=alert(1)>';
+  const p = structuredClone(defaultTheme); p.layout.home_blocks = ['posts','hero','widgets']; p.layout.hero_title = '<img src=x onerror=alert(1)>';
   const html = previewHtml(p, 'body{}');
   assert.ok(html.indexOf('文章</h2>') < html.indexOf('class="hero"'));
   assert.match(html, /&lt;img/); assert.doesNotMatch(html, /<script|<img src=x/); assert.match(html, /Content-Security-Policy/);
+});
+test('default homepage widgets include tags, countdown and messages without pages or subscribe', () => {
+  assert.deepEqual(Object.keys(widgetLabels), ['tags', 'countdown', 'messages', 'note']);
+  const rows = homeRows(defaultTheme);
+  const widgets = rows.find(row => row.kind === 'widgets')?.widgets ?? [];
+  assert.deepEqual(widgets.map(w => w.kind), ['tags', 'countdown', 'messages']);
+  const legacy = structuredClone(defaultTheme);
+  legacy.layout.home_rows = [
+    { kind: 'posts', title: '', widgets: [] },
+    { kind: 'widgets', title: '', widgets: [{ kind: 'pages', title: '', text: '' }, { kind: 'subscribe', title: '', text: '' }, { kind: 'countdown', title: '', text: '' }] },
+  ];
+  assert.deepEqual(homeRows(legacy)[1].widgets.map(w => w.kind), ['countdown']);
+});
+test('countdown calendar defaults to New Year in Asia/Shanghai and computes event states', () => {
+  const eve = new Date('2026-12-31T15:30:00Z'); // 2026-12-31 23:30 Shanghai
+  assert.deepEqual(defaultCountdownItems(eve), [{ title: '2027 年新年', date: '2027-01-01' }]);
+  const newYear = new Date('2026-12-31T16:30:00Z'); // 2027-01-01 00:30 Shanghai
+  assert.deepEqual(defaultCountdownItems(newYear), [{ title: '2027 年新年', date: '2027-01-01' }]);
+  assert.equal(countdownEntries([], newYear)[0].status, 'today');
+  const entries = countdownEntries([
+    { title: '发布日', date: '2027-01-10' },
+    { title: '周年', date: '2027-01-01' },
+    { title: '回望', date: '2026-12-25' },
+    { title: '无效', date: '2027-02-30' },
+  ], newYear);
+  assert.deepEqual(entries.map(e => [e.title, e.status, e.days]), [
+    ['发布日', 'upcoming', 9],
+    ['周年', 'today', 0],
+    ['回望', 'past', 7],
+  ]);
+  assert.equal(parseCountdownDate('2027-02-30'), null);
+});
+test('friendly links applicant disclosure uses animated-disclosure and Material Design You tokens', async () => {
+  const astro = await fs.readFile(new URL('../src/components/FriendApplication.astro', import.meta.url), 'utf8');
+  const css = await fs.readFile(new URL('../src/styles/standalone-page.css', import.meta.url), 'utf8');
+  assert.match(astro, /<animated-disclosure class="friend-apply-panel">/);
+  assert.match(css, /--md-duration-medium-2/);
+  assert.match(css, /--md-easing-emphasized-decelerate/);
+  assert.match(css, /--md-easing-emphasized/);
+  assert.doesNotMatch(css, /\.18s/);
 });
 test('footer preview renders ordered, escaped links with a site-name fallback', () => {
   const p = structuredClone(defaultTheme);
@@ -541,11 +582,21 @@ test('background tokens reject active URLs, escape CSS strings and bound blur/ov
 });
 test('composed home rows determine heading structure and escape widget text', () => {
   const p = structuredClone(defaultTheme);
-  p.layout.home_rows = [{kind:'widgets',title:'探索',widgets:[{kind:'note',title:'便笺',text:'<script>bad()</script>'}]},{kind:'posts',title:'文章',widgets:[]}];
+  p.layout.home_rows = [
+    { kind: 'widgets', title: '探索', widgets: [
+      { kind: 'note', title: '便笺', text: '<script>bad()</script>' },
+      { kind: 'countdown', title: '日程', text: '', items: [{ title: '<img src=x>', date: '2027-01-01' }] },
+      { kind: 'messages', title: '留言', text: '<b>欢迎</b>' },
+    ] },
+    { kind: 'posts', title: '文章', widgets: [] },
+  ];
   const html = previewHtml(p, 'body{}');
   assert.equal((html.match(/<h1>/g) ?? []).length, 1);
   assert.ok(html.indexOf('探索') < html.indexOf('<h1>文章'));
-  assert.match(html, /&lt;script&gt;/); assert.doesNotMatch(html, /<script>/);
+  assert.match(html, /&lt;script&gt;/);
+  assert.match(html, /&lt;img src=x&gt;/);
+  assert.match(html, /&lt;b&gt;欢迎&lt;\/b&gt;/);
+  assert.doesNotMatch(html, /<script>|<img src=x>/);
   assert.doesNotMatch(html, />首页</);
 });
 test('client API returns typed errors, sends CSRF with credentials and handles 204', async t => {

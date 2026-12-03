@@ -1,7 +1,6 @@
 ---
 import PostCard from '../components/PostCard.astro';
 import { timelineEntries } from '../lib/post-dates.mjs';
-import PageDirectory from '../components/PageDirectory.astro';
 import WidgetRegion from '../components/islands/WidgetRegion.astro';
 import { defaultTheme, homeRows } from '../lib/theme.mjs';
 import BaseLayout from '../layouts/BaseLayout.astro';
@@ -33,15 +32,6 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         {theme.layout.hero_description && <p>{theme.layout.hero_description}</p>}
       </section>
         : row.kind === 'widgets' ? <WidgetRegion row={row} index={index} />
-        : row.kind === 'pages' ? <section class="home-directory" aria-label="独立页面">
-          <h2>页面</h2>
-          <PageDirectory server:defer>
-            <div slot="fallback">
-              <p class="muted directory-loading" role="status">正在读取页面…</p>
-              <noscript><p class="hint">启用 JavaScript 后可查看页面目录。</p></noscript>
-            </div>
-          </PageDirectory>
-        </section>
         : <section id="posts" aria-label="文章列表">
           <PostsHeading>{row.title || '文章'}</PostsHeading>
           {unavailable ? <p role="alert">文章服务暂时不可达，请稍后重试。</p>
@@ -74,7 +64,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   document.addEventListener('pointerdown', event => {
     if (event.pointerType !== 'touch' || !event.isPrimary || !(event.target instanceof Element)) return;
     clearPress();
-    const target = event.target.closest('a.post-card-inner, .tag-topic summary, .topic-tags a, .network-directory');
+    const target = event.target.closest('a.post-card-inner, .tag-topic summary, .topic-tags a, .network-directory, .guestbook-compose > summary');
     if (target) {
       target.setAttribute('data-pressed', '');
       pressed = { target, pointerId: event.pointerId };

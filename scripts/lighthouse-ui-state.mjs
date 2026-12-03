@@ -20,7 +20,9 @@ class UiAccessibility extends Accessibility {
         }
         if (kind === 'friend-application' || kind === 'page-history') {
           const selector = kind === 'friend-application' ? '.friend-apply summary' : '[data-page-history] summary';
-          if (kind === 'friend-application') await customElements.whenDefined('friend-application');
+          if (kind === 'friend-application') {
+            await Promise.all([customElements.whenDefined('friend-application'), customElements.whenDefined('animated-disclosure')]);
+          }
           document.querySelector(selector)?.click();
           return;
         }
@@ -107,8 +109,12 @@ class UiAccessibility extends Accessibility {
           continue;
         }
         if (kind === 'friend-application' || kind === 'page-history') {
+          const details = document.querySelector(kind === 'friend-application' ? '.friend-apply details' : '[data-page-history]');
           const selector = kind === 'friend-application' ? '.friend-apply details[open] input:enabled' : '[data-page-history][open] ol button';
-          if (document.querySelector(selector)?.checkVisibility()) return {kind, phase:'open', visible:true, modal:false};
+          if (details && !details.classList.contains('disclosure-moving')
+            && document.querySelector(selector)?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) {
+            return {kind, phase:'open', visible:true, modal:false};
+          }
           await new Promise(resolve => setTimeout(resolve, 50));
           continue;
         }

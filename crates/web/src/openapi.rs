@@ -1,7 +1,7 @@
 use crate::routes::friend_requests;
 use crate::routes::{
-    activity, captcha, comment_auth, content, media, rendering, search, session, settings, site,
-    site_pages, tag_links, themes, users,
+    activity, captcha, comment_auth, content, guestbook, media, rendering, search, session,
+    settings, site, site_pages, tag_links, themes, users,
 };
 use utoipa::OpenApi;
 
@@ -18,6 +18,10 @@ use utoipa::OpenApi;
         friend_requests::submit,
         friend_requests::queue,
         friend_requests::review,
+        guestbook::list,
+        guestbook::create,
+        guestbook::queue,
+        guestbook::moderate,
         content::get_post,
         content::tag_directory,
         content::list_tags,

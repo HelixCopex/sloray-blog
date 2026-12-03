@@ -1,9 +1,5 @@
 @layer layout {
   .widget-region { container-type: inline-size; }
-  @container (min-width: 30rem) {
-    .widget-grid:has(.tag-network) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
-    .home-widget:has(.tag-network) { grid-column: span 2; }
-  }
   .home-widget:has(.tag-network) .widget-icon { background: var(--primary-container); color: var(--on-primary-container); }
   .tag-network { margin-block-start: 1rem; min-inline-size: 0; }
   .tag-topics { display: grid; align-items: start; gap: .25rem; }

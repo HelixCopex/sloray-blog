@@ -15,7 +15,7 @@ with App() as app:
     package = copy.deepcopy(state['package'])
     package['name'] = '测试主题'
     package['palette'] = 'teal'
-    package['layout'] |= {'width': 1440, 'columns': 3, 'navigation': 'side', 'home_blocks': ['posts', 'hero', 'pages'], 'hero_title': '自定义首页'}
+    package['layout'] |= {'width': 1440, 'columns': 3, 'navigation': 'side', 'home_blocks': ['posts', 'hero', 'widgets'], 'hero_title': '自定义首页'}
     links = [{'label': '关于我们', 'url': '/about'}, {'label': '外部站点', 'url': 'https://example.com/'}]
     package['layout']['footer'] = '页脚文字'
     package['footer_links'] = links
@@ -24,7 +24,10 @@ with App() as app:
     assert app.json('/api/v1/admin/themes', 'POST', payload, cookie=False)[0] == 401
     assert app.json('/api/v1/admin/themes', 'POST', payload, csrf=False)[0] == 403
     invalids = [package | {'schema_version': 2}, package | {'javascript': 'evil()'}, package | {'css': 'x' * 65537}, package | {'palette': 'evil'}]
-    for layout in [{'width': 1601}, {'columns': 0}, {'home_blocks': ['hero']}, {'home_blocks': ['posts', 'posts']}, {'navigation': 'script'}]:
+    for layout in [{'width': 1601}, {'columns': 0}, {'home_blocks': ['hero']}, {'home_blocks': ['posts', 'posts']}, {'home_blocks': ['posts', 'pages']}, {'navigation': 'script'},
+                   {'home_rows': [{'kind': 'posts'}, {'kind': 'widgets', 'widgets': [{'kind': 'pages'}]}]},
+                   {'home_rows': [{'kind': 'posts'}, {'kind': 'widgets', 'widgets': [{'kind': 'subscribe'}]}]},
+                   {'home_rows': [{'kind': 'posts'}, {'kind': 'widgets', 'widgets': [{'kind': 'countdown', 'items': [{'title': '无效日期', 'date': '2027-02-30'}]}]}]}]:
         invalids.append(package | {'layout': package['layout'] | layout})
     for invalid_links in [[{'label': '', 'url': '/about'}], [{'label': 'x', 'url': '//host.test'}],
                           [{'label': 'x', 'url': 'data:text/plain,x'}], [links[0]] * 17]:
@@ -61,7 +64,8 @@ with App() as app:
     assert footer.index('页脚文字') < footer.index('href="/about">关于我们') < footer.index('href="https://example.com/">外部站点')
     assert app.sql("SELECT count(*) FROM themes WHERE package ? 'footer_links'") == '0'
     assert app.sql("SELECT count(*) FROM theme_settings WHERE package ? 'footer_links'") == '0'
-    assert '/_server-islands/PageDirectory' in html
+    assert '/_server-islands/HomeWidget' in html
+    assert 'countdown-widget' in html and 'guestbook' in html
     assert app.sql("SELECT count(*) FROM outbox WHERE topic='cdn.purge'") != '0'
     # 后台使用默认主题，且 server island 请求带 Cookie；游客不能借岛屿 URL 获得主题库。
     status, _, admin_html = app.request('/admin/themes', web=True, cookie=app.cookie)

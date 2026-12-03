@@ -1,10 +1,10 @@
 ---
-import { widgetLabels } from '../../lib/theme.mjs';
+import { widgetIcons, widgetLabels } from '../../lib/theme.mjs';
 import type { components } from '../../lib/schema';
 import Icon from '../ui/Icon.astro';
 interface Props { widget: components['schemas']['HomeWidget']; heading: 'h2' | 'h3' }
 const { widget, heading: Heading } = Astro.props;
-const icon = { note: 'edit', tags: 'tag', pages: 'article', subscribe: 'rss' }[widget.kind] ?? 'article';
+const icon = widgetIcons[widget.kind] ?? 'article';
 ---
 <div class="widget-heading">
   <span class="widget-icon"><Icon name={icon} /></span>

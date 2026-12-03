@@ -5,6 +5,7 @@ pub mod activity_dto;
 pub mod comments;
 pub mod dto;
 pub mod friend_requests;
+pub mod guestbook;
 pub mod moderation;
 mod page_design;
 pub mod page_dto;
@@ -25,6 +26,7 @@ pub mod tag_directory;
 pub mod tag_links;
 pub mod tag_network;
 pub mod theme_dto;
+mod theme_validate;
 pub mod themes;
 pub mod worker;
 

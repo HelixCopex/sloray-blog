@@ -21,6 +21,7 @@ declare namespace App {
     theme?: import('./lib/schema').components['schemas']['ThemePackage'];
     sessionPromise?: Promise<import('./lib/api').Session>;
     tagNetworkPromise?: Promise<import('./lib/schema').components['schemas']['TagNetwork']>;
+    guestbookPromise?: Promise<import('./lib/schema').components['schemas']['GuestbookPage']>;
     apiBase?: string;
     csrfCookie?: string;
   }

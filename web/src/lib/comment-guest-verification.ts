@@ -39,7 +39,7 @@ export class GuestVerification {
     // The pinned checkbox uses the SDK-wide URL for both challenge and verify.
     this.api.configure({ serverUrl });
     this.checkbox = this.api.render(mount, { siteKey, lang: 'zh-CN', theme: dark ? 'dark' : 'light', responseField: false });
-    const help = this.panel.querySelector('#comment-verification-help')!;
+    const help = this.panel.querySelector('[data-verification-help], #comment-verification-help')!;
     // The visible help belongs to the outer tree. ID references resolve only within one tree.
     mount.querySelector('[role="checkbox"]')?.setAttribute('aria-description', help.textContent ?? '');
     this.panel.hidden = false;

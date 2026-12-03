@@ -20,7 +20,7 @@ class WidgetCard extends HTMLElement {
     button.removeAttribute('aria-disabled');
     this.removeAttribute('aria-busy');
 
-    button.addEventListener('click', async () => {
+    const refresh = async (silent = false) => {
       if (this.hasAttribute('aria-busy')) return;
       this.setAttribute('aria-busy', 'true');
       button.setAttribute('aria-disabled', 'true');
@@ -40,15 +40,21 @@ class WidgetCard extends HTMLElement {
         }
         if (body.getAttribute('data-kind') === 'tags') retainOpenTopics(content, body);
         content.replaceChildren(body);
-        notify('已更新', 'success');
+        if (!silent) notify('已更新', 'success');
       } catch (error) {
-        if (!signal.aborted) notify(error instanceof Error ? error.message : '刷新失败，点击重试。', 'error');
+        if (!signal.aborted && !silent) notify(error instanceof Error ? error.message : '刷新失败，点击重试。', 'error');
       } finally {
         if (!signal.aborted) {
           button.removeAttribute('aria-disabled');
           this.removeAttribute('aria-busy');
         }
       }
+    };
+
+    button.addEventListener('click', () => void refresh(false), { signal });
+    this.addEventListener('sloray:widget-refresh', event => {
+      const detail = (event as CustomEvent<{ silent?: boolean }>).detail;
+      void refresh(Boolean(detail?.silent));
     }, { signal });
   }
 
