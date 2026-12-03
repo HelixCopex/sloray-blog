@@ -122,18 +122,29 @@ def upload_v2(app, objects, legacy, legacy_input):
     keep_key = f'media/{keep_id}/v2/display-320.webp'
     orphan_key = f'media/{uuid.uuid4()}/v2/display-320.webp'
     recent_key = f'media/{uuid.uuid4()}/v2/display-320.webp'
+    permit_id = str(uuid.uuid4())
+    permit_media = str(uuid.uuid4())
+    permit_key = f'media/{permit_media}/v2/display-320.webp'
     keep_body = b'keep'
+    permit_body = b'pending'
     keep_hash = hashlib.sha256(keep_body).hexdigest()
+    permit_hash = hashlib.sha256(permit_body).hexdigest()
     rendition = {'name': 'display-320', 'width': 320, 'height': 80, 'size_bytes': len(keep_body), 'sha256': keep_hash}
+    permit_rendition = {'name': 'display-320', 'width': 320, 'height': 80, 'size_bytes': len(permit_body), 'sha256': permit_hash}
     app.sql(f"""INSERT INTO media(id,object_key,mime,size_bytes,sha256,verified,variants_generated_at,renditions)
         VALUES('{keep_id}','{keep_key}','image/webp',{len(keep_body)},decode('{keep_hash}','hex'),true,now(),
         '{json.dumps([rendition])}'::jsonb)""")
+    app.sql(f"""INSERT INTO media_upload_manifests(id,media_id,owner_id,bucket,manifest,expires_at)
+        SELECT '{permit_id}','{permit_media}',id,'test-public',
+        '{json.dumps({"id": permit_id, "width": 320, "height": 80, "profile": "standard", "renditions": [permit_rendition], "photo_info": None})}'::jsonb,
+        now()+interval '10 minutes' FROM users LIMIT 1""")
     objects.objects['public/' + keep_key] = (keep_body, 'image/webp', time.time() - 90000, '')
+    objects.objects['public/' + permit_key] = (permit_body, 'image/webp', time.time() - 90000, '')
     objects.objects['public/' + orphan_key] = (b'orphan', 'image/webp', time.time() - 90000, '')
     objects.objects['public/' + recent_key] = (b'recent', 'image/webp', time.time(), '')
     objects.objects['private/keep-me.png'] = (b'legacy', 'image/png', time.time() - 90000, '')
     legacy_public = len([key for key in objects.objects if key.startswith('public/media/') and '/v1/' in key])
-    protected = legacy_public + 2
+    protected = legacy_public + 3
     assert app.json('/api/v1/admin/media/cleanup', cookie=False)[0] == 401
     assert app.json('/api/v1/admin/media/cleanup', 'POST', {}, csrf=False)[0] == 403
     preview = app.json('/api/v1/admin/media/cleanup')[2]
@@ -141,12 +152,13 @@ def upload_v2(app, objects, legacy, legacy_input):
     cleaned = app.json('/api/v1/admin/media/cleanup', 'POST', {})
     assert cleaned[0] == 200 and cleaned[2] == {'scanned': protected + 1, 'retained': protected, 'removed': 1}, cleaned
     assert 'public/' + orphan_key not in objects.objects
-    assert 'public/' + keep_key in objects.objects and 'public/' + recent_key in objects.objects
+    assert 'public/' + keep_key in objects.objects and 'public/' + permit_key in objects.objects
+    assert 'public/' + recent_key in objects.objects
     assert 'private/keep-me.png' in objects.objects
     assert app.json('/api/v1/admin/media/cleanup')[2]['removed'] == 0
     subprocess.check_call([str(ROOT/'target/debug/sloray'), 'worker', '--once'], env=app.env)
     assert any(orphan_key in url for body in objects.purges for url in body.get('files', []))
-    print('PASS 清理公开桶只删除超期且无记录引用的对象，保留在用成品、宽限期内上传和私有原图')
+    print('PASS 清理公开桶只删除超期且无记录引用的对象，保留在用成品、活动上传许可、宽限期内上传和私有原图')
     config_path.write_text(json.dumps(config))
     app.wait(lambda: app.json('/api/v1/admin/settings')[2]['runtime']['s3_bucket'] == 'test')
     print('PASS 单桶成品直传、到期续签仅补缺档、登记幂等、EXIF 建议、106 张媒体翻页、旧链接、清单 GC 与删除')
