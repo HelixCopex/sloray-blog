@@ -196,8 +196,8 @@ Nginx 覆盖 `X-Real-IP` 与转发协议，转交实际 `Host`（含端口），
 ## 6. 后续发布、回滚与离线安装
 
 ```bash
-sudo CARGO_JOBS=1 /srv/sloray/src/deploy/scripts/deploy-on-vps.sh v0.2.1
-sudo /srv/sloray/src/deploy/scripts/install-release.sh /tmp/sloray-v0.2.1.tar.gz
+sudo CARGO_JOBS=1 /srv/sloray/src/deploy/scripts/deploy-on-vps.sh v0.2.2
+sudo /srv/sloray/src/deploy/scripts/install-release.sh /tmp/sloray-v0.2.2.tar.gz
 ```
 
 `rollout.sh` 通过 transient systemd 服务读取与 API 相同的 EnvironmentFile，

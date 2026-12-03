@@ -2719,3 +2719,29 @@ PASS 1280px 相册为 3 列瀑布流，选中 display-320.webp，灯箱按需载
 的 axe 审计中命中一个正在淡出的 Toast：该元素已有退出动画，按设计不再满足对比度。
 回归脚本改为在审计前移除正在退出的 Toast，并暂停仍在显示的 Toast 计时器，
 避免把过渡帧当成稳定页面；修正后完整浏览器套件复跑通过。
+
+
+## v0.2.2 首页默认小组件优化、倒计时日历、访客留言与友链申请动效（2026-12-03）
+
+本轮移除首页与主题契约中的 `pages` 和 `subscribe` 小组件，新增可配置日程的倒计时日历（`countdown`，留空默认按上海时区倒数下一公历新年）和基于 Postgres 的访客留言组件（`messages`，复用全站评论审核策略、人机验证及 `/admin/messages` 审核队列），优化默认首页组件布局，并用 Material Design You 动效/形状/状态层 token 重做友链页申请区展开收起动效。
+
+本地实际执行：
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test -p sloray-content
+CARGO_HOME="$PWD/.dev-cache/cargo" cargo deny --offline --workspace --all-features --locked --log-level error check advisories bans licenses sources
+python3 scripts/check-crates.py
+python3 scripts/check-docs.py
+python3 scripts/check-api.py --validate
+python3 scripts/check-api.py --base-ref main
+(cd web && pnpm run api:check && pnpm run check && pnpm run test && pnpm run build)
+node web/scripts/home-motion-browser.mjs
+node web/scripts/tag-network-browser.mjs
+SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-migrations.py
+SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-themes.py
+git diff --check
+```
+
+结果：fmt 与 clippy（含 `--locked`）通过；`sloray-content` 17 项单元测试通过；单文件 500 行上限、内部 crate 版本一致与离线 `cargo deny`（advisories / bans / licenses / sources）全部通过；90 个 Markdown 文档链接与锚点通过；OpenAPI 校验与对 `main` 的向后兼容检查通过；`astro check` 0 errors / 0 warnings，`web` 50 项前端单元测试与构建通过；真实数据库迁移（26 条迁移、40 张表、down all → up、fresh）、主题契约（含 `pages`/`subscribe` 拒绝）、首页动效与标签网络（含 320–1440px 无脚本和 axe A/AA 零发现）、访客留言端到端审核流以及友链页申请区 MD3 动效（350ms 展开 / 200ms 收起 / 中断反向 / 减少动效与光暗 axe A/AA 零发现）全部通过。本次未在本地执行全量 Lighthouse 审计，推送至 `dev` 后由远程 CI 继续验证。
