@@ -95,7 +95,7 @@ impl Default for ThemePackage {
     fn default() -> Self {
         Self {
             schema_version: 1,
-            name: "静线 Material".into(),
+            name: "Material".into(),
             description: "默认 Material 3 主题".into(),
             palette: "blue".into(),
             font: "sans".into(),

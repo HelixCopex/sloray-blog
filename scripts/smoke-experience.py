@@ -7,7 +7,7 @@ from smoke_support import App
 
 with App() as app:
     identity = app.json('/api/v1/site', cookie=False)[2]['identity']
-    assert identity['site_name'] == '静线数据库'
+    assert identity['site_name'] == '静缐数据库'
     form = {'site_name': '微光书房', 'favicon_url': '/favicon.svg', 'version': identity['version'], 'csrf_token': app.csrf}
     config_before = (app.root / 'config.json').read_text()
     assert app.request('/admin/settings/site', form=form)[0] in [303, 401, 403]

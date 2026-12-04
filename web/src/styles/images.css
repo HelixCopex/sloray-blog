@@ -29,10 +29,14 @@
   }
   .image-error > .icon { width: 1rem; height: 1rem; flex: none; }
   .post-thumbnail { --image-surface: var(--surface-container); height: clamp(6.5rem, 34cqi, 10rem); aspect-ratio: auto; border-radius: 0; }
+  .post-card-inner:has(.post-card-date) .post-thumbnail > .image-error { padding-block-end: calc(var(--post-padding, 1rem) + var(--pill-height, 1.75rem)); }
   @media (min-width: 48rem) {
     .post-thumbnail { position: absolute; inset: 0 0 0 auto; width: 50cqi; height: auto; }
     /* Keep the notice in the space beyond the text, which can fill 78% of the card. */
     .post-thumbnail > .image-error { inset-inline-start: auto; inline-size: min(100%, 22cqi); }
+    .post-card-inner:has(.post-card-date) .post-thumbnail > .image-error {
+      padding-block: calc(var(--pill-top, 1.5rem) + var(--pill-height, 1.75rem)) .5rem;
+    }
   }
   .post-thumbnail[data-state=error] { background: transparent; }
   .post-thumbnail > img { object-fit: cover; }

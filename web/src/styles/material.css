@@ -34,6 +34,18 @@
   --md-easing-standard: cubic-bezier(.2, 0, 0, 1);
   --md-easing-standard-accelerate: cubic-bezier(.3, 0, 1, 1);
   --md-easing-standard-decelerate: cubic-bezier(0, 0, 0, 1);
+  /* Material 3 Expressive spring tokens: fast spatial (800, 0.6) and default effects (1600, 1.0). */
+  --md-spring-expressive-fast-spatial-duration: 366ms;
+  --md-spring-expressive-fast-spatial: linear(
+    0, .0778, .2561, .4688, .6716, .8394, .9624, 1.041, 1.082, 1.0947, 1.0887,
+    1.0724, 1.0524, 1.0329, 1.0166, 1.0045, .9967, .9925, .9911, .9915, .993,
+    .9948, .9967, .9983, 1
+  );
+  --md-spring-expressive-default-effects-duration: 250ms;
+  --md-spring-expressive-default-effects: linear(
+    0, .0902, .2642, .4422, .594, .7127, .8009, .8641, .9084, .9389, .9596,
+    .9734, .9826, .9887, .9927, .9953, .997, .9981, .9988, .9992, 1
+  );
   --md-duration-short-2: 100ms;
   --md-duration-short-3: 150ms;
   --md-duration-short-4: 200ms;
@@ -42,11 +54,19 @@
   --md-duration-medium-3: 350ms;
   --md-duration-medium-4: 400ms;
   --md-duration-long-2: 500ms;
+  --md-state-hover-opacity: .08;
+  --md-state-focus-opacity: .1;
+  --md-state-pressed-opacity: .12;
   color-scheme: light dark;
   /* Match defaultTheme's blue palette on self-contained pages as well. */
   --primary: #005ac1; --on-primary: #fff; --primary-container: #d8e2ff; --on-primary-container: #001a41;
   --surface: #f9f9ff; --surface-container: #edf0f9; --surface-high: #e7eaf3;
   --surface-low: color-mix(in srgb, var(--surface) 65%, var(--surface-container));
+  --surface-container-lowest: #ffffff;
+  --surface-container-low: var(--surface-low);
+  --surface-container-high: var(--surface-high);
+  --surface-container-highest: color-mix(in srgb, var(--surface-high) 90%, var(--on-surface) 6%);
+  --scrim: rgb(0 0 0 / .42);
   --secondary-container: color-mix(in srgb, var(--primary-container) 55%, var(--surface-high));
   --on-secondary-container: var(--on-surface);
   --on-surface: #191c20; --on-surface-variant: #43474e; --outline: #74777f; --outline-variant: #c3c6d0;
@@ -55,10 +75,13 @@
   --content-width: 1120px; --reading-width: 760px; --post-columns: 2;
   --font-latin: "Plus Jakarta Sans";
   --font: var(--font-latin), var(--ui-sans, system-ui);
+  --font-display-num: "Google Sans Flex", var(--font-latin), var(--ui-sans, system-ui);
   /* The local Han face covers CJK only, leaving Latin on a fixed-width fallback. */
   --font-mono: "JetBrains Mono", "Sloray Han", ui-monospace, monospace;
+  /* Material 3 Expressive 10-step shape corner scale. */
   --shape-none: 0px; --shape-extra-small: 4px; --shape-small: 8px; --shape-medium: 12px;
-  --shape-large: 16px; --shape-large-increased: 20px; --shape-extra-large: 24px; --shape-full: 999px;
+  --shape-large: 16px; --shape-large-increased: 20px; --shape-extra-large: 28px;
+  --shape-extra-large-increased: 32px; --shape-extra-extra-large: 48px; --shape-full: 999px;
   --radius: var(--shape-medium);
   --field-radius: var(--shape-small); --field-min-height: 48px; --field-padding: .7rem .85rem;
   --field-surface: var(--bg); --field-outline: var(--outline);
@@ -69,6 +92,8 @@
   :root:not([data-appearance="light"]) {
     --primary: #adc6ff; --on-primary: #002e69; --primary-container: #004494; --on-primary-container: #d8e2ff;
     --surface: #111318; --surface-container: #1e2025; --surface-high: #282a2f;
+    --surface-container-lowest: color-mix(in srgb, var(--surface) 78%, #000);
+    --surface-container-highest: color-mix(in srgb, var(--surface-high) 88%, var(--on-surface) 8%);
     --on-surface: #e2e2e9; --on-surface-variant: #c3c6d0; --outline: #8d9199; --outline-variant: #43474e;
     --error: #ffb4ab; --on-error: #690005; --success: #93d6ab; --warn: #f0ca85;
   }
@@ -77,6 +102,8 @@
   color-scheme: dark;
   --primary: #adc6ff; --on-primary: #002e69; --primary-container: #004494; --on-primary-container: #d8e2ff;
   --surface: #111318; --surface-container: #1e2025; --surface-high: #282a2f;
+  --surface-container-lowest: color-mix(in srgb, var(--surface) 78%, #000);
+  --surface-container-highest: color-mix(in srgb, var(--surface-high) 88%, var(--on-surface) 8%);
   --on-surface: #e2e2e9; --on-surface-variant: #c3c6d0; --outline: #8d9199; --outline-variant: #43474e;
   --error: #ffb4ab; --on-error: #690005; --success: #93d6ab; --warn: #f0ca85;
 }

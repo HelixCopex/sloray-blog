@@ -17,6 +17,7 @@ declare namespace App {
   interface Locals {
     publicSiteUrl?: string;
     siteIdentity?: import('./lib/schema').components['schemas']['SiteIdentity'];
+    siteAuthor?: import('./lib/schema').components['schemas']['PublicOwner'];
     mobileDock?: import('./lib/schema').components['schemas']['ThemePackage']['mobile_dock'];
     theme?: import('./lib/schema').components['schemas']['ThemePackage'];
     sessionPromise?: Promise<import('./lib/api').Session>;

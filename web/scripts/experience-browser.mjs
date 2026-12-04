@@ -177,7 +177,7 @@ export async function testIdentity(page, context, origin, audit) {
   check(await page.locator('link[rel=icon]').getAttribute('href') === '/favicon.svg', 'favicon not configured');
   check((await (await context.request.get(origin + '/rss.xml')).text()).includes('<title>微光书房</title>'), 'RSS title not configured');
   await page.goto(origin + '/admin/settings');
-  await page.getByLabel('站点名称',{exact:true}).fill('静线数据库');
+  await page.getByLabel('站点名称',{exact:true}).fill('静缐数据库');
   await page.getByLabel('Favicon 图片地址',{exact:true}).fill('');
   await page.getByRole('button',{name:'保存站点标识',exact:true}).click();
   await page.locator('.toast[data-kind=success]').getByText('站点标识已保存，公开页面刷新后生效。',{exact:true}).waitFor();

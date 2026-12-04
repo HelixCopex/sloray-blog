@@ -523,7 +523,7 @@ test('friendly links applicant disclosure uses animated-disclosure and Material 
 test('footer preview renders ordered, escaped links with a site-name fallback', () => {
   const p = structuredClone(defaultTheme);
   const footer = () => previewHtml(p, '').split('<footer class="site">')[1].split('</footer>')[0];
-  assert.match(footer(), /静线数据库/);
+  assert.match(footer(), /静缐数据库/);
   p.footer_links = [
     { label: '关于 & 联系', url: '/about?a=1&b=2' },
     { label: '<站外>', url: 'https://example.com/contact' },
@@ -531,7 +531,7 @@ test('footer preview renders ordered, escaped links with a site-name fallback', 
   ];
   const links = footer();
   assert.match(links, /href="\/about\?a=1&amp;b=2"[^>]*>关于 &amp; 联系<\/a><a href="https:\/\/example.com\/contact"[^>]*>&lt;站外&gt;<\/a>/);
-  assert.doesNotMatch(links, /静线数据库|无效|javascript/);
+  assert.doesNotMatch(links, /静缐数据库|无效|javascript/);
   p.layout.footer = '版权所有';
   assert.ok(footer().indexOf('版权所有') < footer().indexOf('<a '));
 });
@@ -551,15 +551,21 @@ test('default and custom theme fonts retain their cascade in the page and previe
     }
   }
 });
-test('code fonts are bundled and the page layout has no external font service', async () => {
+test('code and numeric display fonts are bundled and the page layout has no external font service', async () => {
   const layout = await fs.readFile(new URL('../src/layouts/BaseLayout.astro', import.meta.url), 'utf8');
   const mono = await fs.readFile(new URL('../src/styles/mono-font.css', import.meta.url), 'utf8');
+  const num = await fs.readFile(new URL('../src/styles/num-font.css', import.meta.url), 'utf8');
   const font = await fs.stat(new URL('../src/assets/jetbrains-mono-latin.woff2', import.meta.url));
+  const numFont = await fs.stat(new URL('../src/assets/google-sans-num.woff2', import.meta.url));
   assert.doesNotMatch(layout, /fonts\.googleapis\.com|fonts\.gstatic\.com/);
-  assert.match(layout, /import '\.\.\/styles\/mono-font\.css';/);
+  assert.match(layout, /import ['"]\.\.\/styles\/mono-font\.css['"];/);
+  assert.match(layout, /import ['"]\.\.\/styles\/num-font\.css['"];/);
   assert.match(mono, /font-family: "JetBrains Mono";/);
   assert.match(mono, /url\("\.\.\/assets\/jetbrains-mono-latin\.woff2"\)/);
+  assert.match(num, /font-family: "Google Sans Flex";/);
+  assert.match(num, /url\("\.\.\/assets\/google-sans-num\.woff2"\)/);
   assert.ok(font.size > 1000);
+  assert.ok(numFont.size > 1000);
 });
 test('CSS cannot terminate style elements and theme dimensions stay bounded', () => {
   const p = structuredClone(defaultTheme); p.css = '</style><script>alert(1)</script>'; p.layout.width = Infinity; p.layout.columns = 100;
@@ -598,6 +604,8 @@ test('composed home rows determine heading structure and escape widget text', ()
   assert.match(html, /&lt;b&gt;欢迎&lt;\/b&gt;/);
   assert.doesNotMatch(html, /<script>|<img src=x>/);
   assert.doesNotMatch(html, />首页</);
+  assert.match(html, /<a class="post-card-inner"[^>]*>.*<time class="post-card-date"[^>]*>10\/09<\/time><\/a>/);
+  assert.match(html, /<li class="timeline-year"><time datetime="2025">2025<\/time><\/li>/);
 });
 test('client API returns typed errors, sends CSRF with credentials and handles 204', async t => {
   const calls = []; const original = globalThis.fetch;

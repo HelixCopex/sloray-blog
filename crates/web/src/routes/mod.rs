@@ -61,6 +61,7 @@ pub fn build(state: AppState) -> Router {
         .merge(media::router())
         .merge(settings::router())
         .route("/api/v1/site", get(site::site))
+        .route("/api/v1/site/avatar", get(site::avatar))
         .route("/api/v1/admin/users", get(users::list).post(users::create))
         .route("/api/v1/admin/account/avatar", get(users::avatar).put(users::save_avatar))
         .route("/api/v1/admin/account/avatar/image", get(users::image))

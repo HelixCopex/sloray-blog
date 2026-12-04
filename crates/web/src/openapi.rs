@@ -87,6 +87,7 @@ use utoipa::OpenApi;
         media::public_media,
         media::delete,
         site::site,
+        site::avatar,
         users::avatar,
         users::save_avatar,
         users::image,

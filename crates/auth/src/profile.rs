@@ -32,6 +32,12 @@ pub struct AccountAvatar {
     pub has_avatar: bool,
 }
 
+#[derive(Debug, Clone, Serialize, FromQueryResult, ToSchema)]
+pub struct PublicOwner {
+    pub display_name: String,
+    pub has_avatar: bool,
+}
+
 impl AvatarChoice {
     /// Normalize the handle and resolve only the explicitly supported provider hosts.
     pub fn provider_url(&mut self) -> Result<Option<String>, String> {
@@ -82,11 +88,39 @@ impl AvatarChoice {
 }
 
 // Auto uses the owner's most recently cached comment avatar. It needs no external request.
+const OWNER_AVATAR_JOIN: &str = " LEFT JOIN LATERAL (
+    SELECT c.avatar_bytes FROM comments c WHERE a.avatar_source='auto'
+      AND c.user_id=a.user_id AND c.site_role IS NOT NULL AND c.status='approved'
+      AND c.avatar_bytes IS NOT NULL ORDER BY c.created_at DESC,c.id DESC LIMIT 1
+    ) cached ON true";
 const PROFILE: &str = " FROM site_account a LEFT JOIN LATERAL (
     SELECT c.avatar_bytes FROM comments c WHERE a.avatar_source='auto'
       AND c.user_id=a.user_id AND c.site_role IS NOT NULL AND c.status='approved'
       AND c.avatar_bytes IS NOT NULL ORDER BY c.created_at DESC,c.id DESC LIMIT 1
     ) cached ON true WHERE a.user_id=$1";
+
+pub async fn public_owner(db: &DatabaseConnection) -> Result<Option<PublicOwner>, DbErr> {
+    let sql = format!(
+        "SELECT u.display_name, COALESCE(a.avatar_webp,cached.avatar_bytes) IS NOT NULL AS has_avatar
+         FROM site_account a JOIN users u ON u.id=a.user_id{OWNER_AVATAR_JOIN} WHERE a.singleton=true"
+    );
+    PublicOwner::find_by_statement(Statement::from_sql_and_values(DbBackend::Postgres, sql, []))
+        .one(db)
+        .await
+}
+
+pub async fn public_image(db: &DatabaseConnection) -> Result<Option<Vec<u8>>, DbErr> {
+    let sql = format!(
+        "SELECT COALESCE(a.avatar_webp,cached.avatar_bytes) AS image
+         FROM site_account a{OWNER_AVATAR_JOIN} WHERE a.singleton=true"
+    );
+    let row = db
+        .query_one_raw(Statement::from_sql_and_values(DbBackend::Postgres, sql, []))
+        .await?;
+    row.map(|r| r.try_get::<Option<Vec<u8>>>("", "image"))
+        .transpose()
+        .map(Option::flatten)
+}
 
 pub async fn read(db: &impl ConnectionTrait, id: Uuid) -> Result<AccountAvatar, DbErr> {
     let sql = format!("SELECT a.avatar_source AS source, a.avatar_identifier AS identifier,

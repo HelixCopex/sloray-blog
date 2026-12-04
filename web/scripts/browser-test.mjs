@@ -287,7 +287,7 @@ try {
   await page.getByText('请复制下方选中的 Markdown。', {exact:true}).waitFor();
   check((await page.locator('[data-markdown-copy]').inputValue()).startsWith('![图片]('), 'manual-copy fallback missing');
   await page.getByRole('button', {name:'关闭',exact:true}).click();
-  console.log('PASS Markdown 实时预览/分栏/清洗、未保存离开提示、移动布局、媒体复用与 Markdown 剪贴板及拒绝权限退路');
+  console.log('PASS Markdown 预览/分栏/清洗、未保存离开提示、移动布局、媒体复用与 Markdown 剪贴板及拒绝权限退路');
   await page.goto(origin + '/posts/browser-created');
   await page.locator('img.cover').waitFor();
   check(await page.locator('img.cover').evaluate(e => e.complete && e.naturalWidth>0), 'cover did not load');

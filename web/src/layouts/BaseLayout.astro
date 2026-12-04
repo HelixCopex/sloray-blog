@@ -1,22 +1,29 @@
 ---
-import { ClientRouter } from 'astro:transitions';
-import icons from '../assets/material-icons.svg?raw';
-import pageLoader from '../assets/page-loader.html?raw';
-import pageLoaderScript from '../lib/page-loader.js?raw';
-import { defaultTheme, themeCss, cssForStyle, safeImageUrl, footerContent } from '../lib/theme.mjs';
-import Nav from '../components/Nav.astro';
-import '../styles/latin-font.css';
-import '../styles/mono-font.css';
-import '../styles/global.css';
-import '../styles/dock.css';
-import '../styles/home.css';
-import '../styles/tag-network.css';
-import '../styles/page-motion.css';
-import '../styles/page-loader.css';
-import '../styles/images.css';
-import '../styles/toasts.css';
-import '../styles/overlay-scrollbar.css';
-import type { DockContext } from '../lib/dock-context';
+import { ClientRouter } from "astro:transitions";
+import icons from "../assets/material-icons.svg?raw";
+import pageLoader from "../assets/page-loader.html?raw";
+import pageLoaderScript from "../lib/page-loader.js?raw";
+import {
+  defaultTheme,
+  themeCss,
+  cssForStyle,
+  safeImageUrl,
+  footerContent,
+} from "../lib/theme.mjs";
+import Nav from "../components/Nav.astro";
+import "../styles/latin-font.css";
+import "../styles/mono-font.css";
+import "../styles/num-font.css";
+import "../styles/global.css";
+import "../styles/dock.css";
+import "../styles/home.css";
+import "../styles/tag-network.css";
+import "../styles/page-motion.css";
+import "../styles/page-loader.css";
+import "../styles/images.css";
+import "../styles/toasts.css";
+import "../styles/overlay-scrollbar.css";
+import type { DockContext } from "../lib/dock-context";
 
 interface Props {
   title: string;
@@ -29,27 +36,66 @@ interface Props {
 
 const { title, description } = Astro.props;
 const bare = Astro.props.bare ?? false;
-const dockContext = Astro.props.dockContext ?? { kind: Astro.url.pathname === '/' ? 'home' : Astro.url.pathname === '/search' ? 'search' : Astro.url.pathname.startsWith('/admin') ? 'admin' : 'other' };
+const dockContext = Astro.props.dockContext ?? {
+  kind:
+    Astro.url.pathname === "/"
+      ? "home"
+      : Astro.url.pathname === "/search"
+        ? "search"
+        : Astro.url.pathname.startsWith("/admin")
+          ? "admin"
+          : "other",
+};
 const theme = Astro.locals.theme ?? defaultTheme;
 const wallpaper = safeImageUrl(theme.background?.image_url);
-const canonical = new URL(Astro.props.canonicalPath ?? Astro.url.pathname, Astro.locals.publicSiteUrl ?? Astro.site ?? Astro.url.origin);
-const siteName = Astro.locals.siteIdentity?.site_name ?? '静线数据库';
-const favicon = Astro.locals.siteIdentity?.favicon_url ?? '/favicon.svg';
+const canonical = new URL(
+  Astro.props.canonicalPath ?? Astro.url.pathname,
+  Astro.locals.publicSiteUrl ?? Astro.site ?? Astro.url.origin,
+);
+const siteName = Astro.locals.siteIdentity?.site_name ?? "静缐数据库";
+const favicon = Astro.locals.siteIdentity?.favicon_url ?? "/favicon.svg";
 const footer = footerContent(theme, siteName);
-const pageTitle = Astro.url.pathname === '/' ? siteName : `${title} - ${siteName}`;
+const pageTitle =
+  Astro.url.pathname === "/" ? siteName : `${title} - ${siteName}`;
 ---
 
 <!doctype html>
-<html lang="zh-CN" id="site-scrollport" data-site-scrollport transition:animate="none">
+<html
+  lang="zh-CN"
+  id="site-scrollport"
+  data-site-scrollport
+  transition:animate="none"
+>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <script is:inline>if ('PointerEvent' in window && 'ResizeObserver' in window && CSS.supports('scrollbar-width', 'none')) document.documentElement.dataset.overlayScrollbars = '';</script>
+    <script is:inline>
+      if (
+        "PointerEvent" in window &&
+        "ResizeObserver" in window &&
+        CSS.supports("scrollbar-width", "none")
+      )
+        document.documentElement.dataset.overlayScrollbars = "";
+    </script>
     <title>{pageTitle}</title>
     <link rel="icon" href={favicon} />
-    <link rel="alternate" type="application/rss+xml" title={siteName} href="/rss.xml" />
-    <script is:inline>try { const appearance = localStorage.getItem('sloray-appearance'); if (appearance === 'light' || appearance === 'dark') document.documentElement.dataset.appearance = appearance; } catch {}</script>
-    <meta name="description" content={description?.trim() || `${pageTitle}。记录、分享与讨论，在文字里连接想法。`} />
+    <link
+      rel="alternate"
+      type="application/rss+xml"
+      title={siteName}
+      href="/rss.xml"
+    />
+    <script is:inline>
+      try {
+        const appearance = localStorage.getItem("sloray-appearance");
+        if (appearance === "light" || appearance === "dark")
+          document.documentElement.dataset.appearance = appearance;
+      } catch {}
+    </script>
+    <meta
+      name="description"
+      content={description?.trim() || `${pageTitle}。刻印无法保存的记忆。`}
+    />
     <link rel="canonical" href={canonical.href} />
 
     <!--
@@ -64,43 +110,89 @@ const pageTitle = Astro.url.pathname === '/' ? siteName : `${title} - ${siteName
       // Register before the router module: window target listeners run in registration order.
       if (!window.__slorayHistoryGuard) {
         window.__slorayHistoryGuard = true;
-        window.addEventListener('popstate', event => {
-          if (!document.dispatchEvent(new CustomEvent('sloray:before-history', { cancelable: true, detail: event }))) event.stopImmediatePropagation();
+        window.addEventListener("popstate", (event) => {
+          if (
+            !document.dispatchEvent(
+              new CustomEvent("sloray:before-history", {
+                cancelable: true,
+                detail: event,
+              }),
+            )
+          )
+            event.stopImmediatePropagation();
         });
       }
     </script>
     <ClientRouter fallback="swap" />
-    <style is:inline set:html={themeCss({ ...theme, css: '' })} />
-    <style is:inline set:html={cssForStyle(theme.css ?? '')} />
+    <style is:inline set:html={themeCss({ ...theme, css: "" })} />
+    <style is:inline set:html={cssForStyle(theme.css ?? "")} />
   </head>
 
-  <body data-navigation={bare ? undefined : 'side'} data-post-style={theme.layout.posts} data-background={!bare && wallpaper ? 'image' : undefined} data-bare={bare ? '' : undefined}>
+  <body
+    data-navigation={bare ? undefined : "side"}
+    data-post-style={theme.layout.posts}
+    data-background={!bare && wallpaper ? "image" : undefined}
+    data-bare={bare ? "" : undefined}
+  >
     <div transition:persist="page-loader" set:html={pageLoader} />
     <script is:inline set:html={pageLoaderScript} />
-    {!bare && <site-wallpaper class="site-background" aria-hidden="true" data-src={wallpaper || undefined}
-      transition:persist={`wallpaper-${encodeURIComponent(wallpaper)}`} transition:animate="none"></site-wallpaper>}
+    {!bare && (
+      <site-wallpaper
+        class="site-background"
+        aria-hidden="true"
+        data-src={wallpaper || undefined}
+        transition:persist={`wallpaper-${encodeURIComponent(wallpaper)}`}
+        transition:animate="none"
+      ></site-wallpaper>
+    )}
     <Fragment set:html={icons} />
-    <a class="skip-link" href="#content">跳到内容</a>
-    {!bare && <header class="site">
-      <span class="site-title">{siteName}</span>
-      <Nav context={dockContext} />
-    </header>}
+    <a class="skip-link" href="#content">
+      跳到内容
+    </a>
+    {!bare && (
+      <header class="site">
+        <span class="site-title">{siteName}</span>
+        <Nav context={dockContext} />
+      </header>
+    )}
 
     <slot name="chrome" />
+    <slot name="masthead" />
 
     <main id="content" tabindex="-1">
-      <div id="page-surface" aria-hidden="true" transition:persist="page-surface" transition:animate="none"></div>
-      <div id="page-content"><slot /></div>
+      <div
+        id="page-surface"
+        aria-hidden="true"
+        transition:persist="page-surface"
+        transition:animate="none"
+      ></div>
+      <div id="page-content">
+        <slot />
+      </div>
     </main>
 
     {!bare && <slot name="dialogs" />}
-    {!bare && <toast-stack class="toast-stack" popover="manual" aria-label="操作通知" transition:persist="site-toasts" transition:animate="none"></toast-stack>}
-    {!bare && dockContext.kind !== 'admin' && <footer class="site"><div class="footer-content">
-      {footer.text && <span>{footer.text}</span>}
-      {footer.links.map(link => <a href={link.href}>{link.label}</a>)}
-    </div></footer>}
+    {!bare && (
+      <toast-stack
+        class="toast-stack"
+        popover="manual"
+        aria-label="操作通知"
+        transition:persist="site-toasts"
+        transition:animate="none"
+      ></toast-stack>
+    )}
+    {!bare && dockContext.kind !== "admin" && (
+      <footer class="site">
+        <div class="footer-content">
+          {footer.text && <span>{footer.text}</span>}
+          {footer.links.map((link) => (
+            <a href={link.href}>{link.label}</a>
+          ))}
+        </div>
+      </footer>
+    )}
   </body>
 </html>
 <script>
-  import '../lib/interactions';
+  import "../lib/interactions";
 </script>

@@ -13,7 +13,7 @@ pub struct SiteIdentity {
 impl Default for SiteIdentity {
     fn default() -> Self {
         Self {
-            site_name: "静线数据库".into(),
+            site_name: "静缐数据库".into(),
             favicon_url: None,
             version: 1,
         }

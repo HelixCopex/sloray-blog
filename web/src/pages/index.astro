@@ -1,81 +1,144 @@
 ---
-import PostCard from '../components/PostCard.astro';
-import { timelineEntries } from '../lib/post-dates.mjs';
-import WidgetRegion from '../components/islands/WidgetRegion.astro';
-import { defaultTheme, homeRows } from '../lib/theme.mjs';
-import BaseLayout from '../layouts/BaseLayout.astro';
-import { serverGet, type PostPage } from '../lib/api';
+import PostCard from "../components/PostCard.astro";
+import HomeMasthead from "../components/HomeMasthead.astro";
+import { timelineEntries } from "../lib/post-dates.mjs";
+import WidgetRegion from "../components/islands/WidgetRegion.astro";
+import { defaultTheme, homeRows, safeImageUrl } from "../lib/theme.mjs";
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { serverGet, type PostPage } from "../lib/api";
 
 const theme = Astro.locals.theme ?? defaultTheme;
 const rows = homeRows(theme);
-const hasHero = rows.some(row => row.kind === 'hero');
-const PostsHeading = hasHero ? 'h2' : 'h1';
-const cursor = Astro.url.searchParams.get('cursor');
+const hasHero = rows.some((row) => row.kind === "hero");
+const PostsHeading = hasHero ? "h2" : "h1";
+const siteName = Astro.locals.siteIdentity?.site_name ?? "静缐数据库";
+const author = Astro.locals.siteAuthor;
+const authorName = author?.display_name?.trim() || siteName;
+const slogan = theme.layout.hero_description.trim() || "刻印无法保存的记忆。";
+const hasWallpaper = Boolean(safeImageUrl(theme.background?.image_url));
+const cursor = Astro.url.searchParams.get("cursor");
 let page: PostPage = { items: [], next_cursor: null };
 let unavailable = false;
-try { page = await serverGet<PostPage>(`/posts?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`); }
-catch { unavailable = true; }
-const entries = timelineEntries(page.items, cursor && Astro.url.searchParams.get('previous_year'));
+try {
+  page = await serverGet<PostPage>(
+    `/posts?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+  );
+} catch {
+  unavailable = true;
+}
+const entries = timelineEntries(
+  page.items,
+  cursor && Astro.url.searchParams.get("previous_year"),
+);
 const nextPage = new URLSearchParams();
 if (page.next_cursor) {
-  nextPage.set('cursor', page.next_cursor);
+  nextPage.set("cursor", page.next_cursor);
   const year = entries.at(-1)?.date?.year;
-  if (year) nextPage.set('previous_year', year);
+  if (year) nextPage.set("previous_year", year);
 }
-Astro.response.headers.set('Cache-Control', 'no-store');
+Astro.response.headers.set("Cache-Control", "no-store");
 ---
-<BaseLayout title="静线数据库">
+
+<BaseLayout title="静缐数据库">
+  <HomeMasthead
+    slot="masthead"
+    authorName={authorName}
+    slogan={slogan}
+    hasAvatar={Boolean(author?.has_avatar)}
+    hasWallpaper={hasWallpaper}
+  />
   <ol class="home-stream" role="list">
-    {rows.map((row, index) => <li class="home-row">
-      {row.kind === 'hero' ? <section class="hero">
-        <h1>{row.title || theme.layout.hero_title || Astro.locals.siteIdentity?.site_name || '静线数据库'}</h1>
-        {theme.layout.hero_description && <p>{theme.layout.hero_description}</p>}
-      </section>
-        : row.kind === 'widgets' ? <WidgetRegion row={row} index={index} />
-        : <section id="posts" aria-label="文章列表">
-          <PostsHeading>{row.title || '文章'}</PostsHeading>
-          {unavailable ? <p role="alert">文章服务暂时不可达，请稍后重试。</p>
-            : page.items.length === 0 ? <p class="muted">还没有已发布的文章。</p>
-            : <cover-timeline>
-              <ol class="post-list post-timeline" role="list">
-                {entries.map(({ post, date, startsYear }) => <>
-                  {startsYear && date && <li class="timeline-year"><time datetime={date.year}>{date.year}</time></li>}
-                  <li>
-                    {date && <time datetime={post.published_at} title={date.full} aria-label={date.full}>{date.monthDay}</time>}
-                    <PostCard post={post} heading={hasHero ? 'h3' : 'h2'} showDate={false} wholeCard />
-                  </li>
-                </>)}
-              </ol>
-            </cover-timeline>}
-          {page.next_cursor && <a class="button-link tonal" href={`/?${nextPage}#posts`}>下一页</a>}
-        </section>}
-    </li>)}
+    {rows.map((row, index) => (
+      <li class="home-row">
+        {row.kind === "hero" ? (
+          <section class="hero">
+            <h1>
+              {row.title ||
+                theme.layout.hero_title ||
+                Astro.locals.siteIdentity?.site_name ||
+                "静缐数据库"}
+            </h1>
+            {theme.layout.hero_description && (
+              <p>{theme.layout.hero_description}</p>
+            )}
+          </section>
+        ) : row.kind === "widgets" ? (
+          <WidgetRegion row={row} index={index} />
+        ) : (
+          <section id="posts" aria-label="文章列表">
+            <PostsHeading>{row.title || "文章"}</PostsHeading>
+            {unavailable ? (
+              <p role="alert">文章服务暂时不可达，请稍后重试。</p>
+            ) : page.items.length === 0 ? (
+              <p class="muted">还没有已发布的文章。</p>
+            ) : (
+              <cover-timeline>
+                <ol class="post-list post-timeline" role="list">
+                  {entries.map(({ post, date, startsYear }) => (
+                    <>
+                      {startsYear && date && (
+                        <li class="timeline-year">
+                          <time datetime={date.year}>{date.year}</time>
+                        </li>
+                      )}
+                      <li>
+                        <PostCard
+                          post={post}
+                          heading={hasHero ? "h3" : "h2"}
+                          showDate={false}
+                          wholeCard
+                          timelineDate={date}
+                        />
+                      </li>
+                    </>
+                  ))}
+                </ol>
+              </cover-timeline>
+            )}
+            {page.next_cursor && (
+              <a class="button-link tonal" href={`/?${nextPage}#posts`}>
+                下一页
+              </a>
+            )}
+          </section>
+        )}
+      </li>
+    ))}
   </ol>
 </BaseLayout>
 <script>
-  import '../lib/timeline-covers';
+  import "../lib/home-masthead";
+  import "../lib/timeline-covers";
 
   // Touch links can receive :active only on release. Keep native panning and navigation.
   let pressed: { target: Element; pointerId: number } | undefined;
   function clearPress() {
-    pressed?.target.removeAttribute('data-pressed');
+    pressed?.target.removeAttribute("data-pressed");
     pressed = undefined;
   }
-  document.addEventListener('pointerdown', event => {
-    if (event.pointerType !== 'touch' || !event.isPrimary || !(event.target instanceof Element)) return;
+  document.addEventListener("pointerdown", (event) => {
+    if (
+      event.pointerType !== "touch" ||
+      !event.isPrimary ||
+      !(event.target instanceof Element)
+    )
+      return;
     clearPress();
-    const target = event.target.closest('a.post-card-inner, .tag-topic summary, .topic-tags a, .network-directory, .guestbook-compose > summary');
+    const target = event.target.closest(
+      "a.post-card-inner, .tag-topic summary, .topic-tags a, .network-directory, .guestbook-compose > summary",
+    );
     if (target) {
-      target.setAttribute('data-pressed', '');
+      target.setAttribute("data-pressed", "");
       pressed = { target, pointerId: event.pointerId };
     }
   });
   function endPress(event: PointerEvent) {
     if (pressed?.pointerId === event.pointerId) clearPress();
   }
-  document.addEventListener('pointerup', endPress);
-  document.addEventListener('pointercancel', endPress);
-  document.addEventListener('lostpointercapture', endPress);
-  document.addEventListener('astro:before-swap', clearPress);
-  window.addEventListener('pagehide', clearPress);
+  document.addEventListener("pointerup", endPress);
+  document.addEventListener("pointercancel", endPress);
+  document.addEventListener("lostpointercapture", endPress);
+  document.addEventListener("astro:before-swap", clearPress);
+  window.addEventListener("blur", clearPress);
+  window.addEventListener("pagehide", clearPress);
 </script>

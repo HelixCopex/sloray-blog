@@ -3,8 +3,9 @@ import type { PostSummary } from '../lib/api';
 import LoadingImage from './ui/LoadingImage.astro';
 import PostDate from './ui/PostDate.astro';
 
-interface Props { post: PostSummary; heading?: 'h2' | 'h3'; showDate?: boolean; wholeCard?: boolean }
-const { post, heading: Heading = 'h2', showDate = true, wholeCard = false } = Astro.props;
+interface TimelineDate { year: string; monthDay: string; full: string }
+interface Props { post: PostSummary; heading?: 'h2' | 'h3'; showDate?: boolean; wholeCard?: boolean; timelineDate?: TimelineDate | null }
+const { post, heading: Heading = 'h2', showDate = true, wholeCard = false, timelineDate = null } = Astro.props;
 const summary = post.summary.trim();
 const href = `/posts/${encodeURIComponent(post.slug)}`;
 const Inner = wholeCard ? 'a' : 'div';
@@ -21,5 +22,6 @@ const titleId = wholeCard ? `post-title-${post.id}` : undefined;
       <LoadingImage frameClass="post-thumbnail" src={post.cover_thumbnail_url} srcset={post.cover_srcset}
         sizes="auto, (width < 48rem) 100vw, min(50vw, 50rem)" alt="" loading="lazy" />
     </div>}
+    {timelineDate && post.published_at && <time class="post-card-date" datetime={post.published_at} title={timelineDate.full} aria-label={timelineDate.full}>{timelineDate.monthDay}</time>}
   </Inner>
 </article>

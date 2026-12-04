@@ -60,9 +60,29 @@ async function checkCards(page, mobile) {
     assert.equal(await card.getByRole('link').count(), 1);
     assert.ok(await card.evaluate(el => {
       const link = el.querySelector('a');
-      const { right, top, height } = el.getBoundingClientRect();
-      return document.elementFromPoint(right - 8, top + height / 2)?.closest('a') === link;
-    }), 'cover or padding missed the link');
+      const box = el.getBoundingClientRect();
+      const text = el.querySelector('.post-card-text').getBoundingClientRect();
+      const pill = el.querySelector('.post-card-date').getBoundingClientRect();
+      const cover = el.querySelector('.post-card-cover')?.getBoundingClientRect();
+      const li = el.closest('li');
+      const liRect = li.getBoundingClientRect();
+      const rail = getComputedStyle(li, '::before');
+      const hasRail = rail.content !== 'none' && rail.content !== '';
+      const railEnd = parseFloat(rail.insetInlineEnd || rail.right);
+      const railWidth = parseFloat(rail.borderInlineEndWidth || rail.borderRightWidth) || 0;
+      const railX = liRect.right - railEnd - railWidth / 2;
+      const pillCenterX = (pill.left + pill.right) / 2;
+      const textOverlapsPill = Math.min(text.right, pill.right) - Math.max(text.left, pill.left) > 0.5
+        && Math.min(text.bottom, pill.bottom) - Math.max(text.top, pill.top) > 0.5;
+      const pillOverCover = !cover || (Math.min(cover.right, pill.right) - Math.max(cover.left, pill.left) > 1
+        && Math.min(cover.bottom, pill.bottom) - Math.max(cover.top, pill.top) > 1);
+      return document.elementFromPoint(box.right - 8, box.top + box.height / 2)?.closest('a') === link
+        && document.elementFromPoint(pillCenterX, (pill.top + pill.bottom) / 2)?.closest('a') === link
+        && pill.left >= box.left - 0.5 && pill.right <= box.right + 0.5
+        && pill.top >= box.top - 0.5 && pill.bottom <= box.bottom + 0.5
+        && !textOverlapsPill && pillOverCover
+        && (!hasRail || Math.abs(railX - pillCenterX) <= 2.5);
+    }), 'card link, behind-card timeline alignment, or floating date capsule geometry failed');
   }
   await first.focus();
   await page.keyboard.press('Tab');
@@ -73,30 +93,37 @@ async function checkCards(page, mobile) {
   const feedback = () => first.evaluate(el => ({
     paint: getComputedStyle(el).getPropertyValue('--card-feedback').trim(),
     date: getComputedStyle(el.closest('li').querySelector('time')).color,
-    halo: getComputedStyle(el.closest('li'), '::after').getPropertyValue('--timeline-halo').trim(),
+    rail: getComputedStyle(el.closest('li')).getPropertyValue('--timeline-rail').trim(),
   }));
   const idle = await feedback();
   assert.equal(idle.paint, '');
+  assert.equal(idle.rail, '');
+  const firstPill = first.locator('.post-card-date');
   await first.scrollIntoViewIfNeeded();
   if (mobile) {
     const touch = await page.context().newCDPSession(page);
-    const box = await first.boundingBox();
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + 30, y: box.y + 30 }] });
-    const pressed = await feedback();
-    assert.notEqual(pressed.date, idle.date);
-    assert.equal(pressed.halo, '4px');
-    assert.ok(pressed.paint);
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
-    assert.deepEqual(await feedback(), idle);
+    for (const target of [first, firstPill]) {
+      const box = await target.boundingBox();
+      await touch.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [{ x: box.x + Math.min(30, box.width / 2), y: box.y + Math.min(30, box.height / 2) }],
+      });
+      const pressed = await feedback();
+      assert.notEqual(pressed.date, idle.date);
+      assert.ok(pressed.rail);
+      assert.ok(pressed.paint);
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+      assert.deepEqual(await feedback(), idle);
+    }
     await touch.detach();
   } else {
-    await first.hover();
+    await firstPill.hover();
     const hover = await feedback();
     assert.notEqual(hover.date, idle.date);
-    assert.equal(hover.halo, '4px');
+    assert.ok(hover.rail);
     assert.ok(hover.paint);
     const [tab] = await Promise.all([
-      page.context().waitForEvent('page'), first.click({ modifiers: ['ControlOrMeta'] }),
+      page.context().waitForEvent('page'), firstPill.click({ modifiers: ['ControlOrMeta'] }),
     ]);
     await tab.getByRole('heading', { name: '带封面文章', exact: true }).waitFor();
     await tab.close();
@@ -189,6 +216,11 @@ async function checkHome(browser, fixture, options) {
     await page.reload({ waitUntil: 'domcontentloaded' });
     const warm = await verifyFade(page);
     assert.equal(fixture.imageBodies.get(sky), transfers, 'reload downloaded the cached wallpaper again');
+    assert.equal(await page.locator('.home-masthead-wallpaper-media').evaluate(el => Number(getComputedStyle(el).opacity)), 1);
+    await page.evaluate(() => window.scrollTo({ top: 300, behavior: 'instant' }));
+    await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.home-masthead-wallpaper-media')).opacity) <= 0.1);
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.home-masthead-wallpaper-media')).opacity) >= 0.99);
     await checkCards(page, options.hasTouch);
     await checkRefresh(page, fixture);
 

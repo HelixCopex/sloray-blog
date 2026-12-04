@@ -14,6 +14,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     if (site) {
       context.locals.publicSiteUrl = site.public_site_url ?? undefined;
       context.locals.siteIdentity = site.identity;
+      context.locals.siteAuthor = site.author ?? undefined;
     }
     if (theme) {
       context.locals.mobileDock = theme.package.mobile_dock;

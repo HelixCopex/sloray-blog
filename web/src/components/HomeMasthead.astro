@@ -1,0 +1,27 @@
+---
+interface Props {
+  authorName: string;
+  slogan: string;
+  hasAvatar: boolean;
+  hasWallpaper: boolean;
+}
+const { authorName, slogan, hasAvatar, hasWallpaper } = Astro.props;
+const monogram = Array.from(authorName.trim())[0] ?? '静';
+---
+<home-masthead class="home-masthead" role="region" aria-label="作者简介" data-has-wallpaper={hasWallpaper ? '' : undefined}>
+  {hasWallpaper && <div class="home-masthead-wallpaper" aria-hidden="true">
+    <div class="home-masthead-wallpaper-media"></div>
+  </div>}
+  <div class="home-masthead-inner">
+    <div class="home-masthead-profile">
+      <span class="home-masthead-avatar" aria-hidden="true">
+        <span class="home-masthead-monogram">{monogram}</span>
+        {hasAvatar && <img src="/api/v1/site/avatar" alt="" width="76" height="76" decoding="async" />}
+      </span>
+      <div class="home-masthead-copy">
+        <p class="home-masthead-name">{authorName}</p>
+        {slogan && <p class="home-masthead-slogan">{slogan}</p>}
+      </div>
+    </div>
+  </div>
+</home-masthead>
