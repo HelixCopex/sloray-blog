@@ -12,6 +12,18 @@ VERBS = {"get", "post", "put", "patch", "delete", "head", "options"}
 
 def compatible(old, new):
     errors = []
+    def canonical(value):
+        if isinstance(value, dict):
+            return {
+                key: sorted((canonical(item) for item in sub), key=lambda item: json.dumps(item, sort_keys=True))
+                if key in ("oneOf", "anyOf", "allOf") and isinstance(sub, list)
+                else canonical(sub)
+                for key, sub in value.items()
+            }
+        if isinstance(value, list):
+            return [canonical(item) for item in value]
+        return value
+
     def resolve(schema, document):
         if not isinstance(schema, dict) or "$ref" not in schema:
             return schema
@@ -75,12 +87,25 @@ def compatible(old, new):
                 errors.append(f"{location}: items 丢失")
             else:
                 schema(before["items"], after["items"], direction, location + "[]")
-        for key in ("oneOf", "anyOf", "allOf", "not", "additionalProperties", "pattern", "format", "minimum", "maximum", "minLength", "maxLength"):
+        for key in ("oneOf", "anyOf", "allOf"):
+            if (key in before) != (key in after):
+                errors.append(f"{location}: {key} 约束变化，需人工确认新契约版本")
+            elif key in before:
+                left_items = before[key]
+                right_items = after[key]
+                if isinstance(left_items, list) and isinstance(right_items, list):
+                    left_sorted = sorted(left_items, key=lambda item: json.dumps(canonical(item), sort_keys=True))
+                    right_sorted = sorted(right_items, key=lambda item: json.dumps(canonical(item), sort_keys=True))
+                    if [canonical(item) for item in left_sorted] != [canonical(item) for item in right_sorted]:
+                        errors.append(f"{location}: {key} 约束变化，需人工确认新契约版本")
+                    else:
+                        for i, (left, right) in enumerate(zip(left_sorted, right_sorted)):
+                            schema(left, right, direction, f"{location}.{key}[{i}]")
+                elif left_items != right_items:
+                    errors.append(f"{location}: {key} 约束变化，需人工确认新契约版本")
+        for key in ("not", "additionalProperties", "pattern", "format", "minimum", "maximum", "minLength", "maxLength"):
             if before.get(key) != after.get(key):
                 errors.append(f"{location}: {key} 约束变化，需人工确认新契约版本")
-            elif key in ("oneOf", "anyOf", "allOf"):
-                for i, (left, right) in enumerate(zip(before.get(key, []), after.get(key, []))):
-                    schema(left, right, direction, f"{location}.{key}[{i}]")
 
     def content(before, after, direction, location):
         for mime, value in before.items():

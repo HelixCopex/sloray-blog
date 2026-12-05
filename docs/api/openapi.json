@@ -18,7 +18,6 @@
         "operationId": "account_avatar",
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -172,7 +171,6 @@
         },
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -307,7 +305,6 @@
         "operationId": "account_avatar_image",
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "image/webp": {}
             }
@@ -458,9 +455,7 @@
           "required": true
         },
         "responses": {
-          "204": {
-            "description": ""
-          },
+          "204": {},
           "400": {
             "description": "统一错误信封",
             "content": {
@@ -615,7 +610,6 @@
         ],
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -750,7 +744,6 @@
         "operationId": "comment_policy_read",
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -904,7 +897,6 @@
         },
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -1069,7 +1061,6 @@
         },
         "responses": {
           "204": {
-            "description": "",
             "headers": {
               "X-Sloray-Render-State": {
                 "schema": {
@@ -1228,7 +1219,6 @@
         ],
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -1521,7 +1511,6 @@
         "operationId": "media_list",
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -1678,7 +1667,6 @@
         },
         "responses": {
           "201": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -1813,7 +1801,6 @@
         "operationId": "media_cleanup_preview",
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -1957,7 +1944,6 @@
         ],
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -2103,7 +2089,6 @@
         ],
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -2259,7 +2244,6 @@
         },
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -2415,7 +2399,6 @@
         },
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -2570,7 +2553,6 @@
         ],
         "responses": {
           "201": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -2722,9 +2704,7 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": ""
-          },
+          "204": {},
           "400": {
             "description": "统一错误信封",
             "content": {
@@ -2862,7 +2842,6 @@
         ],
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -3014,9 +2993,7 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": ""
-          },
+          "204": {},
           "400": {
             "description": "统一错误信封",
             "content": {
@@ -3171,7 +3148,6 @@
         ],
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -3335,9 +3311,7 @@
           "required": true
         },
         "responses": {
-          "204": {
-            "description": ""
-          },
+          "204": {},
           "400": {
             "description": "统一错误信封",
             "content": {
@@ -3484,7 +3458,6 @@
         ],
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -3638,7 +3611,6 @@
         },
         "responses": {
           "201": {
-            "description": "",
             "headers": {
               "X-Sloray-Render-State": {
                 "schema": {
@@ -3806,7 +3778,6 @@
         },
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -3952,7 +3923,6 @@
         ],
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -4115,7 +4085,6 @@
         },
         "responses": {
           "200": {
-            "description": "",
             "headers": {
               "X-Sloray-Render-State": {
                 "schema": {
@@ -4289,9 +4258,7 @@
           "required": true
         },
         "responses": {
-          "204": {
-            "description": ""
-          },
+          "204": {},
           "400": {
             "description": "统一错误信封",
             "content": {
@@ -4429,7 +4396,6 @@
         ],
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -4584,7 +4550,6 @@
         ],
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -4738,7 +4703,6 @@
         },
         "responses": {
           "201": {
-            "description": "",
             "headers": {
               "X-Sloray-Render-State": {
                 "schema": {
@@ -4896,7 +4860,6 @@
         ],
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -5059,7 +5022,6 @@
         },
         "responses": {
           "200": {
-            "description": "",
             "headers": {
               "X-Sloray-Render-State": {
                 "schema": {
@@ -5233,9 +5195,7 @@
           "required": true
         },
         "responses": {
-          "204": {
-            "description": ""
-          },
+          "204": {},
           "400": {
             "description": "统一错误信封",
             "content": {
@@ -5391,7 +5351,6 @@
         ],
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -5526,7 +5485,6 @@
         "operationId": "settings_read",
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -5680,7 +5638,6 @@
         },
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -5836,7 +5793,6 @@
         },
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -5990,7 +5946,6 @@
         ],
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -6155,7 +6110,6 @@
         },
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -6290,7 +6244,6 @@
         "operationId": "themes_list",
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -6447,7 +6400,6 @@
         },
         "responses": {
           "201": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -6603,7 +6555,6 @@
         },
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -6768,7 +6719,6 @@
         },
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -6930,9 +6880,7 @@
           "required": true
         },
         "responses": {
-          "204": {
-            "description": ""
-          },
+          "204": {},
           "400": {
             "description": "统一错误信封",
             "content": {
@@ -7060,7 +7008,6 @@
         "operationId": "users_list",
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -7354,7 +7301,6 @@
         "operationId": "session_session",
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -7493,9 +7439,7 @@
           }
         ],
         "responses": {
-          "303": {
-            "description": ""
-          },
+          "303": {},
           "400": {
             "description": "统一错误信封",
             "content": {
@@ -7634,9 +7578,7 @@
           }
         ],
         "responses": {
-          "303": {
-            "description": ""
-          },
+          "303": {},
           "400": {
             "description": "统一错误信封",
             "content": {
@@ -7768,9 +7710,7 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": ""
-          },
+          "204": {},
           "400": {
             "description": "统一错误信封",
             "content": {
@@ -7893,7 +7833,6 @@
         "operationId": "session_info",
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -8039,7 +7978,6 @@
         ],
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -8179,7 +8117,6 @@
         },
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -8319,7 +8256,6 @@
         },
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -8460,7 +8396,6 @@
         ],
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "image/webp": {}
             }
@@ -8597,7 +8532,6 @@
         ],
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -8741,7 +8675,6 @@
         ],
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -8891,7 +8824,6 @@
         ],
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -9040,7 +8972,6 @@
         },
         "responses": {
           "201": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -9049,9 +8980,7 @@
               }
             }
           },
-          "202": {
-            "description": ""
-          },
+          "202": {},
           "400": {
             "description": "统一错误信封",
             "content": {
@@ -9193,7 +9122,6 @@
         ],
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -9345,7 +9273,6 @@
         ],
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -9655,7 +9582,6 @@
         ],
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -9804,9 +9730,7 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": ""
-          },
+          "204": {},
           "400": {
             "description": "统一错误信封",
             "content": {
@@ -9950,9 +9874,7 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": ""
-          },
+          "204": {},
           "400": {
             "description": "统一错误信封",
             "content": {
@@ -10090,7 +10012,6 @@
         ],
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -10239,9 +10160,7 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": ""
-          },
+          "204": {},
           "400": {
             "description": "统一错误信封",
             "content": {
@@ -10385,7 +10304,6 @@
         ],
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -10394,9 +10312,7 @@
               }
             }
           },
-          "304": {
-            "description": ""
-          },
+          "304": {},
           "400": {
             "description": "统一错误信封",
             "content": {
@@ -10576,7 +10492,6 @@
         ],
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -10734,7 +10649,6 @@
         },
         "responses": {
           "201": {
-            "description": "",
             "headers": {
               "X-Sloray-Render-State": {
                 "schema": {
@@ -10756,7 +10670,6 @@
             }
           },
           "202": {
-            "description": "",
             "headers": {
               "X-Sloray-Render-State": {
                 "schema": {
@@ -10901,7 +10814,6 @@
         },
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -11059,7 +10971,6 @@
         ],
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -11189,7 +11100,6 @@
         "operationId": "site_site",
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -11319,7 +11229,6 @@
         "operationId": "site_avatar",
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "image/webp": {}
             }
@@ -11466,7 +11375,6 @@
         ],
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -11596,7 +11504,6 @@
         "operationId": "content_list_tags",
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -11739,7 +11646,6 @@
         ],
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -11869,7 +11775,6 @@
         "operationId": "content_tag_network",
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -11999,7 +11904,6 @@
         "operationId": "themes_public",
         "responses": {
           "200": {
-            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -12501,10 +12405,10 @@
           "site_account": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/SessionUser"
               },
               {
-                "$ref": "#/components/schemas/SessionUser"
+                "type": "null"
               }
             ]
           }
@@ -12905,10 +12809,10 @@
               "photo_info": {
                 "oneOf": [
                   {
-                    "type": "null"
+                    "$ref": "#/components/schemas/PhotoInfo"
                   },
                   {
-                    "$ref": "#/components/schemas/PhotoInfo"
+                    "type": "null"
                   }
                 ]
               }
@@ -13733,10 +13637,10 @@
           "media": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/Media"
               },
               {
-                "$ref": "#/components/schemas/Media"
+                "type": "null"
               }
             ]
           },
@@ -14303,10 +14207,10 @@
           "user": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/SessionUser"
               },
               {
-                "$ref": "#/components/schemas/SessionUser"
+                "type": "null"
               }
             ]
           }
@@ -14345,10 +14249,10 @@
           "identity": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/SiteIdentity"
               },
               {
-                "$ref": "#/components/schemas/SiteIdentity"
+                "type": "null"
               }
             ]
           },
@@ -14444,10 +14348,10 @@
           "author": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/PublicOwner"
               },
               {
-                "$ref": "#/components/schemas/PublicOwner"
+                "type": "null"
               }
             ]
           },
@@ -14525,10 +14429,10 @@
           "powTiming": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/Timing"
               },
               {
-                "$ref": "#/components/schemas/Timing"
+                "type": "null"
               }
             ]
           },
@@ -14808,10 +14712,10 @@
           "background": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/ThemeBackground"
               },
               {
-                "$ref": "#/components/schemas/ThemeBackground"
+                "type": "null"
               }
             ]
           },
@@ -14943,10 +14847,10 @@
           "photo_info": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/PhotoInfo"
               },
               {
-                "$ref": "#/components/schemas/PhotoInfo"
+                "type": "null"
               }
             ]
           },
@@ -14979,10 +14883,10 @@
           "media": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/LibraryItem"
               },
               {
-                "$ref": "#/components/schemas/LibraryItem"
+                "type": "null"
               }
             ]
           },
@@ -15200,11 +15104,11 @@
           "design": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/PageDesign",
                 "description": "Omit to preserve an existing composition or use the default reading layout on creation."
+              },
+              {
+                "type": "null"
               }
             ]
           },

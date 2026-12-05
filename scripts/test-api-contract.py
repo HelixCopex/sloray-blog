@@ -63,4 +63,23 @@ class Compatibility(unittest.TestCase):
         new['components']['schemas']['Plain']['properties']['name']['type'] = 'boolean'
         self.assertTrue(api.compatible(old, new))
         self.assertTrue(api.compatible(previous_union, new))
+
+    def test_reordered_combinators_remain_compatible_while_checking_targets(self):
+        old = document()
+        old['components']['schemas'] = {'Note': {'type': 'object', 'required': ['body'],
+                                                 'properties': {'body': {'type': 'string'}}}}
+        old['components']['responses']['item']['content']['application/json']['schema']['properties']['note'] = {
+            'allOf': [{'type': 'object', 'properties': {'inner': {
+                'oneOf': [{'type': 'null'}, {'$ref': '#/components/schemas/Note'}]
+            }}}]
+        }
+        new = copy.deepcopy(old)
+        new['components']['responses']['item']['content']['application/json']['schema']['properties']['note'] = {
+            'allOf': [{'type': 'object', 'properties': {'inner': {
+                'oneOf': [{'$ref': '#/components/schemas/Note'}, {'type': 'null'}]
+            }}}]
+        }
+        self.assertEqual(api.compatible(old, new), [])
+        new['components']['schemas']['Note']['properties']['body']['type'] = 'integer'
+        self.assertTrue(api.compatible(old, new))
 if __name__=='__main__': unittest.main()

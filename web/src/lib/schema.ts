@@ -1133,7 +1133,7 @@ export interface components {
             emails: components["schemas"]["Email"][];
             github_available: boolean;
             login?: string | null;
-            site_account?: null | components["schemas"]["SessionUser"];
+            site_account?: components["schemas"]["SessionUser"] | null;
         };
         /** @description Use the envelope when an older server must reject the submission rather than drop its website. */
         CommentSubmission: components["schemas"]["WriteComment"] | components["schemas"]["CommentEnvelope"];
@@ -1238,7 +1238,7 @@ export interface components {
             title?: string;
         };
         LibraryItem: components["schemas"]["Media"] & {
-            photo_info?: null | components["schemas"]["PhotoInfo"];
+            photo_info?: components["schemas"]["PhotoInfo"] | null;
         };
         LibraryPage: {
             items: components["schemas"]["LibraryItem"][];
@@ -1463,7 +1463,7 @@ export interface components {
             headers: {
                 [key: string]: string;
             };
-            media?: null | components["schemas"]["Media"];
+            media?: components["schemas"]["Media"] | null;
             /** Format: uuid */
             upload_id?: string | null;
             upload_url?: string | null;
@@ -1623,7 +1623,7 @@ export interface components {
         };
         Session: {
             csrf_token: string;
-            user?: null | components["schemas"]["SessionUser"];
+            user?: components["schemas"]["SessionUser"] | null;
         };
         SessionUser: {
             display_name: string;
@@ -1633,7 +1633,7 @@ export interface components {
             role: string;
         };
         SettingsState: {
-            identity?: null | components["schemas"]["SiteIdentity"];
+            identity?: components["schemas"]["SiteIdentity"] | null;
             runtime: components["schemas"]["RuntimeSettings"];
         };
         SettingsUpdate: {
@@ -1661,7 +1661,7 @@ export interface components {
             upload_url: string;
         };
         Site: {
-            author?: null | components["schemas"]["PublicOwner"];
+            author?: components["schemas"]["PublicOwner"] | null;
             identity: components["schemas"]["SiteIdentity"];
             public_site_url?: string | null;
         };
@@ -1681,7 +1681,7 @@ export interface components {
         Submission: {
             action?: string | null;
             powSolution: components["schemas"]["Proof"];
-            powTiming?: null | components["schemas"]["Timing"];
+            powTiming?: components["schemas"]["Timing"] | null;
             signalsJson: string;
             siteKey: string;
         };
@@ -1763,7 +1763,7 @@ export interface components {
             width: number;
         };
         ThemePackage: {
-            background?: null | components["schemas"]["ThemeBackground"];
+            background?: components["schemas"]["ThemeBackground"] | null;
             css?: string;
             description?: string;
             font: string;
@@ -1805,7 +1805,7 @@ export interface components {
              * @description 浏览器为一次上传生成的重试标识。
              */
             id: string;
-            photo_info?: null | components["schemas"]["PhotoInfo"];
+            photo_info?: components["schemas"]["PhotoInfo"] | null;
             profile: components["schemas"]["Profile"];
             renditions: components["schemas"]["Rendition"][];
             /** Format: int32 */
@@ -1814,7 +1814,7 @@ export interface components {
         UploadPermit: {
             /** Format: date-time */
             expires_at: string;
-            media?: null | components["schemas"]["LibraryItem"];
+            media?: components["schemas"]["LibraryItem"] | null;
             parts: components["schemas"]["SignedRendition"][];
         };
         User: {
@@ -1876,7 +1876,7 @@ export interface components {
         };
         WritePage: {
             body_md: string;
-            design?: null | components["schemas"]["PageDesign"];
+            design?: components["schemas"]["PageDesign"] | null;
             /** @description Omit to keep the current icon. New pages default to article. */
             dock_icon?: string;
             /** @description Omit to preserve the current note, or send an empty string to clear it. */
