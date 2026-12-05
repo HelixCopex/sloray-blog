@@ -53,7 +53,7 @@ ROOT="$(realpath -m "$ROOT")"
 SRC_DIR="$(realpath -m "$SRC_DIR")"
 STAGE="$(realpath -m "$STAGE")"
 [[ "$ROOT" != / && "$(dirname "$STAGE")" == "$ROOT" ]] || die "staging 必须直接位于发布根目录下"
-case "$(basename "$STAGE")" in current|shared|releases|src) die "拒绝删除保留目录";; esac
+case "$(basename "$STAGE")" in current|previous|shared|releases|src) die "拒绝删除保留目录";; esac
 [[ "$SRC_DIR" != "$STAGE" && "$SRC_DIR" != "$STAGE/"* ]] || die "staging 不能覆盖源码"
 [[ "$CARGO_JOBS" =~ ^[1-9][0-9]*$ ]] || die "CARGO_JOBS 必须为正整数"
 exec 9>"$ROOT/.build.lock"

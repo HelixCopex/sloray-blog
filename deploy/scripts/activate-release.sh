@@ -124,6 +124,16 @@ changed_units=0
 enable_attempted=0
 newly_enabled=()
 rollout_started=0
+# previous 是发布根下由 root 维护的稳定符号链接，指向被当前发布替换掉的上一代
+# 发布目录。代理用它继续提供切换前 HTML 仍引用的旧内容哈希静态资源。
+# 它不在只读的 releases/<version> 内，也不随版本目录一起被清理（见下方保留逻辑）。
+previous_changed=0
+PREVIOUS_BEFORE=""
+if [[ -e "$ROOT/previous" || -L "$ROOT/previous" ]]; then
+  [[ -L "$ROOT/previous" && -d "$ROOT/previous" ]] || die "previous 不是指向现有发布目录的链接"
+  PREVIOUS_BEFORE="$(readlink -e "$ROOT/previous")" || die "无法解析 previous 链接"
+  [[ -n "$PREVIOUS_BEFORE" && "$(dirname "$PREVIOUS_BEFORE")" == "$RELEASES_DIR" ]] || die "previous 必须指向 releases 内的发布目录"
+fi
 rollback() {
   local rc=$? restored=1
   trap - ERR INT TERM
@@ -138,7 +148,7 @@ rollback() {
     fi
     exit 1
   fi
-  if (( ! changed_current && ! changed_units && ! enable_attempted && ! cutover )); then
+  if (( ! changed_current && ! changed_units && ! enable_attempted && ! cutover && ! previous_changed )); then
     log "服务与 current 尚未改动"
     exit 1
   fi
@@ -165,6 +175,15 @@ rollback() {
       fi
     else
       rm -f "$ROOT/current" || restored=0
+    fi
+  fi
+  if (( previous_changed )); then
+    if [[ -n "$PREVIOUS_BEFORE" ]]; then
+      if ! ln -sfn "$PREVIOUS_BEFORE" "$ROOT/.previous.new" || ! mv -Tf "$ROOT/.previous.new" "$ROOT/previous"; then
+        restored=0
+      fi
+    else
+      rm -f "$ROOT/previous" || restored=0
     fi
   fi
   if [[ "$LAYOUT_ONLY" != 1 ]]; then
@@ -243,6 +262,16 @@ fi
 
 if [[ -n "$CD_HOOK" ]]; then "$CD_HOOK" guard; fi
 if (( cutover )); then touch "$comment_gate"; fi
+# 先原子地把 previous 指向被替换的旧 current，再切换 current。这样切换（或回滚）
+# 之后，仍引用旧哈希的页面可以从上一代发布取到对应静态资源。
+if [[ -n "$PREV" ]]; then
+  ln -sfn "$PREV" "$ROOT/.previous.new" || die "无法写入 previous 链接"
+  mv -Tf "$ROOT/.previous.new" "$ROOT/previous" || die "无法切换 previous 链接"
+  previous_changed=1
+else
+  rm -f "$ROOT/previous" || die "无法移除 previous 链接"
+  previous_changed=0
+fi
 ln -sfn "$DEST" "$ROOT/.current.new"
 # 设置标志先于 mv：即使 mv 被信号打断也能恢复到已知状态。
 changed_current=1

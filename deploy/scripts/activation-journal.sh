@@ -4,6 +4,8 @@
 record_activation() {
   local name
   printf '%s\n' "$PREV" > "$SNAPSHOT/previous"
+  # 与 $ROOT/previous 符号链接对应：崩溃恢复时要把它还原到激活前的目标。
+  printf '%s\n' "${PREVIOUS_BEFORE:-}" > "$SNAPSHOT/previous-link"
   printf '%s\n' "$DEST" > "$SNAPSHOT/target"
   for name in "${ENABLE_UNITS[@]}"; do
     if ! systemctl is-enabled --quiet "$name"; then
@@ -27,7 +29,7 @@ finish_activation() {
 }
 
 restore_activation() {
-  local previous target renderer name
+  local previous target renderer name previous_link=""
   [[ -d "$JOURNAL" && ! -L "$JOURNAL" ]] || return 1
   previous="$(cat "$JOURNAL/previous")" || return 1
   target="$(cat "$JOURNAL/target")" || return 1
@@ -38,6 +40,16 @@ restore_activation() {
     check_render_reader "$target" "$previous" || return 1
     ln -sfn "$previous" "$ROOT/.current.new" || return 1
     mv -Tf "$ROOT/.current.new" "$ROOT/current" || return 1
+  fi
+  if [[ -f "$JOURNAL/previous-link" ]]; then
+    previous_link="$(cat "$JOURNAL/previous-link")"
+    [[ -z "$previous_link" || ( -d "$previous_link" && ! -L "$previous_link" && "$(dirname "$previous_link")" == "$RELEASES_DIR" ) ]] || return 1
+    if [[ -n "$previous_link" ]]; then
+      ln -sfn "$previous_link" "$ROOT/.previous.new" || return 1
+      mv -Tf "$ROOT/.previous.new" "$ROOT/previous" || return 1
+    else
+      rm -f "$ROOT/previous" || return 1
+    fi
   fi
   for name in "${UNIT_NAMES[@]}"; do
     if [[ -f "$JOURNAL/$name" ]]; then

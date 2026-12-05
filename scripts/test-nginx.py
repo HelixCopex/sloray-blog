@@ -29,6 +29,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def reply(self):
         code = 503 if self.server.fail or (self.command == "POST" and self.server.post_fail) else 200
+        if code == 200 and self.server.legacy_feed and self.path in ("/rss.xml", "/sitemap.xml"):
+            code = 404
         self.send_response(code)
         self.send_header("X-Backend", self.server.name)
         self.send_header("X-Observed-IP", self.headers.get("X-Real-IP", "missing"))
@@ -58,12 +60,30 @@ def main():
     for name in ("api-a", "api-b", "web"):
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         server.name, server.fail, server.post_fail, server.posts = name, False, True, 0
+        server.legacy_feed = False
         threading.Thread(target=server.serve_forever, daemon=True).start()
         servers.append(server)
     try:
         with tempfile.TemporaryDirectory(prefix="sloray-nginx-") as tmp:
             root = pathlib.Path(tmp)
             (root / "logs").mkdir()
+            # 伪发布根：current/previous 指向两个“发布”，各自带 client/_astro，
+            # 并在 server/entry.mjs 放一个不应被静态路径暴露的哨兵。
+            site = root / "site"
+            assets = {
+                "v-current": ("current-hash.A1b2C3.js", b"current-asset-body"),
+                "v-previous": ("previous-hash.D4e5F6.js", b"previous-asset-body"),
+            }
+            for release_name, (asset_name, asset_body) in assets.items():
+                release = site / "releases" / release_name
+                astro = release / "web/dist/client/_astro"
+                astro.mkdir(parents=True)
+                (astro / asset_name).write_bytes(asset_body)
+                private = release / "web/dist/server"
+                private.mkdir(parents=True)
+                (private / "entry.mjs").write_text("PRIVATE-ARTIFACT-SENTINEL")
+            (site / "current").symlink_to(site / "releases" / "v-current")
+            (site / "previous").symlink_to(site / "releases" / "v-previous")
             subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
                             "-subj", "/CN=localhost", "-keyout", str(root / "key.pem"),
                             "-out", str(root / "cert.pem")], check=True, capture_output=True)
@@ -71,7 +91,8 @@ def main():
             config = (ROOT / "deploy/nginx/sloray.conf").read_text()
             for old, server in zip((8080, 8081, 4321), servers):
                 config = config.replace(f"127.0.0.1:{old}", f"127.0.0.1:{server.server_port}")
-            config = config.replace("/srv/sloray/.comment-cutover", str(root / ".comment-cutover"))
+            # 用临时发布根替换生产默认根；评论闸门与静态资源根随之落入临时目录。
+            config = config.replace("/srv/sloray", str(site))
             config = config.replace("listen 80;", f"listen 127.0.0.1:{http_port};")
             config = config.replace("listen 443 ssl;", f"listen 127.0.0.1:{port} ssl;")
             config = config.replace("listen [::]:80;", "").replace("listen [::]:443 ssl;", "")
@@ -105,7 +126,7 @@ def main():
                 assert request('/api/v1/admin/posts', 'POST')[0] == 503
                 assert sum(server.posts for server in servers[:2]) == 1
                 print('PASS POST 失败仅投递一次，未重放到另一 API')
-                gate = root / ".comment-cutover"
+                gate = site / ".comment-cutover"
                 gate.touch()
                 posts = sum(s.posts for s in servers[:2])
                 assert request('/api/v1/posts/example/comments','POST')[0] == 503
@@ -128,15 +149,62 @@ def main():
                     assert headers["X-Observed-Forwarded-Host"] == "missing", headers
                     assert headers["X-Observed-Forwarded-Port"] == "missing", headers
                     assert headers["Cache-Control"] == "no-store", headers
-                for path in ("/", "/about", "/admin/posts", "/admin/themes", "/admin/settings", "/admin/settings/site", "/_server-islands/ThemeWorkbench?e=test&p=&s=", "/_astro/test.js"):
+                for path in ("/", "/about", "/admin/posts", "/admin/themes", "/admin/settings", "/admin/settings/site", "/_server-islands/ThemeWorkbench?e=test&p=&s="):
                     headers = request(path)[1]
                     assert headers["X-Backend"] == "web", path
                     assert headers["X-Observed-Proto"] == "https" and headers["X-Observed-Forwarded-Host"] == "missing", headers
                     assert headers["X-Observed-Forwarded-Port"] == "missing", headers
+                for path in ("/rss.xml", "/sitemap.xml"):
+                    status, headers, _ = request(path)
+                    assert status == 200 and headers["X-Backend"].startswith("api"), path
+                for server in servers[:2]:
+                    server.legacy_feed = True
+                for path in ("/rss.xml", "/sitemap.xml"):
+                    status, headers, _ = request(path)
+                    assert status == 200 and headers["X-Backend"] == "web", path
+                for server in servers[:2]:
+                    server.legacy_feed = False
+                print("PASS 订阅与站点地图由 Rust 提供，回滚到旧 API 时恢复 Astro")
                 api_posts = sum(server.posts for server in servers[:2])
                 assert request('/admin/settings', 'POST')[1]['X-Backend'] == 'web'
                 assert sum(server.posts for server in servers[:2]) == api_posts
                 print("PASS Nginx 配置、API/安装/登录与 Astro 设置 GET/POST 分流、Host 保留及 IP/协议/转发来源头覆盖")
+                # ---- 内容哈希静态资源：直接从已校验发布的 client/_astro 提供 ----
+                # 1) current 里存在的哈希文件：200、正文正确、immutable、安全头齐全、不经上游。
+                status, headers, body = request("/_astro/current-hash.A1b2C3.js")
+                assert status == 200 and body == b"current-asset-body", (status, body)
+                assert headers["Cache-Control"] == "public, max-age=31536000, immutable", headers
+                assert headers["X-Content-Type-Options"] == "nosniff", headers
+                assert headers["X-Frame-Options"] == "DENY", headers
+                assert "X-Backend" not in headers, headers
+                status, headers, _ = request("/_astro/current-hash.A1b2C3.js", "HEAD")
+                assert status == 200 and headers["Cache-Control"] == "public, max-age=31536000, immutable", (status, headers)
+                # 2) 只在上一代发布里的哈希文件：回退到 previous，仍 immutable。
+                status, headers, body = request("/_astro/previous-hash.D4e5F6.js")
+                assert status == 200 and body == b"previous-asset-body", (status, body)
+                assert headers["Cache-Control"] == "public, max-age=31536000, immutable", headers
+                assert "X-Backend" not in headers, headers
+                # 3) 两代都没有：真正 404 + no-store，绝不 immutable。
+                status, headers, body = request("/_astro/missing.deadbeef.js")
+                assert status == 404, (status, body)
+                assert headers["Cache-Control"] == "no-store", headers
+                assert "immutable" not in headers["Cache-Control"], headers
+                assert headers["X-Content-Type-Options"] == "nosniff", headers
+                assert "X-Backend" not in headers, headers
+                # 4) 发布目录其它产物不得经静态路径泄露（穿越会归一成普通路由）。
+                for probe in ("/_astro/../server/entry.mjs", "/_astro/%2e%2e/server/entry.mjs",
+                              "/_astro/../../bin/sloray", "/_astro/"):
+                    _status, _headers, _body = request(probe)
+                    assert b"PRIVATE-ARTIFACT-SENTINEL" not in _body, (probe, _status, _body)
+                # 5) 首次安装（还没有 previous 链接）：current 仍直服，缺失仍 404 no-store。
+                (site / "previous").unlink()
+                assert request("/_astro/current-hash.A1b2C3.js")[0] == 200
+                status, headers, body = request("/_astro/missing.deadbeef.js")
+                assert status == 404 and headers["Cache-Control"] == "no-store", (status, headers)
+                # 6) 非哈希 client 文件（如 favicon）仍回源 Node：本阶段只接管 _astro。
+                assert request("/favicon.svg")[1]["X-Backend"] == "web"
+                assert request("/vendor/fcaptcha/fcaptcha-1.53.0.min.js")[1]["X-Backend"] == "web"
+                print("PASS 哈希静态资源直服 current、旧代回退 previous、缺失 404 no-store、且不泄露其它产物")
                 servers[0].fail = True
                 for _ in range(4):
                     assert request("/api/v1/ping")[0] == 200

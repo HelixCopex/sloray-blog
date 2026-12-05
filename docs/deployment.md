@@ -101,6 +101,7 @@ Astro 开发模式由 Node 加载依赖，生产 build 才启用完整打包，�
 ```
 /srv/sloray/
 ├── current -> releases/<version>
+├── previous -> releases/<被替换的一版>     # 首次安装时不存在
 ├── releases/<version>/{bin,web/dist,deploy,docs}
 ├── src/                  # 源码、target、node_modules
 └── shared/               # 0700 sloray:sloray
@@ -182,10 +183,7 @@ Nginx 覆盖 `X-Real-IP` 与转发协议，转交实际 `Host`（含端口），
 因此逐个重启降低中断，但不保证所有写请求零失败。Web 是单实例，重启期间
 存在短暂的请求失败窗口。SSR 直连 API 也必须验证故障切换。
 
-动态页面默认不在 Nginx 层缓存；后台、探针和错误响应使用 `no-store`。
-`/_astro/` 的真实资源由 Astro 设置 immutable，缺失资源不能强加长期缓存头。
-若启用 CDN 动态缓存，需要配套验证发布、修改、撤回和删除的 purge。
-应用发布不会覆盖主机上的 Nginx 配置和 TLS 证书；设置字段与绑定清单见 [settings.md](settings.md)。
+动态页面默认不在 Nginx 层缓存。后台、探针和错误响应使用 `no-store`。更新代理配置后，Nginx 或 OpenResty 从 `current/web/dist/client/_astro` 直出哈希资源，仅在当前版本没有该文件时回退到 `previous` 的同一子树。成功和 `304` 响应设为 `immutable`，两代均不存在时返回真实 `404` 与 `no-store`。RSS 和 sitemap 由 Axum 提供，回滚到没有这些路由的版本时代理回退到 Astro。若启用 CDN 动态缓存，需要配套验证发布、修改、撤回和删除的 purge。应用发布不会覆盖主机上的代理配置和 TLS 证书，启用直出前先部署会维护 `previous` 的发布脚本。设置字段与绑定清单见 [settings.md](settings.md)。
 
 ### 评论认证与旧版本升级
 

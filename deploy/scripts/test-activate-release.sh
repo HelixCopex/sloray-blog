@@ -140,6 +140,7 @@ check "单元指向稳定 current 二进制" "yes" "$(grep -q "$ROOT/current/bin
 check "Web 单元也渲染了"        "yes" "$(grep -q '@WEB_ENTRY@' "$UNIT_DIR/sloray-web.service" 2>/dev/null && echo no || echo yes)"
 check "独立渲染服务使用同一发布的成品入口" yes "$(grep -Fq "render-worker --entry $ROOT/current/web/dist/server/render-worker.mjs" "$UNIT_DIR/sloray-render.service" && echo yes || echo no)"
 check "调用了 systemctl"   "yes"            "$([[ -s "$SYSTEMCTL_LOG" ]] && echo yes || echo no)"
+check "首次安装不残留 previous" "no" "$([[ -e "$ROOT/previous" || -L "$ROOT/previous" ]] && echo yes || echo no)"
 
 echo
 echo "== 2) 升级到 v2；v1 应保留、单元未变化时不应重复 reload =="
@@ -153,6 +154,7 @@ else
 fi
 check "current 指向 v2"      "$ROOT/releases/v2" "$(readlink -f "$ROOT/current")"
 check "v1 仍在 releases 里"  "yes"              "$([[ -d "$ROOT/releases/v1" ]] && echo yes || echo no)"
+check "previous 指向被替换的 v1" "$ROOT/releases/v1" "$(readlink -f "$ROOT/previous")"
 
 echo
 echo "== 3) v3 的 rollout 失败 → 必须自动回滚到 v2 =="
@@ -171,6 +173,7 @@ fi
 check "旧协议切换期间已暂停评论写入" yes "$(test -f "$ROOT/gate-observed" && echo yes || echo no)"
 check "回滚后已恢复评论写入" no "$(test -f "$ROOT/.comment-cutover" && echo yes || echo no)"
 check "current 已回滚到 v2"   "$ROOT/releases/v2" "$(readlink -f "$ROOT/current")"
+check "回滚后 previous 恢复为 v1" "$ROOT/releases/v1" "$(readlink -f "$ROOT/previous")"
 check "原有五个开机链接在升级回滚后全部保留" 5 "$(find "$UNIT_DIR/test.wants" -type l | wc -l)"
 check "v2 的产物完好"         "v2"               "$(cat "$ROOT/current/VERSION")"
 check "v3 目录保留以便排查"   "yes"              "$([[ -d "$ROOT/releases/v3" ]] && echo yes || echo no)"
@@ -297,6 +300,7 @@ check "进程被终止后激活状态可恢复" yes "$(test -d "$ROOT/.activatio
 run_cd "$interrupted" > "$WORK/cd-resume.log" 2>&1
 check "中断重试先恢复再重新激活" yes "$(grep -q '恢复未完成的发布' "$WORK/cd-resume.log" && echo yes || echo no)"
 check "恢复重试完成并关闭激活记录" v1.2.0 "$(cat "$ROOT/current/VERSION")"
+check "中断恢复后 previous 指向上一代 v1.1.0" "$ROOT/releases/v1.1.0" "$(readlink -f "$ROOT/previous")"
 check "激活记录已清理" no "$(test -e "$ROOT/.activation" && echo yes || echo no)"
 : > "$SYSTEMCTL_LOG"
 SLORAY_CD_HOOK="$WORK/site-hook" SLORAY_ROOT="$ROOT" SLORAY_UNIT_DIR="$UNIT_DIR" \
