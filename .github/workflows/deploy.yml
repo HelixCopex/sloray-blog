@@ -55,6 +55,8 @@ jobs:
           path: ${{ runner.temp }}/sloray-release
           merge-multiple: true
           digest-mismatch: error
+      - name: 准备支持 SV1 混合密钥交换的 SSH 客户端
+        run: bash deploy/cd/setup-ssh-client.sh
       - name: 上传并等待 SV1 上线
         env:
           CD_SSH_KEY: ${{ secrets.SV1_DEPLOY_KEY }}

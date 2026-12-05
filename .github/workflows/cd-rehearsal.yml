@@ -65,6 +65,8 @@ jobs:
         with:
           name: rehearsal-${{ github.sha }}
           path: ${{ runner.temp }}/sloray-rehearsal
+      - name: 准备支持 SV1 混合密钥交换的 SSH 客户端
+        run: bash deploy/cd/setup-ssh-client.sh
       - name: 核对生产基线并演练受限上传
         env:
           CD_SSH_KEY: ${{ secrets.SV1_DEPLOY_KEY }}

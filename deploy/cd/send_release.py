@@ -16,6 +16,27 @@ class DeliveryError(Exception):
     pass
 
 
+HYBRID_KEX = "mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com"
+
+
+def host_key_algorithm(host_key):
+    pin = re.fullmatch(r"(ecdsa-sha2-nistp384|ssh-ed25519) [a-zA-Z0-9+/=]+", host_key)
+    if not pin:
+        raise DeliveryError("缺少 SV1 已核验的 P-384 或 Ed25519 主机公钥")
+    return pin[1]
+
+
+def ssh_auth_failure(stderr):
+    reasons = {
+        "no matching key exchange method found": "SV1 与部署客户端没有共同的密钥交换算法",
+        "no matching host key type found": "SV1 不提供当前固定的主机公钥算法",
+        "Host key verification failed": "SV1 主机公钥校验失败",
+        "Permission denied (publickey": "SV1 未接受专用部署账号的公钥",
+        "Bad SSH2 KexAlgorithms": "部署客户端不支持要求的混合密钥交换算法",
+    }
+    return next((reason for text, reason in reasons.items() if text in stderr), None)
+
+
 def fingerprint(path):
     with path.open("rb") as data:
         return hashlib.file_digest(data, "sha256").hexdigest()
@@ -31,10 +52,9 @@ def delivery(mode, directory):
     request_id = f"{env['GITHUB_RUN_ID']}-{env['GITHUB_RUN_ATTEMPT']}"
     version, commit, source = env["RELEASE_VERSION"], env["RELEASE_COMMIT"], env["GITHUB_SHA"]
     host, host_key = env["CD_HOST"], env["CD_HOST_KEY"].strip()
-    if not re.fullmatch(r"[a-zA-Z0-9][.a-zA-Z0-9-]*", host) or not re.fullmatch(
-        r"ssh-ed25519 [a-zA-Z0-9+/=]+", host_key,
-    ):
-        raise DeliveryError("缺少 SV1 SSH 地址或已核验的 Ed25519 主机公钥")
+    if not re.fullmatch(r"[a-zA-Z0-9][.a-zA-Z0-9-]*", host):
+        raise DeliveryError("缺少有效的 SV1 SSH 地址")
+    host_algorithm = host_key_algorithm(host_key)
     private_key = env["CD_SSH_KEY"].strip()
     if not private_key.startswith("-----BEGIN OPENSSH PRIVATE KEY-----"):
         raise DeliveryError("缺少 SV1 部署环境的专用 SSH 密钥")
@@ -54,6 +74,7 @@ def delivery(mode, directory):
             "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
             "-o", f"UserKnownHostsFile={known_hosts}", "-o", "GlobalKnownHostsFile=/dev/null",
             "-o", "HostKeyAlias=sloray-sv1", "-o", "ConnectTimeout=12",
+            "-o", f"HostKeyAlgorithms={host_algorithm}", "-o", f"KexAlgorithms={HYBRID_KEX}",
             "-o", "ServerAliveInterval=10", "-o", "ServerAliveCountMax=3", f"{user}@{host}",
         ]
         for file in (archive, bundle):
@@ -66,6 +87,8 @@ def delivery(mode, directory):
                     [*ssh, command], stdin=stream if stream is not None else subprocess.DEVNULL,
                     capture_output=True, text=True, timeout=150 if stream is not None else 25,
                 )
+                if response.returncode == 255 and (reason := ssh_auth_failure(response.stderr)):
+                    raise DeliveryError(reason)
                 result = json.loads(response.stdout)
                 if result["state"] == "rejected":
                     if result["reason"] in {"another-upload-in-progress", "another-task-in-progress"}:

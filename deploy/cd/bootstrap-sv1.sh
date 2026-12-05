@@ -8,7 +8,7 @@ gh_archive="$(realpath "$3")"
 cd "$(dirname "$0")"
 dest=/usr/local/libexec/sloray-cd
 [[ -s /srv/sloray/current/COMMIT ]] || { echo "install the site before enabling CD" >&2; exit 1; }
-key_format='^ssh-ed25519 [A-Za-z0-9+/=]+([[:space:]][A-Za-z0-9._-]+)?$'
+key_format='^(ecdsa-sha2-nistp384|ssh-ed25519) [A-Za-z0-9+/=]+([[:space:]][A-Za-z0-9._-]+)?$'
 [[ "$deploy_key" =~ $key_format && "$rehearsal_key" =~ $key_format ]]
 [[ "$(cut -d ' ' -f 2 <<< "$deploy_key")" != "$(cut -d ' ' -f 2 <<< "$rehearsal_key")" ]]
 printf '%s  %s\n' b57848131bdf0c229cd35e1f2a51aa718199858b2e728410b37e89a428943ec4 "$gh_archive" | sha256sum -c --strict

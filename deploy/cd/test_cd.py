@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 import release_gate as gate
+import send_release as sender
 import server
 
 
@@ -72,6 +73,21 @@ class PolicyTests(unittest.TestCase):
                 api = FakeGitHub()
                 setattr(api, field, value)
                 self.release(api)
+
+
+class SenderTests(unittest.TestCase):
+    def test_pinned_key_formats(self):
+        for algorithm in ("ecdsa-sha2-nistp384", "ssh-ed25519"):
+            self.assertEqual(sender.host_key_algorithm(f"{algorithm} AAAA"), algorithm)
+        for invalid in ("ssh-rsa AAAA", "ecdsa-sha2-nistp256 AAAA", "ssh-ed25519 AAAA\nother"):
+            with self.assertRaises(sender.DeliveryError):
+                sender.host_key_algorithm(invalid)
+
+    def test_auth_failure_distinguished_from_transient_network_error(self):
+        self.assertIn("密钥交换", sender.ssh_auth_failure("no matching key exchange method found"))
+        self.assertIn("公钥校验", sender.ssh_auth_failure("Host key verification failed"))
+        self.assertIn("部署账号", sender.ssh_auth_failure("Permission denied (publickey)."))
+        self.assertIsNone(sender.ssh_auth_failure("Connection timed out"))
 
 
 class ReceiverTests(unittest.TestCase):

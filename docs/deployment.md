@@ -294,14 +294,15 @@ GitHub production 部署成功、SV1 的 `/srv/sloray/current/COMMIT` 记录该 
 
 - `production` 环境只允许 `main`，`cd-rehearsal` 环境只允许 `dev`。两个环境
   各配置 `SV1_HOST`、独立的 `SV1_DEPLOY_KEY` 密钥和变量 `SV1_HOST_KEY`。
-  在已确认可信的管理 SSH 连接上读取 Ed25519 主机公钥。变量写为
-  `ssh-ed25519 <base64 公钥>`。Actions 直接使用该指纹连接，首次接入不从网络扫描信任。
+  当前 SV1 使用 P-384。通过已确认可信的管理 SSH 连接读取启用的主机公钥，
+  将 `ecdsa-sha2-nistp384 <base64 公钥>`（不含注释）填入 `SV1_HOST_KEY`。
+  Actions 严格核对公钥，不从网络扫描建立信任，并使用校验过的 OpenSSH 客户端执行后量子混合密钥交换。
 - 用 root 通过现有管理通道上传审核后的部署脚本、两份专用公钥和官方
   `gh_2.92.0_linux_amd64.tar.gz`。在对应检出目录运行
   `deploy/cd/bootstrap-sv1.sh <deploy.pub> <rehearsal.pub> <gh.tar.gz>`。
   脚本校验 CLI 下载、固定强制命令、安装仅限该接收器的 sudo 规则，并读一次站点健康状态。
   它使用当前的 OpenResty、TLS 和 Node 配置。版本脚本或验证工具变更时通过管理通道更新接收器。
-- 轮换时生成新的专用 Ed25519 密钥，先由 root 在相应的
+- 轮换时为对应环境生成新的专用 P-384 密钥（`ssh-keygen -t ecdsa -b 384`），先由 root 在相应的
   `/var/lib/sloray-cd-ssh/<账号>/.ssh/authorized_keys` 增加带相同 `restrict,command`
   的新公钥，再更新 GitHub 环境密钥。验证新身份的 `status <run-id>-<attempt>` 后撤掉旧公钥。
   管理 SSH、数据库、R2 和站长密钥留在原有位置。
