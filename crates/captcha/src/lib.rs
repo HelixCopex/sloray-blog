@@ -21,6 +21,7 @@ pub enum Mode {
 }
 
 pub const SITE_KEY: &str = "sloray-comments";
+pub const MAX_SUBMISSION_BYTES: usize = 64 * 1024;
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -69,6 +70,24 @@ fn sql(text: &str, values: Vec<sea_orm::Value>) -> Statement {
     Statement::from_sql_and_values(DbBackend::Postgres, text, values)
 }
 
+fn decode_signals(raw: &str, expected_hash: &str) -> Result<Value, &'static str> {
+    // Keep the public verifier bounded even when invoked outside the HTTP extractor.
+    if raw.len() > MAX_SUBMISSION_BYTES {
+        return Err("invalid_request");
+    }
+    if hex::encode(Sha256::digest(raw.as_bytes())) != expected_hash {
+        return Err("pow_not_satisfied");
+    }
+    let signals: Value = serde_json::from_str(raw).map_err(|_| "invalid_request")?;
+    if !["behavioral", "environmental", "meta"]
+        .iter()
+        .all(|key| signals[key].is_object())
+    {
+        return Err("invalid_request");
+    }
+    Ok(signals)
+}
+
 pub async fn issue(
     db: &DatabaseConnection,
     subject: &[u8],
@@ -109,20 +128,13 @@ pub async fn verify(
         reason: Some(reason),
     };
     let proof = body.pow_solution;
-    if body.site_key != SITE_KEY
-        || hex::encode(Sha256::digest(body.signals_json.as_bytes())) != proof.signals_hash
-    {
+    if body.site_key != SITE_KEY {
         return Ok(fail("pow_not_satisfied"));
     }
-    let Ok(signals) = serde_json::from_str::<Value>(&body.signals_json) else {
-        return Ok(fail("invalid_request"));
+    let signals = match decode_signals(&body.signals_json, &proof.signals_hash) {
+        Ok(signals) => signals,
+        Err(reason) => return Ok(fail(reason)),
     };
-    if !["behavioral", "environmental", "meta"]
-        .iter()
-        .all(|key| signals[key].is_object())
-    {
-        return Ok(fail("invalid_request"));
-    }
     let meta = &signals["meta"];
     let matches_mode = match mode {
         Mode::Invisible => {
@@ -218,4 +230,33 @@ pub async fn redeem(
         ],
     )).await?;
     Ok(result.rows_affected() == 1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MAX_SUBMISSION_BYTES, Sha256, decode_signals};
+    use sha2::Digest;
+
+    fn decode(raw: &str) -> Result<serde_json::Value, &'static str> {
+        decode_signals(raw, &hex::encode(Sha256::digest(raw.as_bytes())))
+    }
+
+    #[test]
+    fn accepts_only_the_expected_signal_shape() {
+        assert!(decode(r#"{"behavioral":{},"environmental":{},"meta":{}}"#).is_ok());
+        for invalid in [
+            "",
+            "{}",
+            r#"{"behavioral":{},"environmental":{},"meta":[]}"#,
+        ] {
+            assert_eq!(decode(invalid), Err("invalid_request"));
+        }
+    }
+
+    #[test]
+    fn bounds_the_input_before_hashing_or_parsing() {
+        let oversized = " ".repeat(MAX_SUBMISSION_BYTES + 1);
+        assert_eq!(decode_signals(&oversized, ""), Err("invalid_request"));
+        assert_eq!(decode_signals("{}", ""), Err("pow_not_satisfied"));
+    }
 }

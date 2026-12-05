@@ -16,6 +16,7 @@ jobs:
     if: >-
       github.repository == 'HelixCopex/sloray-blog' &&
       github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04
@@ -33,13 +34,19 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          # Deployment code comes only from the protected branch, never the triggering payload.
+          ref: refs/heads/main
           persist-credentials: false
       - name: 核对 main 门禁与发布制品
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 deploy/cd/release_gate.py deploy
+        run: |
+          if [[ "$(git rev-parse --verify HEAD)" != "$RELEASE_COMMIT" ]]; then
+            echo 'main 与触发 CI 的提交不一致，停止本次部署。' >&2
+            exit 1
+          fi
+          python3 deploy/cd/release_gate.py deploy
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           artifact-ids: ${{ steps.release.outputs.archive_id }},${{ steps.release.outputs.bundle_id }}

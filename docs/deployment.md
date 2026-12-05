@@ -40,6 +40,8 @@ ufw status
 
 脚本针对 Debian；本地隔离测试不等同于已经在真实 Debian VPS 执行过初始化。
 
+初始化脚本校验 Rustup 安装器和 pnpm 归档的固定摘要。缺少符合要求的 `/usr/bin/node` 时，脚本在 amd64 和 arm64 上校验 NodeSource 签名密钥，再通过签名的 apt 仓库安装 Node 22。遇到旧版 `nodesource.list` 会保留原配置并停止该步骤，请先由运维核对并迁移配置。其他架构可提前安装符合要求的 `/usr/bin/node` 和 pnpm 12.9.1。如果上游轮换密钥，应先核实新指纹再更新脚本。
+
 ## 2. 数据库
 
 数据库角色必须拥有应用数据库，认证使用 scram-sha-256。

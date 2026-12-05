@@ -173,6 +173,11 @@ fi
 
 # ---------------------------------------------------------------- 6. 构建工具链
 log "6/7 构建工具链：Rust / Node / pnpm / Nginx"
+TOOLCHAIN_DIR="$(dirname -- "${BASH_SOURCE[0]}")"
+# shellcheck source=deploy/scripts/verified-toolchain.sh
+source "$TOOLCHAIN_DIR/verified-toolchain.sh"
+toolchain_work="$(mktemp -d)"
+trap 'rm -rf -- "${toolchain_work:?}"' EXIT
 
 # --- Rust ---
 # 装到 /usr/local，而不是 root 的家目录：发布脚本是以 root 经 sudo 调用的，
@@ -180,10 +185,10 @@ log "6/7 构建工具链：Rust / Node / pnpm / Nginx"
 if ! command -v cargo >/dev/null 2>&1 && [[ ! -x /usr/local/cargo/bin/cargo ]]; then
   # --profile minimal 很重要：默认 profile 会带 rust-docs 等，
   # 在磁盘不大的机器上白占约 700 MB。
+  download_rustup_init "$(dpkg --print-architecture)" "$toolchain_work/rustup-init"
+  chmod 0755 "$toolchain_work/rustup-init"
   RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo \
-    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
-    | RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo \
-      sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path >/dev/null
+    "$toolchain_work/rustup-init" -y --profile minimal --default-toolchain stable --no-modify-path >/dev/null
   cat >/etc/profile.d/rust.sh <<'EOF'
 export RUSTUP_HOME=/usr/local/rustup
 export CARGO_HOME=/usr/local/cargo
@@ -198,18 +203,38 @@ fi
 log "$(cargo --version)"
 
 # --- Node ---
-NODE_CHECK="$(dirname -- "${BASH_SOURCE[0]}")/check-node.cjs"
-if ! command -v node >/dev/null 2>&1 || ! node "$NODE_CHECK"; then
-  curl -fsSL https://deb.nodesource.com/setup_22.x | bash - >/dev/null
+NODE_CHECK="$TOOLCHAIN_DIR/check-node.cjs"
+if [[ ! -x /usr/bin/node ]] || ! /usr/bin/node "$NODE_CHECK"; then
+  node_arch="$(dpkg --print-architecture)"
+  case "$node_arch" in amd64|arm64) ;; *) die "此架构请先安装满足项目版本要求的 /usr/bin/node" ;; esac
+  if [[ -e /etc/apt/sources.list.d/nodesource.list || -L /etc/apt/sources.list.d/nodesource.list ]]; then
+    die "发现旧版 NodeSource apt 列表，请先由运维核对并迁移该配置"
+  fi
+  download_nodesource_key "$toolchain_work/nodesource.asc"
+  gpg --batch --dearmor -o "$toolchain_work/nodesource.gpg" "$toolchain_work/nodesource.asc"
+  install -D -m 0644 "$toolchain_work/nodesource.gpg" /usr/share/keyrings/nodesource.gpg
+  cat >"$toolchain_work/nodesource.sources" <<EOF
+Types: deb
+URIs: https://deb.nodesource.com/node_22.x
+Suites: nodistro
+Components: main
+Architectures: $node_arch
+Signed-By: /usr/share/keyrings/nodesource.gpg
+EOF
+  install -m 0644 "$toolchain_work/nodesource.sources" /etc/apt/sources.list.d/nodesource.sources
+  apt-get update -qq
   apt-get install -y -qq nodejs >/dev/null
-  node "$NODE_CHECK" || die "安装后 Node 仍不满足项目要求"
+  /usr/bin/node "$NODE_CHECK" || die "安装后 Node 仍不满足项目要求"
 fi
-log "node $(node -v)"
+log "node $(/usr/bin/node -v)"
 
 # --- pnpm ---
 # 锁文件和 web/pnpm-workspace.yaml 是用 pnpm 12 生成的，这里钉住大版本。
 if ! command -v pnpm >/dev/null 2>&1 || [[ "$(pnpm --version)" != 12.9.1 ]]; then
-  npm install -g pnpm@12.9.1 >/dev/null
+  unpack_verified_pnpm "$(dpkg --print-architecture)" "$toolchain_work" "$toolchain_work/pnpm"
+  test "$("$toolchain_work/pnpm/pnpm" --version)" = 12.9.1
+  install -m 0755 "$toolchain_work/pnpm/pnpm" /usr/local/bin/pnpm
+  hash -r
 fi
 log "pnpm $(pnpm --version)"
 

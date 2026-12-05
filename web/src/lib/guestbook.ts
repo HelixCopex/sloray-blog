@@ -208,9 +208,10 @@ class GuestbookComposer extends HTMLElement {
       const saved = sessionStorage.getItem(DRAFT_KEY);
       if (saved) {
         sessionStorage.removeItem(DRAFT_KEY);
-        const draft = JSON.parse(saved) as { body?: string; website?: string };
-        if (draft.body) bodyInput.value = draft.body;
-        if (draft.website) websiteInput.value = draft.website;
+        // 只恢复正文草稿；个人网站等标识性字段不再从会话存储恢复。
+        const draft = JSON.parse(saved) as unknown;
+        const savedBody = typeof draft === 'object' && draft !== null ? (draft as { body?: unknown }).body : undefined;
+        if (typeof savedBody === 'string' && savedBody) bodyInput.value = savedBody;
         updateCount();
         if (details) details.open = true;
         void ensureIdentity();
@@ -219,9 +220,10 @@ class GuestbookComposer extends HTMLElement {
 
     githubBtn.addEventListener('click', () => {
       try {
+        // 保存正文草稿，供 GitHub 授权返回后恢复。个人网站可能携带账号口令
+        // 或以明文暴露访客标识，按“敏感字段不持久化”要求不写入 sessionStorage。
         sessionStorage.setItem(DRAFT_KEY, JSON.stringify({
           body: bodyInput.value,
-          website: websiteInput.value,
         }));
       } catch {}
       location.assign(`/api/v1/comment-auth/github?return_to=${encodeURIComponent(location.pathname + location.search)}`);

@@ -14,7 +14,14 @@ try {
   const page = await context.newPage();
   const external = [];
   page.on('request', (r) => {
-    if (r.url().startsWith('https://image.invalid')) external.push(r.url());
+    // 精确比较解析后的主机名，避免 https://image.invalid.example 之类的子串误判。
+    let host;
+    try {
+      host = new URL(r.url()).hostname;
+    } catch {
+      return;
+    }
+    if (host === 'image.invalid') external.push(r.url());
   });
   await page.goto(origin + '/posts/browser-seed');
   const comments = page.getByRole('region', { name: '读者讨论' }).getByRole('article');
@@ -91,7 +98,8 @@ try {
   await menu.getByRole('menuitemcheckbox', { checked: true }).waitFor();
   await page.waitForFunction(() => document.activeElement.matches('.quote-option'));
   assert.equal(await menu.getByRole('menuitemcheckbox').count(), 2);
-  assert.ok(!(await menu.innerText()).includes('https://image.invalid'), 'menu excerpts use rendered text');
+  const menuText = await menu.innerText();
+  assert.ok(menuText.includes('替代文本') && !menuText.includes('!['), 'menu excerpts use rendered text');
   await page.keyboard.press('End');
   assert.equal(await menu.locator('button:last-child:focus').count(), 1);
   await page.keyboard.press('Escape');
@@ -130,8 +138,10 @@ try {
   await dialog.getByRole('button', { name: '通过 GitHub 验证邮箱' }).click();
   await dialog.locator('form[data-identity=reader]').waitFor();
   await dialog.locator('#verified-email').selectOption('123456@qq.com');
-  assert.equal(await website.inputValue(), 'https://reader.example/about');
+  assert.equal(await website.inputValue(), '', 'OAuth 往返不再持久化个人网站');
   assert.equal(await text.inputValue(), '前|∀ﾟ)后');
+  // 昵称、邮箱与网址按用户确认不再持久化；为继续验证旧服务拒绝带网址的评论，这里重新填写网址。
+  await website.fill('https://reader.example/about');
   const commentEndpoint = '**/api/v1/posts/browser-seed/comments';
   const oldApi = route => route.fulfill({ status: 422, contentType: 'text/plain', body: 'Missing field body_md' });
   await page.route(commentEndpoint, oldApi);

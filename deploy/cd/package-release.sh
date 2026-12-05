@@ -19,7 +19,11 @@ curl -fsSL --retry 3 --connect-timeout 10 --max-time 180 \
 (cd "$work" && printf '%s  %s\n' 5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864 "$node_archive" | sha256sum -c --strict)
 tar -xJf "$work/$node_archive" -C "$work"
 export PATH="$work/node-v26.13.1-linux-x64/bin:$PATH"
-npm install --global --ignore-scripts pnpm@12.9.1
+# shellcheck source=deploy/scripts/verified-toolchain.sh
+source /verified-toolchain.sh
+unpack_verified_pnpm amd64 "$work" "$work/pnpm"
+export PATH="$work/pnpm:$PATH"
+test "$(pnpm --version)" = 12.9.1
 export SOURCE_DATE_EPOCH
 SOURCE_DATE_EPOCH="$(git -c safe.directory=/source log -1 --format=%ct)"
 

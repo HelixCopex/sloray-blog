@@ -131,7 +131,8 @@ export function commentComposer(form: HTMLFormElement, signal: AbortSignal) {
     'click',
     () => {
       try {
-        sessionStorage.setItem(draftKey, snapshot());
+        // OAuth 往返期间只保留一次性正文草稿；昵称、邮箱与个人网站不写入会话存储。
+        sessionStorage.setItem(draftKey, JSON.stringify({ body: body.value }));
         redirecting = true;
         location.assign(
           '/api/v1/comment-auth/github?return_to=' +
@@ -160,13 +161,13 @@ export function commentComposer(form: HTMLFormElement, signal: AbortSignal) {
       const raw = sessionStorage.getItem(draftKey);
       if (!raw) return false;
       sessionStorage.removeItem(draftKey);
-      const [n, e, b, t, items, site = ''] = JSON.parse(raw);
-      name.value = n;
-      email.value = e;
-      body.value = b;
-      website.value = site;
-      // Earlier OAuth drafts stored whole entries. Only restore IDs visible on this page.
-      quotes.restore(t, items.map((item: string | { id: string }) => typeof item === 'string' ? item : item.id));
+      // 只恢复正文：兼容旧数组草稿（旧格式为 [昵称, 邮箱, 正文, 线程, 引用, 网站]）与
+      // 新的 { body } 对象；昵称、邮箱、网站与引用不再持久化，也不回填。
+      const draft = JSON.parse(raw) as unknown;
+      const savedBody = Array.isArray(draft)
+        ? draft[2]
+        : typeof draft === 'object' && draft !== null ? (draft as { body?: unknown }).body : undefined;
+      if (typeof savedBody === 'string' && savedBody) body.value = savedBody;
       return true;
     } catch {
       return false;

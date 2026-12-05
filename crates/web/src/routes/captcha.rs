@@ -7,14 +7,14 @@ use axum::{
     routing::{get, post},
 };
 use serde::Deserialize;
-use sloray_captcha::{Challenge, Mode, SITE_KEY, Submission, Verdict};
+use sloray_captcha::{Challenge, MAX_SUBMISSION_BYTES, Mode, SITE_KEY, Submission, Verdict};
 
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/comment-captcha/api/pow/challenge", get(challenge))
         .route("/api/v1/comment-captcha/api/verify", post(verify))
         .route("/api/v1/comment-captcha/api/score", post(score))
-        .layer(DefaultBodyLimit::max(65536))
+        .layer(DefaultBodyLimit::max(MAX_SUBMISSION_BYTES))
 }
 
 #[derive(Deserialize)]

@@ -165,7 +165,12 @@ test('gallery markers in code stay literal and album attributes use sanitized te
   assert.match(result.code, /<template data-photo-info=""><dl><dt>地点<\/dt><dd>鸭川<\/dd><dt>相机<\/dt><dd>Camera "X" (?:&lt;|&#x3C;)em><\/dd><\/dl><\/template>/);
   assert.match(result.code, /<template data-photo-info=""><dl><dt>地点<\/dt><dd>京都<\/dd><\/dl><\/template>/);
   assert.match(result.code, /危险（照片不可用）/);
-  assert.doesNotMatch(result.code, /(?:^|>)<script\b|src="javascript:/);
+  const galleryHtml = result.code.toLowerCase();
+  // 只在标签起始处判断脚本元素：属性值里出现的“<script>”只是惰性文本，
+  // 不能当作可执行标签，避免把合法的 aria-label 文本误判为漏洞。
+  assert.ok(!galleryHtml.startsWith('<script') && !galleryHtml.includes('><script'),
+    'sanitized gallery HTML must not open a script element');
+  assert.ok(!galleryHtml.includes('src="javascript:'), 'sanitized gallery HTML must not contain a javascript: URL');
   assert.deepEqual(result.images.map(({ url }) => url), ['/photo.webp', '/river.webp']);
   const untitled = await markdown.renderEditorPreview(':::gallery\n![照片](/photo.webp)\n:::');
   assert.match(untitled.code, /<span class="article-gallery-label" aria-hidden="true">Album\.<\/span>/);
@@ -602,7 +607,8 @@ test('composed home rows determine heading structure and escape widget text', ()
   assert.match(html, /&lt;script&gt;/);
   assert.match(html, /&lt;img src=x&gt;/);
   assert.match(html, /&lt;b&gt;欢迎&lt;\/b&gt;/);
-  assert.doesNotMatch(html, /<script>|<img src=x>/);
+  assert.ok(!html.includes('<script>'), 'widget text must be escaped, not emitted as a script tag');
+  assert.ok(!html.includes('<img src=x>'), 'widget text must be escaped, not emitted as a raw img element');
   assert.doesNotMatch(html, />首页</);
   assert.match(html, /<a class="post-card-inner"[^>]*>.*<time class="post-card-date"[^>]*>10\/09<\/time><\/a>/);
   assert.match(html, /<li class="timeline-year"><time datetime="2025">2025<\/time><\/li>/);
