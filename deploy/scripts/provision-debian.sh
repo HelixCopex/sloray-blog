@@ -236,7 +236,9 @@ if ! command -v pnpm >/dev/null 2>&1 || [[ "$(pnpm --version)" != 12.9.1 ]]; the
   install -m 0755 "$toolchain_work/pnpm/pnpm" /usr/local/bin/pnpm
   hash -r
 fi
-log "pnpm $(pnpm --version)"
+pnpm_version="$(pnpm --version)"
+[[ "$pnpm_version" == 12.9.1 ]] || die "PATH 中的 pnpm 未指向版本 12.9.1，请检查工具路径"
+log "pnpm $pnpm_version"
 
 # --- Nginx ---
 apt-get install -y -qq nginx >/dev/null

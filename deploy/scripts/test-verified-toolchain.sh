@@ -7,7 +7,7 @@ work=$(mktemp -d)
 trap 'rm -rf -- "${work:?}"' EXIT
 
 curl() {
-  local output= url=
+  local output='' url=''
   while (($#)); do
     case "$1" in
       -o) output="$2"; shift ;;
