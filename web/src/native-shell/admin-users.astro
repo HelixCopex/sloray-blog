@@ -1,0 +1,11 @@
+---
+import AdminShell from './AdminShell.astro';
+import AdminUsersFrame from '../components/admin/AdminUsersFrame.astro';
+
+export const prerender = true;
+---
+<AdminShell currentPath="/admin/users">
+  <AdminUsersFrame>
+    <Fragment set:html="<!--sl:slot:admin-users-body-->" />
+  </AdminUsersFrame>
+</AdminShell>

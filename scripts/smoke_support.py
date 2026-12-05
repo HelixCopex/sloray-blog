@@ -49,6 +49,7 @@ class App:
         token = subprocess.check_output([str(binary), "setup-token"], env=self.env, text=True, stderr=subprocess.DEVNULL).strip()
         self.spawn([str(binary), "serve", "--bind", f"127.0.0.1:{self.api_port}"], self.env | self.api_environment)
         self.wait(lambda: self.request("/healthz")[0] == 200)
+        owner_password = 'a-test-only-password'
         status, headers, _ = self.request("/setup", form={"token": token, "db_url": self.url,
             "admin_email": "admin@example.com", "admin_name": "测试站长",
             "password": "a-test-only-password", "password2": "a-test-only-password", "site_url": "http://localhost:4321"})
@@ -57,6 +58,7 @@ class App:
         _, headers, body = self.request("/api/v1/auth/session", cookie=self.cookie)
         self.csrf = json.loads(body)["csrf_token"]
         self.cookie += "; " + headers["set-cookie"].split(";", 1)[0]
+        self.password = owner_password
         return self
 
     def sql(self, statement, url=None):

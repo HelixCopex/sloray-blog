@@ -103,6 +103,12 @@ pub fn build(state: AppState) -> Router {
             get(native_admin_friend_requests).post(native_admin_friend_requests),
         );
     }
+    if state.native_admin_users.is_some() {
+        router = router.route(
+            "/admin/users",
+            get(native_admin_users).post(native_admin_users),
+        );
+    }
     router
         .merge(content::router())
         .merge(feeds::router())
@@ -412,6 +418,19 @@ async fn native_admin_friend_requests(
                 .respond(&state, &uri, &headers, &method, body)
                 .await
         }
+        None => AppError::NotFound.into_response(),
+    }
+}
+
+async fn native_admin_users(
+    State(state): State<AppState>,
+    uri: Uri,
+    method: axum::http::Method,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Response {
+    match &state.native_admin_users {
+        Some(users) => users.respond(&state, &uri, &headers, &method, body).await,
         None => AppError::NotFound.into_response(),
     }
 }

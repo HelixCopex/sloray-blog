@@ -1,0 +1,9 @@
+---
+import PageHeader from '../ui/PageHeader.astro';
+import '../../styles/account.css';
+---
+<div class="account-page">
+  <PageHeader title="账号设置" />
+  <slot />
+</div>
+<script>import '../../lib/account-settings';</script>

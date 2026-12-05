@@ -1,11 +1,10 @@
 ---
 import AdminLayout from '../../layouts/AdminLayout.astro';
-import PageHeader from '../../components/ui/PageHeader.astro';
+import AdminUsersFrame from '../../components/admin/AdminUsersFrame.astro';
 import Icon from '../../components/ui/Icon.astro';
 import { ApiRequestError, serverGet, serverWrite, type Session } from '../../lib/api';
 import { serverSession } from '../../lib/server-session';
 import { accountPath, avatarImage, avatarInput, avatarOptions, passwordInput, passwordUpdatedLogin, type AccountAvatar } from '../../lib/account-form';
-import '../../styles/account.css';
 
 Astro.response.headers.set('Cache-Control', 'no-store');
 const { request, url, locals } = Astro;
@@ -47,8 +46,7 @@ const user = session?.user;
 const selected = avatarDraft?.get('source') ?? avatar?.source;
 ---
 <AdminLayout title="账号设置">
-  <div class="account-page">
-    <PageHeader title="账号设置" />
+  <AdminUsersFrame>
     {error && <p class="notice err" role="alert">{error}</p>}
     {url.searchParams.get('saved') === 'avatar' && !error && <p class="notice ok" role="status">头像已保存。</p>}
     {user && session && <div class="account-panels">
@@ -102,6 +100,5 @@ const selected = avatarDraft?.get('source') ?? avatar?.source;
         </form>
       </section>
     </div>}
-  </div>
+  </AdminUsersFrame>
 </AdminLayout>
-<script>import '../../lib/account-settings';</script>
