@@ -21,6 +21,11 @@ const PAGES = {
   'admin-media': html => ({ 'admin-media.html': publicDocument(html, adminSlots) }),
   'admin-media-forbidden': html => ({ 'admin-media-forbidden.html': publicDocument(html, adminSlots) }),
   'admin-media-unavailable': html => ({ 'admin-media-unavailable.html': publicDocument(html, adminGuestSlots) }),
+  'admin-pages': html => ({ 'admin-pages.html': publicDocument(html, adminPagesSlots) }),
+  'admin-pages-forbidden': html => ({ 'admin-pages-forbidden.html': publicDocument(html, adminSlots) }),
+  'admin-pages-unavailable': html => ({ 'admin-pages-unavailable.html': publicDocument(html, adminGuestSlots) }),
+  'admin-messages': html => ({ 'admin-messages.html': publicDocument(html, adminMessagesSlots) }),
+  'admin-messages-unavailable': html => ({ 'admin-messages-unavailable.html': publicDocument(html, adminMessagesGuestSlots) }),
   'theme-workbench': themeWorkbenchArtifact,
 };
 const CLIENT_TREE = './__sloray-native-shell/';
@@ -155,6 +160,18 @@ const adminSlots = [...adminGuestSlots, ['__SLORAY_ADMIN_ACCOUNT_NAME__', 'html-
 const adminPostsSlots = [
   ...adminSlots,
   ['<!--sl:slot:admin-posts-body-->', 'html-fragment', 1],
+];
+const adminPagesSlots = [
+  ...adminSlots,
+  ['<!--sl:slot:admin-pages-body-->', 'html-fragment', 1],
+];
+const adminMessagesSlots = [
+  ...adminSlots,
+  ['<!--sl:slot:admin-messages-body-->', 'html-fragment', 1],
+];
+const adminMessagesGuestSlots = [
+  ...adminGuestSlots,
+  ['<!--sl:slot:admin-messages-body-->', 'html-fragment', 1],
 ];
 const navLinkSlots = [
   ['__SLORAY_NAV_HREF__', 'url-attribute', 2],

@@ -204,6 +204,7 @@ jobs:
           python3 scripts/smoke-native-page.py
           python3 scripts/smoke-native-home.py
           python3 scripts/smoke-native-admin-posts.py
+          python3 scripts/smoke-native-admin-queues.py
           python3 scripts/smoke-render.py
           python3 scripts/smoke-render-worker.py
           python3 scripts/smoke-tag-links.py

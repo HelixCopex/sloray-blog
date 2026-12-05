@@ -82,6 +82,12 @@ pub fn build(state: AppState) -> Router {
     if state.native_admin_media.is_some() {
         router = router.route("/admin/media", get(native_admin_media));
     }
+    if state.native_admin_pages.is_some() {
+        router = router.route("/admin/pages", get(native_admin_pages));
+    }
+    if state.native_admin_messages.is_some() {
+        router = router.route("/admin/messages", get(native_admin_messages));
+    }
     router
         .merge(content::router())
         .merge(feeds::router())
@@ -328,6 +334,28 @@ async fn native_admin_themes(State(state): State<AppState>, headers: HeaderMap) 
 async fn native_admin_media(State(state): State<AppState>, headers: HeaderMap) -> Response {
     match &state.native_admin_media {
         Some(media) => media.respond(&state, &headers).await,
+        None => AppError::NotFound.into_response(),
+    }
+}
+
+async fn native_admin_pages(
+    State(state): State<AppState>,
+    uri: Uri,
+    headers: HeaderMap,
+) -> Response {
+    match &state.native_admin_pages {
+        Some(pages) => pages.respond(&state, &uri, &headers).await,
+        None => AppError::NotFound.into_response(),
+    }
+}
+
+async fn native_admin_messages(
+    State(state): State<AppState>,
+    uri: Uri,
+    headers: HeaderMap,
+) -> Response {
+    match &state.native_admin_messages {
+        Some(messages) => messages.respond(&state, &uri, &headers).await,
         None => AppError::NotFound.into_response(),
     }
 }

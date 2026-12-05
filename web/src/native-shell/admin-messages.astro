@@ -1,0 +1,11 @@
+---
+import AdminShell from './AdminShell.astro';
+import AdminMessagesFrame from '../components/admin/AdminMessagesFrame.astro';
+
+export const prerender = true;
+---
+<AdminShell currentPath="/admin/messages">
+  <AdminMessagesFrame>
+    <Fragment set:html="<!--sl:slot:admin-messages-body-->" />
+  </AdminMessagesFrame>
+</AdminShell>

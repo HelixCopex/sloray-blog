@@ -1,0 +1,14 @@
+---
+import PageHeader from '../ui/PageHeader.astro';
+import Button from '../ui/Button.astro';
+import '../../styles/page-editor.css';
+
+interface Props { admin: boolean }
+const { admin } = Astro.props;
+---
+<PageHeader title="页面管理">
+  {admin && <div class="page-list-actions">
+    <Button variant="tonal" href="/admin/friend-requests" icon="mail">友链申请</Button>
+    <Button variant="filled" href="/admin/pages/new" icon="add">新建页面</Button>
+  </div>}
+</PageHeader>

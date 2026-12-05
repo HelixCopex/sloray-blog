@@ -1,11 +1,10 @@
 ---
 import { serverSession } from '../../lib/server-session';
-import PageHeader from '../../components/ui/PageHeader.astro';
 import Icon from '../../components/ui/Icon.astro';
 import AdminLayout from '../../layouts/AdminLayout.astro';
+import AdminMessagesFrame from '../../components/admin/AdminMessagesFrame.astro';
 import { serverGet } from '../../lib/api';
 import type { components } from '../../lib/schema';
-import '../../styles/moderation.css';
 
 const states = [
   { id: 'pending', label: '待审核', empty: '没有待审核的留言' },
@@ -34,13 +33,7 @@ const dates = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', date
 const queueUrl = '?status=' + current.id;
 ---
 <AdminLayout title="首页留言审核">
-  <div class="moderation">
-    <PageHeader title="首页留言审核" description="复用全站自动审核规则，管理首页访客留言的公开状态。">
-      <div class="actions">
-        <a class="text button-link" href="/admin/comments">文章评论审核</a>
-        <a class="tonal button-link" href="/admin/comments?view=rules"><Icon name="settings" />自动审核规则</a>
-      </div>
-    </PageHeader>
+  <AdminMessagesFrame>
     <nav class="review-tabs" aria-label="留言状态">
       {states.map(s => <a href={'?status=' + s.id} aria-current={s === current ? 'page' : undefined}>{s.label}</a>)}
     </nav>
@@ -81,6 +74,5 @@ const queueUrl = '?status=' + current.id;
       {messages.next_cursor && <a class="button-link outlined" data-review-next href={queueUrl + '&cursor=' + encodeURIComponent(messages.next_cursor)}>下一页</a>}
       {cursor && <a class="button-link text" href={queueUrl}>返回第一页</a>}
     </> : <p role="alert">留言列表暂时不可用。</p>}
-  </div>
+  </AdminMessagesFrame>
 </AdminLayout>
-<script>import '../../lib/moderation';</script>

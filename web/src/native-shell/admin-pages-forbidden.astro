@@ -1,0 +1,10 @@
+---
+import AdminShell from './AdminShell.astro';
+import AdminPagesHeader from '../components/admin/AdminPagesHeader.astro';
+
+export const prerender = true;
+---
+<AdminShell currentPath="/admin/pages" admin={false} account>
+  <AdminPagesHeader admin={false} />
+  <p role="alert">只有管理员可以管理页面。</p>
+</AdminShell>

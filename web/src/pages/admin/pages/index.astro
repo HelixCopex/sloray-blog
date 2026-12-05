@@ -1,11 +1,9 @@
 ---
 import { serverSession } from '../../../lib/server-session';
-import PageHeader from '../../../components/ui/PageHeader.astro';
 import Icon from '../../../components/ui/Icon.astro';
-import Button from '../../../components/ui/Button.astro';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
+import AdminPagesHeader from '../../../components/admin/AdminPagesHeader.astro';
 import { serverGet, ApiRequestError, type PageList } from '../../../lib/api';
-import '../../../styles/page-editor.css';
 const cookie = Astro.request.headers.get('cookie') ?? '';
 let pages: PageList | undefined;
 let admin = false;
@@ -21,12 +19,7 @@ try {
 } catch (error) { Astro.response.status = error instanceof ApiRequestError ? error.status : 503; }
 ---
 <AdminLayout title="页面管理">
-  <PageHeader title="页面管理">
-    {admin && <div class="page-list-actions">
-      <Button variant="tonal" href="/admin/friend-requests" icon="mail">友链申请</Button>
-      <Button variant="filled" href="/admin/pages/new" icon="add">新建页面</Button>
-    </div>}
-  </PageHeader>
+  <AdminPagesHeader admin={admin} />
   {pages ? <>
     {!pages.items.length && <p class="card card-filled">还没有页面，点击「新建页面」开始。</p>}
     <ul class="content-list admin-page-list">{pages.items.map(page => <li>
