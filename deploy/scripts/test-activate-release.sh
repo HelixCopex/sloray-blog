@@ -25,8 +25,11 @@ printf 'systemctl %s\n' "$*" >> "${SYSTEMCTL_LOG:-/dev/null}"
 set -eu
 cmd="$1"
 shift
+now=0
+if [[ "${1:-}" == --now ]]; then now=1; shift; fi
 case "$cmd" in
   is-enabled) [[ -L "$SLORAY_UNIT_DIR/test.wants/${!#}" ]]; exit ;;
+  is-active) [[ -f "$SLORAY_UNIT_DIR/test.active/${!#}" ]]; exit ;;
   restart) [[ "${RESTART_FAIL:-0}" == 0 ]] || exit 1 ;;
   daemon-reload) exit 0 ;;
 esac
@@ -42,7 +45,10 @@ for unit in "$@"; do
       mkdir -p "$SLORAY_UNIT_DIR/test.wants"
       ln -sfn "../$definition" "$SLORAY_UNIT_DIR/test.wants/$unit"
       ;;
-    disable) rm -f "$SLORAY_UNIT_DIR/test.wants/$unit" ;;
+    disable)
+      rm -f "$SLORAY_UNIT_DIR/test.wants/$unit"
+      if (( now )); then rm -f "$SLORAY_UNIT_DIR/test.active/$unit"; fi
+      ;;
     start|restart) mkdir -p "$SLORAY_UNIT_DIR/test.active"; touch "$SLORAY_UNIT_DIR/test.active/$unit" ;;
     stop) rm -f "$SLORAY_UNIT_DIR/test.active/$unit" ;;
   esac
@@ -56,6 +62,7 @@ cat > "$BIN/systemd-run" <<'SH'
 #!/usr/bin/env bash
 printf 'systemd-run %s\n' "$*" >> "$SYSTEMCTL_LOG"
 if [[ "${*: -2}" == 'render disable' ]]; then exit "${LEGACY_RC:-0}"; fi
+if [[ " $* " == *" render status "* ]]; then printf 'active=%064d remaining=0\n' 1; fi
 SH
 chmod +x "$BIN/systemd-run"
 
@@ -307,6 +314,67 @@ SLORAY_CD_HOOK="$WORK/site-hook" SLORAY_ROOT="$ROOT" SLORAY_UNIT_DIR="$UNIT_DIR"
   "$ACTIVATE" --installed "$ROOT/releases/v1.1.0" > "$WORK/cd-operator.log" 2>&1
 check "人工回切直接重启已安装版本" v1.1.0 "$(cat "$ROOT/current/VERSION")"
 check "人工回切通过主机入口执行" yes "$(grep -q 'operator restart' "$SYSTEMCTL_LOG" && echo yes || echo no)"
+
+echo "== 10) 原生切换和回切恢复代理、启动状态与上一代资产链接 =="
+mkdir -p "$WORK/installer"
+cp "$SCRIPT_DIR/../cd/site-check.sh" "$WORK/site-hook"
+cp "$SCRIPT_DIR"/{render-compat,web-profile,rollout}.sh "$WORK/installer/"
+printf '#!/bin/sh\nexit 0\n' > "$WORK/server.py"
+chmod +x "$WORK/server.py"
+cat > "$BIN/curl" <<'SH'
+#!/usr/bin/env bash
+set -eu
+url="${!#}"
+printf 'probe %s\n' "$url" >> "$SYSTEMCTL_LOG"
+case "$url" in
+  */__sloray_web_mode)
+    if [[ -f "$SLORAY_ROOT/.native-web" ]]; then echo native; else echo legacy; fi
+    ;;
+  https://blog.sloray.com/)
+    if [[ "${NATIVE_VERIFY_FAIL:-0}" == 1 && -f "$SLORAY_ROOT/.native-web" && ! -f "$SLORAY_UNIT_DIR/test.active/sloray-web" ]]; then
+      printf 502
+    elif [[ "${LEGACY_VERIFY_FAIL:-0}" == 1 && ! -f "$SLORAY_ROOT/.native-web" ]]; then
+      printf 502
+    else printf 200; fi
+    ;;
+  *)
+    if [[ " $* " == *" -w "* ]]; then printf 200; fi
+    ;;
+esac
+SH
+chmod +x "$BIN/curl"
+touch "$ROOT/.enable-native-web"
+native="$(make_release v1.3.0 0)"
+mkdir -p "$native/web/dist/server/native-shell"
+printf 'native-v1\n' > "$native/deploy/web-profile"
+printf '<!doctype html>\n' > "$native/web/dist/server/native-shell/home.html"
+printf 'export {};\n' > "$native/web/dist/server/embed-worker.mjs"
+seal_fixture "$native"
+
+if NATIVE_VERIFY_FAIL=1 run_cd "$native" > "$WORK/cd-native-fail.log" 2>&1; then FAILED=1; fi
+check "原生切换检查失败后恢复旧版" v1.1.0 "$(cat "$ROOT/current/VERSION")"
+check "回滚恢复旧代理模式" no "$(test -f "$ROOT/.native-web" && echo yes || echo no)"
+check "回滚恢复 Web 服务和开机链接" yes "$(test -f "$UNIT_DIR/test.active/sloray-web" && test -L "$UNIT_DIR/test.wants/sloray-web" && echo yes || echo no)"
+check "回滚清理激活记录" no "$(test -e "$ROOT/.activation" && echo yes || echo no)"
+
+run_cd "$native" > "$WORK/cd-native-pass.log" 2>&1
+check "原生签名包可以重试并切换" v1.3.0 "$(cat "$ROOT/current/VERSION")"
+check "原生代理模式启用" yes "$(test -f "$ROOT/.native-web" && echo yes || echo no)"
+check "原生模式不运行和启用 Astro Web" yes "$(test ! -e "$UNIT_DIR/test.active/sloray-web" && test ! -L "$UNIT_DIR/test.wants/sloray-web" && echo yes || echo no)"
+check "API 原生入口绑定当前已校验发布目录" yes "$(grep -q "SLORAY_NATIVE_WEB_DIR=$ROOT/current/web/dist/server/native-shell" "$UNIT_DIR/sloray@.service" && echo yes || echo no)"
+check "检查公开成品覆盖后再切换" yes "$(grep -q 'render check-coverage' "$SYSTEMCTL_LOG" && echo yes || echo no)"
+
+if LEGACY_VERIFY_FAIL=1 SLORAY_OPERATOR_ROLLBACK=1 SLORAY_CD_HOOK="$WORK/site-hook" SLORAY_ROOT="$ROOT" SLORAY_UNIT_DIR="$UNIT_DIR" \
+  "$ACTIVATE" --installed "$ROOT/releases/v1.1.0" > "$WORK/cd-legacy-fail.log" 2>&1; then FAILED=1; fi
+check "旧版回切验收失败时恢复原生发布" v1.3.0 "$(cat "$ROOT/current/VERSION")"
+check "旧版回切失败时恢复原生代理模式" yes "$(test -f "$ROOT/.native-web" && echo yes || echo no)"
+check "旧版回切失败时仍不运行和启用 Astro Web" yes "$(test ! -e "$UNIT_DIR/test.active/sloray-web" && test ! -L "$UNIT_DIR/test.wants/sloray-web" && echo yes || echo no)"
+
+SLORAY_OPERATOR_ROLLBACK=1 SLORAY_CD_HOOK="$WORK/site-hook" SLORAY_ROOT="$ROOT" SLORAY_UNIT_DIR="$UNIT_DIR" \
+  "$ACTIVATE" --installed "$ROOT/releases/v1.1.0" > "$WORK/cd-native-rollback.log" 2>&1
+check "人工回切旧版重新启动 Web" yes "$(test -f "$UNIT_DIR/test.active/sloray-web" && echo yes || echo no)"
+check "人工回切旧版还原代理模式" no "$(test -f "$ROOT/.native-web" && echo yes || echo no)"
+check "回切保留原生上一代静态资源" "$ROOT/releases/v1.3.0" "$(readlink -f "$ROOT/previous")"
 
 echo
 if (( FAILED )); then

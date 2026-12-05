@@ -14,8 +14,11 @@ with App(api_environment={'SLORAY_NATIVE_WEB_DIR': str(server / 'native-shell'),
         'status': 'published', 'tags': ['native-profile-tag'],
     })
     assert status == 201
+    coverage = [str(app.binary), 'render', 'check-coverage', '--entry', str(worker)]
+    assert subprocess.run(coverage, env=app.env, capture_output=True).returncode != 0
     for args in [('render', 'prepare'), ('render-worker', '--once'), ('render', 'activate')]:
         subprocess.run([str(app.binary), *args, '--entry', str(worker)], env=app.env, check=True, capture_output=True)
+    subprocess.run(coverage, env=app.env, check=True, capture_output=True)
 
     def get(path, expected=200, cookie=None):
         status, headers, raw = app.request(path, cookie=cookie)

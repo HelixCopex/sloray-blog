@@ -386,6 +386,8 @@ jobs:
         run: python3 scripts/test-nginx.py
       - name: 验证无 Astro 的代理候选与静态白名单
         run: python3 scripts/test-nginx-native.py
+      - name: 验证代理原生切换和旧版回退
+        run: python3 scripts/test-nginx-transition.py
 
   recovery:
     name: 物理备份与按时间点恢复

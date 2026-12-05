@@ -28,6 +28,8 @@ done
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=deploy/scripts/render-compat.sh
 source "$SCRIPT_DIR/render-compat.sh"
+# shellcheck source=deploy/scripts/web-profile.sh
+source "$SCRIPT_DIR/web-profile.sh"
 # shellcheck source=deploy/scripts/activation-journal.sh
 source "$SCRIPT_DIR/activation-journal.sh"
 RELEASES_DIR="$ROOT/releases"
@@ -51,6 +53,18 @@ if [[ "$MODE" == recover ]]; then exit 0; fi
 [[ -f "$SRC/web/dist/server/entry.mjs" ]] || die "发布目录缺少 Astro SSR 入口"
 [[ -f "$SRC/web/dist/server/render-worker.mjs" && -s "$SRC/web/dist/server/render-worker.version" && -s "$SRC/web/dist/server/render-reader.format" ]] || die "发布目录缺少 Markdown 渲染器、指纹或读端格式"
 [[ -x "$SRC/deploy/scripts/rollout.sh" ]] || die "发布目录缺少 rollout.sh"
+native_target=0
+if native_web_target "$SRC"; then
+  native_target=1
+  [[ -s "$SRC/web/dist/server/native-shell/home.html" && -s "$SRC/web/dist/server/embed-worker.mjs" ]] || die "原生发布缺少页面壳或预览子进程"
+fi
+if (( native_target )) || native_web_live; then
+  [[ -n "$CD_HOOK" && "$LAYOUT_ONLY" != 1 ]] || die "原生站点切换须由已初始化的 CD 入口执行"
+  "$CD_HOOK" proxy-mode
+fi
+if (( native_target )); then
+  [[ -n "$DIGEST" || ( "$MODE" == installed && -s "$SRC/.archive-sha256" ) ]] || die "原生站点仅接受已校验的签名包"
+fi
 VERSION="$(cat "$SRC/VERSION")"
 [[ "$VERSION" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ && "$VERSION" != *..* ]] || die "非法 VERSION：$VERSION"
 DEST="$RELEASES_DIR/$VERSION"
@@ -102,6 +116,12 @@ fi
 SNAPSHOT="$(mktemp -d "$ROOT/.snapshot.XXXXXXXX")"
 COPY=""
 trap '[[ "$SNAPSHOT" == "$JOURNAL" ]] || rm -rf -- "$SNAPSHOT"; if [[ -n "$COPY" ]]; then rm -rf -- "$COPY"; fi' EXIT
+# Native deployments leave the legacy unit definition present for recovery but
+# do not create its boot link. Its prior enabled state is journaled separately.
+target_enable_units=("${ENABLE_UNITS[@]}")
+if (( native_target )); then
+  target_enable_units=("${API_INSTANCES[@]}" sloray-worker.timer sloray-render)
+fi
 if [[ "$LAYOUT_ONLY" != 1 ]]; then
   for name in "${UNIT_NAMES[@]}"; do
     [[ ! -L "$UNIT_DIR/$name" ]] || die "单元目标不能是符号链接：$name"
@@ -227,11 +247,11 @@ if (( ! reuse )); then
 fi
 
 if [[ "$LAYOUT_ONLY" != 1 ]]; then
-  if [[ -n "$PREV" ]]; then check_render_reader "$PREV" "$DEST"; fi
   if [[ -n "$CD_HOOK" ]]; then
     "$CD_HOOK" guard
     record_activation
   fi
+  if [[ -n "$PREV" ]]; then check_render_reader "$PREV" "$DEST"; fi
   install -d -m 0755 "$UNIT_DIR"
   # 配置目录必须在服务启动前存在，且仅服务用户可写。
   install -d -m 0700 "$SHARED_DIR"
@@ -240,7 +260,11 @@ if [[ "$LAYOUT_ONLY" != 1 ]]; then
     tpl="$DEST/deploy/systemd/$name.in"
     [[ -f "$tpl" ]] || die "缺少单元模板 $name"
     # 使用稳定的 current 路径：回滚 symlink 后服务必定启动旧二进制。
-    sed -e "s|@SLORAY_BIN@|$ROOT/current/bin/sloray|g" \
+    native_exec=()
+    if (( native_target )) && [[ "$name" == sloray@.service ]]; then
+      native_exec=(-e "s|^ExecStart=|ExecStart=/usr/bin/env SLORAY_NATIVE_WEB_DIR=$ROOT/current/web/dist/server/native-shell |")
+    fi
+    sed "${native_exec[@]}" -e "s|@SLORAY_BIN@|$ROOT/current/bin/sloray|g" \
         -e "s|@SLORAY_SHARED@|$SHARED_DIR|g" \
         -e "s|@WEB_ENTRY@|$ROOT/current/web/dist/server/entry.mjs|g" \
         -e "s|@WEB_WORKDIR@|$ROOT/current/web/dist/server|g" \
@@ -253,11 +277,11 @@ if [[ "$LAYOUT_ONLY" != 1 ]]; then
   if (( changed_units )); then systemctl daemon-reload; fi
   # enable can fail after creating only some of the boot links. Preserve the
   # services that were already enabled and undo this attempt's links on rollback.
-  for unit in "${ENABLE_UNITS[@]}"; do
+  for unit in "${target_enable_units[@]}"; do
     if ! systemctl is-enabled --quiet "$unit"; then newly_enabled+=("$unit"); fi
   done
   enable_attempted=1
-  systemctl enable "${ENABLE_UNITS[@]}"
+  systemctl enable "${target_enable_units[@]}"
 fi
 
 if [[ -n "$CD_HOOK" ]]; then "$CD_HOOK" guard; fi
@@ -281,13 +305,17 @@ if [[ "$LAYOUT_ONLY" != 1 ]]; then
   rollout_started=1
   if [[ "$MODE" == installed ]]; then
     "$CD_HOOK" restart
+  elif (( native_target )) || native_web_live; then
+    "$CD_HOOK" rollout
   else
     "$ROOT/current/deploy/scripts/rollout.sh"
   fi
 fi
-if (( cutover )); then rm -f -- "$comment_gate"; fi
 if [[ -n "$CD_HOOK" ]]; then
   "$CD_HOOK" complete "$DEST"
+fi
+if (( cutover )); then rm -f -- "$comment_gate"; fi
+if [[ -n "$CD_HOOK" ]]; then
   finish_activation
 fi
 trap - ERR INT TERM

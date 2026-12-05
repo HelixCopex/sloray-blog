@@ -82,6 +82,13 @@ pub async fn control(config: &Config, entry: &Path, action: RenderAction) -> Res
             );
             println!("已启用渲染版本 {version}");
         }
+        RenderAction::CheckCoverage => {
+            ensure!(
+                queue::active_coverage(&db, &version).await?,
+                "活动渲染器的公开成品尚未完整就绪"
+            );
+            println!("活动渲染器的公开成品已就绪：{version}");
+        }
         RenderAction::Disable | RenderAction::Retained | RenderAction::CheckReader { .. } => {
             unreachable!()
         }

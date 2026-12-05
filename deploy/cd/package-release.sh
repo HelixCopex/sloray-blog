@@ -42,6 +42,7 @@ install -d "$stage/bin" "$stage/web"
 install -m 0755 target/release/sloray "$stage/bin/sloray"
 cp -r web/dist "$stage/web/"
 cp -r deploy docs README*.md CONTRIBUTING.md AGENTS.md LICENSE deny.toml "$stage/"
+[[ "$(<"$stage/deploy/web-profile")" == native-v1 ]]
 install -D -m 0644 web/public/still-ray.svg "$stage/web/public/still-ray.svg"
 find "$stage" -type d -name __pycache__ -prune -exec rm -rf -- {} +
 printf 'v%s\n' "$version" > "$stage/VERSION"

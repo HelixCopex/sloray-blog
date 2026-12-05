@@ -81,6 +81,19 @@ pub async fn activate(db: &DatabaseConnection, version: &str) -> Result<bool> {
     .yes)
 }
 
+/// Confirm the selected renderer has an artifact for every required document.
+/// Unlike activating an already-active version, this always checks coverage.
+pub async fn active_coverage(db: &DatabaseConnection, version: &str) -> Result<bool> {
+    Ok(query::one::<Answer, _>(
+        db,
+        "SELECT COALESCE(active_version=$1, false) AND render_covered($1) AS yes FROM render_control WHERE singleton",
+        vec![version.into()],
+    )
+    .await?
+    .ok_or(Error::NotFound)?
+    .yes)
+}
+
 pub async fn disable(db: &DatabaseConnection) -> Result<()> {
     if !installed(db).await? {
         return Ok(());

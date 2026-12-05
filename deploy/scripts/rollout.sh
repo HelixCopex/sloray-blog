@@ -16,6 +16,8 @@ set -euo pipefail
 ROOT="${SLORAY_ROOT:-/srv/sloray}"
 API_INSTANCES=("sloray@8080" "sloray@8081")
 READY_TIMEOUT_SECS="${READY_TIMEOUT_SECS:-30}"
+# shellcheck source=deploy/scripts/web-profile.sh
+source "$(dirname "$0")/web-profile.sh"
 
 log() { printf '[rollout] %s\n' "$*"; }
 
@@ -64,6 +66,16 @@ if [[ ! -f "$SHARED_DIR/config.json" ]] && ! { [[ -f "$ENV_FILE" ]] && grep -Eq 
   PROBE=healthz
 fi
 
+# Returning from native mode: start the compatible legacy reader before old
+# APIs begin replacing the native API instances. The old Web uses their shared API.
+legacy_started=0
+if native_web_live && ! native_web_target "$ROOT/current"; then
+  systemctl restart sloray-web
+  wait_ready 4321 sloray-web /
+  switch_web_mode legacy
+  legacy_started=1
+fi
+
 # 2) 逐个重启 API 实例。每次都等它 ready 才动下一个，
 #    因此任意时刻至少有一个实例在健康地服务请求。
 for unit in "${API_INSTANCES[@]}"; do
@@ -73,14 +85,18 @@ for unit in "${API_INSTANCES[@]}"; do
   wait_ready "$port" "$unit" "/$PROBE"
 done
 
-# 3) 重启 Web（单实例，有秒级窗口）。
-log "重启 sloray-web"
-systemctl restart sloray-web
-
-# 4) 最后确认一次服务真的起来了。
-#    探针虽然也对公网开放，但脚本从本机校验更快，也不受 DNS 与证书影响。
-# SSR 首页在新站初始化前及普通页面撤回后均可响应。
-wait_ready 4321 sloray-web /
+if native_web_target "$ROOT/current"; then
+  # The previous Web stays up until the CD completion hook publishes the new
+  # renderer, switches the proxy and verifies HTTPS.
+  wait_ready 8080 sloray@8080 /
+  wait_ready 8081 sloray@8081 /
+else
+  if (( ! legacy_started )); then
+    log "重启 sloray-web"
+    systemctl restart sloray-web
+  fi
+  wait_ready 4321 sloray-web /
+fi
 wait_ready 8080 sloray@8080 "/$PROBE"
 
 systemctl start sloray-worker.timer

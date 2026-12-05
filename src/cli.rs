@@ -96,6 +96,8 @@ pub(crate) enum RenderAction {
     Status,
     /// 在所有公开文档就绪之后切换。
     Activate,
+    /// 检查当前活动渲染器以及全部公开成品是否就绪，不改动状态。
+    CheckCoverage,
     /// 恢复逐请求渲染，保留已有成品供检查和再次启用。
     Disable,
     /// 检查目标读端支持的成品格式。0 表示只支持旧版原文。
