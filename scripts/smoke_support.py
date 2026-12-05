@@ -67,10 +67,10 @@ class App:
             raise RuntimeError("隔离测试数据库命令失败")
         return result.stdout.strip()
 
-    def spawn(self, args, env):
+    def spawn(self, args, env, *, start_new_session=False):
         log = open(self.root / f"process-{len(self.logs)}.log", "w+")
         self.logs.append(log)
-        process = subprocess.Popen(args, env=env, stdout=log, stderr=log)
+        process = subprocess.Popen(args, env=env, stdout=log, stderr=log, start_new_session=start_new_session)
         self.processes.append(process)
         return process
 

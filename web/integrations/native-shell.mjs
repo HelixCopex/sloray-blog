@@ -583,7 +583,9 @@ export function nativeShell() {
     hooks: {
       'astro:config:setup': ({ command, injectRoute }) => {
         // Build only: never expose the compiler route in dev or preview.
-        if (command !== 'build') return;
+        // Local Astro already renders pages. Its worker-only build can be
+        // outside web/, where prerender cannot resolve web's dependencies.
+        if (command !== 'build' || process.env.SLORAY_DEV_RENDER_ONLY === '1') return;
         for (const page of Object.keys(PAGES)) {
           injectRoute({ pattern: `/__sloray-native-shell/${page}`, entrypoint: `./src/native-shell/${page}.astro`, prerender: true });
         }

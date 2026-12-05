@@ -95,6 +95,11 @@ with tempfile.TemporaryDirectory(prefix="sloray dev start ") as directory:
     launcher = fixture / "scripts/dev-start.sh"
     shutil.copyfile(ROOT / "scripts/dev-start.sh", launcher)
     shutil.copyfile(ROOT / "scripts/dev-log.sh", fixture / "scripts/dev-log.sh")
+    for helper in ("dev-database.cjs", "dev-dependencies.cjs"):
+        shutil.copyfile(ROOT / "scripts" / helper, fixture / "scripts" / helper)
+    database = fixture / "scripts/dev-db.sh"
+    database.write_text('#!/usr/bin/env bash\nset -eu\n[[ "$1" == start ]]\ntouch "$DEV_TEST_ROOT/local-db-started"\n')
+    database.chmod(0o755)
     launcher.chmod(0o755)
     mock = fixture / "tools/mock"
     mock.write_text(MOCK)
@@ -110,12 +115,30 @@ cp "$DEV_TEST_ROOT/tools/mock" "$DEV_TEST_ROOT/target/debug/sloray"
     (fixture / "tools/pnpm").chmod(0o755)
     legacy = fixture / "web/.dev-cache/runtime/config.json"
     legacy.parent.mkdir(parents=True)
-    legacy.write_text('{"secret":"must-not-be-printed"}')
+    legacy.write_text('{"database_url":"postgres://external.example/test","secret":"must-not-be-printed"}')
     env = {key: value for key, value in os.environ.items()
            if not key.startswith("SLORAY_") and key != "CARGO_TARGET_DIR"}
     env |= {"PATH": f"{fixture / 'tools'}:{env['PATH']}",
             "DEV_TEST_ROOT": str(fixture), "SLORAY_DEV_API_PORT": str(port()),
             "SLORAY_DEV_WEB_PORT": str(port())}
+
+    def database_mode(config, **overrides):
+        return subprocess.check_output(['node', fixture / 'scripts/dev-database.cjs', config, fixture / 'pg'],
+                                       cwd=fixture, env=env | overrides, text=True).strip()
+
+    missing = fixture / 'not-initialized.json'
+    assert database_mode(missing) == 'managed'
+    assert database_mode(legacy) == 'external'
+    assert database_mode(missing, SLORAY_DEV_DB_MODE='external') == 'external'
+    (fixture / '.env').write_text('SLORAY_DATABASE_URL="postgres://external.example/test"\n')
+    assert database_mode(missing) == 'external'
+    (fixture / '.env').unlink()
+    local = fixture / 'local.json'
+    local.write_text('{"database_url":"postgres://sloray:fixture@127.0.0.1:55433/sloray"}')
+    (fixture / 'pg').mkdir()
+    (fixture / 'pg/port').write_text('55433\n')
+    assert database_mode(local) == 'managed'
+    print('PASS 首次安装、已配置外部库、.env 覆盖及项目库自定义端口的识别')
 
     def record(name):
         return json.loads((fixture / f"{name}.json").read_text())
@@ -159,6 +182,7 @@ cp "$DEV_TEST_ROOT/tools/mock" "$DEV_TEST_ROOT/target/debug/sloray"
             wait(lambda: "HTTP 503" in logs())
             assert not (fixture / "worker.json").exists(), "未就绪不能启动 worker"
             assert not (fixture / "migrate.json").exists(), "数据库不可用时不尝试迁移"
+            assert not (fixture / "local-db-started").exists(), "已有外部数据库时不能启动项目库"
             assert response_status("/setup") == 200 and response_status("/readyz") == 503
             assert (fixture / "web/node_modules").is_dir(), "首次启动自动安装依赖"
             assert record("install")["args"] == ["--dir", str(fixture / "web"), "install", "--frozen-lockfile"]
@@ -254,6 +278,7 @@ cp "$DEV_TEST_ROOT/tools/mock" "$DEV_TEST_ROOT/target/debug/sloray"
             wait(lambda: (fixture / "grandchild.json").exists() and (fixture / "web.json").exists())
             time.sleep(1.5)
             assert response_status("/setup") == 200
+            assert (fixture / "local-db-started").exists(), "首次启动应自动启动项目库"
             assert not (fixture / "migrate.json").exists() and not (fixture / "worker.json").exists()
             assert record("serve")["config"] == str(fixture / ".dev-cache/runtime/config.json")
             process.send_signal(signal.SIGTERM)

@@ -4,6 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "dev": "bash scripts/dev-start.sh",
+    "dev:db": "bash scripts/dev-db.sh",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],

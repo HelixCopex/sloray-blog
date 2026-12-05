@@ -5,7 +5,7 @@ umask 077
 
 REPO="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$REPO/scripts/dev-log.sh"
-[[ $# == 0 ]] || die "用法：$0（配置及端口通过环境变量指定，见 docs/development.md）"
+[[ $# == 0 ]] || die "用法：pnpm dev（配置及端口通过环境变量指定，见 docs/development.md）"
 for tool in cargo node pnpm python3 curl setsid; do
   command -v "$tool" >/dev/null 2>&1 || die "缺少 $tool；见 docs/development.md"
 done
@@ -50,18 +50,33 @@ LOG_DIR="$REPO/.dev-cache/dev"
 mkdir -p -- "$LOG_DIR"
 chmod 0700 "$LOG_DIR"
 cd "$REPO"
-dev_log INFO "正在同步前端锁定依赖"
-pnpm --dir "$REPO/web" install --frozen-lockfile >&2 || die "同步前端依赖失败" "$?"
+installed_lock="$REPO/web/node_modules/.pnpm/lock.yaml"
+if [[ -x "$REPO/web/node_modules/.bin/astro" && ! "$REPO/web/pnpm-workspace.yaml" -nt "$installed_lock" ]] &&
+  cmp -s "$REPO/web/pnpm-lock.yaml" "$installed_lock" && node "$REPO/scripts/dev-dependencies.cjs"; then
+  dev_log INFO "复用与锁文件一致的前端依赖"
+else
+  dev_log INFO "正在同步前端锁定依赖"
+  pnpm --dir "$REPO/web" install --frozen-lockfile >&2 || die "同步前端依赖失败，请检查 pnpm store 权限后重试" "$?"
+fi
 dev_log INFO "正在构建与生产一致的 Markdown 渲染入口"
 # Keep the developer's deployable dist untouched. Prefix the fixed generated
 # directory with a distinct parent when an isolated smoke test needs a cold build.
 RENDER_DIST="${SLORAY_DEV_CACHE_DIR:-$REPO/.dev-cache}/dev-render-dist"
-pnpm --dir "$REPO/web" run build --outDir "$RENDER_DIST" >&2 || die "构建 Markdown 渲染入口失败" "$?"
+SLORAY_DEV_RENDER_ONLY=1 pnpm --dir "$REPO/web" run build --outDir "$RENDER_DIST" >&2 || die "构建 Markdown 渲染入口失败" "$?"
 dev_log INFO "正在构建 Rust 开发二进制"
 cargo build --locked --bin sloray >&2 || die "构建 Rust 开发二进制失败" "$?"
 # 与 cargo 的标准自定义构建目录保持一致。
 BINARY="${CARGO_TARGET_DIR:-$REPO/target}/debug/sloray"
 [[ -x "$BINARY" ]] || die "未找到 $BINARY；此脚本使用 Cargo 默认的 debug 构建目录"
+
+db_dir="${SLORAY_DEV_DB_DIR:-$REPO/.dev-cache/postgres}"
+db_mode="$(node "$REPO/scripts/dev-database.cjs" "$SLORAY_CONFIG_FILE" "$db_dir")" || die "无法判断开发数据库来源"
+if [[ "$db_mode" == managed ]]; then
+  "$REPO/scripts/dev-db.sh" start >/dev/null || die "本地数据库启动失败；检查 pnpm dev:db status"
+  dev_log INFO "连接串可用 pnpm dev:db url 查看，首次安装时填入 /setup"
+else
+  dev_log INFO "保留已配置的数据库连接，不启动项目 PostgreSQL"
+fi
 
 PIDS=()
 NAMES=()
@@ -94,9 +109,9 @@ start() {
   dev_log INFO "已启动 $name，日志 $LOG_DIR/$name.log"
 }
 start api "$BINARY" serve --bind "127.0.0.1:$API_PORT"
-start web pnpm --dir "$REPO/web" exec astro dev --host 127.0.0.1 --port "$WEB_PORT" --ignore-lock
+start web env -u SLORAY_DATABASE_URL pnpm --dir "$REPO/web" exec astro dev --host 127.0.0.1 --port "$WEB_PORT" --ignore-lock
 dev_log INFO "浏览器 http://127.0.0.1:$WEB_PORT，配置 $SLORAY_CONFIG_FILE"
-dev_log INFO "数据库就绪后自动迁移并启动 worker。Ctrl+C 停止开发进程，数据库单独管理"
+dev_log INFO "数据库就绪后自动迁移并启动 worker。Ctrl+C 停止应用；项目数据库可用 pnpm dev:db stop 停止"
 
 migration_started=0
 last_readiness=""

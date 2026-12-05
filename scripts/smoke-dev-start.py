@@ -3,6 +3,7 @@
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import signal
 import socket
@@ -64,7 +65,7 @@ with module.Objects() as objects, App() as app:
                      "SLORAY_DEV_CACHE_DIR": str(app.root / "cache")}
     renderer = app.root / "cache/dev-render-dist/server/render-worker.mjs"
     assert not renderer.exists()
-    process = app.spawn([str(ROOT / "scripts/dev-start.sh")], env)
+    process = app.spawn(["pnpm", "--dir", str(ROOT), "dev"], env, start_new_session=True)
     wait_for_workers(process, app.logs[-1])
     assert renderer.is_file(), "首次启动必须构建与生产相同的 Node 渲染入口"
     app.wait(lambda: app.request("/about", web=True)[0] == 200)
@@ -111,8 +112,8 @@ with module.Objects() as objects, App() as app:
     assert image[:4] == b"RIFF" and image[8:12] == b"WEBP"
     assert app.sql("SELECT count(*) FROM outbox WHERE topic='media.generate' AND processed_at IS NOT NULL") == "1"
     print("PASS 统一启动真实 API/Astro/worker、同源代理、自动消费媒体任务及公开 WebP 可访问")
-    process.send_signal(signal.SIGINT)
-    assert process.wait(timeout=12) == 130
+    os.killpg(process.pid, signal.SIGINT)  # Ctrl+C targets the terminal's foreground process group.
+    assert (exit_code := process.wait(timeout=12)) in (130, -signal.SIGINT), exit_code
     # App.wait 不用于清理阶段，因为监督进程已经按预期退出。
     for value in (app.api_port, app.web_port):
         deadline = time.monotonic() + 5
@@ -128,13 +129,13 @@ with module.Objects() as objects, App() as app:
             time.sleep(0.1)
     print("PASS 统一启动器 Ctrl+C 停止真实服务，API / Astro 端口均释放")
     app.processes.remove(process)
-    process = app.spawn([str(ROOT / "scripts/dev-start.sh")], env)
+    process = app.spawn(["pnpm", "--dir", str(ROOT), "dev"], env, start_new_session=True)
     wait_for_workers(process, app.logs[-1])
     app.wait(lambda: app.request("/posts/launch-upgrade", web=True)[0] == 200)
     assert app.sql("SELECT count(*) FROM seaql_migrations") == "26"
     assert app.sql("SELECT count(*) FROM pages WHERE slug='about'") == "1"
     assert app.json("/api/v1/theme", cookie=False)[2]["package"] == package
     assert app.json(f"/api/v1/admin/posts/{post['id']}")[2]["body_md"] == "**保留正文**"
-    process.send_signal(signal.SIGINT)
-    assert process.wait(timeout=12) == 130
+    os.killpg(process.pid, signal.SIGINT)
+    assert (exit_code := process.wait(timeout=12)) in (130, -signal.SIGINT), exit_code
     print("PASS 已升级开发库重复启动幂等，不重建页面、不覆盖已启用主题或文章")

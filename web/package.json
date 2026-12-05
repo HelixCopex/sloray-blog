@@ -7,7 +7,9 @@
     "node": ">=22.23.4"
   },
   "scripts": {
-    "dev": "astro dev",
+    "dev": "bash ../scripts/dev-start.sh",
+    "dev:db": "bash ../scripts/dev-db.sh",
+    "dev:frontend": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
     "check": "astro check",

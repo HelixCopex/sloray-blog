@@ -37,7 +37,7 @@ sudo apt install build-essential pkg-config cmake python3 ripgrep postgresql-18 
 ```
 
 本地无需中文扩展或对象存储即可写文章；缺少中文扩展时使用应用分词。
-本地不需要 Nginx，Astro 自带同源开发代理。通过 `scripts/dev-start.sh` 启动时，开发模式还接受所选前端端口上的 HTTP 回环地址进行评论验证。可以保留用于生成 canonical 的对外站点地址。
+本地不需要 Nginx，Astro 自带同源开发代理。通过 `pnpm dev` 启动时，开发模式还接受所选前端端口上的 HTTP 回环地址进行评论验证。可以保留用于生成 canonical 的对外站点地址。
 
 ## 2. 启动项目专用数据库
 
@@ -92,14 +92,15 @@ Debian 的服务端命令可能不在 PATH；脚本会查找 `/usr/lib/postgresq
 
 ## 3. 启动 API、前端并初始化
 
-推荐在第 2 节启动数据库后，用一个终端管理全部开发进程：
+推荐从仓库根目录运行，`web/` 目录的 `pnpm dev` 也启动同一套环境：
 
 ```bash
-./scripts/dev-start.sh
+pnpm dev
 ```
 
-脚本确认 Node ≥22.23.4，每次按锁文件同步前端依赖（`pnpm install --frozen-lockfile`），
-构建 Rust 二进制并启动独立 API 和 Astro。首次安装依赖需要可用的软件源，已缓存时复用缓存。
+启动器会复用与锁文件一致的前端依赖，缺少依赖或锁文件变化时才运行 `pnpm install --frozen-lockfile`。它构建 Markdown worker 和 Rust 二进制，用 Astro 开发服务器保留前端热更新，不覆盖生产构建产物。
+
+默认自动启动或复用项目自己的 PostgreSQL（`127.0.0.1:55432`，数据库 `sloray`）。配置已指向其他数据库，或通过进程环境、根目录 `.env` 显式指定非空 `SLORAY_DATABASE_URL` 时，继续使用原连接，不启动项目库。首次安装也可用 `SLORAY_DEV_DB_MODE=external pnpm dev` 跳过项目库，再在向导填写外部连接串。
 API 的 `/readyz` 首次返回 HTTP 200 后，用同一配置执行 `sloray migrate up`，应用全部待执行迁移；
 迁移成功后再启动持续运行的 worker。已有开发库因此会自动补上页面与主题所需的表，
 重复启动不重建表或覆盖文章、页面与已启用的主题。
@@ -109,7 +110,7 @@ API 的 `/readyz` 首次返回 HTTP 200 后，用同一配置执行 `sloray migr
 
 ```bash
 SLORAY_CONFIG_FILE='<启动脚本显示的绝对配置路径>' cargo run --locked --bin sloray -- setup-token
-./scripts/dev-db.sh url
+pnpm dev:db url
 ```
 
 默认使用根目录 `.dev-cache/runtime/config.json`；如果仅有之前在 `web` 下创建的
@@ -129,8 +130,7 @@ API、前端、迁移和 worker 的原始输出分别追加到 `.dev-cache/dev/{
 锁定依赖安装或 Rust 构建失败时不启动业务服务；迁移失败时不启动 worker，并停止本次 API/前端。
 Ctrl+C 停止本次启动的全部进程及子进程，包括正在执行的迁移；服务意外退出也会停止其余进程并提示日志路径。
 端口占用时拒绝启动，不终止旧开发终端；先停止之前手动启动的 API / Astro 再执行脚本。
-数据库由第 2 节单独管理，脚本退出不会停库。修改数据库、S3 或 CDN 设置后重启
-脚本，因为持续运行的 worker 在启动时读取配置。
+Ctrl+C 退出应用时保留项目数据库，方便重启和运行测试。用 `pnpm dev:db status` 查看状态，`pnpm dev:db url` 单独获取连接串，`pnpm dev:db stop` 停库。连接串含本地密码，不会随 `pnpm dev` 的普通启动日志打印。修改数据库、S3 或 CDN 设置后重新运行 `pnpm dev`，让 worker 重新读取配置。
 
 也可以按以下方式用三个独立终端启动。
 已有配置的环境更新代码后，先在根目录执行
@@ -151,10 +151,10 @@ API 默认监听 `127.0.0.1:8080`。首次 Rust 编译需要等待完成；看�
 
 ```bash
 SLORAY_CONFIG_FILE="$PWD/.dev-cache/runtime/config.json" cargo run --locked --bin sloray -- setup-token
-./scripts/dev-db.sh url
+pnpm dev:db url
 cd web
 pnpm install --frozen-lockfile
-pnpm run dev
+pnpm dev:frontend
 ```
 
 保存 token 和连接串，在浏览器打开 **http://127.0.0.1:4321/setup**。
@@ -185,7 +185,7 @@ Astro 7 若被显式或代理工具以后台方式启动，在 web 使用
 统一启动脚本的自定义端口示例（两个端口均只监听回环）：
 
 ```bash
-SLORAY_DEV_API_PORT=18080 SLORAY_DEV_WEB_PORT=14321 ./scripts/dev-start.sh
+SLORAY_DEV_API_PORT=18080 SLORAY_DEV_WEB_PORT=14321 pnpm dev
 ```
 
 API 端口变化时，两侧使用一致地址：
@@ -194,7 +194,7 @@ API 端口变化时，两侧使用一致地址：
 # 终端 A：根目录
 SLORAY_CONFIG_FILE="$PWD/.dev-cache/runtime/config.json" cargo run --locked --bin sloray -- serve --bind 127.0.0.1:18080
 # 终端 B：web 目录
-SLORAY_API_INTERNAL_URLS=http://127.0.0.1:18080 pnpm run dev --port 14321
+SLORAY_API_INTERNAL_URLS=http://127.0.0.1:18080 pnpm dev:frontend --port 14321
 ```
 
 浏览器访问 `http://127.0.0.1:14321/setup`，站点地址也填相同 URL。

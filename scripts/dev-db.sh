@@ -6,6 +6,7 @@ umask 077
 REPO="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$REPO/scripts/dev-log.sh"
 DB_DIR="${SLORAY_DEV_DB_DIR:-$REPO/.dev-cache/postgres}"
+[[ "$DB_DIR" == /* ]] || DB_DIR="$REPO/$DB_DIR"
 DB_PORT="${SLORAY_DEV_DB_PORT:-55432}"
 ACTION="${1:-start}"
 [[ $# -le 1 ]] || die "用法：$0 start|stop|status|url"
@@ -107,7 +108,7 @@ case "$ACTION" in
         -U sloray --encoding=UTF8 --template=template0 sloray || die "创建应用库 sloray 失败"
     fi
     check_database >/dev/null
-    dev_log INFO "使用 ./scripts/dev-db.sh url 获取连接串"
+    dev_log INFO "使用 pnpm dev:db url 获取连接串"
     ;;
   stop)
     if running; then
