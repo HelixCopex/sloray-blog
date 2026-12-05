@@ -131,13 +131,14 @@ assert.ok(typeof formattedPreview.preview.character_count === 'number' && format
 console.log('PASS editor_preview keeps full HTML with workspace source offsets');
 
 // Only image candidates that need a thumbnail are kept (like MarkdownEditor).
-const images = await ask({ kind: 'editor_preview', markdown: [
+const imageMd = [
   '![plain](https://example.test/a.png)',
   '',
   '![sized](https://example.test/b.png){width=100 height=100}',
   '',
   '![large](https://example.test/c.png){width=8000 height=100}',
-].join('\n') });
+].join('\n');
+const images = await ask({ kind: 'editor_preview', markdown: imageMd });
 const urls = images.preview.images.map(image => image.url);
 assert.equal(images.preview.images.length, 2, JSON.stringify(urls));
 assert.ok(urls.includes('https://example.test/a.png'), 'missing dims -> candidate kept');
@@ -148,15 +149,39 @@ for (const image of images.preview.images) {
   assert.equal(typeof image.start, 'number');
   assert.equal(typeof image.end, 'number');
 }
-console.log('PASS editor_preview keeps only thumbnail candidates');
+const allImages = await ask({ kind: 'editor_preview', markdown: imageMd, all_images: true });
+assert.equal(allImages.preview.images.length, 3, 'all_images returns every image');
+console.log('PASS editor_preview filters thumbnail candidates by default and honours all_images');
 
 // Invalid editor requests: missing/non-string markdown, over the semantic limit.
 assert.deepEqual(await ask({ kind: 'editor_preview' }), { error: 'invalid' });
 assert.deepEqual(await ask({ kind: 'editor_preview', markdown: 5 }), { error: 'invalid' });
 assert.deepEqual(await ask({ kind: 'editor_preview', markdown: 'a'.repeat(2_100_001) }), { error: 'invalid' });
+assert.deepEqual(await ask({ kind: 'editor_preview', markdown: 'x', source_positions: 'yes' }), { error: 'invalid' });
+assert.deepEqual(await ask({ kind: 'editor_preview', markdown: 'x', measure_diagrams: 1 }), { error: 'invalid' });
+assert.deepEqual(await ask({ kind: 'editor_preview', markdown: 'x', all_images: null }), { error: 'invalid' });
 const embedFinal = await ask({ html: '<u>ok</u>', css: '', ts: '' });
 assert.ok(typeof embedFinal.srcdoc === 'string', 'embed still works after editor_preview');
 console.log('PASS editor_preview rejects invalid input and coexists with embed requests');
+
+// Backward-compatible flags: default == explicit source_positions:true; math
+// and mermaid content survives both renderer branches.
+const rich = 'Inline $x^2$ and a diagram:\n\n```mermaid\ngraph TD\n  A-->B\n```';
+const defaultPreview = await ask({ kind: 'editor_preview', markdown: rich });
+const explicitPreview = await ask({ kind: 'editor_preview', markdown: rich,
+  source_positions: true, measure_diagrams: false, all_images: false });
+assert.equal(defaultPreview.preview.html, explicitPreview.preview.html, 'default flags match explicit source_positions:true');
+assert.match(defaultPreview.preview.html, /data-source-start="\d+"/, 'default keeps workspace offsets');
+assert.ok(defaultPreview.preview.html.includes('x'), 'math content survives source_positions renderer');
+assert.ok(!('diagrams' in defaultPreview.preview), 'no diagrams when measure_diagrams omitted');
+const measured = await ask({ kind: 'editor_preview', markdown: rich,
+  source_positions: false, measure_diagrams: true });
+assert.doesNotMatch(measured.preview.html, /data-source-start="/, 'source_positions:false drops offsets');
+assert.ok(Array.isArray(measured.preview.diagrams), 'diagrams emitted when measure_diagrams:true');
+assert.equal(measured.preview.character_count, 0, 'characterCount only in editorPreview mode');
+const plainArticle = await ask({ kind: 'editor_preview', markdown: rich, source_positions: false });
+assert.ok(!('diagrams' in plainArticle.preview), 'no diagrams when measure_diagrams:false');
+console.log('PASS editor_preview flag parity (math/diagram/source offsets, default vs explicit)');
 
 child.stdin.end();
 const [code] = await once(child, 'exit');

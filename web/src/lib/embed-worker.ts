@@ -12,8 +12,10 @@
 //     compile: {"error":"compile","message":string} // deterministic TS diagnostic
 //   comment: {"kind":"comment_preview","sources":string[]}
 //     ok:      {"comments":string[]}                // one closed-rendered fragment each
-//   editor:  {"kind":"editor_preview","markdown":string}
-//     ok:      {"preview":{"html":string,"images":ContentImage[],"character_count":number}}
+//   editor:  {"kind":"editor_preview","markdown":string,
+//             "source_positions"?:boolean,"measure_diagrams"?:boolean,"all_images"?:boolean}
+//     ok:      {"preview":{"html":string,"images":ContentImage[],"character_count":number,
+//                           "diagrams"?:MermaidMeasurement[]}}
 //   invalid: {"error":"invalid"}                    // bad frame / wrong types / over limit
 //   other:   {"error":"render_failed"}
 // The protocol version is an integer, not a content fingerprint: unlike the
@@ -24,7 +26,7 @@ import { createInterface } from 'node:readline';
 import { commentMarkdown } from './comment-markdown';
 import { needsImageThumbnail } from './markdown-images';
 import { pageEmbedDocument } from './page-embed';
-import { renderEditorPreview } from './render-markdown';
+import { renderArticle, renderEditorPreview } from './render-markdown';
 
 export const EMBED_PROTOCOL = 1;
 // Strict semantic limit: html + css + ts (embed) or the sum of comment sources
@@ -45,7 +47,13 @@ class InvalidRequest extends Error {}
 type ParsedRequest =
   | { kind: 'embed'; html: string; css: string; ts: string }
   | { kind: 'comment_preview'; sources: string[] }
-  | { kind: 'editor_preview'; markdown: string };
+  | {
+      kind: 'editor_preview';
+      markdown: string;
+      source_positions: boolean;
+      measure_diagrams: boolean;
+      all_images: boolean;
+    };
 
 function parseRequest(line: string): ParsedRequest {
   let value: unknown;
@@ -68,11 +76,20 @@ function parseRequest(line: string): ParsedRequest {
     return { kind: 'comment_preview', sources };
   }
   if (record.kind === 'editor_preview') {
-    const { markdown } = record;
+    const { markdown, source_positions, measure_diagrams, all_images } = record;
     if (typeof markdown !== 'string' || Buffer.byteLength(markdown) > MAX_EDITOR_MARKDOWN_BYTES) {
       throw new InvalidRequest();
     }
-    return { kind: 'editor_preview', markdown };
+    if (source_positions !== undefined && typeof source_positions !== 'boolean') throw new InvalidRequest();
+    if (measure_diagrams !== undefined && typeof measure_diagrams !== 'boolean') throw new InvalidRequest();
+    if (all_images !== undefined && typeof all_images !== 'boolean') throw new InvalidRequest();
+    return {
+      kind: 'editor_preview',
+      markdown,
+      source_positions: source_positions === undefined ? true : source_positions,
+      measure_diagrams: measure_diagrams === undefined ? false : measure_diagrams,
+      all_images: all_images === undefined ? false : all_images,
+    };
   }
   // Existing embed request: {"html","css","ts"}. Any other value of `kind`
   // falls through to this same validation, preserving the previous contract.
@@ -102,15 +119,18 @@ async function run() {
         reply = JSON.stringify({ comments });
         if (Buffer.byteLength(reply) > MAX_RESPONSE_BYTES) reply = JSON.stringify({ error: 'render_failed' });
       } else if (request.kind === 'editor_preview') {
-        let preview: { html: string; images: unknown[]; character_count: number };
+        let preview: { html: string; images: unknown[]; character_count: number; diagrams?: unknown[] };
         try {
           // Existing trusted renderer; same clean/sanitize pipeline as the editor.
-          const result = await renderEditorPreview(request.markdown);
+          const result = request.source_positions
+            ? await renderEditorPreview(request.markdown)
+            : await renderArticle(request.markdown, false, { measureDiagrams: request.measure_diagrams });
           preview = {
             html: result.code,
-            images: result.images.filter(needsImageThumbnail),
+            images: request.all_images ? result.images : result.images.filter(needsImageThumbnail),
             character_count: result.characterCount ?? 0,
           };
+          if (result.diagramMeasurements !== undefined) preview.diagrams = result.diagramMeasurements;
         } catch {
           reply = JSON.stringify({ error: 'render_failed' });
           await write(reply);

@@ -60,7 +60,7 @@ pub struct Session {
     csrf_token: String,
 }
 
-pub(super) fn verify_csrf(headers: &HeaderMap) -> Result<()> {
+pub(crate) fn verify_csrf(headers: &HeaderMap) -> Result<()> {
     let cookie = sloray_auth::read_cookie(headers, CSRF_COOKIE).ok_or(AppError::Forbidden)?;
     let token = headers
         .get("x-csrf-token")

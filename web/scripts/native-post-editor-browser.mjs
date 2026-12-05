@@ -15,6 +15,9 @@ try {
     const url = new URL(route.request().url());
     await route.fulfill({ response: await route.fetch({ url: `${api}${url.pathname}${url.search}` }) });
   });
+  await page.route(`${astro}/admin/preview`, async route => {
+    await route.fulfill({ response: await route.fetch({ url: `${api}/admin/preview` }) });
+  });
   assert.equal((await page.goto(astro + path))?.status(), 200);
   await page.locator('revision-history[data-ready=true]').waitFor();
   const editor = page.locator('#editor');

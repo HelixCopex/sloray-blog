@@ -82,13 +82,26 @@ impl Compiler {
     }
 
     pub(super) async fn editor_preview(&self, markdown: &str) -> Result<EditorPreview> {
+        self.render_preview(markdown, true, false, false).await
+    }
+
+    pub(super) async fn render_preview(
+        &self,
+        markdown: &str,
+        source_positions: bool,
+        measure_diagrams: bool,
+        all_images: bool,
+    ) -> Result<EditorPreview> {
         ensure!(
             markdown.len() <= 2_100_000,
             "editor preview source too large"
         );
         let response: EditorPreviewReply = self
             .request(serde_json::json!({
-                "kind": "editor_preview", "markdown": markdown
+                "kind": "editor_preview", "markdown": markdown,
+                "source_positions": source_positions,
+                "measure_diagrams": measure_diagrams,
+                "all_images": all_images,
             }))
             .await?;
         ensure!(
@@ -146,6 +159,8 @@ pub(super) struct EditorPreview {
     pub html: String,
     pub images: serde_json::Value,
     pub character_count: usize,
+    #[serde(default)]
+    pub diagrams: Option<Vec<serde_json::Value>>,
 }
 
 #[derive(Deserialize)]

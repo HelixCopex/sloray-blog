@@ -1,5 +1,6 @@
 //! The article editor reads draft and revision data only after authenticating.
 mod form;
+mod preview;
 
 use std::path::Path;
 
@@ -202,6 +203,7 @@ impl PostEditorShell {
                 html: String::new(),
                 images: serde_json::json!([]),
                 character_count: 0,
+                diagrams: None,
             });
         }
         self.compiler

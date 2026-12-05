@@ -38,4 +38,4 @@ Astro 在构建时生成页面外壳和客户端资源。外壳从静态目录�
 
 站点设置使用 `SLORAY_NATIVE_ADMIN_SETTINGS_TEMPLATE_DIR`，同时接管旧的 `/admin/settings/site` 地址。原生表单继续使用同源 CSRF 校验，站点标识继续按版本检查，运行配置仍先探测再原子切换。模板只接收公开字段、数据库脱敏地址和密钥配置状态，提交失败也不回填密钥。未启用时保留 API 回环端口的救急表单。
 
-`SLORAY_NATIVE_POST_EDITOR_TEMPLATE_DIR` 接管文章新建和已有文章的编辑文档。确认会话后才读取草稿和最近的修订。首次预览通过私有子进程复用原 Markdown 渲染流程，保留分栏联动所需的源位置；预览子进程不可用时交接文档。编辑过程中的 `/admin/preview` 请求仍留在旧 Web 路径，保存和发布继续走原版 JSON API。
+`SLORAY_NATIVE_POST_EDITOR_TEMPLATE_DIR` 接管文章新建、已有文章的编辑文档和编辑过程中的 `/admin/preview`。确认会话后才读取草稿和最近的修订。首次与实时预览均通过发布包里的私有子进程复用原 Markdown 渲染流程，保留分栏联动所需的源位置、图片信息和 Mermaid 测量请求。实时预览在读取有大小上限的请求体前校验会话与 CSRF，不持久化正文或缓存响应。未启用时保留旧 Astro 路径，保存和发布继续走原版 JSON API。

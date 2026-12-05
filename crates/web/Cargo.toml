@@ -26,6 +26,7 @@ uuid.workspace = true
 chrono.workspace = true
 sloray-setup.workspace = true
 axum.workspace = true
+http-body-util.workspace = true
 tower.workspace = true
 tower-http.workspace = true
 sea-orm.workspace = true
@@ -36,10 +37,6 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 anyhow.workspace = true
 thiserror.workspace = true
-
-[dev-dependencies]
-# 集成测试要读响应体
-http-body-util.workspace = true
 
 [lints]
 workspace = true
