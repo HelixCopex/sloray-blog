@@ -1,0 +1,16 @@
+---
+import Icon from '../ui/Icon.astro';
+import type { SiteIdentity } from '../../lib/settings-model';
+
+interface Props { identity: Omit<SiteIdentity, 'version'> & { version: number | string }; csrf: string }
+const { identity, csrf } = Astro.props;
+---
+<form class="identity-form" data-settings-form="site" method="post" action="/admin/settings">
+  <input type="hidden" name="csrf_token" value={csrf} /><input type="hidden" name="_section" value="site" /><input type="hidden" name="version" value={identity.version} />
+  <section class="form-card" aria-labelledby="identity-heading">
+    <h2 id="identity-heading">站点标识</h2><p class="hint" id="identity-help">名称用于导航、页面标题和 RSS。站点标识单独保存。</p>
+    <label for="site_name">站点名称</label><input id="site_name" name="site_name" required maxlength="100" value={identity.site_name} aria-describedby="identity-help" />
+    <label for="favicon_url">Favicon 图片地址</label><input id="favicon_url" name="favicon_url" maxlength="2048" value={identity.favicon_url ?? ''} placeholder="/favicon.svg 或 https://…/icon.webp" aria-describedby="favicon-help" /><p class="hint" id="favicon-help">可从媒体库复制公开图片地址，留空使用内置图标。</p>
+    <div class="form-actions"><button type="submit" class="filled"><Icon name="save" />保存站点标识</button></div>
+  </section>
+</form>

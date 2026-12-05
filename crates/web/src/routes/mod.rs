@@ -109,6 +109,27 @@ pub fn build(state: AppState) -> Router {
             get(native_admin_users).post(native_admin_users),
         );
     }
+    if state.native_admin_settings.is_some() {
+        router = router
+            .route(
+                "/admin/settings",
+                get(native_admin_settings).post(native_admin_settings),
+            )
+            .route(
+                "/admin/settings/site",
+                get(native_admin_settings).post(native_admin_settings),
+            );
+    } else {
+        router = router
+            .route(
+                "/admin/settings",
+                get(pages::settings_form).post(pages::settings_submit),
+            )
+            .route(
+                "/admin/settings/site",
+                axum::routing::post(pages::identity::submit),
+            );
+    }
     router
         .merge(content::router())
         .merge(feeds::router())
@@ -142,14 +163,6 @@ pub fn build(state: AppState) -> Router {
         .route("/setup", get(pages::setup_form).post(pages::setup_submit))
         .route("/login", get(pages::login_form).post(pages::login_submit))
         .route("/logout", axum::routing::post(pages::logout))
-        .route(
-            "/admin/settings/site",
-            axum::routing::post(pages::identity::submit),
-        )
-        .route(
-            "/admin/settings",
-            get(pages::settings_form).post(pages::settings_submit),
-        )
         .fallback(not_found)
         .layer(middleware::from_fn_with_state(
             state.clone(),
@@ -431,6 +444,23 @@ async fn native_admin_users(
 ) -> Response {
     match &state.native_admin_users {
         Some(users) => users.respond(&state, &uri, &headers, &method, body).await,
+        None => AppError::NotFound.into_response(),
+    }
+}
+
+async fn native_admin_settings(
+    State(state): State<AppState>,
+    uri: Uri,
+    method: axum::http::Method,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Response {
+    match &state.native_admin_settings {
+        Some(settings) => {
+            settings
+                .respond(&state, &uri, &headers, &method, body)
+                .await
+        }
         None => AppError::NotFound.into_response(),
     }
 }

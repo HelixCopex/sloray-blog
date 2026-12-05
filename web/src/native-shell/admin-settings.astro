@@ -1,0 +1,63 @@
+---
+import AdminShell from './AdminShell.astro';
+import SettingsScreen from '../components/settings/SettingsScreen.astro';
+import SettingsAside from '../components/settings/SettingsAside.astro';
+import IdentitySettingsForm from '../components/settings/IdentitySettingsForm.astro';
+import RuntimeSettingsForm from '../components/settings/RuntimeSettingsForm.astro';
+import RuntimeSettingsOption from '../components/settings/RuntimeSettingsOption.astro';
+
+export const prerender = true;
+
+const csrf = '__SLORAY_SETTINGS_CSRF__';
+const identity = {
+  version: '__SLORAY_SETTINGS_IDENTITY_VERSION__',
+  site_name: '__SLORAY_SETTINGS_SITE_NAME__',
+  favicon_url: '__SLORAY_SETTINGS_FAVICON_URL__',
+};
+const value = {
+  site_url: '__SLORAY_SETTINGS_SITE_URL__',
+  github_callback_url: '__SLORAY_SETTINGS_GITHUB_CALLBACK_URL__',
+  github_client_id: '__SLORAY_SETTINGS_GITHUB_CLIENT_ID__',
+  github_env_override: false,
+  github_secret_configured: false,
+  database_url_masked: '__SLORAY_SETTINGS_DATABASE_URL_MASKED__',
+  s3_endpoint: '__SLORAY_SETTINGS_S3_ENDPOINT__',
+  s3_region: '__SLORAY_SETTINGS_S3_REGION__',
+  s3_bucket: '__SLORAY_SETTINGS_S3_BUCKET__',
+  s3_access_key_id: '__SLORAY_SETTINGS_S3_ACCESS_KEY_ID__',
+  s3_secret_configured: false,
+  media_public_bucket: '__SLORAY_SETTINGS_MEDIA_PUBLIC_BUCKET__',
+  media_public_base_url: '__SLORAY_SETTINGS_MEDIA_PUBLIC_BASE_URL__',
+  cloudflare_zone_id: '__SLORAY_SETTINGS_CLOUDFLARE_ZONE_ID__',
+  cdn_token_configured: false,
+};
+const runtimeTemplate = {
+  copyCallback: '<!--sl:slot:settings-copy-callback-->',
+  githubOverride: '<!--sl:slot:settings-github-override-->',
+  githubClear: '<!--sl:slot:settings-github-clear-->',
+  githubHint: '__SLORAY_SETTINGS_GITHUB_SECRET_HELP__',
+  s3Hint: '__SLORAY_SETTINGS_S3_SECRET_HELP__',
+  cdnHint: '__SLORAY_SETTINGS_CDN_TOKEN_HELP__',
+  clearCdn: '__SLORAY_SETTINGS_CLEAR_CDN_ATTR__',
+};
+---
+<AdminShell currentPath="/admin/settings">
+  <SettingsScreen bodySlot="<!--sl:slot:admin-settings-body-->" />
+  <Fragment set:html="<!--sl:part:settings-identity-->" />
+  <IdentitySettingsForm {identity} {csrf} />
+  <Fragment set:html="<!--sl:part:settings-identity-unavailable-->" />
+  <SettingsAside kind="identity-unavailable" />
+  <Fragment set:html="<!--sl:part:settings-help-->" />
+  <SettingsAside kind="help" />
+  <Fragment set:html="<!--sl:part:settings-recovery-->" />
+  <SettingsAside kind="recovery" />
+  <Fragment set:html="<!--sl:part:settings-runtime-->" />
+  <RuntimeSettingsForm {value} {csrf} template={runtimeTemplate} />
+  <Fragment set:html="<!--sl:part:settings-copy-callback-->" />
+  <RuntimeSettingsOption kind="copy-callback" />
+  <Fragment set:html="<!--sl:part:settings-github-override-->" />
+  <RuntimeSettingsOption kind="github-override" />
+  <Fragment set:html="<!--sl:part:settings-github-clear-->" />
+  <RuntimeSettingsOption kind="github-clear" checkedSlot="__SLORAY_SETTINGS_CLEAR_GITHUB_ATTR__" />
+  <Fragment set:html="<!--sl:part:end-->" />
+</AdminShell>

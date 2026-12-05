@@ -35,3 +35,5 @@ Astro 在构建时生成页面外壳和客户端资源。外壳从静态目录�
 后台文章列表和主题外页分别通过 `SLORAY_NATIVE_ADMIN_POSTS_TEMPLATE_DIR` 和 `SLORAY_NATIVE_ADMIN_THEMES_TEMPLATE_DIR` 试运行。文章列表只接管读取，不改变新建、编辑或发布路由。主题外页与工作台片段各自鉴权，不把主题库数据写进外页。后台外壳保留内置配色、已启用主题的 Dock 分组和跨页保留的标签栏。
 
 媒体管理外页使用 `SLORAY_NATIVE_ADMIN_MEDIA_TEMPLATE_DIR`。它仅提供通过会话检查的 HTML 外壳，浏览器仍使用原同源媒体 API 读取列表、请求上传许可和提交删除。上传和删除的授权边界没有迁到页面模板。
+
+站点设置使用 `SLORAY_NATIVE_ADMIN_SETTINGS_TEMPLATE_DIR`，同时接管旧的 `/admin/settings/site` 地址。原生表单继续使用同源 CSRF 校验，站点标识继续按版本检查，运行配置仍先探测再原子切换。模板只接收公开字段、数据库脱敏地址和密钥配置状态，提交失败也不回填密钥。未启用时保留 API 回环端口的救急表单。

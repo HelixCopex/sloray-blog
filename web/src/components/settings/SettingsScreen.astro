@@ -1,30 +1,24 @@
 ---
 import PageHeader from '../ui/PageHeader.astro';
-import Icon from '../ui/Icon.astro';
+import IdentitySettingsForm from './IdentitySettingsForm.astro';
+import SettingsAside from './SettingsAside.astro';
 import RuntimeSettingsForm from './RuntimeSettingsForm.astro';
 import type { SettingsPageModel } from '../../lib/settings-page';
 import '../../styles/settings.css';
-interface Props { model: SettingsPageModel }
-const { model } = Astro.props;
-const identity = model.settings?.identity;
+type Props = { model: SettingsPageModel } | { bodySlot: string };
+const model = 'model' in Astro.props ? Astro.props.model : undefined;
+const identity = model?.settings?.identity;
 ---
 <div class="settings-page">
   <PageHeader title="设置" description="管理站点标识、公开地址、评论认证与媒体服务。" />
-  {model.error && <p class="notice err" role="alert">{model.error}</p>}
-  {model.notice && <p class="notice ok" role="status">{model.notice}</p>}
-  {!model.settings && <p>数据库不可用时，可通过<a href="/setup" data-astro-reload>安装与救急向导</a>恢复连接。</p>}
-  {model.settings && <>
-    {identity ? <form class="identity-form" data-settings-form="site" method="post" action="/admin/settings">
-      <input type="hidden" name="csrf_token" value={model.csrf} /><input type="hidden" name="_section" value="site" /><input type="hidden" name="version" value={identity.version} />
-      <section class="form-card" aria-labelledby="identity-heading">
-        <h2 id="identity-heading">站点标识</h2><p class="hint" id="identity-help">名称用于导航、页面标题和 RSS。站点标识单独保存。</p>
-        <label for="site_name">站点名称</label><input id="site_name" name="site_name" required maxlength="100" value={identity.site_name} aria-describedby="identity-help" />
-        <label for="favicon_url">Favicon 图片地址</label><input id="favicon_url" name="favicon_url" maxlength="2048" value={identity.favicon_url ?? ''} placeholder="/favicon.svg 或 https://…/icon.webp" aria-describedby="favicon-help" /><p class="hint" id="favicon-help">可从媒体库复制公开图片地址，留空使用内置图标。</p>
-        <div class="form-actions"><button type="submit" class="filled"><Icon name="save" />保存站点标识</button></div>
-      </section>
-    </form> : <p class="notice warn">站点标识暂时不可用，请检查数据库并应用最新迁移。</p>}
-    <aside class="settings-help"><Icon name="palette" /><p>背景、颜色与页面布局在<a href="/admin/themes" data-astro-prefetch="false">主题工作台</a>设置，保存后启用。</p></aside>
-    <RuntimeSettingsForm value={model.settings.runtime} csrf={model.csrf} clearCdn={model.clearCdn} clearGithub={model.clearGithub} />
+  {'bodySlot' in Astro.props ? <Fragment set:html={Astro.props.bodySlot} /> : model && <>
+    {model.error && <p class="notice err" role="alert">{model.error}</p>}
+    {model.notice && <p class="notice ok" role="status">{model.notice}</p>}
+    {model.settings ? <>
+      {identity ? <IdentitySettingsForm {identity} csrf={model.csrf} /> : <SettingsAside kind="identity-unavailable" />}
+      <SettingsAside kind="help" />
+      <RuntimeSettingsForm value={model.settings.runtime} csrf={model.csrf} clearCdn={model.clearCdn} clearGithub={model.clearGithub} />
+    </> : <SettingsAside kind="recovery" />}
   </>}
 </div>
 <script>import '../../lib/settings';</script>

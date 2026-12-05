@@ -1,8 +1,13 @@
 ---
 import Icon from '../ui/Icon.astro';
+import RuntimeSettingsOption from './RuntimeSettingsOption.astro';
 import type { RuntimeSettings } from '../../lib/settings-model';
-interface Props { value: RuntimeSettings; csrf: string; clearCdn: boolean; clearGithub: boolean }
-const { value, csrf, clearCdn, clearGithub } = Astro.props;
+interface Props {
+  value: RuntimeSettings; csrf: string; clearCdn?: boolean; clearGithub?: boolean;
+  template?: { copyCallback: string; githubOverride: string; githubClear: string;
+    githubHint: string; s3Hint: string; cdnHint: string; clearCdn: string };
+}
+const { value, csrf, clearCdn, clearGithub, template } = Astro.props;
 ---
 <form class="settings-form" data-settings-form="runtime" method="post" action="/admin/settings">
   <input type="hidden" name="csrf_token" value={csrf} /><input type="hidden" name="_section" value="runtime" />
@@ -15,13 +20,13 @@ const { value, csrf, clearCdn, clearGithub } = Astro.props;
     <p class="hint"><a href="https://github.com/settings/applications/new" target="_blank" rel="noreferrer">创建 GitHub OAuth App</a> 时，Homepage URL 填本站对外地址，Authorization callback URL 填下方地址。</p>
     <label for="github_callback_url">Authorization callback URL（回调地址）</label>
     <input id="github_callback_url" readonly value={value.github_callback_url ?? ''} placeholder="请先保存上方的站点对外地址" />
-    {value.github_callback_url && <button type="button" class="text" data-copy-callback hidden>复制回调地址</button>}
-    {value.github_env_override && <p class="notice warn">当前认证使用部署环境变量中的凭据。要启用后台保存的凭据，请移除两项 GitHub 环境变量并重启 API。</p>}
+    {template ? <Fragment set:html={template.copyCallback} /> : value.github_callback_url && <RuntimeSettingsOption kind="copy-callback" />}
+    {template ? <Fragment set:html={template.githubOverride} /> : value.github_env_override && <RuntimeSettingsOption kind="github-override" />}
     <div class="form-grid">
       <div><label for="github_client_id">Client ID</label><input id="github_client_id" name="github_client_id" value={value.github_client_id} spellcheck="false" /></div>
-      <div><label for="github_client_secret">Client Secret</label><input id="github_client_secret" name="github_client_secret" data-secret type="password" autocomplete="new-password" aria-describedby="github-secret-help" /><p class="hint" id="github-secret-help">{value.github_secret_configured ? '已保存密钥，留空保留。更换 Client ID 时请同时填写新密钥。' : '填写该 OAuth App 生成的 Client Secret。'}</p></div>
+      <div><label for="github_client_secret">Client Secret</label><input id="github_client_secret" name="github_client_secret" data-secret type="password" autocomplete="new-password" aria-describedby="github-secret-help" /><p class="hint" id="github-secret-help">{template?.githubHint ?? (value.github_secret_configured ? '已保存密钥，留空保留。更换 Client ID 时请同时填写新密钥。' : '填写该 OAuth App 生成的 Client Secret。')}</p></div>
     </div>
-    {value.github_secret_configured && <label class="checkbox-field"><input type="checkbox" name="clear_github_oauth" value="true" checked={clearGithub} />移除后台保存的 GitHub OAuth 凭据</label>}
+    {template ? <Fragment set:html={template.githubClear} /> : value.github_secret_configured && <RuntimeSettingsOption kind="github-clear" checked={clearGithub} />}
   </section>
   <section class="form-card" aria-labelledby="storage-heading">
     <h2 id="storage-heading">对象存储</h2><p class="hint" id="storage-help">填写公开媒体桶的 S3 凭据。升级期间可填写旧私有原图桶。</p>
@@ -30,7 +35,7 @@ const { value, csrf, clearCdn, clearGithub } = Astro.props;
       <div><label for="s3_region">Region</label><input id="s3_region" name="s3_region" value={value.s3_region} /></div>
       <div><label for="s3_bucket">旧私有原图桶（可选）</label><input id="s3_bucket" name="s3_bucket" value={value.s3_bucket} aria-describedby="storage-help" /></div>
       <div><label for="s3_access_key_id">Access Key ID</label><input id="s3_access_key_id" name="s3_access_key_id" value={value.s3_access_key_id} /></div>
-      <div><label for="s3_secret_access_key">Secret Access Key</label><input id="s3_secret_access_key" name="s3_secret_access_key" data-secret type="password" autocomplete="off" placeholder="留空保持当前值" aria-describedby="storage-secret-help" /><p class="hint" id="storage-secret-help">{value.s3_secret_configured ? '已保存密钥，不回显，留空保持当前值。' : '尚未配置密钥。'}</p></div>
+      <div><label for="s3_secret_access_key">Secret Access Key</label><input id="s3_secret_access_key" name="s3_secret_access_key" data-secret type="password" autocomplete="off" placeholder="留空保持当前值" aria-describedby="storage-secret-help" /><p class="hint" id="storage-secret-help">{template?.s3Hint ?? (value.s3_secret_configured ? '已保存密钥，不回显，留空保持当前值。' : '尚未配置密钥。')}</p></div>
     </div>
   </section>
   <section class="form-card" aria-labelledby="media-settings-heading">
@@ -39,9 +44,9 @@ const { value, csrf, clearCdn, clearGithub } = Astro.props;
       <div><label for="media_bucket">公开媒体桶</label><input id="media_bucket" name="media_public_bucket" value={value.media_public_bucket} aria-describedby="media-settings-help" /></div>
       <div><label for="media_url">媒体公开地址</label><input id="media_url" name="media_public_base_url" type="url" value={value.media_public_base_url} /></div>
       <div><label for="cdn_zone">Cloudflare Zone ID</label><input id="cdn_zone" name="cloudflare_zone_id" value={value.cloudflare_zone_id} /></div>
-      <div><label for="cdn_token">CDN 清理 API Token</label><input id="cdn_token" name="cloudflare_api_token" data-secret type="password" autocomplete="off" aria-describedby="cdn-token-help" /><p class="hint" id="cdn-token-help">{value.cdn_token_configured ? '已保存 Token，留空保持当前值。' : '尚未配置 Token。'}</p></div>
+      <div><label for="cdn_token">CDN 清理 API Token</label><input id="cdn_token" name="cloudflare_api_token" data-secret type="password" autocomplete="off" aria-describedby="cdn-token-help" /><p class="hint" id="cdn-token-help">{template?.cdnHint ?? (value.cdn_token_configured ? '已保存 Token，留空保持当前值。' : '尚未配置 Token。')}</p></div>
     </div>
-    <label class="checkbox-field"><input type="checkbox" name="clear_cdn" value="true" checked={clearCdn} />移除 CDN 清理配置</label>
+    <label class="checkbox-field"><input type="checkbox" name="clear_cdn" value="true" checked={clearCdn} data-native-checked={template?.clearCdn} />移除 CDN 清理配置</label>
   </section>
   <section class="form-card" aria-labelledby="database-heading">
     <h2 id="database-heading">数据库</h2><p class="hint" id="database-current">当前：<code>{value.database_url_masked}</code></p>

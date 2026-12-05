@@ -1,0 +1,11 @@
+---
+interface Props {
+  kind: 'copy-callback' | 'github-override' | 'github-clear';
+  checked?: boolean;
+  checkedSlot?: string;
+}
+const { kind, checked, checkedSlot } = Astro.props;
+---
+{kind === 'copy-callback' ? <button type="button" class="text" data-copy-callback hidden>复制回调地址</button>
+  : kind === 'github-override' ? <p class="notice warn">当前认证使用部署环境变量中的凭据。要启用后台保存的凭据，请移除两项 GitHub 环境变量并重启 API。</p>
+  : <label class="checkbox-field"><input type="checkbox" name="clear_github_oauth" value="true" checked={checked} data-native-checked={checkedSlot} />移除后台保存的 GitHub OAuth 凭据</label>}

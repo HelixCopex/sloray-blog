@@ -208,6 +208,7 @@ jobs:
           python3 scripts/smoke-native-admin-tags.py
           python3 scripts/smoke-native-admin-friend-requests.py
           python3 scripts/smoke-native-admin-users.py
+          python3 scripts/smoke-native-admin-settings.py
           python3 scripts/smoke-render.py
           python3 scripts/smoke-render-worker.py
           python3 scripts/smoke-tag-links.py

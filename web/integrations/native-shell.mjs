@@ -34,6 +34,8 @@ const PAGES = {
   'admin-friend-requests-unavailable': html => ({ 'admin-friend-requests-unavailable.html': publicDocument(html, adminFriendRequestsGuestSlots) }),
   'admin-users': html => ({ 'admin-users.html': publicDocument(html, adminUsersSlots) }),
   'admin-users-unavailable': html => ({ 'admin-users-unavailable.html': publicDocument(html, adminUsersGuestSlots) }),
+  'admin-settings': adminSettingsArtifacts,
+  'admin-settings-unavailable': html => ({ 'admin-settings-unavailable.html': publicDocument(html, adminSettingsGuestSlots) }),
   'theme-workbench': themeWorkbenchArtifact,
 };
 const CLIENT_TREE = './__sloray-native-shell/';
@@ -193,6 +195,9 @@ const adminFriendRequestsGuestSlots = [...adminGuestSlots, adminFriendRequestsBo
 const adminUsersBodySlot = ['<!--sl:slot:admin-users-body-->', 'html-fragment', 1];
 const adminUsersSlots = [...adminSlots, adminUsersBodySlot];
 const adminUsersGuestSlots = [...adminGuestSlots, adminUsersBodySlot];
+const adminSettingsBodySlot = ['<!--sl:slot:admin-settings-body-->', 'html-fragment', 1];
+const adminSettingsSlots = [...adminSlots, adminSettingsBodySlot];
+const adminSettingsGuestSlots = [...adminGuestSlots, adminSettingsBodySlot];
 const navLinkSlots = [
   ['__SLORAY_NAV_HREF__', 'url-attribute', 2],
   ['__SLORAY_NAV_LABEL__', 'html-attribute', 2],
@@ -213,7 +218,7 @@ function count(input, token) { return input.split(token).length - 1; }
 
 function checkSlots(html, slots) {
   const known = new Set(slots.map(([token]) => token.trimStart()));
-  for (const token of html.match(/__SLORAY_[A-Z_]+__|<!--sl:[^>]*-->/g) ?? []) {
+  for (const token of html.match(/__SLORAY_[A-Z0-9_]+__|<!--sl:[^>]*-->/g) ?? []) {
     if (!known.has(token)) throw new Error(`native-shell: unexpected marker ${token}`);
   }
   for (const [token, , expected] of slots) {
@@ -408,6 +413,45 @@ function adminTagsArtifacts(html) {
     'admin-tags.html': publicDocument(shell, adminTagsSlots),
     [`partials/${name}.html`]: filter,
   };
+}
+
+const settingsFields = (names, kind) => names.split(' ').map(name => [`__SLORAY_SETTINGS_${name}__`, kind, 1]);
+const clearCdnSlot = '__SLORAY_SETTINGS_CLEAR_CDN_ATTR__';
+const clearGithubSlot = '__SLORAY_SETTINGS_CLEAR_GITHUB_ATTR__';
+const adminSettingsParts = new Map([
+  ['settings-identity', settingsFields('CSRF IDENTITY_VERSION SITE_NAME FAVICON_URL', 'html-attribute')],
+  ['settings-identity-unavailable', []],
+  ['settings-help', []],
+  ['settings-recovery', []],
+  ['settings-runtime', [
+    ...settingsFields('CSRF SITE_URL GITHUB_CALLBACK_URL GITHUB_CLIENT_ID S3_ENDPOINT S3_REGION S3_BUCKET S3_ACCESS_KEY_ID MEDIA_PUBLIC_BUCKET MEDIA_PUBLIC_BASE_URL CLOUDFLARE_ZONE_ID', 'html-attribute'),
+    ...settingsFields('DATABASE_URL_MASKED GITHUB_SECRET_HELP S3_SECRET_HELP CDN_TOKEN_HELP', 'html-text'),
+    [` ${clearCdnSlot}`, 'optional-attribute', 1],
+    ...['settings-copy-callback', 'settings-github-override', 'settings-github-clear'].map(name => [`<!--sl:slot:${name}-->`, 'html-fragment', 1]),
+  ]],
+  ['settings-copy-callback', []],
+  ['settings-github-override', []],
+  ['settings-github-clear', [[` ${clearGithubSlot}`, 'optional-attribute', 1]]],
+]);
+
+function adminSettingsArtifacts(html) {
+  const { shell, parts } = extractParts(html, [...adminSettingsParts.keys()]);
+  const artifacts = { 'admin-settings.html': publicDocument(shell, adminSettingsSlots) };
+  for (let [name, part] of parts) {
+    const checkbox = name === 'settings-runtime' ? clearCdnSlot : name === 'settings-github-clear' ? clearGithubSlot : undefined;
+    if (checkbox) {
+      part = replaceExactlyOnce(part, new RegExp(` data-native-checked="${checkbox}"`), ` ${checkbox}`, checkbox);
+    }
+    if (name === 'settings-runtime') {
+      const secrets = (part.match(/<input\b[^>]*>/g) ?? []).filter(input => input.includes(' data-secret'));
+      if (secrets.length !== 4 || secrets.some(input => /\svalue\s*=/i.test(input))) {
+        throw new Error('native-shell: settings credentials must render without any value');
+      }
+    }
+    checkPart(name, part, adminSettingsParts.get(name));
+    artifacts[`partials/${name}.html`] = part;
+  }
+  return artifacts;
 }
 
 function themeWorkbenchArtifact(html) {

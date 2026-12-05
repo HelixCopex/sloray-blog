@@ -119,15 +119,26 @@ impl PublicChrome {
         cache: &'static str,
         headers: &HeaderMap,
     ) -> Response {
+        let csrf = self.session.is_some().then(|| session::csrf_token(headers));
+        self.response_with_csrf(status, body, cache, csrf.as_deref())
+    }
+
+    pub(super) fn response_with_csrf(
+        &self,
+        status: StatusCode,
+        body: String,
+        cache: &'static str,
+        csrf: Option<&str>,
+    ) -> Response {
         let mut response = (
             status,
             [(header::CACHE_CONTROL, cache), (header::VARY, "Cookie")],
             Html(body),
         )
             .into_response();
-        if self.session.is_some() {
+        if let Some(csrf) = csrf {
             let cookie = session::csrf_cookie(
-                &session::csrf_token(headers),
+                csrf,
                 sloray_auth::cookie_is_secure(self.config.public_site_url.as_deref()),
             );
             if let Ok(value) = cookie.parse() {
