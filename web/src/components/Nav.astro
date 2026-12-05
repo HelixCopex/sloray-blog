@@ -11,7 +11,7 @@ import type { DockContext } from "../lib/dock-context";
 import { defaultPinned, pageDockKey, type DockPage } from "../lib/dock-rules";
 interface Props {
   context: DockContext;
-  template?: { dockFavicon: string; contextJson: string; pinnedJson: string; links: string };
+  template?: { dockFavicon: string; contextJson: string; pinnedJson: string; links: string; currentPath?: string };
 }
 const { context, template } = Astro.props;
 let pages: PageSummary[] = [],
@@ -28,7 +28,7 @@ if (!Astro.isPrerendered) {
       : undefined,
   ]);
 }
-const current = Astro.url.pathname;
+const current = template?.currentPath ?? Astro.url.pathname;
 const editor =
   context.kind === "admin"
     ? current.match(/^\/admin\/(posts|pages)\/([^/]+)$/)

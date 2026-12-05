@@ -1,0 +1,9 @@
+---
+import PublicShell from './PublicShell.astro';
+import '../styles/search.css';
+
+export const prerender = true;
+---
+<PublicShell currentPath="/search">
+  <Fragment set:html="<!--sl:slot:search-body-->" />
+</PublicShell>

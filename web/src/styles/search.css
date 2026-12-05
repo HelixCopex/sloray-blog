@@ -1,0 +1,69 @@
+/* Shared by the Astro page and the native search shell. These stable scope
+   attributes replace Astro-generated selectors without changing specificity.
+   Keep the matching attributes in both renderers when changing these rules. */
+
+.relevance[data-search-relevance] { display: inline-flex; align-items: center; gap: .45rem; white-space: nowrap; color: var(--on-surface-variant); font-size: .8125rem; font-variant-numeric: tabular-nums; }
+b[data-search-relevance] { color: var(--on-surface); font-weight: 650; }
+.maximum[data-search-relevance] { font-size: .75rem; }
+meter[data-search-relevance] { appearance: none; inline-size: 2.1rem; block-size: .3rem; border: 0; border-radius: 1rem; background: var(--outline-variant); }
+meter[data-search-relevance]::-webkit-meter-bar { block-size: .3rem; border: 0; border-radius: 1rem; background: var(--outline-variant); }
+meter[data-search-relevance]::-webkit-meter-optimum-value { border-radius: inherit; background: var(--primary); }
+meter[data-search-relevance]::-moz-meter-bar { border-radius: inherit; background: var(--primary); }
+@media (forced-colors: active) { meter[data-search-relevance] { appearance: auto; } }
+
+.search-tags[data-search-tags] { min-inline-size: 0; padding: 1.25rem; border-radius: var(--shape-extra-large); background: var(--surface-container); }
+h2[data-search-tags] { display: flex; align-items: center; gap: .55rem; margin: 0 0 .65rem; font-size: 1.125rem; }
+h2[data-search-tags] .icon { color: var(--primary); }
+ul[data-search-tags] { list-style: none; padding: 0; margin: 0; }
+li[data-search-tags] + li[data-search-tags], details[data-search-tags] { border-block-start: 1px solid var(--outline-variant); }
+li[data-search-tags] a[data-search-tags] { display: grid; gap: .15rem; min-height: 48px; padding: .7rem .5rem; border-radius: var(--shape-small); color: var(--on-surface); text-decoration: none; overflow-wrap: anywhere; }
+li[data-search-tags] a[data-search-tags]:hover { background: var(--surface-high); }
+a[data-search-tags]:is(:hover,:focus-visible) strong[data-search-tags] { text-decoration: underline; }
+strong[data-search-tags] { color: var(--primary); font-weight: 650; }
+.tag-reason[data-search-tags] { color: var(--on-surface-variant); font-size: .8125rem; }
+summary[data-search-tags] { padding: .7rem .5rem; min-height: 48px; cursor: pointer; color: var(--primary); font-size: .875rem; }
+@container search (max-width: 42rem) {
+  li[data-search-tags] a[data-search-tags] { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: .5rem; }
+  .tag-reason[data-search-tags] { grid-column: 1 / -1; grid-row: 2; }
+}
+
+.search-page[data-search-page] { container: search / inline-size; }
+h1[data-search-page] { margin: 0 0 1.25rem; }
+.search-bar[data-search-page] { display: flex; align-items: center; gap: .25rem; max-width: 48rem; padding: .25rem; border-radius: var(--shape-full); background: var(--surface-high); }
+.search-bar[data-search-page]:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
+.search-bar[data-search-page] input[data-search-page] { min-width: 0; padding-inline: 1.25rem .25rem; color: var(--on-surface); background: transparent; border: 0; border-radius: inherit; }
+.search-bar[data-search-page] input[data-search-page]:focus-visible { outline: 0; }
+.search-bar[data-search-page] button[data-search-page] { flex-shrink: 0; }
+.hint[data-search-page] { margin: .6rem 1rem 0; color: var(--on-surface-variant); font-size: .875rem; }
+.results-layout[data-search-page] { display: grid; gap: 1.5rem; align-items: start; margin-block-start: 2rem; }
+.documents[data-search-page] { min-width: 0; }
+.result-meta[data-search-page] { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .25rem 1rem; }
+.documents[data-search-page] header[data-search-page] { display: grid; margin: 0 0 .8rem; }
+.documents[data-search-page] header[data-search-page] > [data-search-page] { grid-area: 1 / 1; }
+h2[data-search-page] { z-index: 1; align-self: start; justify-self: start; max-inline-size: calc(100% - 8rem); margin: .65rem 0 0; font-size: 1.25rem; }
+.ranking-help[data-search-page] { color: var(--on-surface-variant); font-size: .8125rem; }
+.ranking-help[data-search-page] summary[data-search-page] { width: fit-content; min-height: 48px; margin-inline-start: auto; align-content: center; cursor: pointer; color: var(--primary); }
+.ranking-help[data-search-page] p[data-search-page] { margin: 0 0 .5rem; max-inline-size: 62ch; }
+.result-meta[data-search-page], .empty[data-search-page] { color: var(--on-surface-variant); }
+.result-meta[data-search-page] { font-size: .8125rem; }
+.search-results[data-search-page] { display: grid; gap: .2rem; margin: 0 0 1.25rem; padding: 0; list-style: none; }
+.result-link[data-search-page] { display: block; padding: 1rem 1.25rem; border-radius: var(--shape-extra-small); background: var(--surface-low); color: var(--on-surface); text-decoration: none; overflow-wrap: anywhere; }
+li[data-search-page]:first-child .result-link[data-search-page] { border-start-start-radius: var(--shape-extra-large); border-start-end-radius: var(--shape-extra-large); }
+li[data-search-page]:last-child .result-link[data-search-page] { border-end-start-radius: var(--shape-extra-large); border-end-end-radius: var(--shape-extra-large); }
+.result-link[data-search-page]:is(:hover,:focus-visible) { background: var(--surface-container); }
+.result-link[data-search-page]:is(:hover,:focus-visible) h3[data-search-page] { text-decoration: underline; }
+h3[data-search-page] { margin: .3rem 0; color: var(--primary); font-size: clamp(1.05rem, 3cqi, 1.35rem); font-weight: 650; }
+.search-excerpt[data-search-page] { margin: .35rem 0 0; }
+mark[data-search-page] { border-radius: .2em; color: var(--on-primary-container); background: var(--primary-container); }
+.empty[data-search-page] { margin: 0; }
+.notice[data-search-page] a[data-search-page] { margin-inline-start: .5rem; }
+@container search (min-width: 48rem) {
+  .has-tags[data-search-page] { grid-template-columns: minmax(0, 1fr) minmax(14rem, 30%); }
+  .has-tags[data-search-page] > .search-tags { grid-column: 2; grid-row: 1; }
+  .has-tags[data-search-page] > .documents[data-search-page] { grid-column: 1; grid-row: 1; }
+}
+@media (forced-colors: active) {
+  mark[data-search-page] { color: MarkText; background: Mark; }
+  .search-bar[data-search-page], .result-link[data-search-page] { border: 1px solid CanvasText; }
+  .result-link[data-search-page] { color: LinkText; }
+}

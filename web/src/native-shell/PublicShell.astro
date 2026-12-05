@@ -2,6 +2,8 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { defaultTheme } from '../lib/theme.mjs';
 
+interface Props { currentPath?: string }
+const { currentPath } = Astro.props;
 // Build-time markers for ordinary public pages that share the full site chrome.
 Astro.locals.siteIdentity = { site_name: '__SLORAY_SITE_NAME__', favicon_url: '__SLORAY_SITE_FAVICON__', version: 0 };
 Astro.locals.theme = {
@@ -18,6 +20,7 @@ const template = {
   background: '__SLORAY_WALLPAPER_BACKGROUND_ATTR__',
   footer: '<!--sl:slot:footer-content-->',
   nav: {
+    currentPath,
     dockFavicon: '__SLORAY_DOCK_FAVICON__',
     contextJson: '__SLORAY_NAV_CONTEXT__',
     pinnedJson: '__SLORAY_NAV_PINNED__',
@@ -25,6 +28,6 @@ const template = {
   },
 };
 ---
-<BaseLayout title="__SLORAY_TAGS_TITLE__" description="__SLORAY_TAGS_DESCRIPTION__" dockContext={{ kind: 'other' }} template={template}>
+<BaseLayout title="__SLORAY_TAGS_TITLE__" description="__SLORAY_TAGS_DESCRIPTION__" dockContext={{ kind: currentPath === '/search' ? 'search' : 'other' }} template={template}>
   <slot />
 </BaseLayout>

@@ -1,11 +1,13 @@
 //! Request-time substitutions into the private, build-rendered public shell.
 mod post_card;
 mod public_shell;
+mod search;
 mod tag_detail;
 mod tags;
 mod template;
 mod theme;
 
+pub(crate) use search::SearchShell;
 pub(crate) use tag_detail::TagDetailShell;
 pub(crate) use tags::TagsShell;
 

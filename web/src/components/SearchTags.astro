@@ -15,37 +15,20 @@ function matchText(tag: Props['tags'][number]) {
   }
 }
 ---
-<section class="search-tags" aria-label="关联标签">
-  <h2><Icon name="tag" />关联标签</h2>
+<section class="search-tags" aria-label="关联标签" data-search-tags>
+  <h2 data-search-tags><Icon name="tag" />关联标签</h2>
   {groups.filter(group => group.length).map((group, index) => {
     const Group = index === 0 ? 'div' : 'details';
     const Panel = index === 0 ? 'div' : 'animated-disclosure';
-    return <Group>
-      {index > 0 && <summary>更多关联标签（{group.length}）</summary>}
-      <Panel><ul role="list">{group.map(tag => (
-        <li><a href={`/tags/${encodeURIComponent(tag.slug)}`}>
-          <strong>{tag.name}</strong>
-          <span class="tag-reason meta-items"><span>{matchText(tag)}</span> <span>{tag.post_count} 篇文章</span></span>
+    return <Group data-search-tags={index > 0 ? '' : undefined}>
+      {index > 0 && <summary data-search-tags>更多关联标签（{group.length}）</summary>}
+      <Panel><ul role="list" data-search-tags>{group.map(tag => (
+        <li data-search-tags><a href={`/tags/${encodeURIComponent(tag.slug)}`} data-search-tags>
+          <strong data-search-tags>{tag.name}</strong>
+          <span class="tag-reason meta-items" data-search-tags><span>{matchText(tag)}</span> <span>{tag.post_count} 篇文章</span></span>
           <SearchRelevance score={tag.relevance} />
         </a></li>
       ))}</ul></Panel>
     </Group>;
   })}
 </section>
-<style>
-  .search-tags { min-inline-size: 0; padding: 1.25rem; border-radius: var(--shape-extra-large); background: var(--surface-container); }
-  h2 { display: flex; align-items: center; gap: .55rem; margin: 0 0 .65rem; font-size: 1.125rem; }
-  h2 :global(.icon) { color: var(--primary); }
-  ul { list-style: none; padding: 0; margin: 0; }
-  li + li, details { border-block-start: 1px solid var(--outline-variant); }
-  li a { display: grid; gap: .15rem; min-height: 48px; padding: .7rem .5rem; border-radius: var(--shape-small); color: var(--on-surface); text-decoration: none; overflow-wrap: anywhere; }
-  li a:hover { background: var(--surface-high); }
-  a:is(:hover,:focus-visible) strong { text-decoration: underline; }
-  strong { color: var(--primary); font-weight: 650; }
-  .tag-reason { color: var(--on-surface-variant); font-size: .8125rem; }
-  summary { padding: .7rem .5rem; min-height: 48px; cursor: pointer; color: var(--primary); font-size: .875rem; }
-  @container search (max-width: 42rem) {
-    li a { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: .5rem; }
-    .tag-reason { grid-column: 1 / -1; grid-row: 2; }
-  }
-</style>

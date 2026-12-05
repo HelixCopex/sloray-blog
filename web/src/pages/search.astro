@@ -6,6 +6,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import { ApiRequestError, serverGet } from '../lib/api';
 import { highlightSearchTerms } from '../lib/search-text';
 import type { components } from '../lib/schema';
+import '../styles/search.css';
 type SearchPage = components['schemas']['SearchPage'];
 Astro.response.headers.set('Cache-Control', 'no-store');
 const q = (Astro.url.searchParams.get('q') ?? '').trim();
@@ -27,33 +28,33 @@ const tags = results?.related_tags ?? [];
 const highlight = (text: string) => highlightSearchTerms(text, results?.highlight_terms ?? []);
 ---
 <BaseLayout title={q ? `“${q}”的搜索结果` : '全站搜索'}>
-  <div class="search-page">
-    <h1>全站搜索</h1>
+  <div class="search-page" data-search-page>
+    <h1 data-search-page>全站搜索</h1>
     <form method="get" action="/search" role="search" aria-label="全站搜索">
-      <div class="search-bar">
-        <input id="search-q" type="search" name="q" value={q} aria-label="关键词" placeholder="搜索文章、页面或标签" required maxlength="300" />
-        <button type="submit" class="icon-button filled" aria-label="搜索"><Icon name="search" /></button>
+      <div class="search-bar" data-search-page>
+        <input id="search-q" type="search" name="q" value={q} aria-label="关键词" placeholder="搜索文章、页面或标签" required maxlength="300" data-search-page />
+        <button type="submit" class="icon-button filled" aria-label="搜索" data-search-page><Icon name="search" /></button>
       </div>
-      <p class="hint">支持引号短语、OR 和 -排除词。</p>
+      <p class="hint" data-search-page>支持引号短语、OR 和 -排除词。</p>
     </form>
-    {errorMessage && <p class="notice err" role="alert">{errorMessage}
-      {cursor && Astro.response.status === 422 && <a href={`?q=${encodeURIComponent(q)}`}>重新搜索</a>}
+    {errorMessage && <p class="notice err" role="alert" data-search-page>{errorMessage}
+      {cursor && Astro.response.status === 422 && <a href={`?q=${encodeURIComponent(q)}`} data-search-page>重新搜索</a>}
     </p>}
-    {results && <div class:list={['results-layout', { 'has-tags': tags.length > 0 }]}>
+    {results && <div class:list={['results-layout', { 'has-tags': tags.length > 0 }]} data-search-page>
       {tags.length > 0 && <SearchTags tags={tags} />}
-      <section class="documents" aria-label="文章与页面">
+      <section class="documents" aria-label="文章与页面" data-search-page>
         {results.items.length ? <>
-          <header>
-            <h2>文章与页面</h2>
-            <details class="ranking-help">
-              <summary>按关联度排序</summary>
-              <animated-disclosure><p>完整匹配优先。分数综合标题、摘要、正文和标签的匹配程度。</p></animated-disclosure>
+          <header data-search-page>
+            <h2 data-search-page>文章与页面</h2>
+            <details class="ranking-help" data-search-page>
+              <summary data-search-page>按关联度排序</summary>
+              <animated-disclosure><p data-search-page>完整匹配优先。分数综合标题、摘要、正文和标签的匹配程度。</p></animated-disclosure>
             </details>
           </header>
-          <ol class="search-results" role="list">{results.items.map(hit => (
-            <li><article><a class="result-link" aria-labelledby={`hit-${hit.kind}-${hit.id}`}
+          <ol class="search-results" role="list" data-search-page>{results.items.map(hit => (
+            <li data-search-page><article><a class="result-link" aria-labelledby={`hit-${hit.kind}-${hit.id}`} data-search-page
               href={hit.kind === 'page' ? `/${encodeURIComponent(hit.slug)}` : `/posts/${encodeURIComponent(hit.slug)}`}>
-              <div class="result-meta">
+              <div class="result-meta" data-search-page>
                 <span class="meta-items">
                   <span>{hit.kind === 'page' ? '页面' : '文章'}</span>
                   {!hit.exact_match && <span>部分匹配</span>}
@@ -62,59 +63,17 @@ const highlight = (text: string) => highlightSearchTerms(text, results?.highligh
                 </span>
                 {hit.relevance != null && <SearchRelevance score={hit.relevance} />}
               </div>
-              <h3 class:list={[{ 'post-title': hit.kind === 'post' }]} id={`hit-${hit.kind}-${hit.id}`}>
-                {highlight(hit.title).map(part => part.match ? <mark>{part.text}</mark> : part.text)}
+              <h3 class:list={[{ 'post-title': hit.kind === 'post' }]} id={`hit-${hit.kind}-${hit.id}`} data-search-page>
+                {highlight(hit.title).map(part => part.match ? <mark data-search-page>{part.text}</mark> : part.text)}
               </h3>
-              {(hit.excerpt || hit.summary) && <p class="search-excerpt">
-                {highlight(hit.excerpt || hit.summary).map(part => part.match ? <mark>{part.text}</mark> : part.text)}
+              {(hit.excerpt || hit.summary) && <p class="search-excerpt" data-search-page>
+                {highlight(hit.excerpt || hit.summary).map(part => part.match ? <mark data-search-page>{part.text}</mark> : part.text)}
               </p>}
             </a></article></li>
           ))}</ol>
-        </> : <p class="empty">没有找到{tags.length ? '匹配的文章或页面。' : '相关的文章、页面或标签。'}</p>}
+        </> : <p class="empty" data-search-page>没有找到{tags.length ? '匹配的文章或页面。' : '相关的文章、页面或标签。'}</p>}
         {results.next_cursor && <a class="button-link tonal" rel="next" href={`?q=${encodeURIComponent(q)}&cursor=${encodeURIComponent(results.next_cursor)}`}>下一页</a>}
       </section>
     </div>}
   </div>
 </BaseLayout>
-<style>
-  .search-page { container: search / inline-size; }
-  h1 { margin: 0 0 1.25rem; }
-  .search-bar { display: flex; align-items: center; gap: .25rem; max-width: 48rem; padding: .25rem; border-radius: var(--shape-full); background: var(--surface-high); }
-  .search-bar:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
-  .search-bar input { min-width: 0; padding-inline: 1.25rem .25rem; color: var(--on-surface); background: transparent; border: 0; border-radius: inherit; }
-  .search-bar input:focus-visible { outline: 0; }
-  .search-bar button { flex-shrink: 0; }
-  .hint { margin: .6rem 1rem 0; color: var(--on-surface-variant); font-size: .875rem; }
-  .results-layout { display: grid; gap: 1.5rem; align-items: start; margin-block-start: 2rem; }
-  .documents { min-width: 0; }
-  .result-meta { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .25rem 1rem; }
-  .documents header { display: grid; margin: 0 0 .8rem; }
-  .documents header > * { grid-area: 1 / 1; }
-  h2 { z-index: 1; align-self: start; justify-self: start; max-inline-size: calc(100% - 8rem); margin: .65rem 0 0; font-size: 1.25rem; }
-  .ranking-help { color: var(--on-surface-variant); font-size: .8125rem; }
-  .ranking-help summary { width: fit-content; min-height: 48px; margin-inline-start: auto; align-content: center; cursor: pointer; color: var(--primary); }
-  .ranking-help p { margin: 0 0 .5rem; max-inline-size: 62ch; }
-  .result-meta, .empty { color: var(--on-surface-variant); }
-  .result-meta { font-size: .8125rem; }
-  .search-results { display: grid; gap: .2rem; margin: 0 0 1.25rem; padding: 0; list-style: none; }
-  .result-link { display: block; padding: 1rem 1.25rem; border-radius: var(--shape-extra-small); background: var(--surface-low); color: var(--on-surface); text-decoration: none; overflow-wrap: anywhere; }
-  li:first-child .result-link { border-start-start-radius: var(--shape-extra-large); border-start-end-radius: var(--shape-extra-large); }
-  li:last-child .result-link { border-end-start-radius: var(--shape-extra-large); border-end-end-radius: var(--shape-extra-large); }
-  .result-link:is(:hover,:focus-visible) { background: var(--surface-container); }
-  .result-link:is(:hover,:focus-visible) h3 { text-decoration: underline; }
-  h3 { margin: .3rem 0; color: var(--primary); font-size: clamp(1.05rem, 3cqi, 1.35rem); font-weight: 650; }
-  .search-excerpt { margin: .35rem 0 0; }
-  mark { border-radius: .2em; color: var(--on-primary-container); background: var(--primary-container); }
-  .empty { margin: 0; }
-  .notice a { margin-inline-start: .5rem; }
-  @container search (min-width: 48rem) {
-    .has-tags { grid-template-columns: minmax(0, 1fr) minmax(14rem, 30%); }
-    .has-tags > :global(.search-tags) { grid-column: 2; grid-row: 1; }
-    .has-tags > .documents { grid-column: 1; grid-row: 1; }
-  }
-  @media (forced-colors: active) {
-    mark { color: MarkText; background: Mark; }
-    .search-bar, .result-link { border: 1px solid CanvasText; }
-    .result-link { color: LinkText; }
-  }
-</style>

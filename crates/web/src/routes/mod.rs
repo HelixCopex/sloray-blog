@@ -56,6 +56,9 @@ pub fn build(state: AppState) -> Router {
     if state.native_tag_detail.is_some() {
         router = router.route("/tags/{slug}", get(native_tag_detail));
     }
+    if state.native_search.is_some() {
+        router = router.route("/search", get(native_search));
+    }
     router
         .merge(content::router())
         .merge(feeds::router())
@@ -223,6 +226,13 @@ async fn native_tag_detail(
 ) -> Response {
     match &state.native_tag_detail {
         Some(shell) => shell.respond(&state, &slug, &uri, &headers).await,
+        None => AppError::NotFound.into_response(),
+    }
+}
+
+async fn native_search(State(state): State<AppState>, uri: Uri, headers: HeaderMap) -> Response {
+    match &state.native_search {
+        Some(shell) => shell.respond(&state, &uri, &headers).await,
         None => AppError::NotFound.into_response(),
     }
 }

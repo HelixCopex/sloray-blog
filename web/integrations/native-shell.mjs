@@ -8,6 +8,7 @@ const PAGES = {
   tags: tagsArtifacts,
   'tag-detail': html => ({ 'tag-detail.html': publicDocument(html, tagDetailSlots) }),
   'tag-detail-404': html => ({ 'tag-detail-404.html': toSlots(html) }),
+  search: html => ({ 'search.html': publicDocument(html, searchSlots) }),
 };
 const CLIENT_TREE = './__sloray-native-shell/';
 
@@ -120,6 +121,7 @@ const publicSlots = [
 ];
 const tagsSlots = [...publicSlots, ['<!--sl:slot:tags-body-->', 'html-fragment', 1]];
 const tagDetailSlots = [...publicSlots, ['<!--sl:slot:tag-detail-body-->', 'html-fragment', 1]];
+const searchSlots = [...publicSlots, ['<!--sl:slot:search-body-->', 'html-fragment', 1]];
 const navLinkSlots = [
   ['__SLORAY_NAV_HREF__', 'url-attribute', 2],
   ['__SLORAY_NAV_LABEL__', 'html-attribute', 2],
