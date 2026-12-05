@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 pub mod openapi;
 
+pub mod article_artifact;
 pub mod error;
 pub mod html;
 mod native_pages;
