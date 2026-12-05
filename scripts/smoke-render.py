@@ -76,9 +76,13 @@ with App() as app:
     status, _, saved = app.json("/api/v1/admin/posts/"+pid,"PUT",post|{"version":saved["version"]})
     assert public("render-new")[0] == 404 and public("render-old")[2]["title"] == "RenderOldTitle"
     assert app.json("/api/v1/posts?tag=new-tag",cookie=False)[2]["items"] == []
-    assert b"RenderOldTitle" in app.request("/rss.xml",web=True)[2]
+    for web in (False, True):
+        assert b"RenderOldTitle" in app.request("/rss.xml", web=web)[2]
+        assert b"/posts/render-new" not in app.request("/sitemap.xml", web=web)[2]
     cli("render-worker","--once")
     assert public("render-old")[0] == 404 and public("render-new")[2]["title"] == "RenderNewTitle"
+    assert b"RenderNewTitle" in app.request("/rss.xml")[2]
+    assert b"/posts/render-new" in app.request("/sitemap.xml")[2]
     assert b"<strong>final-text</strong>" in app.request("/posts/render-new",web=True)[2]
     assert key not in fragments([key])
     status, headers, second = app.json("/api/v1/posts/render-new/comments","POST",{"body_md":"second","as_site_account":True})
@@ -92,6 +96,8 @@ with App() as app:
     last_etag = app.request("/posts/render-new",web=True)[1]["etag"]
     assert app.json("/api/v1/admin/posts/"+pid,"PUT",post|{"version":saved["version"],"status":"draft"})[0] == 200
     assert public("render-new")[0] == 404 and not fragments([current])
+    assert b"RenderNewTitle" not in app.request("/rss.xml")[2]
+    assert b"/posts/render-new" not in app.request("/sitemap.xml")[2]
     assert app.request("/posts/render-new",web=True,headers={"If-None-Match":last_etag})[0] == 404
     print("PASS interrupted worker, consecutive saves, slug/list/RSS cutover, comment creation/moderation and immediate withdrawal")
 
