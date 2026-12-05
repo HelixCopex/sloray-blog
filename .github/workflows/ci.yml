@@ -286,6 +286,9 @@ jobs:
 
       - name: 生产 SSR 与持久化渲染器回归
         run: pnpm run test:render
+      - name: 嵌入代码编译器协议与沙箱成品
+        working-directory: web
+        run: pnpm run test:embed
 
   governance:
     name: 治理门禁（行数上限 / 依赖许可证）

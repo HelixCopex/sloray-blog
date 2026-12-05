@@ -5,10 +5,8 @@
 //! `render_key` → `format: 1` `ArtifactKind::Page` blocks, each keyed by its
 //! original zero-based design-block index → batch live media → materialize.
 //!
-//! Native opt-in is limited to `Body`, `Markdown`, `Action`, `Links` and
-//! `Applications`. `Embed` carries author HTML/CSS/TS that must run inside a
-//! sandboxed iframe; translating it here is unsafe, so any page containing one
-//! becomes an explicit [`PageSnapshot::Legacy`] handoff to the existing renderer.
+//! `Embed` is not materialized here. The caller can handle it with the private
+//! transpile-only compiler, otherwise use the explicit legacy handoff.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -42,7 +40,7 @@ pub enum PageSnapshot {
     /// Every design block is native-safe and every Markdown-bearing block was
     /// materialized from the public artifact.
     Rendered(PageView),
-    /// No artifact (rendering disabled), or the page contains an `Embed`.
+    /// No artifact (rendering disabled), or an Embed without a native compiler.
     /// Hand off to the existing source renderer; do not materialize here.
     Legacy(Page),
 }
@@ -61,9 +59,10 @@ pub async fn load_page(
     config: &Config,
     slug: &str,
     group_sections: bool,
+    embed_capable: bool,
 ) -> Result<PageSnapshot, PageLoadError> {
     let page = pages::by_slug(db, slug).await.map_err(content_error)?;
-    if requires_legacy(&page) {
+    if requires_legacy(&page, embed_capable) {
         return Ok(PageSnapshot::Legacy(page));
     }
     let key = page
@@ -74,6 +73,7 @@ pub async fn load_page(
         .map_err(content_error)?;
     let value = artifacts.remove(&key).ok_or(PageLoadError::NotFound)?;
     let artifact = RenderArtifact::parse(&value).map_err(unavailable)?;
+    validate_page_artifact(&artifact, &page.design, &page.body_md)?;
     let ids = collect_media_ids(artifact.blocks.iter());
     let media = load_media(db, config, &ids).await;
     assemble_page(page, artifact, &media, group_sections)
@@ -81,13 +81,14 @@ pub async fn load_page(
 
 /// `Embed` is not translatable to safe static markup here, and a page with no
 /// render key has no artifact. Both are explicit legacy handoffs.
-pub(super) fn requires_legacy(page: &Page) -> bool {
+pub(super) fn requires_legacy(page: &Page, embed_capable: bool) -> bool {
     page.render_key.is_none()
-        || page
-            .design
-            .blocks
-            .iter()
-            .any(|block| matches!(block, PageBlock::Embed { .. }))
+        || (!embed_capable
+            && page
+                .design
+                .blocks
+                .iter()
+                .any(|block| matches!(block, PageBlock::Embed { .. })))
 }
 
 /// Pure assembly: validate the artifact against the design, then materialize.
@@ -226,7 +227,7 @@ mod tests {
             },
         ];
         let page = page(Some(key), blocks, "# 页面正文");
-        assert!(!requires_legacy(&page));
+        assert!(!requires_legacy(&page, false));
         let artifact = artifact(json!([
             text_block(0, "<h2>页面正文</h2>"),
             text_block(2, "<h2>第二段</h2>")
@@ -263,9 +264,11 @@ mod tests {
             ],
             "正文",
         );
-        assert!(requires_legacy(&with_embed));
+        assert!(requires_legacy(&with_embed, false));
+        assert!(!requires_legacy(&with_embed, true));
         let no_key = page(None, vec![PageBlock::Body], "正文");
-        assert!(requires_legacy(&no_key));
+        assert!(requires_legacy(&no_key, false));
+        assert!(requires_legacy(&no_key, true));
     }
 
     #[test]
@@ -283,7 +286,7 @@ mod tests {
             PageBlock::Applications,
         ];
         let page = page(Some(Uuid::nil()), blocks, "正文段落");
-        assert!(!requires_legacy(&page));
+        assert!(!requires_legacy(&page, false));
         let artifact = artifact(json!([text_block(0, "<p>正文段落</p>")]));
         let snapshot = assemble_page(page, artifact, &BTreeMap::new(), false).unwrap();
         assert_eq!(rendered_keys(&snapshot), vec![0]);

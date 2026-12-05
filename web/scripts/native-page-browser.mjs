@@ -29,6 +29,22 @@ try {
       await context.close();
     }
   }
+  const page = await browser.newPage();
+  try {
+    await page.route(`${astro}/native-embed`, async route => {
+      await route.fulfill({ response: await route.fetch({ url: `${rust}/native-embed` }) });
+    });
+    const response = await page.goto(`${astro}/native-embed`);
+    assert.equal(response?.status(), 200);
+    const frameElement = page.locator('iframe[title="隔离示例"]');
+    assert.equal(await frameElement.getAttribute('sandbox'), 'allow-scripts');
+    const output = page.frameLocator('iframe[title="隔离示例"]').locator('output');
+    await output.waitFor();
+    await page.frameLocator('iframe[title="隔离示例"]').getByText('1', { exact: true }).waitFor();
+    console.log('PASS native TypeScript is transpiled and runs in the sandboxed iframe');
+  } finally {
+    await page.close();
+  }
 } finally {
   await browser.close();
 }

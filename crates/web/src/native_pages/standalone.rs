@@ -1,6 +1,7 @@
 //! Native standalone pages with a whole-page handoff for unsupported embeds.
-use std::{fmt::Write, path::Path};
+use std::{collections::BTreeMap, fmt::Write, path::Path, time::Duration};
 
+use anyhow::Context;
 use axum::{
     http::{HeaderMap, StatusCode, Uri},
     response::Response,
@@ -12,6 +13,7 @@ use super::{
     NotFoundShell,
     article::legacy_reader,
     article_toc,
+    embed::{Compiler, Document},
     public_shell::{PageView, PublicChrome, PublicShell, Resource, encode_component},
     template::Template,
 };
@@ -30,6 +32,7 @@ pub(crate) struct StandaloneShell {
     gallery_shadow: String,
     application: Template,
     lightbox: String,
+    compiler: Option<Compiler>,
 }
 
 impl StandaloneShell {
@@ -63,6 +66,7 @@ impl StandaloneShell {
                 ],
             )?,
             lightbox: read("partials/page-lightbox.html")?,
+            compiler: Compiler::for_shell(dir),
         })
     }
 
@@ -78,7 +82,9 @@ impl StandaloneShell {
         let Ok(db) = state.db().await else {
             return self.unavailable(&chrome, path, headers);
         };
-        let snapshot = match load_page(&db, &chrome.config, slug, false).await {
+        let snapshot = match load_page(&db, &chrome.config, slug, false, self.compiler.is_some())
+            .await
+        {
             Ok(PageSnapshot::Rendered(view)) => view,
             Ok(PageSnapshot::Legacy(_)) => return legacy_reader(),
             Err(PageLoadError::NotFound) => return self.missing.respond(state, uri, false).await,
@@ -87,7 +93,19 @@ impl StandaloneShell {
                 return self.unavailable(&chrome, path, headers);
             }
         };
-        let Some(body) = self.body(&snapshot) else {
+        let embeds =
+            match tokio::time::timeout(Duration::from_secs(15), self.compile_embeds(&snapshot))
+                .await
+                .context("embed page compiler budget exceeded")
+                .and_then(|result| result)
+            {
+                Ok(embeds) => embeds,
+                Err(error) => {
+                    tracing::warn!(%error, "native embed compiler unavailable");
+                    return legacy_reader();
+                }
+            };
+        let Some(body) = self.body(&snapshot, &embeds) else {
             return legacy_reader();
         };
         let page = &snapshot.page;
@@ -125,7 +143,24 @@ impl StandaloneShell {
         )
     }
 
-    fn body(&self, snapshot: &Snapshot) -> Option<String> {
+    async fn compile_embeds(
+        &self,
+        snapshot: &Snapshot,
+    ) -> anyhow::Result<BTreeMap<usize, Document>> {
+        let mut documents = BTreeMap::new();
+        for (index, block) in snapshot.page.design.blocks.iter().enumerate() {
+            if let PageBlock::Embed { html, css, ts, .. } = block {
+                let compiler = self
+                    .compiler
+                    .as_ref()
+                    .ok_or_else(|| anyhow::anyhow!("missing embed compiler"))?;
+                documents.insert(index, compiler.document(html, css, ts).await?);
+            }
+        }
+        Ok(documents)
+    }
+
+    fn body(&self, snapshot: &Snapshot, embeds: &BTreeMap<usize, Document>) -> Option<String> {
         let page = &snapshot.page;
         let width = match page.design.width {
             PageWidth::Reading => "reading",
@@ -208,7 +243,9 @@ impl StandaloneShell {
                 PageBlock::Applications => {
                     body.push_str(&self.application.render(&[&anchor, &escape(&page.slug)]))
                 }
-                PageBlock::Embed { .. } => return None,
+                PageBlock::Embed { title, height, .. } => {
+                    embed_block(&mut body, &anchor, title, *height, embeds.get(&index)?);
+                }
             }
         }
         body.push_str("</div></div>");
@@ -225,6 +262,7 @@ fn headings(snapshot: &Snapshot) -> Vec<TocHeading> {
     for (index, block) in snapshot.page.design.blocks.iter().enumerate() {
         let title = match block {
             PageBlock::Links { title, .. } => Some(title.as_str()),
+            PageBlock::Embed { title, .. } => Some(title.as_str()),
             PageBlock::Applications => Some("申请友链"),
             _ => None,
         };
@@ -242,6 +280,25 @@ fn headings(snapshot: &Snapshot) -> Vec<TocHeading> {
         }
     }
     headings
+}
+
+fn embed_block(out: &mut String, anchor: &str, title: &str, height: u32, document: &Document) {
+    let title = escape(title);
+    let _ = write!(
+        out,
+        r#"<section class="page-embed" aria-labelledby="{anchor}"><h2 class="page-block-heading" id="{anchor}">{title}</h2>"#
+    );
+    match document {
+        Document::Ready(srcdoc) => {
+            let _ = write!(
+                out,
+                r#"<iframe title="{title}" height="{height}" srcdoc="{}" sandbox="allow-scripts" loading="lazy" referrerpolicy="no-referrer"></iframe>"#,
+                escape(srcdoc)
+            );
+        }
+        Document::Invalid => out.push_str(r#"<p class="notice err">这个组件暂时无法显示。</p>"#),
+    }
+    out.push_str("</section>");
 }
 
 fn friend_group(out: &mut String, anchor: &str, title: &str, items: &[FriendLink]) {

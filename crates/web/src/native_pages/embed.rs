@@ -1,0 +1,185 @@
+//! Private, bounded IPC with the bundled TypeScript transpiler. This never
+//! executes an author's code. The resulting document is only used in srcdoc.
+use std::{
+    path::{Path, PathBuf},
+    process::Stdio,
+    time::Duration,
+};
+
+use anyhow::{Context, Result, ensure};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    process::{Child, ChildStdin, ChildStdout, Command},
+    sync::Mutex,
+    time::timeout,
+};
+
+const PROTOCOL: u8 = 1;
+const INPUT_LIMIT: usize = 512_000;
+const FRAME_LIMIT: usize = 8 * 1024 * 1024;
+const START_TIMEOUT: Duration = Duration::from_secs(10);
+const CALL_TIMEOUT: Duration = Duration::from_secs(5);
+
+pub(super) struct Compiler {
+    entry: PathBuf,
+    worker: Mutex<Option<Worker>>,
+}
+
+pub(super) enum Document {
+    Ready(String),
+    Invalid,
+}
+
+impl Compiler {
+    pub(super) fn for_shell(dir: &Path) -> Option<Self> {
+        let entry = std::env::var_os("SLORAY_EMBED_ENTRY")
+            .map_or_else(|| dir.join("../embed-worker.mjs"), PathBuf::from);
+        let entry = entry.canonicalize().ok()?;
+        entry.is_file().then(|| Self {
+            entry,
+            worker: Mutex::new(None),
+        })
+    }
+
+    pub(super) async fn document(&self, html: &str, css: &str, ts: &str) -> Result<Document> {
+        ensure!(
+            html.len()
+                .saturating_add(css.len())
+                .saturating_add(ts.len())
+                <= INPUT_LIMIT,
+            "embed input too large"
+        );
+        let mut guard = timeout(START_TIMEOUT + CALL_TIMEOUT, self.worker.lock())
+            .await
+            .context("embed compiler is busy")?;
+        // Own the child until a complete reply arrives. On cancellation or a
+        // broken frame the child is killed and cannot answer the next request.
+        let mut worker = match guard.take() {
+            Some(worker) => worker,
+            None => timeout(START_TIMEOUT, Worker::start(&self.entry))
+                .await
+                .context("embed compiler startup timeout")??,
+        };
+        let reply = timeout(CALL_TIMEOUT, worker.document(Input { html, css, ts }))
+            .await
+            .context("embed compiler response timeout")??;
+        let document = match reply {
+            Reply::Rendered { srcdoc } => Document::Ready(srcdoc),
+            Reply::Rejected {
+                error: WorkerError::Compile,
+            } => Document::Invalid,
+            Reply::Rejected { .. } => anyhow::bail!("embed compiler rejected the request"),
+        };
+        *guard = Some(worker);
+        Ok(document)
+    }
+}
+
+#[derive(Serialize)]
+struct Input<'a> {
+    html: &'a str,
+    css: &'a str,
+    ts: &'a str,
+}
+
+#[derive(Deserialize)]
+struct Ready {
+    ready: bool,
+    protocol: u8,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Reply {
+    Rendered { srcdoc: String },
+    Rejected { error: WorkerError },
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum WorkerError {
+    Compile,
+    Invalid,
+    RenderFailed,
+}
+
+struct Worker {
+    _child: Child,
+    input: ChildStdin,
+    output: BufReader<ChildStdout>,
+}
+
+impl Worker {
+    async fn start(entry: &Path) -> Result<Self> {
+        let node = std::env::var_os("NODE_BIN").unwrap_or_else(|| "node".into());
+        let mut child = Command::new(node)
+            .arg(entry)
+            .arg("--worker")
+            .env_clear()
+            .env("NODE_ENV", "production")
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .context("cannot start embed compiler")?;
+        let input = child
+            .stdin
+            .take()
+            .context("embed compiler input unavailable")?;
+        let mut output = BufReader::new(
+            child
+                .stdout
+                .take()
+                .context("embed compiler output unavailable")?,
+        );
+        let ready: Ready = frame(&mut output).await?;
+        ensure!(
+            ready.ready && ready.protocol == PROTOCOL,
+            "embed compiler protocol mismatch"
+        );
+        Ok(Self {
+            _child: child,
+            input,
+            output,
+        })
+    }
+
+    async fn document(&mut self, input: Input<'_>) -> Result<Reply> {
+        let mut message = serde_json::to_vec(&input)?;
+        ensure!(message.len() < FRAME_LIMIT, "embed request frame too large");
+        message.push(b'\n');
+        self.input.write_all(&message).await?;
+        self.input.flush().await?;
+        frame(&mut self.output).await
+    }
+}
+
+async fn frame<T: DeserializeOwned>(output: &mut (impl AsyncBufReadExt + Unpin)) -> Result<T> {
+    let mut message = Vec::new();
+    output
+        .take(FRAME_LIMIT as u64)
+        .read_until(b'\n', &mut message)
+        .await?;
+    ensure!(
+        message.last() == Some(&b'\n'),
+        "incomplete embed compiler frame"
+    );
+    serde_json::from_slice(&message).context("invalid embed compiler reply")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn framed_replies_require_a_newline() {
+        let mut input =
+            BufReader::new(&b"{\"ready\":true,\"protocol\":1}\n{\"srcdoc\":\"doc\"}"[..]);
+        let ready: Ready = frame(&mut input).await.unwrap();
+        assert!(ready.ready && ready.protocol == PROTOCOL);
+        assert!(frame::<Reply>(&mut input).await.is_err());
+    }
+}

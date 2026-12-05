@@ -6,6 +6,7 @@ mod article;
 mod article_discussion;
 mod article_toc;
 mod article_visuals;
+mod embed;
 mod home;
 mod home_guestbook_list;
 mod home_posts;

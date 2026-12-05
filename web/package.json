@@ -15,7 +15,8 @@
     "api:generate": "openapi-typescript ../docs/api/openapi.json --output src/lib/schema.ts",
     "api:check": "openapi-typescript ../docs/api/openapi.json --output src/lib/schema.ts --check",
     "test": "node tests/frontend.test.mjs",
-    "test:render": "node tests/render-artifacts.mjs"
+    "test:render": "node tests/render-artifacts.mjs",
+    "test:embed": "node tests/embed-worker.mjs"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "^7.3.10",

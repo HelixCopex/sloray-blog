@@ -28,7 +28,7 @@ SV1 原来把页面和编译后的 `/_astro/` 资源都转发给 Astro 的常驻
 
 Astro 在构建时生成页面外壳和客户端资源。外壳从静态目录移到 `web/dist/server/native-shell`，不经静态路由公开。Rust 在启动时验证占位符集合，按 HTML、URL、CSS 或已校验成品的上下文填充。
 
-隔离验证时，可在 API 环境按路由设置 `SLORAY_NATIVE_404_TEMPLATE`（指向 `404.html`）、`SLORAY_NATIVE_TAGS_TEMPLATE_DIR`、`SLORAY_NATIVE_TAG_DETAIL_TEMPLATE_DIR`、`SLORAY_NATIVE_SEARCH_TEMPLATE_DIR`、`SLORAY_NATIVE_ARTICLE_TEMPLATE_DIR` 及 `SLORAY_NATIVE_STANDALONE_TEMPLATE_DIR`（目录值都指向 `native-shell`）。不设置则维持原应用路由。代理模板尚不将这些 HTML 路由切到 Axum。没有持久化成品或独立页面仍含嵌入式区块时，原生候选返回无缓存的明确交接状态，不将 Markdown 原稿直接发送到页面，也不复用过期成品。正式切换前必须验证代理交接与回滚。
+隔离验证时，可在 API 环境按路由设置 `SLORAY_NATIVE_404_TEMPLATE`（指向 `404.html`）、`SLORAY_NATIVE_TAGS_TEMPLATE_DIR`、`SLORAY_NATIVE_TAG_DETAIL_TEMPLATE_DIR`、`SLORAY_NATIVE_SEARCH_TEMPLATE_DIR`、`SLORAY_NATIVE_ARTICLE_TEMPLATE_DIR` 及 `SLORAY_NATIVE_STANDALONE_TEMPLATE_DIR`（目录值都指向 `native-shell`）。不设置则维持原应用路由。代理模板尚不将这些 HTML 路由切到 Axum。缺少持久化成品或嵌入式区块无法交给受信转译子进程时，原生候选返回无缓存的明确交接状态，不将 Markdown 原稿直接发送到页面，也不复用过期成品。嵌入式代码继续在 iframe 中执行，见 [ADR-0073](0073-embed-compiler-without-astro-http.md)。正式切换前必须验证代理交接与回滚。
 
 同一目录也可配置 `SLORAY_NATIVE_HOME_TEMPLATE_DIR`（首页及 `/fragments/widgets`）和 `SLORAY_NATIVE_THEME_TEMPLATE_DIR`（仅 `/admin/themes/workbench` 片段，不接管后台外页）。标签和倒计时继续随首页 HTML 返回。便笺和留言的加载请求走既有同源片段地址。主题工作台每次读取片段都独立校验管理员会话，片段不进入共享缓存。
 

@@ -79,6 +79,7 @@
 | [0070](0070-ci-scoped-checks-and-main-release-gate.md) | CI 按改动范围运行，完整门禁只在 main | 部分修订 ADR-0019 / ADR-0069 |
 | [0071](0071-self-hosted-code-font.md) | 代码字体改为站内自托管，移除 Google Fonts 运行时依赖 | 已接受，取代 ADR-0030 第 3 项 |
 | [0072](0072-axum-pages-and-direct-static-assets.md) | Axum 接管动态页面，OpenResty 直出静态资源 | 提议，分阶段验证 |
+| [0073](0073-embed-compiler-without-astro-http.md) | 嵌入代码使用私有 TypeScript 转译子进程 | 提议，保留原 iframe 沙箱 |
 
 配套文档：[deployment.md](../deployment.md)（部署手册）、
 [search.md](../search.md)（检索设计）、[media.md](../media.md)（媒体设计）。
