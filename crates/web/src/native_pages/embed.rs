@@ -1,5 +1,5 @@
-//! Private, bounded IPC with the bundled TypeScript transpiler. This never
-//! executes an author's code. The resulting document is only used in srcdoc.
+//! Private, bounded IPC with the bundled TypeScript and comment renderers.
+//! Neither operation executes user-authored code.
 use std::{
     path::{Path, PathBuf},
     process::Stdio,
@@ -50,6 +50,38 @@ impl Compiler {
                 <= INPUT_LIMIT,
             "embed input too large"
         );
+        match self.request::<Reply>(Input { html, css, ts }).await? {
+            Reply::Rendered { srcdoc } => Ok(Document::Ready(srcdoc)),
+            Reply::Rejected {
+                error: WorkerError::Compile,
+            } => Ok(Document::Invalid),
+            Reply::Rejected { .. } => anyhow::bail!("embed compiler rejected the request"),
+        }
+    }
+
+    pub(super) async fn comments(&self, sources: &[&str]) -> Result<Vec<String>> {
+        ensure!(
+            sources.len() <= 20
+                && sources.iter().map(|source| source.len()).sum::<usize>() <= INPUT_LIMIT,
+            "comment preview batch too large"
+        );
+        if sources.is_empty() {
+            return Ok(Vec::new());
+        }
+        let reply: Comments = self
+            .request(CommentInput {
+                kind: "comment_preview",
+                sources,
+            })
+            .await?;
+        ensure!(
+            reply.comments.len() == sources.len(),
+            "comment preview result count mismatch"
+        );
+        Ok(reply.comments)
+    }
+
+    async fn request<R: DeserializeOwned>(&self, input: impl Serialize) -> Result<R> {
         let mut guard = timeout(START_TIMEOUT + CALL_TIMEOUT, self.worker.lock())
             .await
             .context("embed compiler is busy")?;
@@ -61,18 +93,11 @@ impl Compiler {
                 .await
                 .context("embed compiler startup timeout")??,
         };
-        let reply = timeout(CALL_TIMEOUT, worker.document(Input { html, css, ts }))
+        let reply = timeout(CALL_TIMEOUT, worker.request(input))
             .await
             .context("embed compiler response timeout")??;
-        let document = match reply {
-            Reply::Rendered { srcdoc } => Document::Ready(srcdoc),
-            Reply::Rejected {
-                error: WorkerError::Compile,
-            } => Document::Invalid,
-            Reply::Rejected { .. } => anyhow::bail!("embed compiler rejected the request"),
-        };
         *guard = Some(worker);
-        Ok(document)
+        Ok(reply)
     }
 }
 
@@ -81,6 +106,17 @@ struct Input<'a> {
     html: &'a str,
     css: &'a str,
     ts: &'a str,
+}
+
+#[derive(Serialize)]
+struct CommentInput<'a> {
+    kind: &'static str,
+    sources: &'a [&'a str],
+}
+
+#[derive(Deserialize)]
+struct Comments {
+    comments: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -147,7 +183,7 @@ impl Worker {
         })
     }
 
-    async fn document(&mut self, input: Input<'_>) -> Result<Reply> {
+    async fn request<R: DeserializeOwned>(&mut self, input: impl Serialize) -> Result<R> {
         let mut message = serde_json::to_vec(&input)?;
         ensure!(message.len() < FRAME_LIMIT, "embed request frame too large");
         message.push(b'\n');

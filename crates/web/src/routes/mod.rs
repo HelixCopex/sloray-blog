@@ -88,6 +88,9 @@ pub fn build(state: AppState) -> Router {
     if state.native_admin_messages.is_some() {
         router = router.route("/admin/messages", get(native_admin_messages));
     }
+    if state.native_admin_comments.is_some() {
+        router = router.route("/admin/comments", get(native_admin_comments));
+    }
     router
         .merge(content::router())
         .merge(feeds::router())
@@ -356,6 +359,17 @@ async fn native_admin_messages(
 ) -> Response {
     match &state.native_admin_messages {
         Some(messages) => messages.respond(&state, &uri, &headers).await,
+        None => AppError::NotFound.into_response(),
+    }
+}
+
+async fn native_admin_comments(
+    State(state): State<AppState>,
+    uri: Uri,
+    headers: HeaderMap,
+) -> Response {
+    match &state.native_admin_comments {
+        Some(comments) => comments.respond(&state, &uri, &headers).await,
         None => AppError::NotFound.into_response(),
     }
 }

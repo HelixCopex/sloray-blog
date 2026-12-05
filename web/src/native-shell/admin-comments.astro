@@ -1,0 +1,34 @@
+---
+import AdminShell from './AdminShell.astro';
+import AdminCommentsFrame from '../components/admin/AdminCommentsFrame.astro';
+import AdminCommentsHeader from '../components/admin/AdminCommentsHeader.astro';
+import CommentModerationPolicy from '../components/CommentModerationPolicy.astro';
+
+export const prerender = true;
+
+const queueUrl = '?status=__SLORAY_COMMENT_QUEUE_STATUS__';
+const policy = {
+  version: '__SLORAY_POLICY_VERSION__',
+  enabled: '__SLORAY_POLICY_ENABLED_ATTR__',
+  allow_readers: '__SLORAY_POLICY_ALLOW_READERS_ATTR__',
+  allow_guests: '__SLORAY_POLICY_ALLOW_GUESTS_ATTR__',
+  max_chars: '__SLORAY_POLICY_MAX_CHARS__',
+  max_urls: '__SLORAY_POLICY_MAX_URLS__',
+  max_quotes: '__SLORAY_POLICY_MAX_QUOTES__',
+  hold_terms: '__SLORAY_POLICY_HOLD_TERMS__',
+};
+---
+<AdminShell currentPath="/admin/comments">
+  <AdminCommentsFrame>
+    <Fragment set:html="<!--sl:slot:admin-comments-body-->" />
+    <Fragment set:html="<!--sl:part:admin-comments-queue-header-->" />
+    <AdminCommentsHeader {queueUrl} admin />
+    <Fragment set:html="<!--sl:part:admin-comments-rules-header-->" />
+    <AdminCommentsHeader {queueUrl} rules />
+    <Fragment set:html="<!--sl:part:admin-comments-guest-header-->" />
+    <AdminCommentsHeader queueUrl="?status=pending" />
+    <Fragment set:html="<!--sl:part:comment-moderation-policy-->" />
+    <CommentModerationPolicy template={policy} />
+    <Fragment set:html="<!--sl:part:end-->" />
+  </AdminCommentsFrame>
+</AdminShell>

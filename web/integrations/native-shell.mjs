@@ -26,6 +26,8 @@ const PAGES = {
   'admin-pages-unavailable': html => ({ 'admin-pages-unavailable.html': publicDocument(html, adminGuestSlots) }),
   'admin-messages': html => ({ 'admin-messages.html': publicDocument(html, adminMessagesSlots) }),
   'admin-messages-unavailable': html => ({ 'admin-messages-unavailable.html': publicDocument(html, adminMessagesGuestSlots) }),
+  'admin-comments': adminCommentsArtifacts,
+  'admin-comments-unavailable': html => ({ 'admin-comments-unavailable.html': publicDocument(html, adminCommentsGuestSlots) }),
   'theme-workbench': themeWorkbenchArtifact,
 };
 const CLIENT_TREE = './__sloray-native-shell/';
@@ -173,6 +175,9 @@ const adminMessagesGuestSlots = [
   ...adminGuestSlots,
   ['<!--sl:slot:admin-messages-body-->', 'html-fragment', 1],
 ];
+const commentsBodySlot = ['<!--sl:slot:admin-comments-body-->', 'html-fragment', 1];
+const adminCommentsSlots = [...adminSlots, commentsBodySlot];
+const adminCommentsGuestSlots = [...adminGuestSlots, commentsBodySlot];
 const navLinkSlots = [
   ['__SLORAY_NAV_HREF__', 'url-attribute', 2],
   ['__SLORAY_NAV_LABEL__', 'html-attribute', 2],
@@ -192,7 +197,7 @@ const themeWorkbenchSlots = [
 function count(input, token) { return input.split(token).length - 1; }
 
 function checkSlots(html, slots) {
-  const known = new Set(slots.map(([token]) => token));
+  const known = new Set(slots.map(([token]) => token.trimStart()));
   for (const token of html.match(/__SLORAY_[A-Z_]+__|<!--sl:[^>]*-->/g) ?? []) {
     if (!known.has(token)) throw new Error(`native-shell: unexpected marker ${token}`);
   }
@@ -346,6 +351,35 @@ function adminPostsArtifacts(html) {
     if (name === 'admin-current-nav-link' && count(part, ' aria-current="page"') !== 1) {
       throw new Error('native-shell: expected an active admin navigation link');
     }
+    artifacts[`partials/${name}.html`] = part;
+  }
+  return artifacts;
+}
+
+const policySwitches = ['ENABLED', 'ALLOW_READERS', 'ALLOW_GUESTS'].map(name => `__SLORAY_POLICY_${name}_ATTR__`);
+const policySlots = [
+  ...policySwitches.map(token => [` ${token}`, 'optional-attribute', 1]),
+  ...['VERSION', 'MAX_CHARS', 'MAX_URLS', 'MAX_QUOTES'].map(name => [`__SLORAY_POLICY_${name}__`, 'numeric-attribute', 1]),
+  ['__SLORAY_POLICY_HOLD_TERMS__', 'html-text', 1],
+];
+const commentQueueSlots = [['__SLORAY_COMMENT_QUEUE_STATUS__', 'query-component', 1]];
+const adminCommentsParts = new Map([
+  ['admin-comments-queue-header', commentQueueSlots],
+  ['admin-comments-rules-header', commentQueueSlots],
+  ['admin-comments-guest-header', []],
+  ['comment-moderation-policy', policySlots],
+]);
+
+function adminCommentsArtifacts(html) {
+  const { shell, parts } = extractParts(html, [...adminCommentsParts.keys()]);
+  const artifacts = { 'admin-comments.html': publicDocument(shell, adminCommentsSlots) };
+  for (let [name, part] of parts) {
+    if (name === 'comment-moderation-policy') {
+      for (const token of policySwitches) {
+        part = replaceExactlyOnce(part, new RegExp(` data-native-checked="${token}"`), ` ${token}`, token);
+      }
+    }
+    checkPart(name, part, adminCommentsParts.get(name));
     artifacts[`partials/${name}.html`] = part;
   }
   return artifacts;

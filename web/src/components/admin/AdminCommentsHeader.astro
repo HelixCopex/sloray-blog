@@ -1,0 +1,14 @@
+---
+import PageHeader from '../ui/PageHeader.astro';
+import Icon from '../ui/Icon.astro';
+
+interface Props { rules?: boolean; admin?: boolean; queueUrl: string }
+const { rules, admin, queueUrl } = Astro.props;
+---
+<PageHeader title={rules ? '自动审核规则' : '评论审核'}>
+  {rules ? <a class="text button-link" href={queueUrl}>返回评论审核</a> :
+    admin && <div class="actions">
+      <a class="outlined button-link" href="/admin/messages"><Icon name="edit" />首页留言审核</a>
+      <a class="tonal button-link" href={queueUrl+'&view=rules'}><Icon name="settings" />自动审核规则</a>
+    </div>}
+</PageHeader>

@@ -1,8 +1,7 @@
-// Focused protocol test for the standalone PageBlock::Embed transpile worker.
-// Run against a production build: `node tests/embed-worker.mjs`.
-// The worker only transpiles author TypeScript to text and wraps it in a
-// sandboxed iframe document; these checks assert exactly that contract using
-// benign inputs (no exploit payloads).
+// Focused protocol test for the standalone Node worker that serves PageBlock::Embed
+// (transpile-only) and comment preview (closed commentMarkdown). Run against a
+// production build: `node tests/embed-worker.mjs`. These checks assert the wire
+// contract using benign inputs (no exploit payloads).
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -76,6 +75,39 @@ assert.deepEqual(await ask('not json'), { error: 'invalid' });
 const after = await ask({ html: '<i>x</i>', css: '', ts: '' });
 assert.ok(typeof after.srcdoc === 'string', 'worker still responds after rejected frames');
 console.log('PASS rejects >512 KB sum, non-string fields and malformed frames, then stays alive');
+
+// --- comment_preview: closed commentMarkdown renderer over a small list -----
+assert.deepEqual(await ask({ kind: 'comment_preview', sources: [] }), { comments: [] });
+console.log('PASS comment_preview empty list -> {comments:[]}');
+
+const formatted = await ask({ kind: 'comment_preview', sources: ['**bold** and *italic*', 'line one\nline two'] });
+assert.ok(Array.isArray(formatted.comments) && formatted.comments.length === 2, JSON.stringify(formatted));
+assert.equal(formatted.comments[0], '<p><strong>bold</strong> and <em>italic</em></p>');
+assert.equal(formatted.comments[1], '<p>line one<br>line two</p>');
+console.log('PASS comment_preview benign formatting (strong/em/br) preserves order and length');
+
+const escaped = await ask({ kind: 'comment_preview', sources: ['<b>literal</b> & <script>alert(1)</script>'] });
+assert.ok(Array.isArray(escaped.comments) && escaped.comments.length === 1, JSON.stringify(escaped));
+const fragment = escaped.comments[0];
+assert.doesNotMatch(fragment, /<b>|<\/b>|<script>|<img/i, 'raw HTML is not emitted');
+assert.match(fragment, /&lt;b&gt;literal&lt;\/b&gt;/);
+assert.match(fragment, /&amp;/);
+assert.doesNotMatch(fragment, /^<!doctype html>/i, 'comment fragments are not full documents');
+console.log('PASS comment_preview escapes ordinary markup without emitting raw tags');
+
+// Invalid lists: non-array, missing, too many entries, non-string entry, oversize total.
+assert.deepEqual(await ask({ kind: 'comment_preview', sources: 'nope' }), { error: 'invalid' });
+assert.deepEqual(await ask({ kind: 'comment_preview' }), { error: 'invalid' });
+assert.deepEqual(await ask({ kind: 'comment_preview', sources: Array.from({ length: 21 }, () => 'x') }), { error: 'invalid' });
+assert.deepEqual(await ask({ kind: 'comment_preview', sources: ['ok', 5] }), { error: 'invalid' });
+assert.deepEqual(await ask({ kind: 'comment_preview', sources: ['a'.repeat(512001)] }), { error: 'invalid' });
+// Boundary: exactly 20 small entries is allowed, 21 is not.
+const twenty = await ask({ kind: 'comment_preview', sources: Array.from({ length: 20 }, () => 'x') });
+assert.ok(Array.isArray(twenty.comments) && twenty.comments.length === 20, 'twenty entries allowed');
+// Both request kinds coexist and the worker stays responsive.
+const embedAgain = await ask({ html: '<em>ok</em>', css: '', ts: '' });
+assert.ok(typeof embedAgain.srcdoc === 'string', 'embed requests still work after comment_preview');
+console.log('PASS comment_preview rejects invalid lists, allows 20 entries, and coexists with embed requests');
 
 child.stdin.end();
 const [code] = await once(child, 'exit');

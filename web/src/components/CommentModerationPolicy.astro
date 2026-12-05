@@ -1,32 +1,35 @@
 ---
 import Icon from './ui/Icon.astro';
 import type { components } from '../lib/schema';
-interface Props { policy: components['schemas']['ModerationPolicy'] }
-const { policy } = Astro.props;
+type Policy = components['schemas']['ModerationPolicy'];
+type Template = Record<'version' | 'enabled' | 'allow_readers' | 'allow_guests' | 'max_chars' | 'max_urls' | 'max_quotes' | 'hold_terms', string>;
+type Props = { policy: Policy } | { template: Template };
+const policy = 'policy' in Astro.props ? Astro.props.policy : undefined;
+const template = 'template' in Astro.props ? Astro.props.template : undefined;
 ---
-<form class="moderation-policy" data-policy-form data-version={policy.version}>
+<form class="moderation-policy" data-policy-form data-version={template?.version ?? policy?.version}>
   <section class="review-surface policy-header">
     <div><h2 id="auto-title">自动放行</h2><p id="auto-help">仅对保存后提交的新评论生效。本站账号始终直接发布。</p></div>
     <label class="policy-switch">
-      <input type="checkbox" role="switch" name="enabled" checked={policy.enabled} aria-labelledby="auto-title" aria-describedby="auto-help" />
+      <input type="checkbox" role="switch" name="enabled" checked={policy?.enabled} data-native-checked={template?.enabled} aria-labelledby="auto-title" aria-describedby="auto-help" />
       <span aria-hidden="true"><Icon name="check" /></span>
     </label>
   </section>
   <fieldset class="review-surface policy-group">
     <legend>可自动放行的身份</legend>
-    <label class="policy-choice"><input type="checkbox" name="allow_readers" checked={policy.allow_readers} />GitHub 已验证邮箱的读者</label>
-    <label class="policy-choice"><input type="checkbox" name="allow_guests" checked={policy.allow_guests} />已通过人机验证的访客</label>
+    <label class="policy-choice"><input type="checkbox" name="allow_readers" checked={policy?.allow_readers} data-native-checked={template?.allow_readers} />GitHub 已验证邮箱的读者</label>
+    <label class="policy-choice"><input type="checkbox" name="allow_guests" checked={policy?.allow_guests} data-native-checked={template?.allow_guests} />已通过人机验证的访客</label>
   </fieldset>
   <fieldset class="review-surface policy-group">
     <legend>放行条件</legend>
     <p class="policy-hint">任一项超限，或昵称、正文命中留审词，转交人工审核。</p>
     <div class="policy-limits">
-      <label>正文字数上限<input type="number" name="max_chars" min="1" max="4000" required value={policy.max_chars} /></label>
-      <label>网址数量上限<input type="number" name="max_urls" min="0" max="100" required value={policy.max_urls} aria-describedby="url-help" /></label>
-      <label>引用评论上限<input type="number" name="max_quotes" min="0" max="50" required value={policy.max_quotes} /></label>
+      <label>正文字数上限<input type="number" name="max_chars" min="1" max="4000" required value={template?.max_chars ?? policy?.max_chars} /></label>
+      <label>网址数量上限<input type="number" name="max_urls" min="0" max="100" required value={template?.max_urls ?? policy?.max_urls} aria-describedby="url-help" /></label>
+      <label>引用评论上限<input type="number" name="max_quotes" min="0" max="50" required value={template?.max_quotes ?? policy?.max_quotes} /></label>
     </div>
     <p class="policy-hint" id="url-help">正文每处 http:// 或 https:// 计一个网址。填写个人网站另计一个。</p>
-    <label for="hold-terms">留审词</label><textarea id="hold-terms" name="hold_terms" rows="3" aria-describedby="term-help">{policy.hold_terms.join('\n')}</textarea>
+    <label for="hold-terms">留审词</label><textarea id="hold-terms" name="hold_terms" rows="3" aria-describedby="term-help">{template?.hold_terms ?? policy?.hold_terms.join('\n')}</textarea>
     <p class="policy-hint" id="term-help">每行一个，按包含匹配，忽略大小写。</p>
   </fieldset>
   <div class="policy-actions"><button type="submit" class="filled"><Icon name="save" />保存规则</button></div>

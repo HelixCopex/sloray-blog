@@ -1,0 +1,11 @@
+---
+import AdminShell from './AdminShell.astro';
+import AdminCommentsFrame from '../components/admin/AdminCommentsFrame.astro';
+
+export const prerender = true;
+---
+<AdminShell currentPath="/admin/comments" admin={false}>
+  <AdminCommentsFrame>
+    <Fragment set:html="<!--sl:slot:admin-comments-body-->" />
+  </AdminCommentsFrame>
+</AdminShell>
