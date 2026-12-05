@@ -7,10 +7,14 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use serde_json::json;
+use sloray_content::dto::Post;
 use sloray_media::dto::{Media, Variant};
 use uuid::Uuid;
 
-use super::artifact::{ArtifactPart, Layout, RenderArtifact};
+use super::artifact::{ArtifactError, ArtifactPart, Layout, RenderArtifact};
+use super::loader::{
+    ArticleLoadError, ArticleSnapshot, media_id_chunks, media_ids, read_post_block, rendered,
+};
 use super::materialize::materialize;
 use super::media::source_set;
 
@@ -248,4 +252,154 @@ fn unsupported_format_is_rejected_before_use() {
         error,
         super::artifact::ArtifactError::UnsupportedFormat(2)
     ));
+}
+
+fn post(render_key: Option<Uuid>) -> Post {
+    let at = DateTime::<Utc>::UNIX_EPOCH;
+    Post {
+        id: Uuid::parse_str("33333333-3333-4333-8333-333333333333").unwrap(),
+        render_key,
+        slug: "entry".into(),
+        title: "测试".into(),
+        summary: "摘要".into(),
+        body_md: "# 源稿".into(),
+        source_kind: "original".into(),
+        source_author: None,
+        source_title: None,
+        source_url: None,
+        license_code: "unspecified".into(),
+        license_version: None,
+        editor_note: None,
+        status: "published".into(),
+        published_at: Some(at),
+        author_id: Uuid::parse_str("22222222-2222-4222-8222-222222222222").unwrap(),
+        author_name: "作者".into(),
+        cover_media_id: None,
+        lang: "zh".into(),
+        version: 1,
+        created_at: at,
+        updated_at: at,
+        tags: vec![],
+    }
+}
+
+#[test]
+fn rendered_snapshot_returns_body_and_optional_cover() {
+    let slot = slot_json(
+        "inline",
+        json!({"title": "图注", "placeholder": "#206090,#102030", "photo": {"place": "京都"}}),
+    );
+    let media_map = map(Some(media(Some(300), Some(200), true)));
+    let cover = Some(media(Some(300), Some(200), true));
+    let key = Uuid::parse_str(PHOTO).unwrap();
+    let block = artifact(slot).into_post_block().unwrap();
+    let snapshot = rendered(post(Some(key)), &block, &media_map, cover, false);
+    match snapshot {
+        ArticleSnapshot::Rendered(view) => {
+            assert_eq!(view.body.code, GOLDEN_INLINE);
+            assert!(view.cover.is_some());
+            assert_eq!(view.post.slug, "entry");
+            assert!(
+                !view.body.code.contains("源稿"),
+                "body must come from the artifact, never from source Markdown"
+            );
+        }
+        _ => panic!("expected rendered snapshot"),
+    }
+}
+
+#[test]
+fn absent_or_unready_cover_does_not_hide_the_article() {
+    let block = artifact(json!("<p>正文</p>")).into_post_block().unwrap();
+    let mut unready = media(Some(300), Some(200), true);
+    unready.ready = false;
+    let mut no_variants = media(Some(300), Some(200), true);
+    no_variants.variants.clear();
+    for cover in [None, Some(unready), Some(no_variants)] {
+        let snapshot = rendered(
+            post(Some(Uuid::nil())),
+            &block,
+            &BTreeMap::new(),
+            cover,
+            false,
+        );
+        let ArticleSnapshot::Rendered(view) = snapshot else {
+            panic!("expected rendered snapshot")
+        };
+        assert_eq!(view.body.code, "<p>正文</p>");
+        assert!(view.cover.is_none());
+    }
+}
+
+#[test]
+fn missing_artifact_key_is_not_found() {
+    let result = read_post_block(None);
+    assert!(matches!(result, Err(ArticleLoadError::NotFound)));
+}
+
+#[test]
+fn non_post_artifact_is_rejected() {
+    let page = json!({
+        "format": 1, "kind": "page",
+        "blocks": [{"index": 0, "parts": [], "headings": []}]
+    });
+    let result = read_post_block(Some(&page));
+    assert!(matches!(
+        result,
+        Err(ArticleLoadError::Artifact(ArtifactError::WrongKind))
+    ));
+}
+
+#[test]
+fn unexpected_post_block_layout_is_rejected() {
+    for value in [
+        json!({"format": 1, "kind": "post", "blocks": []}),
+        json!({"format": 1, "kind": "post", "blocks": [{"index": 1, "parts": [], "headings": []}]}),
+        json!({"format": 1, "kind": "post", "blocks": [
+            {"index": 0, "parts": [], "headings": []},
+            {"index": 1, "parts": [], "headings": []}
+        ]}),
+    ] {
+        let result = read_post_block(Some(&value));
+        assert!(matches!(
+            result,
+            Err(ArticleLoadError::Artifact(ArtifactError::InvalidLayout))
+        ));
+    }
+}
+
+#[test]
+fn media_ids_are_unique_across_every_slot() {
+    let artifact = RenderArtifact::parse(&json!({
+        "format": 1, "kind": "post", "blocks": [{
+            "index": 0,
+            "parts": [
+                {"kind": "media", "id": PHOTO, "layout": "inline", "alt": "照片"},
+                {"kind": "media", "id": PHOTO, "layout": "figure", "alt": "照片"},
+                "<p>x</p>"
+            ],
+            "headings": []
+        }]
+    }))
+    .unwrap();
+    assert_eq!(
+        media_ids(&artifact.into_post_block().unwrap()),
+        vec![Uuid::parse_str(PHOTO).unwrap()]
+    );
+}
+
+#[test]
+fn media_requests_are_chunked_at_one_hundred() {
+    let ids: Vec<Uuid> = (0u32..250)
+        .map(|n| {
+            let mut bytes = [0u8; 16];
+            bytes[12..16].copy_from_slice(&n.to_be_bytes());
+            Uuid::from_bytes(bytes)
+        })
+        .collect();
+    let chunks: Vec<_> = media_id_chunks(&ids).collect();
+    assert_eq!(chunks.len(), 3);
+    assert_eq!(chunks[0].split(',').count(), 100);
+    assert_eq!(chunks[1].split(',').count(), 100);
+    assert_eq!(chunks[2].split(',').count(), 50);
 }

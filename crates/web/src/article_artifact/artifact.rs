@@ -136,6 +136,10 @@ pub struct TocHeading {
 pub enum ArtifactError {
     #[error("unsupported render artifact format {0}")]
     UnsupportedFormat(i64),
+    #[error("render artifact is not a post artifact")]
+    WrongKind,
+    #[error("render artifact has an unexpected block layout")]
+    InvalidLayout,
     #[error(transparent)]
     Json(#[from] serde_json::Error),
 }
@@ -149,5 +153,18 @@ impl RenderArtifact {
             return Err(ArtifactError::UnsupportedFormat(artifact.format));
         }
         Ok(artifact)
+    }
+
+    /// The single body block of a post artifact. A post always compiles to one
+    /// block at index 0; any other kind or layout is rejected rather than
+    /// guessed at.
+    pub(super) fn into_post_block(mut self) -> Result<ArtifactBlock, ArtifactError> {
+        if self.kind != ArtifactKind::Post {
+            return Err(ArtifactError::WrongKind);
+        }
+        match self.blocks.as_slice() {
+            [block] if block.index == 0 => Ok(self.blocks.remove(0)),
+            _ => Err(ArtifactError::InvalidLayout),
+        }
     }
 }
