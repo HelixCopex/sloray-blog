@@ -19,6 +19,8 @@ const devApi = process.env.SLORAY_API_INTERNAL_URLS?.split(',')[0]?.trim()
  * `output: 'server'` 让所有页面 SSR，404 也读取公开主题；普通页面由后台维护。
  * 非关键主题工作台/页面目录使用原生 server:defer 群岛。
  */
+const UNUSED_MDX_PROCESSOR_ID = '\0sloray:unused-mdx-processor';
+
 export default defineConfig({
   output: 'server',
   adapter: node({ mode: 'standalone' }),
@@ -30,7 +32,30 @@ export default defineConfig({
     hooks: {
       'astro:config:setup': ({ command, updateConfig }) => {
         // 发布包只带 dist；dev 需由 Node 原生加载 CommonJS，不能全量 noExternal。
-        if (command === 'build') updateConfig({ vite: { ssr: { noExternal: true } } });
+        if (command !== 'build') return;
+        updateConfig({
+          vite: {
+            ssr: { noExternal: true },
+            plugins: [{
+              // @astrojs/markdown-remark 入口无条件导入 #mdx-processor -> @mdx-js/mdx；
+              // 本项目不使用 MDX，阻断该未使用分支可避免打包无关依赖并消除上游空指令 '' 触发的 Rolldown 警告。
+              // 未来启用 MDX 或上游改为惰性加载时移除此插件。
+              name: 'sloray:stub-unused-mdx-processor',
+              enforce: 'pre',
+              applyToEnvironment(env) { return env.name === 'ssr'; },
+              resolveId(source, importer) {
+                if (source === '#mdx-processor' && importer?.replaceAll('\\', '/').includes('/@astrojs/markdown-remark/')) {
+                  return UNUSED_MDX_PROCESSOR_ID;
+                }
+              },
+              load(id) {
+                if (id === UNUSED_MDX_PROCESSOR_ID) {
+                  return 'export function createUnifiedMdxProcessor() { throw new Error("MDX compilation is disabled in sloray-web standalone SSR build."); }\n';
+                }
+              },
+            }],
+          },
+        });
       },
     },
   }],
