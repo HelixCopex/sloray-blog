@@ -1,4 +1,5 @@
 pub mod activity;
+mod browser_path;
 pub mod captcha;
 pub mod comment_auth;
 pub mod content;
@@ -132,7 +133,8 @@ pub fn build(state: AppState) -> Router {
                 axum::routing::post(pages::identity::submit),
             );
     }
-    router
+    let complete_profile = state.complete_native_profile;
+    let router = router
         .merge(native_editors::router(&state))
         .merge(content::router())
         .merge(feeds::router())
@@ -185,7 +187,12 @@ pub fn build(state: AppState) -> Router {
                 .layer(CompressionLayer::new())
                 // 单个 handler panic 不应该带走整个进程。
                 .layer(CatchPanicLayer::new()),
-        )
+        );
+    if complete_profile {
+        browser_path::compatible(router)
+    } else {
+        router
+    }
 }
 
 async fn response_headers(request: Request, next: Next) -> Response {

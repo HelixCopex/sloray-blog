@@ -43,6 +43,7 @@ def replace_link(site, name, target):
 
 def start_proxy(app, work, site, api_ports, web_port, https_port):
     cert, key = work / 'local.crt', work / 'local.key'
+    (work / 'logs').mkdir(exist_ok=True)
     subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
                     '-subj', '/CN=localhost', '-addext', 'subjectAltName=IP:127.0.0.1',
                     '-keyout', str(key), '-out', str(cert)], check=True, capture_output=True)
@@ -151,6 +152,7 @@ def exercise(site, legacy, native):
         assert request('/__sloray-native-shell/home', 404)[1].find(b'__SLORAY_') == -1
         assert request('/web/dist/server/entry.mjs', 404)[0]['cache-control'] == 'no-store'
         assert title in request(slug)[1] and b'native-web' not in request(slug)[1]
+        assert title in request(slug + '/')[1]
         assert b'<link rel="canonical"' in request(slug)[1]
         assert b'signed-cutover' in request('/rss.xml')[1]
         editor = '/admin/posts/' + post['id']
@@ -158,6 +160,9 @@ def exercise(site, legacy, native):
         assert b'id="editor"' in request(editor, cookie=app.cookie)[1]
         request('/admin/image-source', 403, method='POST', cookie=app.cookie)
         request('/admin/preview', 403, method='POST', cookie=app.cookie)
+        _, preview = request('/admin/preview/', method='POST', cookie=app.cookie, csrf=app.csrf,
+                             body=b'{"body_md":"**through TLS**"}')
+        assert b'<strong>through TLS</strong>' in preview
         assert 'favicon.svg' in request('/')[1].decode()
         subprocess.run([node, str(ROOT / 'web/scripts/native-cutover-browser.mjs'),
                         f'https://127.0.0.1:{https_port}', post['id']], check=True,

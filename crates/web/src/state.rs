@@ -36,6 +36,7 @@ pub struct AppState {
     pub(crate) native_page_editor: Option<Arc<crate::native_pages::PageEditorShell>>,
     pub(crate) native_page_preview: Option<Arc<crate::native_pages::PagePreviewShell>>,
     pub(crate) native_image_source: bool,
+    pub(crate) complete_native_profile: bool,
 }
 
 impl AppState {
@@ -64,6 +65,7 @@ impl AppState {
             native_page_editor: None,
             native_page_preview: None,
             native_image_source: false,
+            complete_native_profile: false,
         }
     }
 

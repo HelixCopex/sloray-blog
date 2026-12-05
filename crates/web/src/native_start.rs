@@ -131,5 +131,6 @@ pub(crate) fn load(state: &mut AppState) -> anyhow::Result<()> {
     }
     state.native_image_source =
         paths.all.is_some() || std::env::var("SLORAY_NATIVE_IMAGE_SOURCE").as_deref() == Ok("1");
+    state.complete_native_profile = paths.all.is_some();
     Ok(())
 }

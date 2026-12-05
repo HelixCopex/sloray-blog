@@ -47,6 +47,7 @@ restore_activation() {
   fi
   if [[ -f "$JOURNAL/previous-link" ]]; then
     previous_link="$(cat "$JOURNAL/previous-link")"
+    if [[ -f "$JOURNAL/web-exposed" ]]; then previous_link="$target"; fi
     [[ -z "$previous_link" || ( -d "$previous_link" && ! -L "$previous_link" && "$(dirname "$previous_link")" == "$RELEASES_DIR" ) ]] || return 1
     if [[ -n "$previous_link" ]]; then
       ln -sfn "$previous_link" "$ROOT/.previous.new" || return 1

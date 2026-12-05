@@ -11,6 +11,15 @@ native_web_live() {
   [[ -f "$ROOT/.native-web" ]]
 }
 
+# Journal before making candidate HTML reachable. Recovery can then keep its
+# hashed assets even if the cutover process dies immediately after promotion.
+record_native_exposure() {
+  local journal="$ROOT/.activation"
+  [[ -d "$journal" && ! -L "$journal" && -f "$journal/target" && "$(<"$journal/target")" == "$1" ]] || return 1
+  touch "$journal/web-exposed" || return 1
+  sync -f "$journal" || return 1
+}
+
 switch_web_mode() {
   case "$1" in
     native) [[ ! -L "$ROOT/.native-web" ]] && touch -- "$ROOT/.native-web" || return 1 ;;

@@ -337,6 +337,10 @@ case "$url" in
       printf 502
     else printf 200; fi
     ;;
+  http://127.0.0.1:8081/)
+    if [[ "${NATIVE_PRECHECK_FAIL:-0}" == 1 ]]; then exit 22; fi
+    if [[ " $* " == *" -w "* ]]; then printf 200; fi
+    ;;
   *)
     if [[ " $* " == *" -w "* ]]; then printf 200; fi
     ;;
@@ -351,11 +355,16 @@ printf '<!doctype html>\n' > "$native/web/dist/server/native-shell/home.html"
 printf 'export {};\n' > "$native/web/dist/server/embed-worker.mjs"
 seal_fixture "$native"
 
+previous_before_native="$(readlink -f "$ROOT/previous")"
+if NATIVE_PRECHECK_FAIL=1 READY_TIMEOUT_SECS=1 run_cd "$native" > "$WORK/cd-native-precheck.log" 2>&1; then FAILED=1; fi
+check "尚未切流量时失败保留原 previous" "$previous_before_native" "$(readlink -f "$ROOT/previous")"
+
 if NATIVE_VERIFY_FAIL=1 run_cd "$native" > "$WORK/cd-native-fail.log" 2>&1; then FAILED=1; fi
 check "原生切换检查失败后恢复旧版" v1.1.0 "$(cat "$ROOT/current/VERSION")"
 check "回滚恢复旧代理模式" no "$(test -f "$ROOT/.native-web" && echo yes || echo no)"
 check "回滚恢复 Web 服务和开机链接" yes "$(test -f "$UNIT_DIR/test.active/sloray-web" && test -L "$UNIT_DIR/test.wants/sloray-web" && echo yes || echo no)"
 check "回滚清理激活记录" no "$(test -e "$ROOT/.activation" && echo yes || echo no)"
+check "切过流量的失败候选保留静态资源" "$ROOT/releases/v1.3.0" "$(readlink -f "$ROOT/previous")"
 
 run_cd "$native" > "$WORK/cd-native-pass.log" 2>&1
 check "原生签名包可以重试并切换" v1.3.0 "$(cat "$ROOT/current/VERSION")"

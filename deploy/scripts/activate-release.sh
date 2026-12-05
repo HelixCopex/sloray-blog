@@ -302,6 +302,7 @@ changed_current=1
 mv -Tf "$ROOT/.current.new" "$ROOT/current"
 log "current → $VERSION"
 if [[ "$LAYOUT_ONLY" != 1 ]]; then
+  if (( native_target )) && native_web_live; then record_native_exposure "$DEST"; fi
   rollout_started=1
   if [[ "$MODE" == installed ]]; then
     "$CD_HOOK" restart

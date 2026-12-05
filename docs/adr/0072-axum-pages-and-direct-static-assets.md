@@ -49,3 +49,5 @@ Astro 在构建时生成页面外壳和客户端资源。外壳从静态目录�
 整站演练使用 `SLORAY_NATIVE_WEB_DIR` 指定同一发布包内的 `web/dist/server/native-shell`。设置后一次加载全部已迁路由，同名路由的独立环境变量不再参与选择。缺少壳或私有预览编译器入口时启动失败。保留单路由环境变量以支持逐路由对照。候选代理 `deploy/nginx/sloray-native.conf` 不连 Astro HTTP，动态请求都转给 API。除了 `_astro`，它只直出站点图标、固定的验证码脚本和许可文本。
 
 切换期由主机预装 `deploy/nginx/sloray-transition.conf`。签名包提供 `native-v1` 配置，主机显式启用后，CD 才允许在 API 和公开成品就绪时切换代理，并停用常驻 Astro。激活记录包含旧代理模式和 Web 单元状态，失败或中断可按同一事务回退。操作见[原生 Web 发布切换与回滚](../native-web-cutover.md)。生产代理和主机配置没有随源码改动自动改变。
+
+整站原生模式保留原 Astro 页面 URL 的单个尾斜杠兼容，页面仍输出无尾斜杠的规范地址。兼容处理发生在 Axum 路由匹配前，保留方法、请求体和查询参数，不重放表单，也不改变 `/api`、探针或原生登录路由。接到过流量的候选版本即使验收失败，其哈希资源也作为 `previous` 保留；切换前失败仍恢复此前的 `previous`。

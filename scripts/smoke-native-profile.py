@@ -34,6 +34,12 @@ with App(api_environment={'SLORAY_NATIVE_WEB_DIR': str(server / 'native-shell'),
     }
     for path, marker in public.items():
         assert marker.encode() in get(path)[1], path
+    for path, marker in [('/search/?q=整体迁移测试', '整体迁移测试'), ('/tags/', 'native-profile-tag'),
+                         ('/posts/native-profile-post/', '原生文章'), ('/about/', '关于')]:
+        assert marker.encode() in get(path)[1], path
+    assert b'rel="canonical" href="http://localhost:4321/about"' in get('/about/')[1]
+    get('/api/v1/ping/', 404)
+    get('/login/', 404)
     assert b'<title>' in get('/nonexistent/two-segments', 404)[1]
     assert b'no-store' in get('/nonexistent/two-segments', 404)[0]['cache-control'].encode()
     assert get('/web/dist/server/entry.mjs', 404)[1].find(b'export ') == -1
@@ -50,5 +56,12 @@ with App(api_environment={'SLORAY_NATIVE_WEB_DIR': str(server / 'native-shell'),
     assert get('/admin/pages/preview', 405)[0]['x-robots-tag'] == 'noindex'
     assert app.request('/admin/image-source', 'POST')[0] == 401
     assert app.request('/admin/preview', 'POST')[0] == 401
+    assert '自动审核规则'.encode() in get('/admin/comments/?view=rules', cookie=app.cookie)[1]
+    assert app.request('/admin/preview/', 'POST', {'body_md': '**原生预览**'}, cookie=app.cookie, csrf=app.csrf)[0] == 200
+    tag = app.json('/api/v1/admin/tags')[2]['items'][0]
+    form = {'id': tag['id'], 'slug': 'native-slash-tag', 'previous_slug': tag['slug'], 'csrf_token': app.csrf}
+    status, headers, _ = app.request('/admin/tags/?q=native-profile-tag', cookie=app.cookie, form=form)
+    assert status == 303 and headers['location'].startswith('/admin/tags?q=native-profile-tag&saved=')
+    assert app.json('/api/v1/admin/tags')[2]['items'][0]['slug'] == 'native-slash-tag'
     assert len(app.processes) == 1  # The worker above ran to completion; no Astro HTTP process.
 print('PASS full native profile: public pages, feeds, private editors and fragments without Astro HTTP')

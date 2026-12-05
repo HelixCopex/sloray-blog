@@ -121,6 +121,7 @@ case "$operation" in
       if ! native_web_live; then wait_coverage "$2" "$entry"; fi
       proxy_mode
       guard
+      record_native_exposure "$2"
       switch_web_mode native
       proxy_mode
       public_health
