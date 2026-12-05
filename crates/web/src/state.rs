@@ -33,6 +33,7 @@ pub struct AppState {
     pub(crate) native_admin_users: Option<Arc<crate::native_pages::AdminUsersShell>>,
     pub(crate) native_admin_settings: Option<Arc<crate::native_pages::AdminSettingsShell>>,
     pub(crate) native_post_editor: Option<Arc<crate::native_pages::PostEditorShell>>,
+    pub(crate) native_page_editor: Option<Arc<crate::native_pages::PageEditorShell>>,
 }
 
 impl AppState {
@@ -58,6 +59,7 @@ impl AppState {
             native_admin_users: None,
             native_admin_settings: None,
             native_post_editor: None,
+            native_page_editor: None,
         }
     }
 

@@ -1,0 +1,11 @@
+---
+import PageHeader from '../ui/PageHeader.astro';
+import Icon from '../ui/Icon.astro';
+import '../../styles/page-editor.css';
+
+interface Props { state: 'new' | 'edit' | 'error' | 'forbidden' }
+const { state } = Astro.props;
+---
+<a class="page-back" href="/admin/pages" data-astro-prefetch="false"><Icon name="article" />页面管理</a>
+<PageHeader title={state === 'edit' ? '编辑页面' : '新建页面'} />
+{state === 'error' || state === 'forbidden' ? <p role="alert">{state === 'forbidden' ? '只有管理员可以编辑页面。' : '页面不可访问或服务暂时不可用。'}</p> : undefined}

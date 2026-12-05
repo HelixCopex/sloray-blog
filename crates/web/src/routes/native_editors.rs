@@ -10,13 +10,26 @@ use axum::{
 use crate::{AppError, state::AppState};
 
 pub(super) fn router(state: &AppState) -> Router<AppState> {
-    let router = Router::new();
+    let mut router = Router::new();
     if state.native_post_editor.is_some() {
-        router
+        router = router
             .route("/admin/posts/{id}", get(post_editor))
-            .route("/admin/preview", post(markdown_preview))
-    } else {
-        router
+            .route("/admin/preview", post(markdown_preview));
+    }
+    if state.native_page_editor.is_some() {
+        router = router.route("/admin/pages/{id}", get(page_editor));
+    }
+    router
+}
+
+async fn page_editor(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    match &state.native_page_editor {
+        Some(editor) => editor.respond(&state, &id, &headers).await,
+        None => AppError::NotFound.into_response(),
     }
 }
 

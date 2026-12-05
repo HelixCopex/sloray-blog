@@ -13,7 +13,7 @@ import type { DockContext } from "../lib/dock-context";
 import { defaultPinned, pageDockKey, type DockPage } from "../lib/dock-rules";
 interface Props {
   context: DockContext;
-  template?: { dockFavicon: string; contextJson: string; pinnedJson: string; links: string; currentPath?: string; editAction?: string; postEditor?: boolean };
+  template?: { dockFavicon: string; contextJson: string; pinnedJson: string; links: string; currentPath?: string; editAction?: string; editorResource?: 'post' | 'page' };
 }
 const { context, template } = Astro.props;
 let pages: PageSummary[] = [],
@@ -40,7 +40,7 @@ const dockPage: DockPage = editor
     ? "post-editor"
     : "page-editor"
   : context.kind;
-const editorAllowed = editor && (user || template?.postEditor);
+const editorAllowed = editor && (user || template?.editorResource);
 const pinned = Astro.locals.mobileDock?.[dockPage] ?? defaultPinned(dockPage);
 const canEdit =
   user &&
@@ -237,7 +237,7 @@ const links = [
                 editHref && <NavEditLink href={editHref} post={context.kind === "post"} />}
               {editorAllowed && (
                 <>
-                  {(user?.role === "admin" || template?.postEditor) && (
+                  {(user?.role === "admin" || template?.editorResource) && (
                     <button
                       type="button"
                       class="dock-tool text"
@@ -262,7 +262,7 @@ const links = [
                   >
                     <Icon name="preview" />
                   </a>
-                  {template?.postEditor ? <Fragment set:html="<!--sl:slot:post-editor-dock-delete-->" /> :
+                  {template?.editorResource ? <Fragment set:html={`<!--sl:slot:${template.editorResource}-editor-dock-delete-->`} /> :
                     editor[2] !== "new" && <DockEditorDelete post={editor[1] === "posts"} />}
                 </>
               )}

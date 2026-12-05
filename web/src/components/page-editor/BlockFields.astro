@@ -5,9 +5,11 @@ import Icon from '../ui/Icon.astro';
 import FriendFields from './FriendFields.astro';
 import RowActions from './RowActions.astro';
 import { blockKinds } from '../../lib/page-blocks';
+import { pageEditorSlot, pageEditorHole } from '../../lib/post-editor-template';
 type Block = Page['design']['blocks'][number];
-interface Props { block: Block; page?: Page }
-const { block, page } = Astro.props;
+interface Props { block: Block; page?: Page; pageTemplate?: boolean }
+const { block, page, pageTemplate } = Astro.props;
+const slot = (name: string) => pageTemplate ? pageEditorSlot(`BLOCK_${name}`) : undefined;
 const { title, icon } = blockKinds[block.kind];
 ---
 <section class="page-block" data-row="block" data-kind={block.kind} aria-label={title}>
@@ -15,27 +17,27 @@ const { title, icon } = blockKinds[block.kind];
     <h3><span class="block-symbol"><Icon name={icon} /></span>{title}</h3>
     <RowActions label={title} removable={block.kind !== 'body'} />
   </div>
-  {block.kind === 'body' && <MarkdownEditor value={page?.body_md} note={page?.editor_note} />}
-  {block.kind === 'markdown' && <label>Markdown 内容<textarea data-field="text" rows="5">{'\n' + block.text}</textarea></label>}
+  {block.kind === 'body' && <MarkdownEditor value={page?.body_md} note={page?.editor_note} {pageTemplate} />}
+  {block.kind === 'markdown' && <label>Markdown 内容<textarea data-field="text" rows="5">{'\n' + (slot('TEXT') ?? block.text)}</textarea></label>}
   {block.kind === 'action' && <div class="page-form-grid">
-    <label>按钮文字<input data-field="label" maxlength="120" required value={block.label} /></label>
-    <label>跳转地址<input data-field="url" placeholder="/about 或 https://" required value={block.url} /></label>
+    <label>按钮文字<input data-field="label" maxlength="120" required value={slot('LABEL') ?? block.label} /></label>
+    <label>跳转地址<input data-field="url" placeholder="/about 或 https://" required value={slot('URL') ?? block.url} /></label>
   </div>}
   {block.kind === 'links' && <>
-    <label>分组名称<input data-field="title" maxlength="120" required value={block.title} /></label>
-    <div class="friend-editor-list" data-collection="friends">{block.items.map(friend => <FriendFields friend={friend} />)}</div>
+    <label>分组名称<input data-field="title" maxlength="120" required value={slot('TITLE') ?? block.title} /></label>
+    <div class="friend-editor-list" data-collection="friends">{pageTemplate ? <Fragment set:html={pageEditorHole('friends')} /> : block.items.map(friend => <FriendFields friend={friend} />)}</div>
     <button type="button" class="tonal" data-add-friend><Icon name="add" />添加站点</button>
   </>}
   {block.kind === 'applications' && <p class="hint">读者可在此提交友链申请。管理员审核通过后，站点将加入选定的友链分组。</p>}
   {block.kind === 'embed' && <>
     <div class="page-form-grid">
-      <label>小组件名称<input data-field="title" maxlength="120" required value={block.title} /></label>
-      <label>显示高度（像素）<input data-field="height" type="number" min="120" max="1200" step="1" required value={block.height} /></label>
+      <label>小组件名称<input data-field="title" maxlength="120" required value={slot('TITLE') ?? block.title} /></label>
+      <label>显示高度（像素）<input data-field="height" type="number" min="120" max="1200" step="1" required value={slot('HEIGHT') ?? block.height} /></label>
     </div>
     <div class="embed-fields">
-      <label>HTML<textarea data-field="html" spellcheck="false" autocapitalize="off" rows="5">{'\n' + block.html}</textarea></label>
-      <label>CSS<textarea data-field="css" spellcheck="false" autocapitalize="off" rows="5">{'\n' + block.css}</textarea></label>
-      <label>TypeScript<textarea data-field="ts" spellcheck="false" autocapitalize="off" rows="5">{'\n' + block.ts}</textarea></label>
+      <label>HTML<textarea data-field="html" spellcheck="false" autocapitalize="off" rows="5">{'\n' + (slot('HTML') ?? block.html)}</textarea></label>
+      <label>CSS<textarea data-field="css" spellcheck="false" autocapitalize="off" rows="5">{'\n' + (slot('CSS') ?? block.css)}</textarea></label>
+      <label>TypeScript<textarea data-field="ts" spellcheck="false" autocapitalize="off" rows="5">{'\n' + (slot('TS') ?? block.ts)}</textarea></label>
     </div>
     <p class="hint">代码在独立沙箱中运行。使用「预览整页」查看效果。</p>
   </>}

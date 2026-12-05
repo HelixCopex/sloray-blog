@@ -119,7 +119,7 @@ impl PostEditorShell {
                 );
                 return chrome.response(
                     page.status,
-                    self.allowed.render_post_editor(
+                    self.allowed.render_editor(
                         &page,
                         &chrome,
                         &user.display_name,
@@ -191,7 +191,7 @@ impl PostEditorShell {
         chrome.response(
             page.status,
             self.allowed
-                .render_post_editor(&page, &chrome, &user.display_name, delete),
+                .render_editor(&page, &chrome, &user.display_name, delete),
             "no-store",
             headers,
         )

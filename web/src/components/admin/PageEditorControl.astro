@@ -1,0 +1,9 @@
+---
+import Icon from '../ui/Icon.astro';
+interface Props { kind: 'history' | 'delete' }
+const { kind } = Astro.props;
+---
+{kind === 'history' ? <details class="page-form-section page-revisions" data-page-history>
+  <summary><Icon name="refresh" />修订历史</summary>
+  <p class="hint" role="status"></p><ol aria-label="历史版本"></ol>
+</details> : <button type="button" data-delete-content class="text danger editor-action-fallback"><Icon name="delete" />删除页面</button>}

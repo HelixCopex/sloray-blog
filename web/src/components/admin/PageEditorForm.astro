@@ -1,0 +1,39 @@
+---
+import DockIconPicker from '../DockIconPicker.astro';
+import PageComposer from '../page-editor/PageComposer.astro';
+import Icon from '../ui/Icon.astro';
+import PageEditorControl from './PageEditorControl.astro';
+import type { Page } from '../../lib/api';
+import { pageEditorSlot, pageEditorHole } from '../../lib/post-editor-template';
+
+interface Props { id?: string; page?: Page; csrf?: string; pageTemplate?: boolean }
+const { id, page, csrf, pageTemplate } = Astro.props;
+const slot = (name: string) => pageTemplate ? pageEditorSlot(name) : undefined;
+---
+<form id="editor" data-kind="pages" data-id={slot('ID') ?? id} data-version={slot('VERSION') ?? page?.version ?? ''} data-preview-csrf={slot('PREVIEW_CSRF') ?? csrf}>
+  <section class="page-form-section" aria-labelledby="page-details-title">
+    <h2 id="page-details-title"><Icon name="edit" />页面信息</h2>
+    <div class="page-form-grid">
+      <label>标题<input id="title" name="title" required maxlength="200" value={slot('TITLE') ?? page?.title} /></label>
+      <label>页面地址<input id="slug" name="slug" required maxlength="160" value={slot('SLUG') ?? page?.slug} placeholder="例如 about" aria-describedby="page-slug-hint" /></label>
+      <p id="page-slug-hint" class="hint span-grid">页面地址从网站根目录开始，例如 /about。可使用文字、数字、短横线或下划线。</p>
+      <label class="span-grid">页面摘要<textarea id="summary" name="summary" rows="2" maxlength="1000">{'\n' + (slot('SUMMARY') ?? page?.summary ?? '')}</textarea></label>
+    </div>
+  </section>
+  <button type="button" data-open-media class="tonal editor-action-fallback"><Icon name="image" />打开媒体选择器</button>
+  <PageComposer {page} {pageTemplate} />
+  <section class="page-form-section" aria-labelledby="page-publish-title">
+    <h2 id="page-publish-title"><Icon name="language" />发布与导航</h2>
+    <div class="page-form-grid">
+      <label>保存后状态<select id="status" name="status"><option value="draft" selected={!pageTemplate && (!page || page.status === 'draft')} data-native-editor-attr={slot('STATUS_DRAFT_ATTR')}>草稿（仅后台可见）</option><option value="published" selected={!pageTemplate && page?.status === 'published'} data-native-editor-attr={slot('STATUS_PUBLISHED_ATTR')}>发布（立即公开）</option></select></label>
+      <label>导航排序<input id="nav-order" name="nav_order" type="number" min="-2147483648" max="2147483647" required value={slot('NAV_ORDER') ?? page?.nav_order ?? 0} /></label>
+    </div>
+    <label class="checkbox-label"><input type="checkbox" id="show-in-nav" name="show_in_nav" checked={!pageTemplate && (page?.show_in_nav ?? true)} data-native-editor-attr={slot('SHOW_IN_NAV_ATTR')} />显示在站点导航中</label>
+    <p class="hint">已发布的页面按数字从小到大排列。</p>
+    <DockIconPicker value={page?.dock_icon} {pageTemplate} />
+  </section>
+  {pageTemplate ? <Fragment set:html={pageEditorHole('history')} /> : page && <PageEditorControl kind="history" />}
+  <button type="submit" class="filled editor-action-fallback"><Icon name="save" />保存</button>
+  <a class="editor-action-fallback" data-public-link href={slot('PUBLIC_HREF') ?? (page ? `/${encodeURIComponent(page.slug)}` : '#')} hidden={!pageTemplate && page?.status !== 'published'} data-native-editor-attr={slot('PUBLIC_HIDDEN_ATTR')} target="_blank" rel="noopener">查看已发布页面</a>
+  {pageTemplate ? <Fragment set:html={pageEditorHole('delete')} /> : page && <PageEditorControl kind="delete" />}
+</form>

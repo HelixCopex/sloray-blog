@@ -1,0 +1,41 @@
+---
+import AdminShell from './AdminShell.astro';
+import PageEditorForm from '../components/admin/PageEditorForm.astro';
+import PageEditorHeading from '../components/admin/PageEditorHeading.astro';
+import PageEditorControl from '../components/admin/PageEditorControl.astro';
+import PageEditorRuntime from '../components/admin/PageEditorRuntime.astro';
+import DockEditorDelete from '../components/ui/DockEditorDelete.astro';
+import MediaPicker from '../components/MediaPicker.astro';
+import BlockFields from '../components/page-editor/BlockFields.astro';
+import FriendFields from '../components/page-editor/FriendFields.astro';
+import { emptyBlocks } from '../lib/page-blocks';
+
+export const prerender = true;
+const headings = ['new', 'edit', 'error', 'forbidden'] as const;
+const blocks = [{ kind: 'body' } as const, ...emptyBlocks];
+---
+<AdminShell currentPath="/admin/pages/new" pageEditor>
+  <Fragment set:html="<!--sl:slot:admin-page-editor-body-->" />
+  {headings.map(state => <>
+    <Fragment set:html={`<!--sl:part:page-editor-${state}-heading-->`} />
+    <PageEditorHeading {state} />
+  </>)}
+  <Fragment set:html="<!--sl:part:page-editor-form-->" />
+  <PageEditorForm pageTemplate />
+  {blocks.map(block => <>
+    <Fragment set:html={`<!--sl:part:page-editor-block-${block.kind}-->`} />
+    <BlockFields {block} pageTemplate />
+  </>)}
+  <Fragment set:html="<!--sl:part:page-editor-friend-->" />
+  <FriendFields pageTemplate />
+  <Fragment set:html="<!--sl:part:page-editor-media-->" />
+  <MediaPicker />
+  <Fragment set:html="<!--sl:part:page-editor-history-->" />
+  <PageEditorControl kind="history" />
+  <Fragment set:html="<!--sl:part:page-editor-delete-->" />
+  <PageEditorControl kind="delete" />
+  <Fragment set:html="<!--sl:part:page-editor-dock-delete-->" />
+  <DockEditorDelete post={false} />
+  <Fragment set:html="<!--sl:part:end-->" />
+</AdminShell>
+<PageEditorRuntime />

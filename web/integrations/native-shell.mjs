@@ -38,6 +38,8 @@ const PAGES = {
   'admin-settings-unavailable': html => ({ 'admin-settings-unavailable.html': publicDocument(html, adminSettingsGuestSlots) }),
   'admin-post-editor': adminPostEditorArtifacts,
   'admin-post-editor-unavailable': html => ({ 'admin-post-editor-unavailable.html': publicDocument(html, adminPostEditorGuestSlots) }),
+  'admin-page-editor': adminPageEditorArtifacts,
+  'admin-page-editor-unavailable': html => ({ 'admin-page-editor-unavailable.html': publicDocument(html, adminPageEditorGuestSlots) }),
   'theme-workbench': themeWorkbenchArtifact,
 };
 const CLIENT_TREE = './__sloray-native-shell/';
@@ -203,6 +205,9 @@ const adminSettingsGuestSlots = [...adminGuestSlots, adminSettingsBodySlot];
 const postEditorBodySlot = ['<!--sl:slot:admin-post-editor-body-->', 'html-fragment', 1];
 const adminPostEditorSlots = [...adminSlots, postEditorBodySlot, ['<!--sl:slot:post-editor-dock-delete-->', 'html-fragment', 1]];
 const adminPostEditorGuestSlots = [...adminGuestSlots, postEditorBodySlot];
+const pageEditorBodySlot = ['<!--sl:slot:admin-page-editor-body-->', 'html-fragment', 1];
+const adminPageEditorSlots = [...adminSlots, pageEditorBodySlot, ['<!--sl:slot:page-editor-dock-delete-->', 'html-fragment', 1]];
+const adminPageEditorGuestSlots = [...adminGuestSlots, pageEditorBodySlot];
 const navLinkSlots = [
   ['__SLORAY_NAV_HREF__', 'url-attribute', 2],
   ['__SLORAY_NAV_LABEL__', 'html-attribute', 2],
@@ -488,6 +493,44 @@ function adminPostEditorArtifacts(html) {
     part = part.replace(/ data-native-editor-[a-z]+="(__SLORAY_POST_EDITOR_[A-Z0-9_]+_ATTR__)"/g, ' $1');
     if (part.includes('data-native-editor-')) throw new Error(`native-shell: invalid editor attribute marker in ${name}`);
     checkPart(name, part, postEditorParts.get(name));
+    artifacts[`partials/${name}.html`] = part;
+  }
+  return artifacts;
+}
+
+const pageEditorTokens = (names, kind, prefix = '') => names.split(' ').map(name => [`${prefix}__SLORAY_PAGE_EDITOR_${name}__`, kind, 1]);
+const pageEditorFragments = names => names.split(' ').map(name => [`<!--sl:slot:page-editor-${name}-->`, 'html-fragment', 1]);
+const pageIcons = 'ARTICLE HOME PERSON IMAGE READING COMMENT TAG RSS PREVIEW PALETTE SETTINGS EDIT INFO GROUPS LINK MAIL LANGUAGE FOLDER STAR CODE CALENDAR EXPLORE SCHOOL WORK'.split(' ');
+const pageEditorParts = new Map([
+  ['page-editor-new-heading', []], ['page-editor-edit-heading', []], ['page-editor-error-heading', []], ['page-editor-forbidden-heading', []],
+  ['page-editor-form', [
+    ...pageEditorTokens('ID VERSION PREVIEW_CSRF TITLE SLUG NAV_ORDER PUBLIC_HREF', 'html-attribute'),
+    ...pageEditorTokens('SUMMARY', 'html-text'),
+    ...pageEditorTokens('STATUS_DRAFT_ATTR STATUS_PUBLISHED_ATTR SHOW_IN_NAV_ATTR PUBLIC_HIDDEN_ATTR WIDTH_READING_ATTR WIDTH_WIDE_ATTR HEADER_PLAIN_ATTR HEADER_TONAL_ATTR', 'optional-attribute', ' '),
+    ...pageEditorTokens(pageIcons.map(icon => `ICON_${icon}_ATTR`).join(' '), 'optional-attribute', ' '),
+    ...pageEditorFragments('blocks history delete'),
+  ]],
+  ['page-editor-block-body', [
+    ...pageEditorTokens('MARKDOWN NOTE CHARACTER_COUNT', 'html-text'),
+    ...pageEditorTokens('NOTE_HIDDEN_ATTR', 'optional-attribute', ' '),
+    ...pageEditorFragments('preview-html'),
+  ]],
+  ['page-editor-block-markdown', pageEditorTokens('BLOCK_TEXT', 'html-text')],
+  ['page-editor-block-links', [...pageEditorTokens('BLOCK_TITLE', 'html-attribute'), ...pageEditorFragments('friends')]],
+  ['page-editor-block-action', pageEditorTokens('BLOCK_LABEL BLOCK_URL', 'html-attribute')],
+  ['page-editor-block-embed', [...pageEditorTokens('BLOCK_TITLE BLOCK_HEIGHT', 'html-attribute'), ...pageEditorTokens('BLOCK_HTML BLOCK_CSS BLOCK_TS', 'html-text')]],
+  ['page-editor-block-applications', []],
+  ['page-editor-friend', pageEditorTokens('FRIEND_NAME FRIEND_URL FRIEND_DESCRIPTION FRIEND_AVATAR_URL', 'html-attribute')],
+  ['page-editor-media', []], ['page-editor-history', []], ['page-editor-delete', []], ['page-editor-dock-delete', []],
+]);
+
+function adminPageEditorArtifacts(html) {
+  const { shell, parts } = extractParts(html, [...pageEditorParts.keys()]);
+  const artifacts = { 'admin-page-editor.html': publicDocument(shell, adminPageEditorSlots) };
+  for (let [name, part] of parts) {
+    part = part.replace(/ data-native-editor-attr="(__SLORAY_PAGE_EDITOR_[A-Z0-9_]+_ATTR__)"/g, ' $1');
+    if (part.includes('data-native-editor-')) throw new Error(`native-shell: invalid page editor attribute marker in ${name}`);
+    checkPart(name, part, pageEditorParts.get(name));
     artifacts[`partials/${name}.html`] = part;
   }
   return artifacts;

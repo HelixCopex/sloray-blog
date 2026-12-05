@@ -4,23 +4,24 @@ import BlockFields from './BlockFields.astro';
 import FriendFields from './FriendFields.astro';
 import { blockKinds, defaultDesign, emptyBlocks } from '../../lib/page-blocks';
 import type { Page } from '../../lib/api';
-interface Props { page?: Page }
-const { page } = Astro.props;
+import { pageEditorSlot, pageEditorHole } from '../../lib/post-editor-template';
+interface Props { page?: Page; pageTemplate?: boolean }
+const { page, pageTemplate } = Astro.props;
 const design = page?.design ?? defaultDesign;
 ---
 <div data-page-composer>
   <section class="page-form-section" aria-labelledby="page-style-title">
     <h2 id="page-style-title"><Icon name="palette" />页面外观</h2>
     <div class="page-form-grid">
-      <label>内容宽度<select name="page_width"><option value="reading" selected={design.width === 'reading'}>阅读宽度</option><option value="wide" selected={design.width === 'wide'}>宽幅布局</option></select></label>
-      <label>页头样式<select name="page_header"><option value="plain" selected={design.header === 'plain'}>简洁标题</option><option value="tonal" selected={design.header === 'tonal'}>主题色块</option></select></label>
+      <label>内容宽度<select name="page_width"><option value="reading" selected={!pageTemplate && design.width === 'reading'} data-native-editor-attr={pageTemplate ? pageEditorSlot('WIDTH_READING_ATTR') : undefined}>阅读宽度</option><option value="wide" selected={!pageTemplate && design.width === 'wide'} data-native-editor-attr={pageTemplate ? pageEditorSlot('WIDTH_WIDE_ATTR') : undefined}>宽幅布局</option></select></label>
+      <label>页头样式<select name="page_header"><option value="plain" selected={!pageTemplate && design.header === 'plain'} data-native-editor-attr={pageTemplate ? pageEditorSlot('HEADER_PLAIN_ATTR') : undefined}>简洁标题</option><option value="tonal" selected={!pageTemplate && design.header === 'tonal'} data-native-editor-attr={pageTemplate ? pageEditorSlot('HEADER_TONAL_ATTR') : undefined}>主题色块</option></select></label>
     </div>
   </section>
   <section class="page-composition" aria-labelledby="page-blocks-title">
     <div class="composition-heading"><h2 id="page-blocks-title"><Icon name="segment" />页面区块</h2>
       <button type="button" data-preview-page class="tonal"><Icon name="preview" />预览整页</button>
     </div>
-    <div class="page-block-list" data-collection="blocks">{design.blocks.map(block => <BlockFields block={block} page={page} />)}</div>
+    <div class="page-block-list" data-collection="blocks">{pageTemplate ? <Fragment set:html={pageEditorHole('blocks')} /> : design.blocks.map(block => <BlockFields block={block} page={page} />)}</div>
     <div class="block-palette" role="group" aria-label="添加区块">
       <span>添加区块</span>
       {emptyBlocks.map(block => <button type="button" class="tonal" data-add-block={block.kind}><Icon name={blockKinds[block.kind].icon} />{blockKinds[block.kind].title}</button>)}

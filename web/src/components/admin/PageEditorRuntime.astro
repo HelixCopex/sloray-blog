@@ -1,0 +1,11 @@
+<script>
+  import { bindEditor } from '../../lib/editor';
+  import { bindPageComposer } from '../../lib/page-composer';
+  document.addEventListener('astro:page-load', () => {
+    const form = document.querySelector<HTMLFormElement>('#editor[data-kind="pages"]');
+    if (!form || form.hasAttribute('data-composer-bound')) return;
+    form.dataset.composerBound = '';
+    bindPageComposer(form);
+    bindEditor();
+  });
+</script>

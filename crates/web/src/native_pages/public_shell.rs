@@ -150,8 +150,10 @@ impl PublicShell {
         if account {
             slots.push(("__SLORAY_ADMIN_ACCOUNT_NAME__", 1));
         }
-        if file == "admin-post-editor.html" {
-            slots.push(("<!--sl:slot:post-editor-dock-delete-->", 1));
+        match file {
+            "admin-post-editor.html" => slots.push(("<!--sl:slot:post-editor-dock-delete-->", 1)),
+            "admin-page-editor.html" => slots.push(("<!--sl:slot:page-editor-dock-delete-->", 1)),
+            _ => {}
         }
         let link = std::fs::read_to_string(dir.join("partials/nav-link.html"))?;
         let admin_file = if account {
@@ -238,7 +240,7 @@ impl PublicShell {
         self.render_parts(page, chrome, None, account_name, None)
     }
 
-    pub(super) fn render_post_editor(
+    pub(super) fn render_editor(
         &self,
         page: &PageView,
         chrome: &PublicChrome,
@@ -293,7 +295,7 @@ impl PublicShell {
             .unwrap_or_else(|| {
                 if matches!(resource, Some(Resource::Post(_))) {
                     r#"["home","search","like","comment"]"#.into()
-                } else if page.dock_kind == "post-editor" {
+                } else if matches!(page.dock_kind, "post-editor" | "page-editor") {
                     r#"["home","search","editor-save","editor-publish"]"#.into()
                 } else {
                     r#"["home","search"]"#.into()
@@ -318,7 +320,7 @@ impl PublicShell {
                 serde_json::json!({"kind":"page", "id":page.id, "slug":page.slug})
             }
             None => {
-                serde_json::json!({"kind": if page.dock_kind == "post-editor" { "admin" } else { page.dock_kind }})
+                serde_json::json!({"kind": if matches!(page.dock_kind, "post-editor" | "page-editor") { "admin" } else { page.dock_kind }})
             }
         };
         let title = html::escape(&title);
