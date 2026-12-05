@@ -7,7 +7,7 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from smoke_support import App, ROOT
 
-with App() as app:
+with App(api_environment={"SLORAY_NATIVE_THEME_TEMPLATE_DIR": str(ROOT / "web/dist/server/native-shell")}) as app:
     status, _, state = app.json('/api/v1/theme', cookie=False)
     assert status == 200 and state['active_theme_id'] is None and state['version'] == 1
     frontend_default = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', "import { defaultTheme } from './web/src/lib/theme.mjs'; process.stdout.write(JSON.stringify(defaultTheme))"], cwd=ROOT, text=True))
@@ -64,15 +64,25 @@ with App() as app:
     assert footer.index('页脚文字') < footer.index('href="/about">关于我们') < footer.index('href="https://example.com/">外部站点')
     assert app.sql("SELECT count(*) FROM themes WHERE package ? 'footer_links'") == '0'
     assert app.sql("SELECT count(*) FROM theme_settings WHERE package ? 'footer_links'") == '0'
-    assert '/_server-islands/HomeWidget' in html
+    assert 'data-widget-deferred' in html and '/fragments/widgets?row=' in html
+    assert '/_server-islands/HomeWidget' not in html
     assert 'countdown-widget' in html and 'guestbook' in html
     assert app.sql("SELECT count(*) FROM outbox WHERE topic='cdn.purge'") != '0'
-    # 后台使用默认主题，且 server island 请求带 Cookie；游客不能借岛屿 URL 获得主题库。
+    # 后台使用默认主题；每次读取同源片段都独立鉴权。
     status, _, admin_html = app.request('/admin/themes', web=True, cookie=app.cookie)
     assert status == 200 and '--content-width:1440px' not in admin_html.decode()
-    island = re.search(r'/_server-islands/ThemeWorkbench\?[^"< ]+', admin_html.decode()).group(0).replace('&amp;', '&')
-    assert '测试主题' not in app.request(island, web=True)[2].decode()
-    assert '测试主题' in app.request(island, web=True, cookie=app.cookie)[2].decode()
+    fragment = '/admin/themes/workbench'
+    assert fragment.encode() in admin_html and b'/_server-islands/ThemeWorkbench' not in admin_html
+    author = app.legacy_author_cookie()
+    for web in (False, True):
+        for cookie in (None, author):
+            status, headers, body = app.request(fragment, web=web, cookie=cookie)
+            assert status == 403 and b'data-themes' not in body and '测试主题'.encode() not in body
+            assert 'no-store' in headers['cache-control'] and 'cookie' in headers['vary'].lower()
+        status, headers, body = app.request(fragment, web=web, cookie=app.cookie)
+        assert status == 200 and '测试主题'.encode() in body and b'data-theme-form' in body
+        assert 'private' in headers['cache-control'] and 'no-store' in headers['cache-control']
+        assert 'cookie' in headers['vary'].lower() and b'__SLORAY_' not in body
     assert app.json(f'/api/v1/admin/themes/{identifier}', 'DELETE', {'version': 1})[0] == 422
     updated = copy.deepcopy(package) | {'name': '尚未发布的修改'}
     del updated['footer_links']  # 客户端只认识旧字段
@@ -99,9 +109,8 @@ with App() as app:
     assert app.json(f'/api/v1/admin/themes/{identifier}', 'DELETE', {'version': 3})[0] == 204
     assert app.json('/api/v1/admin/themes/active', 'PUT', {'theme_id': identifier, 'theme_version': 3, 'version': 6})[0] == 404
     assert not app.json('/api/v1/admin/themes')[2]
-    author_cookie = app.legacy_author_cookie()
     for path, method, body in [('/api/v1/admin/themes', 'GET', None), ('/api/v1/admin/themes', 'POST', payload), ('/api/v1/admin/themes/active', 'PUT', {'theme_id': None, 'version': 4})]:
-        assert app.request(path, method=method, body=body, cookie=author_cookie, csrf=app.csrf)[0] == 401
-    assert app.request('/admin/themes', web=True, cookie=author_cookie)[0] == 403
+        assert app.request(path, method=method, body=body, cookie=author, csrf=app.csrf)[0] == 401
+    assert app.request('/admin/themes', web=True, cookie=author)[0] == 403
     print('PASS 主题页脚支持多个顺序链接，旧主题包更新保留链接，清空草稿与线上快照独立')
-    print('PASS 主题包校验、鉴权/CSRF、并发启用冲突、发布快照、SSR 布局、样式注入隔离、群岛鉴权、恢复与删除')
+    print('PASS 主题包校验、鉴权/CSRF、并发启用冲突、发布快照、SSR 布局、样式注入隔离、片段鉴权、恢复与删除')

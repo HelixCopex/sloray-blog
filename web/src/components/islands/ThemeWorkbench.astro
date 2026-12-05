@@ -1,37 +1,25 @@
 ---
-import { serverGet, type Session } from "../../lib/api";
-import type { components } from "../../lib/schema";
 import Icon from "../ui/Icon.astro";
-import { allPublicPages } from "../../lib/pages";
 import type { PageSummary } from "../../lib/api";
 import { dockRules, pageDockKey } from "../../lib/dock-rules";
-const cookie = Astro.request.headers.get("cookie") ?? "";
-let allowed = false;
-let themes: components["schemas"]["Theme"][] = [];
-let state: components["schemas"]["ThemeState"] | undefined;
-let dockPages: PageSummary[] = [];
-try {
-  allowed =
-    (await serverGet<Session>("/auth/session", { headers: { cookie } })).user
-      ?.role === "admin";
-  if (allowed)
-    [themes, state, dockPages] = await Promise.all([
-      serverGet<components["schemas"]["Theme"][]>("/admin/themes", {
-        headers: { cookie },
-      }),
-      serverGet<components["schemas"]["ThemeState"]>("/theme"),
-      allPublicPages().catch(() => []),
-    ]);
-} catch {
-  allowed = false;
+// Presentational seam shared by the runtime fragment route and the build-only
+// template fixture. It renders no <style> and imports no CSS: the fetched
+// fragment is injected into the outer page, which already loads the workbench
+// styles from the BaseLayout bundle (global.css -> material.css).
+interface Props {
+  themesJson: string;
+  stateJson: string;
+  dockPages?: PageSummary[];
+  /** Compile-only: raw HTML inserted once per dock group. Never set at runtime. */
+  dockPagesSlot?: string;
 }
+const { themesJson, stateJson, dockPages = [], dockPagesSlot } = Astro.props;
+const extraDockOptions = dockPagesSlot
+  ? []
+  : dockPages.filter((page) => page.show_in_nav).map((page) => [pageDockKey(page.slug), page.title] as const);
 ---
 
-{allowed && state ? (
-  <theme-workbench
-    data-themes={JSON.stringify(themes)}
-    data-state={JSON.stringify(state)}
-  >
+<theme-workbench data-themes={themesJson} data-state={stateJson}>
     <div class="card card-filled">
       <div class="actions">
         <button type="button" class="filled" data-new>
@@ -288,17 +276,13 @@ try {
               aria-describedby="theme-dock-hint"
               hidden={key !== "home"}
             >
-              {[
-                ...rule.options,
-                ...dockPages
-                  .filter((page) => page.show_in_nav)
-                  .map((page) => [pageDockKey(page.slug), page.title] as const),
-              ].map(([value, label]) => (
+              {[...rule.options, ...extraDockOptions].map(([value, label]) => (
                 <label class="checkbox-label">
                   <input type="checkbox" value={value} data-dock-rule-choice />
                   {label}
                 </label>
               ))}
+              {dockPagesSlot && <Fragment set:html={dockPagesSlot} />}
             </div>
           ))}
           <button type="button" class="text" data-dock-rule-reset>
@@ -361,7 +345,4 @@ try {
         <noscript>主题编辑需要启用 JavaScript。</noscript>
       </div>
     </div>
-  </theme-workbench>
-) : (
-  <p role="alert">主题库暂时不可用，或当前账号没有管理权限。</p>
-)}
+</theme-workbench>

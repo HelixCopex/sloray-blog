@@ -4,6 +4,7 @@ import { defaultTheme } from '../lib/theme.mjs';
 
 interface Props { currentPath?: string; resource?: 'post' | 'page' }
 const { currentPath, resource } = Astro.props;
+const kind = resource ?? (currentPath === '/search' ? 'search' : currentPath === '/' ? 'home' : 'other');
 // Build-time markers for ordinary public pages that share the full site chrome.
 Astro.locals.siteIdentity = { site_name: '__SLORAY_SITE_NAME__', favicon_url: '__SLORAY_SITE_FAVICON__', version: 0 };
 Astro.locals.theme = {
@@ -29,7 +30,8 @@ const template = {
   },
 };
 ---
-<BaseLayout title="__SLORAY_TAGS_TITLE__" description="__SLORAY_TAGS_DESCRIPTION__" dockContext={{ kind: resource ?? (currentPath === '/search' ? 'search' : 'other') }} template={template}>
+<BaseLayout title="__SLORAY_TAGS_TITLE__" description="__SLORAY_TAGS_DESCRIPTION__" dockContext={{ kind }} template={template}>
   <slot />
   <Fragment slot="dialogs"><slot name="dialogs" /></Fragment>
+  <Fragment slot="masthead"><slot name="masthead" /></Fragment>
 </BaseLayout>

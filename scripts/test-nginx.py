@@ -149,7 +149,7 @@ def main():
                     assert headers["X-Observed-Forwarded-Host"] == "missing", headers
                     assert headers["X-Observed-Forwarded-Port"] == "missing", headers
                     assert headers["Cache-Control"] == "no-store", headers
-                for path in ("/", "/about", "/admin/posts", "/admin/themes", "/admin/settings", "/admin/settings/site", "/_server-islands/ThemeWorkbench?e=test&p=&s="):
+                for path in ("/", "/about", "/admin/posts", "/admin/themes", "/admin/settings", "/admin/settings/site", "/admin/themes/workbench"):
                     headers = request(path)[1]
                     assert headers["X-Backend"] == "web", path
                     assert headers["X-Observed-Proto"] == "https" and headers["X-Observed-Forwarded-Host"] == "missing", headers

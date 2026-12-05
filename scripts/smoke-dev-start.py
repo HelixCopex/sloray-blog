@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""真实 API / Astro / worker：升级旧库、主题群岛、重复启动及媒体派生。"""
+"""真实 API / Astro / worker：升级旧库、主题片段、重复启动及媒体派生。"""
 import hashlib
 import importlib.util
 import json
 from pathlib import Path
-import re
 import signal
 import socket
 import struct
@@ -88,13 +87,16 @@ with module.Objects() as objects, App() as app:
         "theme_id": theme["id"], "theme_version": theme["version"], "version": state["version"]})[0] == 200
     html = app.request("/", web=True)[2].decode()
     assert "升级后的首页" in html and ".hero {border: 2px solid teal;}" in html
-    assert "/_server-islands/HomeWidget" in html
+    assert "data-widget-deferred" in html and "/fragments/widgets?row=" in html
+    assert "/_server-islands/HomeWidget" not in html
     status, _, html = app.request("/admin/themes", web=True, cookie=app.cookie)
     assert status == 200
-    island = re.search(r'/_server-islands/ThemeWorkbench\?[^"< ]+', html.decode()).group(0).replace("&amp;", "&")
-    status, _, html = app.request(island, web=True, cookie=app.cookie)
+    fragment = '/admin/themes/workbench'
+    assert fragment.encode() in html and b'/_server-islands/ThemeWorkbench' not in html
+    assert app.request(fragment, web=True)[0] == 403
+    status, _, html = app.request(fragment, web=True, cookie=app.cookie)
     assert status == 200 and "开发启动主题" in html.decode()
-    print("PASS 自动升级四迁移旧库到 26 条迁移/40 表、保留原有文章、页面与主题 API/SSR/群岛可用")
+    print("PASS 自动升级四迁移旧库到 26 条迁移/40 表、保留原有文章、页面与主题 API/SSR/片段可用")
     body = png()
     status, _, signed = app.json("/api/v1/admin/media/presign", "POST", {
         "content_type": "image/png", "size_bytes": len(body), "sha256": hashlib.sha256(body).hexdigest()})

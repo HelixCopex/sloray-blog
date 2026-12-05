@@ -1,6 +1,7 @@
 ---
 import HomeWidget from './HomeWidget.astro';
 import WidgetHeading from './WidgetHeading.astro';
+import WidgetRuntime from './WidgetRuntime.astro';
 import Icon from '../ui/Icon.astro';
 import { widgetLabels } from '../../lib/theme.mjs';
 import type { components } from '../../lib/schema';
@@ -10,15 +11,14 @@ const { row, index } = Astro.props;
 <section class="widget-region" aria-label={row.title || '首页小组件'}>
   {row.title && <h2>{row.title}</h2>}
   <div class="widget-grid">
-    {(row.widgets ?? []).map((widget, i) => <widget-card class="home-widget card-filled" data-source={`/fragments/widgets?row=${index}&widget=${i}`}>
-      <WidgetHeading widget={widget} heading={row.title ? 'h3' : 'h2'} />
-      <div data-widget-content>{widget.kind === 'tags' || widget.kind === 'countdown' ? <HomeWidget widget={widget} /> :
-        <HomeWidget server:defer widget={widget}><HomeWidget slot="fallback" widget={widget} loading /></HomeWidget>}</div>
-      <button type="button" class="icon-button text widget-refresh" disabled aria-label={`刷新${widget.title || widgetLabels[widget.kind]}`} data-widget-refresh><Icon name="refresh" /></button>
-    </widget-card>)}
+    {(row.widgets ?? []).map((widget, i) => {
+      const deferred = widget.kind === 'messages' || widget.kind === 'note';
+      return <widget-card class="home-widget card-filled" data-source={`/fragments/widgets?row=${index}&widget=${i}`} data-widget-deferred={deferred || undefined}>
+        <WidgetHeading widget={widget} heading={row.title ? 'h3' : 'h2'} />
+        <div data-widget-content><HomeWidget widget={widget} loading={deferred} /></div>
+        <button type="button" class="icon-button text widget-refresh" disabled aria-label={`刷新${widget.title || widgetLabels[widget.kind]}`} data-widget-refresh><Icon name="refresh" /></button>
+      </widget-card>;
+    })}
   </div>
 </section>
-<script>
-  import '../../lib/widgets';
-  import '../../lib/guestbook';
-</script>
+<WidgetRuntime />

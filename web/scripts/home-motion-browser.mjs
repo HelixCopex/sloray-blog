@@ -183,6 +183,7 @@ async function checkRefresh(page, fixture) {
     return lists.length === 3 && lists.every(el => window.listDurations.get(el) === '0.15s');
   });
   await verifyLists();
+  await page.waitForFunction(() => !document.querySelector('[data-widget-placeholder]'));
   const heading = await widget.getByRole('heading').elementHandle();
   const gate = Promise.withResolvers();
   const before = fixture.refreshes;
@@ -216,9 +217,9 @@ async function checkHome(browser, fixture, options) {
   const context = await browser.newContext(options);
   const page = await context.newPage();
   await page.addInitScript(observeFrames);
-  const image = Promise.withResolvers(), islands = Promise.withResolvers();
+  const image = Promise.withResolvers(), deferred = Promise.withResolvers();
   fixture.wallpaperGate = image.promise;
-  fixture.islandGate = islands.promise;
+  fixture.deferredGate = deferred.promise;
   try {
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
     await page.locator(wallpaper + '[data-state="loading"]').waitFor();
@@ -228,7 +229,7 @@ async function checkHome(browser, fixture, options) {
     for (const text of ['首页引言', '首屏便笺', '动效发布日', '留言引导语']) assert.ok(await page.getByText(text, { exact: true }).isVisible());
     const corner = () => page.screenshot({ clip: { x: 0, y: 0, width: 1, height: 1 } });
     const solid = await corner();
-    islands.resolve();
+    deferred.resolve();
     await page.getByText('首屏测试留言', { exact: true }).waitFor();
     const tagLink = page.locator('widget-card a[href="/tags/design"]');
     await tagLink.waitFor();
@@ -301,15 +302,15 @@ async function checkHome(browser, fixture, options) {
     assert.deepEqual(await corner(), solid);
     console.log(`PASS ${options.viewport.width}px 首页，冷载 ${cold} 帧、热缓存 ${warm} 帧，换图、站内往返、整卡链接、局部刷新与焦点`);
   } finally {
-    image.resolve(); islands.resolve();
+    image.resolve(); deferred.resolve();
     await context.close();
   }
 }
 
-function recordIslandRequests(page) {
+function recordWidgetRequests(page) {
   const requests = [];
   page.on('request', request => {
-    if (new URL(request.url()).pathname.startsWith('/_server-islands/')) requests.push(request);
+    if (new URL(request.url()).pathname === '/fragments/widgets') requests.push(request);
   });
   return requests;
 }
@@ -319,7 +320,7 @@ async function checkStatic(browser, fixture, options) {
   const context = await browser.newContext(options);
   try {
     const page = await context.newPage();
-    const islandRequests = recordIslandRequests(page);
+    const widgetRequests = recordWidgetRequests(page);
     if (options.reducedMotion) await page.addInitScript(observeFrames);
     await page.goto(fixture.origin);
     const staticPaint = el => {
@@ -329,7 +330,7 @@ async function checkStatic(browser, fixture, options) {
     assert.deepEqual(await page.locator(wallpaper).evaluate(staticPaint), ['1', '0s', 'blur(6px)', true]);
     assert.ok(await page.getByText('动效发布日', { exact: true }).isVisible());
     if (options.javaScriptEnabled === false) {
-      assert.equal(islandRequests.length, 0, 'a scriptless page should not preload server islands');
+      assert.equal(widgetRequests.length, 0, 'a scriptless page should not fetch deferred widgets');
       assert.ok(await page.locator('.guestbook-skeleton').isHidden());
       assert.ok(await page.getByRole('link', { name: '带封面文章' }).isVisible());
     } else {
@@ -356,38 +357,86 @@ async function checkStatic(browser, fixture, options) {
   } finally { await context.close(); }
 }
 
-async function checkIslandPreloads(browser, fixture) {
+async function checkDeferredRequests(browser, fixture) {
   const page = await browser.newPage();
-  const requests = recordIslandRequests(page);
-  async function checkRequests(expectedPostRequests) {
-    await page.waitForFunction(() => [...document.querySelectorAll('widget-card')].every(card =>
-      card.querySelector('[data-widget-loaded]:not([data-widget-error])')));
-    const islands = await page.locator('widget-card:not(:has([data-kind="tags"], [data-kind="countdown"]))').count();
-    const preloads = await page.locator('link[rel="preload"][as="fetch"]').evaluateAll(links =>
-      links.filter(link => new URL(link.href).pathname.startsWith('/_server-islands/')).map(link => link.href));
-    const gets = requests.filter(request => request.method() === 'GET').map(request => request.url());
-    assert.equal(requests.length, islands, 'each rendered island should make exactly one network request');
-    assert.equal(requests.filter(request => request.method() === 'POST').length, expectedPostRequests);
-    assert.deepEqual(preloads.sort(), gets.sort(), 'each GET should consume its matching preload');
+  const requests = recordWidgetRequests(page);
+  async function checkRequests() {
+    await page.waitForFunction(() => document.querySelector('widget-card[data-widget-deferred]') &&
+      [...document.querySelectorAll('widget-card')].every(card => card.querySelector('[data-widget-loaded]:not([data-widget-error])')));
+    const sources = await page.locator('widget-card[data-widget-deferred]').evaluateAll(cards =>
+      cards.map(card => new URL(card.dataset.source, location.href).href));
+    assert.ok(sources.length > 0);
+    assert.ok(requests.every(request => request.method() === 'GET'));
+    assert.deepEqual(requests.map(request => request.url()).sort(), sources.sort(), 'each deferred card should fetch its fragment once');
+    assert.equal(await page.locator('link[rel="preload"][as="fetch"][href*="/_server-islands/"]').count(), 0);
   }
   const note = fixture.theme.layout.home_rows.find(row => row.kind === 'widgets').widgets.find(widget => widget.kind === 'note');
   const originalText = note.text;
   try {
     await page.goto(fixture.origin);
-    await checkRequests(0);
+    await checkRequests();
     await page.locator('widget-card a[href="/tags/design"]').click();
     await page.getByRole('heading', { name: '标签：设计' }).waitFor();
     requests.length = 0;
     await page.goBack();
-    await checkRequests(0);
-    // Longer props make Astro send a POST, which has no matching GET to preload.
+    await checkRequests();
+    // Larger props still fit the coordinate-only fragment GET.
     note.text = '首页便笺'.repeat(200);
     requests.length = 0;
     await page.reload();
-    await checkRequests(1);
-    console.log('PASS 首页首次访问、返回及刷新时每个 GET 岛屿只请求一次，POST 岛屿无预加载');
+    await checkRequests();
+    console.log('PASS 首页首次访问、返回及刷新时，每个延迟小组件只发出一次片段 GET');
   } finally {
     note.text = originalText;
+    await page.close();
+  }
+}
+
+async function checkDeferredComposer(browser, fixture) {
+  const page = await browser.newPage();
+  const gate = Promise.withResolvers();
+  fixture.deferredGate = gate.promise;
+  try {
+    await page.goto(fixture.origin, { waitUntil: 'domcontentloaded' });
+    const card = page.locator('widget-card:has([data-kind="messages"])');
+    await card.locator('[data-widget-placeholder]').waitFor();
+    await card.locator('.guestbook-compose > summary').click();
+    const field = card.locator('textarea[name="body"]');
+    await field.fill('延迟加载期间的留言草稿');
+    await field.focus();
+    const original = await field.elementHandle();
+    gate.resolve();
+    await card.getByText('首屏测试留言', { exact: true }).waitFor();
+    assert.equal(await field.inputValue(), '延迟加载期间的留言草稿');
+    assert.ok(await original.evaluate(el => el.isConnected && el === document.activeElement));
+    assert.equal(await card.locator('[data-widget-placeholder]').count(), 0);
+    assert.equal(await card.locator('.guestbook-skeleton').count(), 0);
+    console.log('PASS 留言初始加载保留已打开的表单、草稿和输入焦点');
+  } finally {
+    gate.resolve();
+    await page.close();
+  }
+}
+
+async function checkDeferredDisconnect(browser, fixture) {
+  const page = await browser.newPage();
+  const gate = Promise.withResolvers();
+  fixture.deferredGate = gate.promise;
+  const messages = request => new URL(request.url()).pathname === '/fragments/widgets' &&
+    new URL(request.url()).searchParams.get('widget') === '3';
+  try {
+    await Promise.all([
+      page.waitForRequest(messages),
+      page.goto(fixture.origin, { waitUntil: 'domcontentloaded' }),
+    ]);
+    await Promise.all([
+      page.waitForEvent('requestfailed', messages),
+      page.locator('widget-card a[href="/tags/design"]').click(),
+    ]);
+    await page.getByRole('heading', { name: '标签：设计' }).waitFor();
+    console.log('PASS 离开首页时中止未完成的留言片段请求');
+  } finally {
+    gate.resolve();
     await page.close();
   }
 }
@@ -395,7 +444,9 @@ async function checkIslandPreloads(browser, fixture) {
 const fixture = await homeFixture();
 const browser = await chromium.launch();
 try {
-  await checkIslandPreloads(browser, fixture);
+  await checkDeferredRequests(browser, fixture);
+  await checkDeferredComposer(browser, fixture);
+  await checkDeferredDisconnect(browser, fixture);
   await testScrollHistory(browser, fixture.origin);
   for (const options of [
     { viewport: { width: 1440, height: 900 } },

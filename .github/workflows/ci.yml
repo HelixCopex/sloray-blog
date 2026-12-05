@@ -202,6 +202,7 @@ jobs:
           python3 scripts/smoke-native-tags.py
           python3 scripts/smoke-native-search.py
           python3 scripts/smoke-native-page.py
+          python3 scripts/smoke-native-home.py
           python3 scripts/smoke-render.py
           python3 scripts/smoke-render-worker.py
           python3 scripts/smoke-tag-links.py

@@ -14,6 +14,8 @@ const PAGES = {
   'article-unavailable': html => ({ 'article-unavailable.html': publicDocument(html, publicSlots) }),
   page: pageArtifacts,
   'page-unavailable': html => ({ 'page-unavailable.html': publicDocument(html, publicSlots) }),
+  home: homeArtifacts,
+  'theme-workbench': themeWorkbenchArtifact,
 };
 const CLIENT_TREE = './__sloray-native-shell/';
 
@@ -137,11 +139,25 @@ const pageSlots = [
   ['<!--sl:slot:page-body-->', 'html-fragment', 1],
   ['<!--sl:slot:page-edit-action-->', 'html-fragment', 1],
 ];
+const homeSlots = [
+  ...publicSlots,
+  ['<!--sl:slot:home-body-->', 'html-fragment', 1],
+  ['<!--sl:slot:home-masthead-->', 'html-fragment', 1],
+];
 const navLinkSlots = [
   ['__SLORAY_NAV_HREF__', 'url-attribute', 2],
   ['__SLORAY_NAV_LABEL__', 'html-attribute', 2],
   ['__SLORAY_NAV_ICON__', 'icon-attribute', 2],
   ['__SLORAY_NAV_CHOICE__', 'html-attribute', 1],
+];
+
+// Private admin theme workbench fragment. The library/state snapshots become
+// JSON attribute holes; the optional page links that decorate each of the eight
+// dock rule groups become one identical HTML-fragment hole per group.
+const themeWorkbenchSlots = [
+  ['__SLORAY_THEME_LIBRARY_JSON__', 'json-attribute', 1],
+  ['__SLORAY_THEME_STATE_JSON__', 'json-attribute', 1],
+  ['<!--sl:slot:theme-dock-pages-->', 'html-fragment', 8],
 ];
 
 function count(input, token) { return input.split(token).length - 1; }
@@ -272,6 +288,34 @@ function pageArtifacts(html) {
     artifacts[`partials/${name}.html`] = part;
   }
   return artifacts;
+}
+
+function homeArtifacts(html) {
+  const name = 'home-guestbook-loading';
+  const { shell, parts: [[, guestbook]] } = extractParts(html, [name]);
+  checkPart(name, guestbook, [
+    ['<!--sl:slot:home-guestbook-intro-->', 'html-fragment', 1],
+    ['<!--sl:slot:home-guestbook-list-->', 'html-fragment', 1],
+  ]);
+  return {
+    'home.html': publicDocument(shell, homeSlots),
+    [`partials/${name}.html`]: guestbook,
+  };
+}
+
+function themeWorkbenchArtifact(html) {
+  // The fixture renders a bare element; tolerate a serializer-added doctype.
+  let fragment = html.trim().replace(/^<!doctype html>/i, '').trimStart();
+  if (fragment.includes('data-astro-cid-') || fragment.includes('__sloray-native-shell')) {
+    throw new Error('native-shell: theme workbench template contains scoped CSS or compiler route references');
+  }
+  checkSlots(fragment, themeWorkbenchSlots);
+  return {
+    'partials/theme-workbench.html': fragment + '\n',
+    'theme-workbench.slots.json': JSON.stringify({
+      'partials/theme-workbench.html': themeWorkbenchSlots.map(([token, kind, count]) => ({ token, kind, count })),
+    }, null, 2) + '\n',
+  };
 }
 
 async function readPrerendered(dir, page) {

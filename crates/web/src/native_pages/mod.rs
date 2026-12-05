@@ -3,7 +3,13 @@ mod article;
 mod article_discussion;
 mod article_toc;
 mod article_visuals;
+mod home;
+mod home_guestbook_list;
+mod home_posts;
+mod home_rows;
+mod home_widget_body;
 mod post_card;
+mod public_chrome;
 mod public_shell;
 mod search;
 mod standalone;
@@ -11,12 +17,15 @@ mod tag_detail;
 mod tags;
 mod template;
 mod theme;
+mod theme_workbench;
 
 pub(crate) use article::ArticleShell;
+pub(crate) use home::HomeShell;
 pub(crate) use search::SearchShell;
 pub(crate) use standalone::StandaloneShell;
 pub(crate) use tag_detail::TagDetailShell;
 pub(crate) use tags::TagsShell;
+pub(crate) use theme_workbench::ThemeWorkbench;
 
 use axum::{
     http::{StatusCode, Uri, header},

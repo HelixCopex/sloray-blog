@@ -1,0 +1,22 @@
+---
+import PublicShell from './PublicShell.astro';
+import HomeRuntime from '../components/HomeRuntime.astro';
+import WidgetRuntime from '../components/islands/WidgetRuntime.astro';
+import GuestbookWidget from '../components/islands/GuestbookWidget.astro';
+
+export const prerender = true;
+
+const guestbook = {
+  intro: '<!--sl:slot:home-guestbook-intro-->',
+  list: '<!--sl:slot:home-guestbook-list-->',
+};
+---
+<PublicShell currentPath="/">
+  <Fragment slot="masthead" set:html="<!--sl:slot:home-masthead-->" />
+  <Fragment set:html="<!--sl:slot:home-body-->" />
+  <WidgetRuntime />
+  <Fragment set:html="<!--sl:part:home-guestbook-loading-->" />
+  <GuestbookWidget loading template={guestbook} />
+  <Fragment set:html="<!--sl:part:end-->" />
+</PublicShell>
+<HomeRuntime />

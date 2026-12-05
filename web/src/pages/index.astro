@@ -1,6 +1,7 @@
 ---
 import PostCard from "../components/PostCard.astro";
 import HomeMasthead from "../components/HomeMasthead.astro";
+import HomeRuntime from "../components/HomeRuntime.astro";
 import { timelineEntries } from "../lib/post-dates.mjs";
 import WidgetRegion from "../components/islands/WidgetRegion.astro";
 import { defaultTheme, homeRows, safeImageUrl } from "../lib/theme.mjs";
@@ -110,39 +111,4 @@ Astro.response.headers.set("Cache-Control", "no-store");
     ))}
   </ol>
 </BaseLayout>
-<script>
-  import "../lib/home-masthead";
-  import "../lib/timeline-covers";
-
-  // Touch links can receive :active only on release. Keep native panning and navigation.
-  let pressed: { target: Element; pointerId: number } | undefined;
-  function clearPress() {
-    pressed?.target.removeAttribute("data-pressed");
-    pressed = undefined;
-  }
-  document.addEventListener("pointerdown", (event) => {
-    if (
-      event.pointerType !== "touch" ||
-      !event.isPrimary ||
-      !(event.target instanceof Element)
-    )
-      return;
-    clearPress();
-    const target = event.target.closest(
-      "a.post-card-inner, .tag-topic summary, .topic-tags a, .network-directory, .guestbook-compose > summary",
-    );
-    if (target) {
-      target.setAttribute("data-pressed", "");
-      pressed = { target, pointerId: event.pointerId };
-    }
-  });
-  function endPress(event: PointerEvent) {
-    if (pressed?.pointerId === event.pointerId) clearPress();
-  }
-  document.addEventListener("pointerup", endPress);
-  document.addEventListener("pointercancel", endPress);
-  document.addEventListener("lostpointercapture", endPress);
-  document.addEventListener("astro:before-swap", clearPress);
-  window.addEventListener("blur", clearPress);
-  window.addEventListener("pagehide", clearPress);
-</script>
+<HomeRuntime />

@@ -1,0 +1,12 @@
+---
+// Build-only compile fixture. `native-shell.mjs` prerenders this route and
+// rewrites the raw marker strings below into the private
+// `partials/theme-workbench.html` artifact. It must never be served at runtime:
+// the integration deletes the injected compiler route after the build.
+import ThemeWorkbench from '../components/islands/ThemeWorkbench.astro';
+---
+<ThemeWorkbench
+  themesJson="__SLORAY_THEME_LIBRARY_JSON__"
+  stateJson="__SLORAY_THEME_STATE_JSON__"
+  dockPagesSlot="<!--sl:slot:theme-dock-pages-->"
+/>

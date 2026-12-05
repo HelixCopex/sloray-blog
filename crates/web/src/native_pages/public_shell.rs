@@ -1,24 +1,17 @@
 //! Shared build-time shell for public pages with request-time navigation.
+pub(super) use super::public_chrome::PublicChrome;
 use super::{template::Template, theme};
-use crate::{
-    html,
-    routes::{feeds, session},
-    state::AppState,
-};
+use crate::{html, state::AppState};
 use axum::{
-    http::{HeaderMap, StatusCode, header},
-    response::{Html, IntoResponse, Response},
+    http::{HeaderMap, StatusCode},
+    response::Response,
 };
-use sloray_config::Config;
 use sloray_content::{
     dto::Post,
     page_dto::{Page, PageSummary},
-    site::SiteIdentity,
     theme_dto::ThemePackage,
 };
 use std::{fmt::Write, path::Path};
-use url::Url;
-use uuid::Uuid;
 
 pub(super) struct PageView {
     pub(super) title: String,
@@ -36,6 +29,7 @@ pub(crate) struct PublicShell {
     edit: Option<Template>,
     current_link: Option<Template>,
     body: bool,
+    masthead: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -103,6 +97,10 @@ impl PublicShell {
         Self::load_parts(dir, file, None, None)
     }
 
+    pub(super) fn load_home(dir: &Path) -> anyhow::Result<Self> {
+        Self::load_parts(dir, "home.html", Some("<!--sl:slot:home-body-->"), None)
+    }
+
     fn load_parts(
         dir: &Path,
         file: &str,
@@ -114,6 +112,10 @@ impl PublicShell {
         slots.pop();
         if let Some(body_slot) = body_slot {
             slots.push((body_slot, 1));
+        }
+        let masthead = file == "home.html";
+        if masthead {
+            slots.push(("<!--sl:slot:home-masthead-->", 1));
         }
         let link = std::fs::read_to_string(dir.join("partials/nav-link.html"))?;
         let admin = std::fs::read_to_string(dir.join("partials/nav-admin-link.html"))?;
@@ -151,6 +153,7 @@ impl PublicShell {
             edit,
             current_link,
             body: body_slot.is_some(),
+            masthead,
         })
     }
 
@@ -170,6 +173,25 @@ impl PublicShell {
         page: &PageView,
         chrome: &PublicChrome,
         resource: Option<Resource<'_>>,
+    ) -> String {
+        self.render_parts(page, chrome, resource, "")
+    }
+
+    pub(super) fn render_home(
+        &self,
+        page: &PageView,
+        chrome: &PublicChrome,
+        masthead: &str,
+    ) -> String {
+        self.render_parts(page, chrome, None, masthead)
+    }
+
+    fn render_parts(
+        &self,
+        page: &PageView,
+        chrome: &PublicChrome,
+        resource: Option<Resource<'_>>,
+        masthead: &str,
     ) -> String {
         let PublicChrome {
             theme,
@@ -217,7 +239,11 @@ impl PublicShell {
             _ => None,
         };
         let links = self.nav_links(pages, signed_in, current);
-        let title = format!("{} - {}", page.title, site.site_name);
+        let title = if self.masthead {
+            site.site_name.clone()
+        } else {
+            format!("{} - {}", page.title, site.site_name)
+        };
         let fallback_description = format!("{title}。刻印无法保存的记忆。");
         let context = match resource {
             Some(Resource::Post(post)) => {
@@ -271,6 +297,9 @@ impl PublicShell {
         if self.body {
             slots.push(&page.body);
         }
+        if self.masthead {
+            slots.push(masthead);
+        }
         let edit_link;
         if let Some(edit) = &self.edit {
             edit_link = match (session, resource) {
@@ -310,104 +339,6 @@ impl PublicShell {
             links.push_str(&self.admin);
         }
         links
-    }
-}
-
-pub(super) struct PublicChrome {
-    pub(super) config: Config,
-    pub(super) theme: ThemePackage,
-    site: SiteIdentity,
-    pages: Vec<PageSummary>,
-    // Outer option records a successful lookup for a cookie-bearing request.
-    // An invalid or absent session does not produce administrative controls.
-    session: Option<Option<(Uuid, bool)>>,
-}
-
-impl PublicChrome {
-    pub(super) async fn load(state: &AppState, headers: &HeaderMap) -> Self {
-        let config = state.config().await;
-        let ((theme, site, pages), session) = tokio::join!(
-            async {
-                if let Some(db) = state.db_optional().await {
-                    let (theme, site, pages) = tokio::join!(
-                        sloray_content::themes::state(&db),
-                        sloray_content::site::get(&db),
-                        feeds::list_pages(&db)
-                    );
-                    (
-                        theme.ok().map(|t| t.package).unwrap_or_default(),
-                        site.unwrap_or_default(),
-                        pages.unwrap_or_default(),
-                    )
-                } else {
-                    (ThemePackage::default(), SiteIdentity::default(), Vec::new())
-                }
-            },
-            async {
-                if headers
-                    .get(header::COOKIE)
-                    .is_some_and(|cookie| !cookie.is_empty())
-                {
-                    session::optional_user(state, headers)
-                        .await
-                        .ok()
-                        .map(|user| user.map(|user| (user.id, user.role == "admin")))
-                } else {
-                    None
-                }
-            }
-        );
-        Self {
-            config,
-            theme,
-            site,
-            pages,
-            session,
-        }
-    }
-
-    pub(super) fn canonical(&self, path: &str) -> Url {
-        let base = self
-            .config
-            .public_site_url
-            .as_deref()
-            .and_then(|url| Url::parse(url).ok())
-            .unwrap_or_else(|| {
-                Url::parse("http://localhost:4321").expect("fixed default site URL")
-            });
-        let (path, query) = path
-            .split_once('?')
-            .map_or((path, None), |(path, query)| (path, Some(query)));
-        let mut result = base;
-        result.set_path(path);
-        result.set_fragment(None);
-        result.set_query(query);
-        result
-    }
-
-    pub(super) fn response(
-        &self,
-        status: StatusCode,
-        body: String,
-        cache: &'static str,
-        headers: &HeaderMap,
-    ) -> Response {
-        let mut response = (
-            status,
-            [(header::CACHE_CONTROL, cache), (header::VARY, "Cookie")],
-            Html(body),
-        )
-            .into_response();
-        if self.session.is_some() {
-            let cookie = session::csrf_cookie(
-                &session::csrf_token(headers),
-                sloray_auth::cookie_is_secure(self.config.public_site_url.as_deref()),
-            );
-            if let Ok(value) = cookie.parse() {
-                response.headers_mut().append(header::SET_COOKIE, value);
-            }
-        }
-        response
     }
 }
 

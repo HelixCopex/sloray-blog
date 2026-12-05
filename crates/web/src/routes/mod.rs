@@ -65,6 +65,14 @@ pub fn build(state: AppState) -> Router {
     if state.native_standalone.is_some() {
         router = router.route("/{slug}", get(native_standalone));
     }
+    if state.native_theme_workbench.is_some() {
+        router = router.route("/admin/themes/workbench", get(native_theme_workbench));
+    }
+    if state.native_home.is_some() {
+        router = router
+            .route("/", get(native_home))
+            .route("/fragments/widgets", get(native_widget));
+    }
     router
         .merge(content::router())
         .merge(feeds::router())
@@ -267,4 +275,25 @@ async fn native_standalone(
         return shell.respond(&state, &slug, &uri, &headers).await;
     }
     AppError::NotFound.into_response()
+}
+
+async fn native_theme_workbench(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    match &state.native_theme_workbench {
+        Some(workbench) => workbench.respond(&state, &headers).await,
+        None => AppError::NotFound.into_response(),
+    }
+}
+
+async fn native_home(State(state): State<AppState>, uri: Uri, headers: HeaderMap) -> Response {
+    match &state.native_home {
+        Some(home) => home.respond(&state, &uri, &headers).await,
+        None => AppError::NotFound.into_response(),
+    }
+}
+
+async fn native_widget(State(state): State<AppState>, uri: Uri) -> Response {
+    match &state.native_home {
+        Some(home) => home.fragment(&state, &uri).await,
+        None => AppError::NotFound.into_response(),
+    }
 }

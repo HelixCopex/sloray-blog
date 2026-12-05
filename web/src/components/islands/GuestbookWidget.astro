@@ -8,9 +8,10 @@ interface Props {
   page?: components['schemas']['GuestbookPage'];
   loading?: boolean;
   failed?: boolean;
+  template?: { intro: string; list: string };
 }
 
-const { text = '', page, loading = false, failed = false } = Astro.props;
+const { text = '', page, loading = false, failed = false, template } = Astro.props;
 const dateFmt = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
 });
@@ -30,7 +31,7 @@ const items = (page?.items ?? []).map(item => {
 });
 ---
 <div class="guestbook">
-  {text && <p class="guestbook-intro">{text}</p>}
+  {template ? <Fragment set:html={template.intro} /> : text && <p class="guestbook-intro">{text}</p>}
   <details class="guestbook-compose">
     <summary><Icon name="edit" />写留言</summary>
     <animated-disclosure class="guestbook-compose-panel">
@@ -86,7 +87,7 @@ const items = (page?.items ?? []).map(item => {
     </animated-disclosure>
   </details>
 
-  {loading ? (
+  {template ? <Fragment set:html={template.list} /> : loading ? (
     <>
       <div class="guestbook-skeleton" aria-hidden="true"><span></span></div>
       <span class="widget-loading-label" role="status">正在载入留言…</span>

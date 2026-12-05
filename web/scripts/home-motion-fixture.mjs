@@ -2,7 +2,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { defaultTheme } from '../src/lib/theme.mjs';
 
-// Serve the built Astro app, including its real server islands, on the fixture origin.
+// Serve the built Astro app, including its widget fragments, on the fixture origin.
 export async function homeFixture() {
   process.env.ASTRO_NODE_AUTOSTART = 'disabled';
   const { handler } = await import('../dist/server/entry.mjs');
@@ -26,7 +26,7 @@ export async function homeFixture() {
   const design = { id: '00000000-0000-4000-8000-000000000001', slug: 'design', name: '设计', post_count: 1 };
   const fixture = { theme, imageBodies: new Map(), refreshes: 0, tagsUnavailable: false, networkReads: 0,
     tags: [design], network: { nodes: [design], edges: [], groups: [], total_tags: 1 },
-    wallpaperGate: Promise.resolve(), islandGate: Promise.resolve(), refreshGate: Promise.resolve() };
+    wallpaperGate: Promise.resolve(), deferredGate: Promise.resolve(), refreshGate: Promise.resolve() };
   const server = createServer(async (req, res) => {
     const { pathname, searchParams } = new URL(req.url, 'http://localhost');
     if (pathname.startsWith('/wallpaper/')) {
@@ -38,9 +38,11 @@ export async function homeFixture() {
       const fill = pathname.endsWith('/sky.svg') ? '#284e82' : '#306a48';
       return res.writeHead(200, headers).end(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="${fill}"/></svg>`);
     }
-    if (pathname === '/_server-islands/HomeWidget') await fixture.islandGate;
     if (pathname === '/fragments/widgets') {
       fixture.refreshes++;
+      const row = theme.layout.home_rows[Number(searchParams.get('row'))];
+      const widget = row?.widgets?.[Number(searchParams.get('widget'))];
+      if (widget?.kind === 'note' || widget?.kind === 'messages') await fixture.deferredGate;
       await fixture.refreshGate;
     }
     if (!pathname.startsWith('/api/v1/')) return handler(req, res);

@@ -8,12 +8,33 @@ function retainOpenTopics(current: HTMLElement, replacement: Element) {
   }
 }
 
+function fillGuestbookPlaceholder(content: HTMLElement, replacement: Element) {
+  const placeholder = content.querySelector('[data-widget-placeholder][data-kind="messages"]');
+  if (!placeholder || replacement.getAttribute('data-kind') !== 'messages') return false;
+  const oldForm = placeholder.querySelector('.guestbook > details.guestbook-compose');
+  const newForm = replacement.querySelector('.guestbook > details.guestbook-compose');
+  if (!oldForm || !newForm) return false;
+  // The composer is usable while the list loads. Keep its node connected so
+  // focus, entered text, and verification state survive the initial response.
+  for (const node of [...oldForm.parentElement!.childNodes]) {
+    if (node !== oldForm) node.remove();
+  }
+  const incoming = [...newForm.parentElement!.childNodes];
+  const divider = incoming.indexOf(newForm);
+  oldForm.before(...incoming.slice(0, divider));
+  oldForm.after(...incoming.slice(divider + 1));
+  placeholder.removeAttribute('data-widget-placeholder');
+  placeholder.setAttribute('data-widget-loaded', 'true');
+  return true;
+}
+
 class WidgetCard extends HTMLElement {
   private controller?: AbortController;
 
   connectedCallback() {
     const button = this.querySelector<HTMLButtonElement>('[data-widget-refresh]')!;
     const content = this.querySelector<HTMLElement>('[data-widget-content]')!;
+    this.controller?.abort();
     this.controller = new AbortController();
     const { signal } = this.controller;
     button.disabled = false;
@@ -39,7 +60,7 @@ class WidgetCard extends HTMLElement {
           button.setAttribute('aria-label', `刷新${heading.textContent.trim()}`);
         }
         if (body.getAttribute('data-kind') === 'tags') retainOpenTopics(content, body);
-        content.replaceChildren(body);
+        if (!fillGuestbookPlaceholder(content, body)) content.replaceChildren(body);
         if (!silent) notify('已更新', 'success');
       } catch (error) {
         if (!signal.aborted && !silent) notify(error instanceof Error ? error.message : '刷新失败，点击重试。', 'error');
@@ -56,6 +77,9 @@ class WidgetCard extends HTMLElement {
       const detail = (event as CustomEvent<{ silent?: boolean }>).detail;
       void refresh(Boolean(detail?.silent));
     }, { signal });
+    if (this.hasAttribute('data-widget-deferred') && content.querySelector('[data-widget-placeholder]')) {
+      void refresh(true);
+    }
   }
 
   disconnectedCallback() { this.controller?.abort(); }

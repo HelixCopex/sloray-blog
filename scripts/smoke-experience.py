@@ -33,7 +33,8 @@ with App() as app:
     app.start_web()
     html = app.request('/', web=True)[2].decode()
     assert '<title>微光书房</title>' in html and 'href="/favicon.svg"' in html
-    assert '文字档案' in html and '/_server-islands/HomeWidget' in html
+    assert '文字档案' in html and 'data-widget-deferred' in html and '/fragments/widgets?row=' in html
+    assert '/_server-islands/HomeWidget' not in html
     assert '>首页<' not in html
     fragment = app.request('/fragments/widgets?row=0&widget=0', web=True)[2].decode()
     assert '&lt;script&gt;evil()&lt;/script&gt;' in fragment and '<script>evil()' not in fragment

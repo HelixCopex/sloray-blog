@@ -19,6 +19,8 @@ pub struct AppState {
     pub(crate) native_search: Option<Arc<crate::native_pages::SearchShell>>,
     pub(crate) native_article: Option<Arc<crate::native_pages::ArticleShell>>,
     pub(crate) native_standalone: Option<Arc<crate::native_pages::StandaloneShell>>,
+    pub(crate) native_theme_workbench: Option<Arc<crate::native_pages::ThemeWorkbench>>,
+    pub(crate) native_home: Option<Arc<crate::native_pages::HomeShell>>,
 }
 
 impl AppState {
@@ -31,6 +33,8 @@ impl AppState {
             native_search: None,
             native_article: None,
             native_standalone: None,
+            native_theme_workbench: None,
+            native_home: None,
         }
     }
 
