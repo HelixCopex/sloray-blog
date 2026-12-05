@@ -119,7 +119,7 @@ subtle = "2.6.1"
 url = "2.5.8"
 utoipa = { version = "5.4.0", features = ["chrono", "uuid"] }
 jieba-rs = "0.11.0"
-aws-sdk-s3 = { version = "=1.152.0", default-features = false, features = ["rt-tokio", "default-https-client", "behavior-version-latest"] }
+aws-sdk-s3 = { version = "=1.163.0", default-features = false, features = ["rt-tokio", "default-https-client", "behavior-version-latest"] }
 image = { version = "0.25.9", default-features = false, features = ["png", "jpeg", "webp"] }
 base64 = "0.23.1"
 reqwest = { version = "0.13.2", default-features = false, features = ["rustls", "json"] }
