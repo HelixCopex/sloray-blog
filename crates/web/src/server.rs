@@ -10,6 +10,7 @@
 
 use std::time::Duration;
 
+use anyhow::Context;
 use tokio::net::TcpListener;
 use tracing::{info, warn};
 
@@ -64,113 +65,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     let configured = config.is_configured();
 
     let mut state = AppState::new(config, db);
-    if let Some(path) = std::env::var_os("SLORAY_NATIVE_404_TEMPLATE") {
-        let source = std::fs::read_to_string(path)?;
-        state.native_404 = Some(std::sync::Arc::new(
-            crate::native_pages::NotFoundShell::parse(&source)?,
-        ));
-    }
-    if let Some(path) = std::env::var_os("SLORAY_NATIVE_TAGS_TEMPLATE_DIR") {
-        state.native_tags = Some(std::sync::Arc::new(crate::native_pages::TagsShell::load(
-            std::path::Path::new(&path),
-        )?));
-    }
-    if let Some(path) = std::env::var_os("SLORAY_NATIVE_TAG_DETAIL_TEMPLATE_DIR") {
-        state.native_tag_detail = Some(std::sync::Arc::new(
-            crate::native_pages::TagDetailShell::load(std::path::Path::new(&path))?,
-        ));
-    }
-    if let Some(path) = std::env::var_os("SLORAY_NATIVE_SEARCH_TEMPLATE_DIR") {
-        state.native_search = Some(std::sync::Arc::new(crate::native_pages::SearchShell::load(
-            std::path::Path::new(&path),
-        )?));
-    }
-    if let Some(path) = std::env::var_os("SLORAY_NATIVE_ARTICLE_TEMPLATE_DIR") {
-        state.native_article = Some(std::sync::Arc::new(
-            crate::native_pages::ArticleShell::load(std::path::Path::new(&path))?,
-        ));
-    }
-    if let Some(path) = std::env::var_os("SLORAY_NATIVE_STANDALONE_TEMPLATE_DIR") {
-        state.native_standalone = Some(std::sync::Arc::new(
-            crate::native_pages::StandaloneShell::load(std::path::Path::new(&path))?,
-        ));
-    }
-    if let Some(path) = std::env::var_os("SLORAY_NATIVE_THEME_TEMPLATE_DIR") {
-        state.native_theme_workbench = Some(std::sync::Arc::new(
-            crate::native_pages::ThemeWorkbench::load(std::path::Path::new(&path))?,
-        ));
-    }
-    if let Some(path) = std::env::var_os("SLORAY_NATIVE_HOME_TEMPLATE_DIR") {
-        state.native_home = Some(std::sync::Arc::new(crate::native_pages::HomeShell::load(
-            std::path::Path::new(&path),
-        )?));
-    }
-    if let Some(path) = std::env::var_os("SLORAY_NATIVE_ADMIN_POSTS_TEMPLATE_DIR") {
-        state.native_admin_posts = Some(std::sync::Arc::new(
-            crate::native_pages::AdminPostsShell::load(std::path::Path::new(&path))?,
-        ));
-    }
-    if let Some(path) = std::env::var_os("SLORAY_NATIVE_ADMIN_THEMES_TEMPLATE_DIR") {
-        state.native_admin_themes = Some(std::sync::Arc::new(
-            crate::native_pages::AdminThemesShell::load(std::path::Path::new(&path))?,
-        ));
-    }
-    if let Some(path) = std::env::var_os("SLORAY_NATIVE_ADMIN_MEDIA_TEMPLATE_DIR") {
-        state.native_admin_media = Some(std::sync::Arc::new(
-            crate::native_pages::AdminMediaShell::load(std::path::Path::new(&path))?,
-        ));
-    }
-    if let Some(path) = std::env::var_os("SLORAY_NATIVE_ADMIN_PAGES_TEMPLATE_DIR") {
-        state.native_admin_pages = Some(std::sync::Arc::new(
-            crate::native_pages::AdminPagesShell::load(std::path::Path::new(&path))?,
-        ));
-    }
-    if let Some(path) = std::env::var_os("SLORAY_NATIVE_ADMIN_MESSAGES_TEMPLATE_DIR") {
-        state.native_admin_messages = Some(std::sync::Arc::new(
-            crate::native_pages::AdminMessagesShell::load(std::path::Path::new(&path))?,
-        ));
-    }
-    if let Some(path) = std::env::var_os("SLORAY_NATIVE_ADMIN_COMMENTS_TEMPLATE_DIR") {
-        state.native_admin_comments = Some(std::sync::Arc::new(
-            crate::native_pages::AdminCommentsShell::load(std::path::Path::new(&path))?,
-        ));
-    }
-    if let Some(path) = std::env::var_os("SLORAY_NATIVE_ADMIN_TAGS_TEMPLATE_DIR") {
-        state.native_admin_tags = Some(std::sync::Arc::new(
-            crate::native_pages::AdminTagsShell::load(std::path::Path::new(&path))?,
-        ));
-    }
-    if let Some(path) = std::env::var_os("SLORAY_NATIVE_ADMIN_FRIEND_REQUESTS_TEMPLATE_DIR") {
-        state.native_admin_friend_requests = Some(std::sync::Arc::new(
-            crate::native_pages::AdminFriendRequestsShell::load(std::path::Path::new(&path))?,
-        ));
-    }
-    if let Some(path) = std::env::var_os("SLORAY_NATIVE_ADMIN_USERS_TEMPLATE_DIR") {
-        state.native_admin_users = Some(std::sync::Arc::new(
-            crate::native_pages::AdminUsersShell::load(std::path::Path::new(&path))?,
-        ));
-    }
-    if let Some(path) = std::env::var_os("SLORAY_NATIVE_ADMIN_SETTINGS_TEMPLATE_DIR") {
-        state.native_admin_settings = Some(std::sync::Arc::new(
-            crate::native_pages::AdminSettingsShell::load(std::path::Path::new(&path))?,
-        ));
-    }
-    if let Some(path) = std::env::var_os("SLORAY_NATIVE_POST_EDITOR_TEMPLATE_DIR") {
-        state.native_post_editor = Some(std::sync::Arc::new(
-            crate::native_pages::PostEditorShell::load(std::path::Path::new(&path))?,
-        ));
-    }
-    if let Some(path) = std::env::var_os("SLORAY_NATIVE_PAGE_EDITOR_TEMPLATE_DIR") {
-        state.native_page_editor = Some(std::sync::Arc::new(
-            crate::native_pages::PageEditorShell::load(std::path::Path::new(&path))?,
-        ));
-    }
-    if let Some(path) = std::env::var_os("SLORAY_NATIVE_PAGE_PREVIEW_TEMPLATE_DIR") {
-        state.native_page_preview = Some(std::sync::Arc::new(
-            crate::native_pages::PagePreviewShell::load(std::path::Path::new(&path))?,
-        ));
-    }
-    state.native_image_source = std::env::var("SLORAY_NATIVE_IMAGE_SOURCE").as_deref() == Ok("1");
+    crate::native_start::load(&mut state).context("加载原生站点构建产物失败")?;
     let refresh_state = state.clone();
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(Duration::from_secs(2));

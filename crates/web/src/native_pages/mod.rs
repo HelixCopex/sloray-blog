@@ -208,6 +208,10 @@ impl NotFoundShell {
     }
 }
 
+pub(crate) fn embed_entry_available(dir: &std::path::Path) -> bool {
+    embed::Compiler::for_shell(dir).is_some()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

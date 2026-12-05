@@ -45,3 +45,5 @@ Astro 在构建时生成页面外壳和客户端资源。外壳从静态目录�
 `SLORAY_NATIVE_PAGE_PREVIEW_TEMPLATE_DIR` 接管 `/admin/pages/preview`。沿用浏览器的 multipart 表单、管理员会话和 CSRF 校验。预览只读取本次提交，复用公开独立页的区块结构，不保存草稿或生成持久化成品，并始终返回 `private, no-store` 与 `X-Robots-Tag: noindex`。预览的友链申请不可提交，嵌入代码仍只在原有 iframe 沙箱内执行。
 
 `SLORAY_NATIVE_IMAGE_SOURCE=1` 接管 `/admin/image-source`。沿用 [ADR-0049](0049-cross-origin-article-thumbnails.md) 的同源读取边界。每一跳只连接校验过的公网地址，不使用环境代理、不转发凭据，并保留单进程最多四个并发、总超时 20 秒、最多四次重定向和 16 MiB 流式上限。返回格式按位图签名确定，响应不缓存。
+
+整站演练使用 `SLORAY_NATIVE_WEB_DIR` 指定同一发布包内的 `web/dist/server/native-shell`。设置后一次加载全部已迁路由，同名路由的独立环境变量不再参与选择。缺少壳或私有预览编译器入口时启动失败。保留单路由环境变量以支持逐路由对照。候选代理 `deploy/nginx/sloray-native.conf` 不连 Astro HTTP，动态请求都转给 API。除了 `_astro`，它只直出站点图标、固定的验证码脚本和许可文本。候选配置与生产模板并存，尚未改变激活或回滚流程。

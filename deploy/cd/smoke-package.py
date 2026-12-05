@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Exercise the three production entrypoints from a standalone archive."""
+"""Exercise the native API and private Markdown worker without Astro HTTP."""
 import contextlib
+import http.client
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -35,15 +37,28 @@ def stop(process):
             process.wait()
 
 
-def main():
-    release = Path(sys.argv[1]).resolve()
-    version = sys.argv[2]
+def check_response(method, path, status, marker=None):
+    with contextlib.closing(http.client.HTTPConnection("127.0.0.1", 49180, timeout=5)) as connection:
+        connection.request(method, path)
+        response = connection.getresponse()
+        body = response.read()
+    assert response.status == status, (method, path, response.status)
+    if marker is not None:
+        assert marker in body, (method, path, marker)
+    assert b"__SLORAY_" not in body and b"<!--sl:slot:" not in body, path
+    return response
+
+
+def verify_binary(release, version):
     binary = release / "bin/sloray"
     elf = subprocess.check_output(["readelf", "-h", "-V", binary], text=True)
     symbols = [tuple(map(int, pair)) for pair in re.findall(r"GLIBC_(\d+)\.(\d+)", elf)]
     assert "Advanced Micro Devices X86-64" in elf and symbols and max(symbols) <= (2, 36)
     assert subprocess.check_output([binary, "--version"], text=True).strip() == f"sloray {version}"
 
+
+def smoke_runtime(release):
+    binary = release / "bin/sloray"
     server = release / "web/dist/server"
     request = json.dumps({"kind": "post", "source": {"body_md": "# 验收\n\n**已生成**"}})
     ready, result = subprocess.check_output(
@@ -54,17 +69,28 @@ def main():
     assert "已生成" in "".join(json.loads(result)["manifest"]["blocks"][0]["parts"])
 
     with contextlib.ExitStack() as cleanup:
-        for args, env, port, path in (
-            ([binary, "--config", release.parent / "not-initialized.json", "serve"],
-             {"SLORAY_BIND_ADDR": "127.0.0.1:49180"}, 49180, "/healthz"),
-            (["node", server / "entry.mjs"],
-             {"HOST": "127.0.0.1", "PORT": "49181", "NODE_ENV": "production",
-              "SLORAY_API_INTERNAL_URLS": "http://127.0.0.1:49180"}, 49181, "/"),
-        ):
-            process = subprocess.Popen(args, env=os.environ | env, cwd=release)
-            cleanup.callback(stop, process)
-            check_http(process, f"http://127.0.0.1:{port}{path}")
+        config = Path(cleanup.enter_context(tempfile.TemporaryDirectory())) / "not-initialized.json"
+        env = {key: value for key, value in os.environ.items() if not key.startswith("SLORAY_")}
+        env.update({"SLORAY_BIND_ADDR": "127.0.0.1:49180",
+                    "SLORAY_NATIVE_WEB_DIR": str(server / "native-shell")})
+        # The uninitialized API logs a temporary setup token. It is not test evidence.
+        process = subprocess.Popen([binary, "--config", config, "serve"], env=env, cwd=release,
+                                   stdout=subprocess.DEVNULL)
+        cleanup.callback(stop, process)
+        check_http(process, "http://127.0.0.1:49180/healthz")
+        check_response("GET", "/", 200, b"home-masthead")
+        check_response("GET", "/readyz", 503)
+        assert check_response("GET", "/admin/posts/new", 302).getheader("Location") == "/login"
+        check_response("GET", "/admin/pages/new", 302)
+        check_response("POST", "/admin/pages/preview", 302)
+        check_response("POST", "/admin/preview", 401)
+        check_response("POST", "/admin/image-source", 401)
+        check_response("GET", "/native-shell/home.html", 404)
+        check_response("GET", "/web/dist/server/entry.mjs", 404)
+        print("PASS archive starts Axum native web and the Markdown worker without Astro HTTP")
 
 
 if __name__ == "__main__":
-    main()
+    release = Path(sys.argv[1]).resolve()
+    verify_binary(release, sys.argv[2])
+    smoke_runtime(release)

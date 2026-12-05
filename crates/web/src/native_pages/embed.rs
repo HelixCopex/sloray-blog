@@ -36,8 +36,13 @@ pub(super) enum Document {
 
 impl Compiler {
     pub(super) fn for_shell(dir: &Path) -> Option<Self> {
-        let entry = std::env::var_os("SLORAY_EMBED_ENTRY")
-            .map_or_else(|| dir.join("../embed-worker.mjs"), PathBuf::from);
+        let entry = if std::env::var_os("SLORAY_NATIVE_WEB_DIR").is_some() {
+            // The complete profile only uses artifacts from this release.
+            dir.join("../embed-worker.mjs")
+        } else {
+            std::env::var_os("SLORAY_EMBED_ENTRY")
+                .map_or_else(|| dir.join("../embed-worker.mjs"), PathBuf::from)
+        };
         let entry = entry.canonicalize().ok()?;
         entry.is_file().then(|| Self {
             entry,

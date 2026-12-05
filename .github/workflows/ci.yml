@@ -216,6 +216,7 @@ jobs:
           python3 scripts/smoke-native-preview.py
           python3 scripts/smoke-native-page-editor.py
           python3 scripts/smoke-native-image-source.py
+          python3 scripts/smoke-native-profile.py
           python3 scripts/smoke-pages.py
           python3 scripts/smoke-friend-requests.py
           python3 scripts/smoke-themes.py
@@ -383,6 +384,8 @@ jobs:
         run: deploy/scripts/test-backup.sh
       - name: Nginx 配置与路径分流
         run: python3 scripts/test-nginx.py
+      - name: 验证无 Astro 的代理候选与静态白名单
+        run: python3 scripts/test-nginx-native.py
 
   recovery:
     name: 物理备份与按时间点恢复
