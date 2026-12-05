@@ -156,11 +156,12 @@ impl PublicShell {
             _ => {}
         }
         let link = std::fs::read_to_string(dir.join("partials/nav-link.html"))?;
-        let admin_file = if account {
-            "partials/admin-current-nav-link.html"
-        } else {
-            "partials/nav-admin-link.html"
-        };
+        let admin_file =
+            if account || matches!(file, "page-preview.html" | "page-preview-unavailable.html") {
+                "partials/admin-current-nav-link.html"
+            } else {
+                "partials/nav-admin-link.html"
+            };
         let admin = std::fs::read_to_string(dir.join(admin_file))?;
         Template::parse(&admin, &[])?;
         let current_link = if matches!(editable, Some(Editable::StandalonePage)) {

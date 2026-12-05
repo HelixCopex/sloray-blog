@@ -16,6 +16,9 @@
 //             "source_positions"?:boolean,"measure_diagrams"?:boolean,"all_images"?:boolean}
 //     ok:      {"preview":{"html":string,"images":ContentImage[],"character_count":number,
 //                           "diagrams"?:MermaidMeasurement[]}}
+//   page:    {"kind":"page_preview","blocks":[
+//              {"index":number,"markdown":string,"anchor_prefix"?:string}]}
+//     ok:      {"blocks":[{"index":number,"code":string,"headings":TocHeading[]}]}
 //   invalid: {"error":"invalid"}                    // bad frame / wrong types / over limit
 //   other:   {"error":"render_failed"}
 // The protocol version is an integer, not a content fingerprint: unlike the
@@ -37,6 +40,9 @@ export const MAX_COMMENT_SOURCES = 20;
 // Editor previews may exceed the stored body cap, but still need a bound; this
 // mirrors the existing /admin/preview request read cap (2.1M, i.e. >= 2 MiB).
 export const MAX_EDITOR_MARKDOWN_BYTES = 2_100_000;
+// A page design holds at most 32 blocks (page_design.rs), so original zero-based
+// design indexes must be unique and within 0..31.
+export const MAX_PAGE_BLOCKS = 32;
 // Transport guards. JSON escaping can inflate the encoded body, so the frame
 // cap is deliberately larger than the semantic limit.
 const MAX_FRAME_BYTES = 8 * 1024 * 1024;
@@ -53,6 +59,10 @@ type ParsedRequest =
       source_positions: boolean;
       measure_diagrams: boolean;
       all_images: boolean;
+    }
+  | {
+      kind: 'page_preview';
+      blocks: { index: number; markdown: string; anchor_prefix?: string }[];
     };
 
 function parseRequest(line: string): ParsedRequest {
@@ -74,6 +84,28 @@ function parseRequest(line: string): ParsedRequest {
       if (bytes > MAX_INPUT_BYTES) throw new InvalidRequest();
     }
     return { kind: 'comment_preview', sources };
+  }
+  if (record.kind === 'page_preview') {
+    const { blocks } = record;
+    if (!Array.isArray(blocks) || blocks.length > MAX_PAGE_BLOCKS) throw new InvalidRequest();
+    const seen = new Set<number>();
+    let bytes = 0;
+    const parsed: { index: number; markdown: string; anchor_prefix?: string }[] = [];
+    for (const block of blocks) {
+      if (!block || typeof block !== 'object' || Array.isArray(block)) throw new InvalidRequest();
+      const { index, markdown, anchor_prefix } = block as Record<string, unknown>;
+      if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= MAX_PAGE_BLOCKS) {
+        throw new InvalidRequest();
+      }
+      if (seen.has(index)) throw new InvalidRequest();
+      seen.add(index);
+      if (typeof markdown !== 'string') throw new InvalidRequest();
+      if (anchor_prefix !== undefined && anchor_prefix !== `page:${index + 1}:`) throw new InvalidRequest();
+      bytes += Buffer.byteLength(markdown);
+      if (bytes > MAX_EDITOR_MARKDOWN_BYTES) throw new InvalidRequest();
+      parsed.push({ index, markdown, anchor_prefix: anchor_prefix as string | undefined });
+    }
+    return { kind: 'page_preview', blocks: parsed };
   }
   if (record.kind === 'editor_preview') {
     const { markdown, source_positions, measure_diagrams, all_images } = record;
@@ -137,6 +169,20 @@ async function run() {
           continue;
         }
         reply = JSON.stringify({ preview });
+        if (Buffer.byteLength(reply) > MAX_RESPONSE_BYTES) reply = JSON.stringify({ error: 'render_failed' });
+      } else if (request.kind === 'page_preview') {
+        let blocks: { index: number; code: string; headings: { depth: number; slug: string; text: string }[] }[] = [];
+        try {
+          for (const block of request.blocks) {
+            const result = await renderArticle(block.markdown, false, { blockAnchorPrefix: block.anchor_prefix });
+            blocks.push({ index: block.index, code: result.code, headings: result.headings });
+          }
+        } catch {
+          reply = JSON.stringify({ error: 'render_failed' });
+          await write(reply);
+          continue;
+        }
+        reply = JSON.stringify({ blocks });
         if (Buffer.byteLength(reply) > MAX_RESPONSE_BYTES) reply = JSON.stringify({ error: 'render_failed' });
       } else {
         let srcdoc: string;

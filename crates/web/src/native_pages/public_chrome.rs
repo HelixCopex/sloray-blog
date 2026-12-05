@@ -41,6 +41,12 @@ impl PublicChrome {
         chrome
     }
 
+    pub(super) async fn load_authenticated(state: &AppState, user: Uuid, is_admin: bool) -> Self {
+        let mut chrome = Self::load_context(state).await;
+        chrome.session = Some(Some((user, is_admin)));
+        chrome
+    }
+
     pub(super) async fn load_admin(state: &AppState, user: Uuid) -> Self {
         let mut chrome = Self::load_admin_guest(state).await;
         chrome.session = Some(Some((user, true)));

@@ -28,6 +28,14 @@ fn stored_icon(icon: &str) -> Option<(&str, Option<&str>)> {
     Some((fallback, Some(icon)))
 }
 
+pub fn preview_icon(icon: &str) -> &str {
+    if stored_icon(icon).is_some() {
+        icon
+    } else {
+        "article"
+    }
+}
+
 /// A public standalone page must not shadow application routes.
 pub fn valid_public_slug(slug: &str) -> bool {
     // 独立页面位于根路径；预留应用路由和静态资源前缀，避免发布后无法访问。

@@ -61,11 +61,15 @@ pub struct Session {
 }
 
 pub(crate) fn verify_csrf(headers: &HeaderMap) -> Result<()> {
-    let cookie = sloray_auth::read_cookie(headers, CSRF_COOKIE).ok_or(AppError::Forbidden)?;
     let token = headers
         .get("x-csrf-token")
         .and_then(|v| v.to_str().ok())
         .ok_or(AppError::Forbidden)?;
+    verify_form_csrf(headers, token)
+}
+
+pub(crate) fn verify_form_csrf(headers: &HeaderMap, token: &str) -> Result<()> {
+    let cookie = sloray_auth::read_cookie(headers, CSRF_COOKIE).ok_or(AppError::Forbidden)?;
     if cookie.len() != 64 || !sloray_auth::constant_time_eq(cookie.as_bytes(), token.as_bytes()) {
         return Err(AppError::Forbidden);
     }

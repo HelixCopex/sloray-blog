@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify page editor access, block payloads, and a real composer save."""
 import os
+import json
 import re
 import subprocess
 
@@ -8,6 +9,7 @@ from smoke_support import App, ROOT
 
 shell = str(ROOT / 'web/dist/server/native-shell')
 with App(api_environment={'SLORAY_NATIVE_PAGE_EDITOR_TEMPLATE_DIR': shell,
+                          'SLORAY_NATIVE_PAGE_PREVIEW_TEMPLATE_DIR': shell,
                           'SLORAY_NATIVE_POST_EDITOR_TEMPLATE_DIR': shell}) as app:
     app.start_web()
     status, _, saved = app.json('/api/v1/admin/pages', 'POST', {
@@ -51,7 +53,30 @@ with App(api_environment={'SLORAY_NATIVE_PAGE_EDITOR_TEMPLATE_DIR': shell,
     assert status == 200
     csrf = re.search(rb'data-preview-csrf="([a-f0-9]{64})"', first)[1].decode()
     assert headers['set-cookie'].split(';', 1)[0].split('=', 1) == ['sloray_csrf', csrf]
+
+    preview_path = '/admin/pages/preview'
+    preview = {'title': ' 尚未保存的预览 ', 'summary': '仅本次可见', 'slug': 'unsaved-preview',
+               'body_md': '## 正文标题\n\n**预览正文**', 'dock_icon': 'school', 'csrf_token': app.csrf,
+               'design': json.dumps(saved['design'] | {'blocks': saved['design']['blocks'][:2] + [
+                   {'kind': 'markdown', 'text': '## 额外标题'}, *saved['design']['blocks'][3:],
+               ]})}
+    for web in (False, True):
+        assert app.request(preview_path, web=web)[0] == 405
+        assert app.request(preview_path, web=web, form=preview)[0] == 302
+        assert app.request(preview_path, web=web, cookie=app.cookie, form=preview | {'csrf_token': ''})[0] == 403
+        assert app.request(preview_path, web=web, cookie=app.cookie, form=preview | {'design': '{'})[0] == 422
+        code, headers, raw = app.request(preview_path, web=web, cookie=app.cookie, form=preview)
+        assert code == 200 and headers['x-robots-tag'] == 'noindex'
+        assert 'private' in headers['cache-control'] and 'no-store' in headers['cache-control']
+        assert '尚未保存的预览'.encode() in raw and '仅本次可见'.encode() in raw
+        assert b'data-width="wide"' in raw and b'data-header="tonal"' in raw
+        assert 'id="page:3:额外标题"'.encode() in raw
+        assert b'data-preview="true"' in raw and b'sandbox="allow-scripts"' in raw
+        assert b'data-editor-action' not in raw and b'__SLORAY_' not in raw and b'<!--sl:slot:' not in raw
+    assert app.request(preview_path, cookie=app.cookie, form=preview | {'summary': 'x' * 2_100_001})[0] == 413
+    assert app.json('/api/v1/pages/unsaved-preview', cookie=False)[0] == 404
+    assert app.json('/api/v1/admin/pages/' + saved['id'])[2]['version'] == saved['version']
     subprocess.run([os.environ.get('NODE_BIN', 'node'), str(ROOT / 'web/scripts/native-page-editor-browser.mjs'),
                     f'http://127.0.0.1:{app.api_port}', f'http://127.0.0.1:{app.web_port}', route],
                    env=os.environ | {'SLORAY_BROWSER_SESSION': owner_cookie.split('=', 1)[1]}, check=True)
-print('PASS native page composer ownership, fields, block order, defaults and versions')
+print('PASS native page composer plus private, unsaved whole-page previews')

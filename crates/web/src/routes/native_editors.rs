@@ -1,10 +1,10 @@
 //! Opt-in HTML editors. Existing JSON routes remain the only write interface.
 use axum::{
     Router,
-    extract::{Path, Request, State},
+    extract::{DefaultBodyLimit, Path, Request, State},
     http::HeaderMap,
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::{any, get, post},
 };
 
 use crate::{AppError, state::AppState};
@@ -19,7 +19,22 @@ pub(super) fn router(state: &AppState) -> Router<AppState> {
     if state.native_page_editor.is_some() {
         router = router.route("/admin/pages/{id}", get(page_editor));
     }
+    if state.native_page_preview.is_some() {
+        router = router.route(
+            "/admin/pages/preview",
+            any(page_preview).layer(DefaultBodyLimit::max(
+                crate::native_pages::MAX_PREVIEW_BYTES,
+            )),
+        );
+    }
     router
+}
+
+async fn page_preview(State(state): State<AppState>, request: Request) -> Response {
+    match &state.native_page_preview {
+        Some(preview) => preview.respond(&state, request).await,
+        None => AppError::NotFound.into_response(),
+    }
 }
 
 async fn page_editor(

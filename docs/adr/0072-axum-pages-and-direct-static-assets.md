@@ -40,4 +40,6 @@ Astro 在构建时生成页面外壳和客户端资源。外壳从静态目录�
 
 `SLORAY_NATIVE_POST_EDITOR_TEMPLATE_DIR` 接管文章新建、已有文章的编辑文档和编辑过程中的 `/admin/preview`。确认会话后才读取草稿和最近的修订。首次与实时预览均通过发布包里的私有子进程复用原 Markdown 渲染流程，保留分栏联动所需的源位置、图片信息和 Mermaid 测量请求。实时预览在读取有大小上限的请求体前校验会话与 CSRF，不持久化正文或缓存响应。未启用时保留旧 Astro 路径，保存和发布继续走原版 JSON API。
 
-`SLORAY_NATIVE_PAGE_EDITOR_TEMPLATE_DIR` 接管独立页面新建与已有页面编辑。管理员鉴权前不读取草稿。使用与旧编辑器相同的区块模板、导航图标与编辑脚本，保存和修订仍走原 JSON API。嵌入区块的源代码在编辑器里只作为转义后的表单文本，整页预览暂由旧 POST 路径处理。
+`SLORAY_NATIVE_PAGE_EDITOR_TEMPLATE_DIR` 接管独立页面新建与已有页面编辑。管理员鉴权前不读取草稿。使用与旧编辑器相同的区块模板、导航图标与编辑脚本，保存和修订仍走原 JSON API。嵌入区块的源代码在编辑器里只作为转义后的表单文本。
+
+`SLORAY_NATIVE_PAGE_PREVIEW_TEMPLATE_DIR` 接管 `/admin/pages/preview`。沿用浏览器的 multipart 表单、管理员会话和 CSRF 校验。预览只读取本次提交，复用公开独立页的区块结构，不保存草稿或生成持久化成品，并始终返回 `private, no-store` 与 `X-Robots-Tag: noindex`。预览的友链申请不可提交，嵌入代码仍只在原有 iframe 沙箱内执行。

@@ -14,6 +14,8 @@ const PAGES = {
   'article-unavailable': html => ({ 'article-unavailable.html': publicDocument(html, publicSlots) }),
   page: pageArtifacts,
   'page-unavailable': html => ({ 'page-unavailable.html': publicDocument(html, publicSlots) }),
+  'page-preview': pagePreviewArtifacts,
+  'page-preview-unavailable': html => ({ 'page-preview-unavailable.html': publicDocument(html, pagePreviewSlots) }),
   home: homeArtifacts,
   'admin-posts': adminPostsArtifacts,
   'admin-themes': html => ({ 'admin-themes.html': publicDocument(html, adminSlots) }),
@@ -164,6 +166,7 @@ const pageSlots = [
   ['<!--sl:slot:page-body-->', 'html-fragment', 1],
   ['<!--sl:slot:page-edit-action-->', 'html-fragment', 1],
 ];
+const pagePreviewSlots = [...publicSlots, ['<!--sl:slot:page-preview-body-->', 'html-fragment', 1]];
 const homeSlots = [
   ...publicSlots,
   ['<!--sl:slot:home-body-->', 'html-fragment', 1],
@@ -331,13 +334,14 @@ function articleArtifacts(html) {
   return artifacts;
 }
 
+const friendApplicationSlots = [
+  ['__SLORAY_FRIEND_APPLICATION_ID__', 'html-attribute', 2],
+  ['__SLORAY_FRIEND_APPLICATION_SLUG__', 'html-attribute', 1],
+];
 const pageParts = new Map([
   ['page-edit-link', [['__SLORAY_PAGE_EDIT_HREF__', 'url-attribute', 1]]],
   ['page-current-nav-link', navLinkSlots],
-  ['friend-application', [
-    ['__SLORAY_FRIEND_APPLICATION_ID__', 'html-attribute', 2],
-    ['__SLORAY_FRIEND_APPLICATION_SLUG__', 'html-attribute', 1],
-  ]],
+  ['friend-application', friendApplicationSlots],
   ['page-lightbox', []],
 ]);
 
@@ -352,6 +356,19 @@ function pageArtifacts(html) {
     artifacts[`partials/${name}.html`] = part;
   }
   return artifacts;
+}
+
+function pagePreviewArtifacts(html) {
+  const name = 'page-preview-friend-application';
+  const { shell, parts: [[, application]] } = extractParts(html, [name]);
+  checkPart(name, application, friendApplicationSlots);
+  if (count(application, ' data-preview="true"') !== 1 || count(application, '<fieldset disabled') !== 1) {
+    throw new Error('native-shell: expected a disabled preview application form');
+  }
+  return {
+    'page-preview.html': publicDocument(shell, pagePreviewSlots),
+    [`partials/${name}.html`]: application,
+  };
 }
 
 function homeArtifacts(html) {

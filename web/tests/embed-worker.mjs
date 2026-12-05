@@ -1,8 +1,8 @@
 // Focused protocol test for the standalone Node worker that serves PageBlock::Embed
-// (transpile-only), comment preview (closed commentMarkdown) and editor preview
-// (trusted markdown renderer). Run against a production build:
-// `node tests/embed-worker.mjs`. These checks assert the wire contract using
-// benign inputs (no exploit payloads).
+// (transpile-only), comment preview (closed commentMarkdown), editor preview and
+// standalone page preview (trusted markdown renderer). Run against a production
+// build: `node tests/embed-worker.mjs`. These checks assert the wire contract
+// using benign inputs (no exploit payloads).
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -182,6 +182,36 @@ assert.equal(measured.preview.character_count, 0, 'characterCount only in editor
 const plainArticle = await ask({ kind: 'editor_preview', markdown: rich, source_positions: false });
 assert.ok(!('diagrams' in plainArticle.preview), 'no diagrams when measure_diagrams:false');
 console.log('PASS editor_preview flag parity (math/diagram/source offsets, default vs explicit)');
+
+// --- page_preview: zero-based blocks with scoped heading prefixes ------------
+assert.deepEqual(await ask({ kind: 'page_preview', blocks: [] }), { blocks: [] });
+const pageBlocks = await ask({ kind: 'page_preview', blocks: [
+  { index: 2, markdown: '## Topic\n\n[safe](https://example.test) <script>x</script>', anchor_prefix: 'page:3:' },
+  { index: 0, markdown: '## Intro', anchor_prefix: 'page:1:' },
+] });
+assert.deepEqual(pageBlocks.blocks.map(block => block.index), [2, 0], 'original order and indexes preserved');
+assert.equal(pageBlocks.blocks[0].headings[0].slug, 'page:3:topic');
+assert.match(pageBlocks.blocks[0].code, /id="page:3:topic"/);
+assert.equal(pageBlocks.blocks[1].headings[0].slug, 'page:1:intro');
+assert.match(pageBlocks.blocks[1].code, /id="page:1:intro"/);
+assert.ok(pageBlocks.blocks[0].code.includes('https://example.test'), 'links survive sanitization');
+assert.doesNotMatch(pageBlocks.blocks[0].code, /<script/, 'scripts stripped');
+const unprefixed = await ask({ kind: 'page_preview', blocks: [{ index: 1, markdown: '## Topic' }] });
+assert.equal(unprefixed.blocks[0].headings[0].slug, 'topic', 'no prefix when omitted');
+assert.match(unprefixed.blocks[0].code, /id="topic"/);
+console.log('PASS page_preview blocks, scoped heading prefixes and sanitized links');
+
+assert.deepEqual(await ask({ kind: 'page_preview', blocks: 'x' }), { error: 'invalid' });
+assert.deepEqual(await ask({ kind: 'page_preview', blocks: [{ index: 1, markdown: 'a' }, { index: 1, markdown: 'b' }] }), { error: 'invalid' });
+assert.deepEqual(await ask({ kind: 'page_preview', blocks: [{ index: 32, markdown: 'a' }] }), { error: 'invalid' });
+assert.deepEqual(await ask({ kind: 'page_preview', blocks: [{ index: -1, markdown: 'a' }] }), { error: 'invalid' });
+assert.deepEqual(await ask({ kind: 'page_preview', blocks: [{ index: 1.5, markdown: 'a' }] }), { error: 'invalid' });
+assert.deepEqual(await ask({ kind: 'page_preview', blocks: [{ index: 0, markdown: 5 }] }), { error: 'invalid' });
+assert.deepEqual(await ask({ kind: 'page_preview', blocks: [{ index: 5, markdown: 'a', anchor_prefix: 'page:1:' }] }), { error: 'invalid' });
+assert.deepEqual(await ask({ kind: 'page_preview', blocks: [{ index: 0, markdown: 'a'.repeat(2_100_001) }] }), { error: 'invalid' });
+const embedAfterPage = await ask({ html: '<b>ok</b>', css: '', ts: '' });
+assert.ok(typeof embedAfterPage.srcdoc === 'string', 'embed still works after page_preview');
+console.log('PASS page_preview validates indexes, prefixes and limits');
 
 child.stdin.end();
 const [code] = await once(child, 'exit');

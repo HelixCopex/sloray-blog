@@ -1,0 +1,13 @@
+---
+import PublicShell from './PublicShell.astro';
+import FriendApplication from '../components/FriendApplication.astro';
+import './page-content-styles';
+
+export const prerender = true;
+---
+<PublicShell currentPath="/admin/pages/preview">
+  <Fragment set:html="<!--sl:slot:page-preview-body-->" />
+  <Fragment set:html="<!--sl:part:page-preview-friend-application-->" />
+  <FriendApplication id="__SLORAY_FRIEND_APPLICATION_ID__" slug="__SLORAY_FRIEND_APPLICATION_SLUG__" preview />
+  <Fragment set:html="<!--sl:part:end-->" />
+</PublicShell>

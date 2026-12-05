@@ -1,0 +1,9 @@
+---
+import PublicShell from './PublicShell.astro';
+import './page-content-styles';
+
+export const prerender = true;
+---
+<PublicShell currentPath="/admin/pages/preview">
+  <Fragment set:html="<!--sl:slot:page-preview-body-->" />
+</PublicShell>

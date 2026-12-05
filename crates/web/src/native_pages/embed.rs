@@ -1,10 +1,13 @@
 //! Private, bounded IPC with the bundled TypeScript and comment renderers.
 //! Neither operation executes user-authored code.
 use std::{
+    collections::BTreeMap,
     path::{Path, PathBuf},
     process::Stdio,
     time::Duration,
 };
+
+use crate::article_artifact::{RenderedBlock, TocHeading};
 
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -28,7 +31,7 @@ pub(super) struct Compiler {
 
 pub(super) enum Document {
     Ready(String),
-    Invalid,
+    Invalid(Option<String>),
 }
 
 impl Compiler {
@@ -54,7 +57,8 @@ impl Compiler {
             Reply::Rendered { srcdoc } => Ok(Document::Ready(srcdoc)),
             Reply::Rejected {
                 error: WorkerError::Compile,
-            } => Ok(Document::Invalid),
+                message,
+            } => Ok(Document::Invalid(message)),
             Reply::Rejected { .. } => anyhow::bail!("embed compiler rejected the request"),
         }
     }
@@ -129,6 +133,65 @@ impl Compiler {
         *guard = Some(worker);
         Ok(reply)
     }
+
+    pub(super) async fn page_preview(
+        &self,
+        blocks: Vec<PageMarkdown<'_>>,
+    ) -> Result<BTreeMap<i32, RenderedBlock>> {
+        if blocks.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+        let expected: Vec<_> = blocks.iter().map(|block| block.index).collect();
+        let response: PagePreviewReply = self
+            .request(PagePreviewInput {
+                kind: "page_preview",
+                blocks,
+            })
+            .await?;
+        ensure!(
+            response.blocks.iter().map(|block| block.index).eq(expected),
+            "page preview block indexes do not match the request"
+        );
+        Ok(response
+            .blocks
+            .into_iter()
+            .map(|block| {
+                (
+                    block.index,
+                    RenderedBlock {
+                        code: block.code,
+                        headings: block.headings,
+                    },
+                )
+            })
+            .collect())
+    }
+}
+
+#[derive(Serialize)]
+pub(super) struct PageMarkdown<'a> {
+    pub index: i32,
+    pub markdown: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub anchor_prefix: Option<String>,
+}
+
+#[derive(Serialize)]
+struct PagePreviewInput<'a> {
+    kind: &'static str,
+    blocks: Vec<PageMarkdown<'a>>,
+}
+
+#[derive(Deserialize)]
+struct PagePreviewReply {
+    blocks: Vec<PagePreviewBlock>,
+}
+
+#[derive(Deserialize)]
+struct PagePreviewBlock {
+    index: i32,
+    code: String,
+    headings: Vec<TocHeading>,
 }
 
 #[derive(Serialize)]
@@ -172,8 +235,13 @@ struct Ready {
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Reply {
-    Rendered { srcdoc: String },
-    Rejected { error: WorkerError },
+    Rendered {
+        srcdoc: String,
+    },
+    Rejected {
+        error: WorkerError,
+        message: Option<String>,
+    },
 }
 
 #[derive(Deserialize)]
