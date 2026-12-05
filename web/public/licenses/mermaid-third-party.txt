@@ -1,12 +1,12 @@
-Third-party notices for @mermaid-js/tiny 12.4.0
+Third-party notices for @mermaid-js/tiny 12.4.1
 
 Mermaid's MIT license accompanies the original JavaScript asset. The following
 additional notices cover third-party sources used by the browser build,
 including code embedded in its parser and rendering libraries. Names and
 versions refer to upstream inputs. A single text can cover several packages.
 
-Upstream build: https://github.com/mermaid-js/mermaid/tree/mermaid%4012.4.0
-Package: https://www.npmjs.com/package/@mermaid-js/tiny/v/12.4.0
+Upstream build: https://github.com/mermaid-js/mermaid/tree/mermaid%4012.4.1
+Package: https://www.npmjs.com/package/@mermaid-js/tiny/v/12.4.1
 
 DOMPurify is made available here under its Apache License 2.0 option.
 Copyright (c) Cure53 and other contributors.
