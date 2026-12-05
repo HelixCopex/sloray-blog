@@ -28,6 +28,8 @@ const PAGES = {
   'admin-messages-unavailable': html => ({ 'admin-messages-unavailable.html': publicDocument(html, adminMessagesGuestSlots) }),
   'admin-comments': adminCommentsArtifacts,
   'admin-comments-unavailable': html => ({ 'admin-comments-unavailable.html': publicDocument(html, adminCommentsGuestSlots) }),
+  'admin-tags': adminTagsArtifacts,
+  'admin-tags-unavailable': html => ({ 'admin-tags-unavailable.html': publicDocument(html, adminTagsGuestSlots) }),
   'theme-workbench': themeWorkbenchArtifact,
 };
 const CLIENT_TREE = './__sloray-native-shell/';
@@ -178,6 +180,9 @@ const adminMessagesGuestSlots = [
 const commentsBodySlot = ['<!--sl:slot:admin-comments-body-->', 'html-fragment', 1];
 const adminCommentsSlots = [...adminSlots, commentsBodySlot];
 const adminCommentsGuestSlots = [...adminGuestSlots, commentsBodySlot];
+const adminTagsBodySlot = ['<!--sl:slot:admin-tags-body-->', 'html-fragment', 1];
+const adminTagsSlots = [...adminSlots, adminTagsBodySlot];
+const adminTagsGuestSlots = [...adminGuestSlots, adminTagsBodySlot];
 const navLinkSlots = [
   ['__SLORAY_NAV_HREF__', 'url-attribute', 2],
   ['__SLORAY_NAV_LABEL__', 'html-attribute', 2],
@@ -383,6 +388,16 @@ function adminCommentsArtifacts(html) {
     artifacts[`partials/${name}.html`] = part;
   }
   return artifacts;
+}
+
+function adminTagsArtifacts(html) {
+  const name = 'admin-tags-filter';
+  const { shell, parts: [[, filter]] } = extractParts(html, [name]);
+  checkPart(name, filter, [['__SLORAY_ADMIN_TAGS_QUERY__', 'html-attribute', 1]]);
+  return {
+    'admin-tags.html': publicDocument(shell, adminTagsSlots),
+    [`partials/${name}.html`]: filter,
+  };
 }
 
 function themeWorkbenchArtifact(html) {

@@ -1,0 +1,10 @@
+---
+import Icon from '../ui/Icon.astro';
+interface Props { q: string }
+const { q } = Astro.props;
+---
+<form class="filter" method="get" action="/admin/tags" role="search" aria-label="筛选标签" data-admin-tags>
+  <label for="tag-filter" data-admin-tags>查找标签</label>
+  <div data-admin-tags><input id="tag-filter" name="q" type="search" value={q} maxlength="160" placeholder="标签名称或链接名" data-admin-tags />
+    <button class="tonal" type="submit" data-admin-tags><Icon name="search" />查找</button></div>
+</form>

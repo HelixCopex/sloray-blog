@@ -1,0 +1,11 @@
+---
+import AdminShell from './AdminShell.astro';
+import AdminTagsFrame from '../components/admin/AdminTagsFrame.astro';
+
+export const prerender = true;
+---
+<AdminShell currentPath="/admin/tags" admin={false}>
+  <AdminTagsFrame>
+    <Fragment set:html="<!--sl:slot:admin-tags-body-->" />
+  </AdminTagsFrame>
+</AdminShell>

@@ -27,6 +27,7 @@ pub struct AppState {
     pub(crate) native_admin_pages: Option<Arc<crate::native_pages::AdminPagesShell>>,
     pub(crate) native_admin_messages: Option<Arc<crate::native_pages::AdminMessagesShell>>,
     pub(crate) native_admin_comments: Option<Arc<crate::native_pages::AdminCommentsShell>>,
+    pub(crate) native_admin_tags: Option<Arc<crate::native_pages::AdminTagsShell>>,
 }
 
 impl AppState {
@@ -47,6 +48,7 @@ impl AppState {
             native_admin_pages: None,
             native_admin_messages: None,
             native_admin_comments: None,
+            native_admin_tags: None,
         }
     }
 

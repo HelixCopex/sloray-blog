@@ -91,6 +91,12 @@ pub fn build(state: AppState) -> Router {
     if state.native_admin_comments.is_some() {
         router = router.route("/admin/comments", get(native_admin_comments));
     }
+    if state.native_admin_tags.is_some() {
+        router = router.route(
+            "/admin/tags",
+            get(native_admin_tags).post(native_admin_tags),
+        );
+    }
     router
         .merge(content::router())
         .merge(feeds::router())
@@ -370,6 +376,19 @@ async fn native_admin_comments(
 ) -> Response {
     match &state.native_admin_comments {
         Some(comments) => comments.respond(&state, &uri, &headers).await,
+        None => AppError::NotFound.into_response(),
+    }
+}
+
+async fn native_admin_tags(
+    State(state): State<AppState>,
+    uri: Uri,
+    method: axum::http::Method,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Response {
+    match &state.native_admin_tags {
+        Some(tags) => tags.respond(&state, &uri, &headers, &method, body).await,
         None => AppError::NotFound.into_response(),
     }
 }

@@ -1,0 +1,8 @@
+---
+import PageHeader from '../ui/PageHeader.astro';
+import '../../styles/admin-tags.css';
+---
+<div class="admin-tags">
+  <PageHeader title="标签管理" description="编辑标签在 /tags/ 后的链接名。保存后，旧地址会转到新地址。" />
+  <slot />
+</div>

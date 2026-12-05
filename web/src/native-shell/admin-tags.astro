@@ -1,0 +1,15 @@
+---
+import AdminShell from './AdminShell.astro';
+import AdminTagsFrame from '../components/admin/AdminTagsFrame.astro';
+import AdminTagsFilter from '../components/admin/AdminTagsFilter.astro';
+
+export const prerender = true;
+---
+<AdminShell currentPath="/admin/tags">
+  <AdminTagsFrame>
+    <Fragment set:html="<!--sl:slot:admin-tags-body-->" />
+    <Fragment set:html="<!--sl:part:admin-tags-filter-->" />
+    <AdminTagsFilter q="__SLORAY_ADMIN_TAGS_QUERY__" />
+    <Fragment set:html="<!--sl:part:end-->" />
+  </AdminTagsFrame>
+</AdminShell>
