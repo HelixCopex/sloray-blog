@@ -5,6 +5,7 @@
 @layer layout {
 .skip-link { position: fixed; z-index: 100; top: -100px; left: 1rem; padding: .75rem 1rem; background: var(--primary); color: var(--on-primary); border-radius: var(--shape-medium); }
 .skip-link:focus { top: 1rem; }
+.visually-hidden { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 header.site { padding: 1rem max(1rem, calc((100vw - var(--content-width)) / 2)); display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; border: 0; }
 .brand { display: inline-flex; gap: .65rem; align-items: center; text-decoration: none; font-weight: 700; color: var(--fg); white-space: nowrap; }
 .brand .icon { color: var(--primary); }

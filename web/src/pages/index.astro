@@ -66,7 +66,11 @@ Astro.response.headers.set("Cache-Control", "no-store");
           <WidgetRegion row={row} index={index} />
         ) : (
           <section id="posts" aria-label="文章列表">
-            <PostsHeading>{row.title || "文章"}</PostsHeading>
+            {row.title ? (
+              <PostsHeading>{row.title}</PostsHeading>
+            ) : (
+              <PostsHeading class="visually-hidden">文章列表</PostsHeading>
+            )}
             {unavailable ? (
               <p role="alert">文章服务暂时不可达，请稍后重试。</p>
             ) : page.items.length === 0 ? (

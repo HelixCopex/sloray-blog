@@ -93,7 +93,10 @@ export function previewHtml(theme, styles, appearance = 'light', icons = '', ori
         const titleId = `preview-post-${post.published_at}`;
         return `${marker}<li><article class="post-card card-filled"><a class="post-card-inner" href="#" aria-labelledby="${titleId}"><div class="post-card-text"><${cardHeading} class="post-card-title" id="${titleId}">${post.title}</${cardHeading}><p class="post-card-summary">${post.summary}</p><p class="post-card-meta">作者</p></div><time class="post-card-date" datetime="${post.published_at}" title="${date.full}" aria-label="${date.full}">${date.monthDay}</time></a></article></li>`;
       });
-      return `<section id="posts"><${postsHeading}>${esc(row.title || '文章')}</${postsHeading}><ol class="post-list post-timeline">${entries.join('')}</ol></section>`;
+      const postsTitle = row.title
+        ? `<${postsHeading}>${esc(row.title)}</${postsHeading}>`
+        : `<${postsHeading} class="visually-hidden">文章列表</${postsHeading}>`;
+      return `<section id="posts">${postsTitle}<ol class="post-list post-timeline">${entries.join('')}</ol></section>`;
     }
     const heading = row.title ? 'h3' : 'h2';
     const widgets = row.widgets.map(widget => {

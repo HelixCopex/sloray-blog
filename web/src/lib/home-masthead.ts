@@ -1,4 +1,4 @@
-/** Drives scroll-linked wallpaper blur fallback and resilient author avatar rendering. */
+/** Drives subtle masthead hero parallax and resilient author avatar rendering. */
 class HomeMasthead extends HTMLElement {
   private controller?: AbortController;
 
@@ -20,8 +20,8 @@ class HomeMasthead extends HTMLElement {
     let frame = 0;
     const sync = () => {
       frame = 0;
-      const height = this.getBoundingClientRect().height;
-      const range = Math.max(180, Math.min(300, Math.round(height * .92)));
+      const height = Math.round(this.getBoundingClientRect().height);
+      const range = Math.max(160, height);
       const progress = reduced.matches ? 0 : Math.min(1, Math.max(0, window.scrollY / range));
       this.style.setProperty('--masthead-progress', progress.toFixed(4));
       this.style.setProperty('--masthead-range', `${range}px`);

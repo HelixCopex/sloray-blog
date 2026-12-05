@@ -216,11 +216,34 @@ async function checkHome(browser, fixture, options) {
     await page.reload({ waitUntil: 'domcontentloaded' });
     const warm = await verifyFade(page);
     assert.equal(fixture.imageBodies.get(sky), transfers, 'reload downloaded the cached wallpaper again');
-    assert.equal(await page.locator('.home-masthead-wallpaper-media').evaluate(el => Number(getComputedStyle(el).opacity)), 1);
+    const mastheadAtTop = await page.locator('home-masthead').evaluate(el => {
+      const wrap = el.querySelector('.home-masthead-wallpaper');
+      const media = el.querySelector('.home-masthead-wallpaper-media');
+      const hostRect = el.getBoundingClientRect();
+      const wrapRect = wrap.getBoundingClientRect();
+      const wrapStyle = getComputedStyle(wrap);
+      const mediaStyle = getComputedStyle(media);
+      return {
+        position: wrapStyle.position,
+        masked: (wrapStyle.maskImage || wrapStyle.getPropertyValue('-webkit-mask-image') || '').includes('linear-gradient'),
+        contained: wrapRect.top >= hostRect.top - 1 && wrapRect.bottom <= hostRect.bottom + 1
+          && wrapRect.left >= hostRect.left - 1 && wrapRect.right <= hostRect.right + 1,
+        opacity: Number(mediaStyle.opacity),
+        transform: mediaStyle.transform,
+      };
+    });
+    assert.equal(mastheadAtTop.position, 'absolute');
+    assert.equal(mastheadAtTop.masked, true);
+    assert.equal(mastheadAtTop.contained, true);
+    assert.equal(mastheadAtTop.opacity, 1);
+    await page.evaluate(() => window.scrollTo({ top: 120, behavior: 'instant' }));
+    await page.waitForFunction(() => Number(document.querySelector('home-masthead')?.style.getPropertyValue('--masthead-progress')) > 0.2);
+    const mastheadMid = await page.locator('.home-masthead-wallpaper-media').evaluate(el => getComputedStyle(el).transform);
+    assert.notEqual(mastheadMid, mastheadAtTop.transform);
     await page.evaluate(() => window.scrollTo({ top: 300, behavior: 'instant' }));
-    await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.home-masthead-wallpaper-media')).opacity) <= 0.1);
+    await page.waitForFunction(() => document.querySelector('home-masthead')?.getBoundingClientRect().bottom <= 24);
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-    await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.home-masthead-wallpaper-media')).opacity) >= 0.99);
+    await page.waitForFunction(() => Number(document.querySelector('home-masthead')?.style.getPropertyValue('--masthead-progress')) === 0);
     await checkCards(page, options.hasTouch);
     await checkRefresh(page, fixture);
 

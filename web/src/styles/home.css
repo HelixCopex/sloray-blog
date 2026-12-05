@@ -1,5 +1,5 @@
 @layer layout {
-  /* Homepage top masthead: unblurred wallpaper showcase dissolving into the blurred background on scroll. */
+  /* Homepage top masthead: clipped unblurred wallpaper showcase scrolling naturally into the blurred background. */
   home-masthead.home-masthead {
     display: flex;
     align-items: flex-end;
@@ -9,24 +9,35 @@
     min-width: 0;
   }
   home-masthead.home-masthead[data-has-wallpaper] {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
     min-block-size: clamp(13rem, 30dvh, 19rem);
     padding-block: clamp(2rem, 6dvh, 4rem) clamp(1.125rem, 2.5vw, 1.75rem);
+    border-radius: 0 0 var(--shape-extra-large-increased) var(--shape-extra-large-increased);
+  }
+  @media (min-width: 1000px) {
+    home-masthead.home-masthead[data-has-wallpaper] {
+      margin-block-start: 1rem;
+      border-radius: var(--shape-extra-large-increased);
+    }
   }
   @media (max-width: 600px) {
     home-masthead.home-masthead { --masthead-gutter: 1rem; }
   }
   .home-masthead-wallpaper {
-    position: fixed;
+    position: absolute;
     inset: 0;
     z-index: -1;
     overflow: hidden;
     pointer-events: none;
+    -webkit-mask-image: linear-gradient(to bottom, #000 58%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 58%, transparent 100%);
   }
   .home-masthead-wallpaper-media {
     position: absolute;
-    inset: -80px;
+    inset: -36px 0;
     background: var(--background-image, none) center / cover no-repeat;
-    opacity: calc(1 - var(--masthead-progress, 0));
   }
   @media (scripting: enabled) {
     body:has(site-wallpaper[data-src]:not([data-state="ready"])) .home-masthead-wallpaper { opacity: 0; }
@@ -36,35 +47,22 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .home-masthead-wallpaper-media {
-      transform: scale(calc(1.035 - var(--masthead-progress, 0) * .035));
-      will-change: opacity, transform;
-    }
-    .home-masthead[data-has-wallpaper] .home-masthead-profile {
-      opacity: calc(1 - var(--masthead-progress, 0) * .82);
-      transform: translateY(calc(var(--masthead-progress, 0) * -14px));
+      transform: translateY(calc(var(--masthead-progress, 0) * 28px));
+      will-change: transform;
     }
   }
   @media (scripting: none) and (prefers-reduced-motion: no-preference) {
     @supports (animation-timeline: scroll()) {
       .home-masthead-wallpaper-media {
-        animation: masthead-wallpaper-dissolve linear both;
-        animation-timeline: scroll(root);
-        animation-range: 0px 260px;
-      }
-      .home-masthead[data-has-wallpaper] .home-masthead-profile {
-        animation: masthead-profile-glide linear both;
+        animation: masthead-wallpaper-parallax linear both;
         animation-timeline: scroll(root);
         animation-range: 0px 260px;
       }
     }
   }
-  @keyframes masthead-wallpaper-dissolve {
-    from { opacity: 1; transform: scale(1.035); }
-    to { opacity: 0; transform: scale(1); }
-  }
-  @keyframes masthead-profile-glide {
-    from { opacity: 1; transform: translateY(0); }
-    to { opacity: .18; transform: translateY(-14px); }
+  @keyframes masthead-wallpaper-parallax {
+    from { transform: translateY(0); }
+    to { transform: translateY(28px); }
   }
   .home-masthead-inner { width: 100%; min-inline-size: 0; }
   .home-masthead-profile {
@@ -211,13 +209,17 @@
     }
   }
 
-  .widget-grid { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1rem; }
+  .widget-grid { display: grid; grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: 1rem; }
   @container (min-width: 42rem) {
     .widget-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .widget-grid > .home-widget:only-child,
     .home-widget:has(.guestbook) { grid-column: 1 / -1; }
   }
-  .home-widget { position: relative; display: block; min-width: 0; padding: clamp(1.125rem, 2.5vw, 1.5rem); border: 0; background: var(--surface-high); box-shadow: none; }
+  .home-widget { position: relative; display: flex; flex-direction: column; min-width: 0; padding: clamp(1.125rem, 2.5vw, 1.5rem); border: 0; background: var(--surface-high); box-shadow: none; }
+  /* Cards sharing a row adopt the row height, so a shorter widget never leaves a
+     bare gap below it. Compact content (the countdown list) centers in the surplus. */
+  .home-widget > [data-widget-content] { flex: 1 1 auto; min-block-size: 0; }
+  .home-widget:has(.countdown-widget) > [data-widget-content] { display: flex; flex-direction: column; justify-content: center; }
   .widget-heading { display: flex; align-items: center; gap: .75rem; padding-inline-end: 2.75rem; }
   .widget-heading :is(h2,h3) { margin: 0; font-size: 1.15rem; font-weight: 600; }
   .widget-icon { display: grid; place-items: center; width: 40px; height: 40px; flex: none; background: var(--secondary-container); color: var(--on-secondary-container); border-radius: var(--shape-medium); }
