@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the native friend-request review queue and its form decisions."""
+import re
+
 from smoke_support import App, ROOT
 
 shell = str(ROOT / 'web/dist/server/native-shell')
@@ -37,14 +39,44 @@ with App(api_environment={'SLORAY_NATIVE_ADMIN_FRIEND_REQUESTS_TEMPLATE_DIR': sh
     assert 'aria-current="page"' in pending and 'status=pending' in pending
     assert '<option value="%d">' % group in pending
 
+    # Legacy form actions keep the active filter and the raw `after` cursor.
+    assert 'action="/admin/friend-requests?status=pending"' in pending
+    after_id = 'ffffffff-ffff-ffff-ffff-ffffffffffff'
+    filtered = get('/admin/friend-requests?status=pending&after=' + after_id)
+    assert 'action="/admin/friend-requests?status=pending&amp;after=' + after_id + '"' in filtered
+
+    # First authenticated GET without a CSRF cookie: the form token must be the
+    # very token the response sets. Otherwise the first review is rejected.
+    session_cookie = app.cookie.split(';', 1)[0]
+    status, headers, body = app.request('/admin/friend-requests', cookie=session_cookie)
+    assert status == 200, status
+    token = re.search(r'name="csrf_token" value="([0-9a-f]{64})"', body.decode())
+    assert token, 'form CSRF token missing'
+    first_cookie = session_cookie + '; sloray_csrf=' + token.group(1)
+    assert 'sloray_csrf=' + token.group(1) in headers.get('set-cookie', ''), headers
+    # The fresh cookie verifies the same form; only the decision is invalid.
+    status, _, _ = app.request('/admin/friend-requests', form={
+        'id': item['id'], 'group': group, 'version': item['page_version'],
+        'decision': 'nope', 'csrf_token': token.group(1),
+    }, cookie=first_cookie)
+    assert status == 400, status
+
     def post(form, csrf=True):
         if csrf:
             form = form | {'csrf_token': app.csrf}
         return app.request('/admin/friend-requests', form=form, cookie=app.cookie)
 
-    assert post({'id': item['id'], 'group': group, 'version': item['page_version'], 'decision': 'approve'}, csrf=False)[0] == 403
-    assert post({'id': 'bad-id', 'group': group, 'version': item['page_version'], 'decision': 'approve'})[0] == 400
-    assert post({'id': item['id'], 'group': group, 'version': item['page_version'], 'decision': 'nope'})[0] == 400
+    # Error responses keep the baseline shell, no-store headers and alert notice.
+    def rejected(form, expected, csrf=True):
+        status, headers, body = post(form, csrf=csrf)
+        assert status == expected, (form, status)
+        assert headers['cache-control'] == 'no-store' and 'cookie' in headers['vary'].lower()
+        assert b'__SLORAY_' not in body and b'<!--sl:slot:' not in body
+        assert b'role="alert" class="notice err"' in body, body[:400]
+
+    rejected({'id': item['id'], 'group': group, 'version': item['page_version'], 'decision': 'approve'}, 403, csrf=False)
+    rejected({'id': 'bad-id', 'group': group, 'version': item['page_version'], 'decision': 'approve'}, 400)
+    rejected({'id': item['id'], 'group': group, 'version': item['page_version'], 'decision': 'nope'}, 400)
     status, headers, _ = post({'id': item['id'], 'group': group, 'version': item['page_version'], 'decision': 'approve'})
     assert status == 303, status
     location = headers['location']

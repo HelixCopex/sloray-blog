@@ -59,7 +59,7 @@ pub(super) fn wants_manifest(headers: &HeaderMap) -> bool {
         .is_some_and(|value| value == "1")
 }
 
-pub(super) enum RenderState {
+pub(crate) enum RenderState {
     Ready,
     Pending,
 }
@@ -85,7 +85,7 @@ impl RenderState {
 
 /// The source transaction has already committed. A lost status query must not
 /// turn a successful write into an error that invites the caller to resubmit.
-pub(super) async fn after_save(
+pub(crate) async fn after_save(
     state: &AppState,
     db: &DatabaseConnection,
     kind: &str,

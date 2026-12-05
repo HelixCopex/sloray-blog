@@ -29,14 +29,17 @@ pub(crate) struct AdminCommentsShell {
     guest_header: Template,
     rules_header: Template,
     policy: Template,
-    compiler: Option<Compiler>,
+    compiler: Option<std::sync::Arc<Compiler>>,
 }
 
 const BODY: &str = "<!--sl:slot:admin-comments-body-->";
 const STATUS: &str = "__SLORAY_COMMENT_QUEUE_STATUS__";
 
 impl AdminCommentsShell {
-    pub(crate) fn load(dir: &Path) -> anyhow::Result<Self> {
+    pub(crate) fn load(
+        dir: &Path,
+        compiler: Option<std::sync::Arc<Compiler>>,
+    ) -> anyhow::Result<Self> {
         let read = |name| std::fs::read_to_string(dir.join(name));
         Ok(Self {
             allowed: PublicShell::load_admin(dir, "admin-comments.html", BODY)?,
@@ -66,7 +69,7 @@ impl AdminCommentsShell {
                     (" __SLORAY_POLICY_ALLOW_GUESTS_ATTR__", 1),
                 ],
             )?,
-            compiler: Compiler::for_shell(dir),
+            compiler,
         })
     }
 

@@ -4,6 +4,7 @@ use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
     process::Stdio,
+    sync::Arc,
     time::Duration,
 };
 
@@ -24,7 +25,7 @@ const FRAME_LIMIT: usize = 8 * 1024 * 1024;
 const START_TIMEOUT: Duration = Duration::from_secs(10);
 const CALL_TIMEOUT: Duration = Duration::from_secs(5);
 
-pub(super) struct Compiler {
+pub(crate) struct Compiler {
     entry: PathBuf,
     worker: Mutex<Option<Worker>>,
 }
@@ -34,8 +35,13 @@ pub(super) enum Document {
     Invalid(Option<String>),
 }
 
-impl Compiler {
-    pub(super) fn for_shell(dir: &Path) -> Option<Self> {
+/// Startup-only registry. Shells using the same release entrypoint share one
+/// lazy child process instead of each starting a separate Node runtime.
+#[derive(Default)]
+pub(crate) struct Compilers(BTreeMap<PathBuf, Arc<Compiler>>);
+
+impl Compilers {
+    pub(crate) fn for_shell(&mut self, dir: &Path) -> Option<Arc<Compiler>> {
         let entry = if std::env::var_os("SLORAY_NATIVE_WEB_DIR").is_some() {
             // The complete profile only uses artifacts from this release.
             dir.join("../embed-worker.mjs")
@@ -43,13 +49,23 @@ impl Compiler {
             std::env::var_os("SLORAY_EMBED_ENTRY")
                 .map_or_else(|| dir.join("../embed-worker.mjs"), PathBuf::from)
         };
-        let entry = entry.canonicalize().ok()?;
-        entry.is_file().then(|| Self {
-            entry,
-            worker: Mutex::new(None),
-        })
+        self.for_entry(&entry)
     }
 
+    fn for_entry(&mut self, entry: &Path) -> Option<Arc<Compiler>> {
+        let entry = entry.canonicalize().ok()?;
+        entry.is_file().then(|| {
+            Arc::clone(self.0.entry(entry.clone()).or_insert_with(|| {
+                Arc::new(Compiler {
+                    entry,
+                    worker: Mutex::new(None),
+                })
+            }))
+        })
+    }
+}
+
+impl Compiler {
     pub(super) async fn document(&self, html: &str, css: &str, ts: &str) -> Result<Document> {
         ensure!(
             html.len()
@@ -326,6 +342,21 @@ async fn frame<T: DeserializeOwned>(output: &mut (impl AsyncBufReadExt + Unpin))
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_lazy_worker_per_entry_in_the_same_profile() {
+        let entry = std::env::current_exe().unwrap();
+        let alias = entry
+            .parent()
+            .unwrap()
+            .join(".")
+            .join(entry.file_name().unwrap());
+        let mut compilers = Compilers::default();
+        let a = compilers.for_entry(&entry).unwrap();
+        let b = compilers.for_entry(&alias).unwrap();
+        assert!(Arc::ptr_eq(&a, &b));
+        assert!(a.worker.try_lock().unwrap().is_none());
+    }
 
     #[tokio::test]
     async fn framed_replies_require_a_newline() {

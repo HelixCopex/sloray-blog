@@ -24,18 +24,21 @@ pub(crate) struct StandaloneShell {
     missing: NotFoundShell,
     unavailable: PublicShell,
     body: StandaloneBody,
-    compiler: Option<Compiler>,
+    compiler: Option<std::sync::Arc<Compiler>>,
 }
 
 impl StandaloneShell {
-    pub(crate) fn load(dir: &Path) -> anyhow::Result<Self> {
+    pub(crate) fn load(
+        dir: &Path,
+        compiler: Option<std::sync::Arc<Compiler>>,
+    ) -> anyhow::Result<Self> {
         let read = |file| std::fs::read_to_string(dir.join(file));
         Ok(Self {
             layout: PublicShell::load_standalone(dir)?,
             missing: NotFoundShell::parse(&read("404.html")?)?,
             unavailable: PublicShell::load_fixed(dir, "page-unavailable.html")?,
             body: StandaloneBody::load(dir, false)?,
-            compiler: Compiler::for_shell(dir),
+            compiler,
         })
     }
 
@@ -64,7 +67,7 @@ impl StandaloneShell {
         };
         let embeds = match tokio::time::timeout(
             Duration::from_secs(15),
-            compile_embeds(self.compiler.as_ref(), &snapshot.page.design),
+            compile_embeds(self.compiler.as_deref(), &snapshot.page.design),
         )
         .await
         .context("embed page compiler budget exceeded")

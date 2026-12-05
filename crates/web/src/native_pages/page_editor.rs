@@ -34,11 +34,14 @@ pub(crate) struct PageEditorShell {
     edit_heading: String,
     error_heading: String,
     dock_delete: String,
-    compiler: Option<Compiler>,
+    compiler: Option<std::sync::Arc<Compiler>>,
 }
 
 impl PageEditorShell {
-    pub(crate) fn load(dir: &Path) -> anyhow::Result<Self> {
+    pub(crate) fn load(
+        dir: &Path,
+        compiler: Option<std::sync::Arc<Compiler>>,
+    ) -> anyhow::Result<Self> {
         let read = |file| std::fs::read_to_string(dir.join("partials").join(file));
         Ok(Self {
             allowed: PublicShell::load_admin(dir, "admin-page-editor.html", BODY)?,
@@ -50,7 +53,7 @@ impl PageEditorShell {
             edit_heading: read("page-editor-edit-heading.html")?,
             error_heading: read("page-editor-error-heading.html")?,
             dock_delete: read("page-editor-dock-delete.html")?,
-            compiler: Compiler::for_shell(dir),
+            compiler,
         })
     }
 

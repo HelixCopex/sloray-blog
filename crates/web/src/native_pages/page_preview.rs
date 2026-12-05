@@ -39,16 +39,19 @@ pub(crate) struct PagePreviewShell {
     layout: PublicShell,
     unavailable: PublicShell,
     body: StandaloneBody,
-    compiler: Option<Compiler>,
+    compiler: Option<std::sync::Arc<Compiler>>,
 }
 
 impl PagePreviewShell {
-    pub(crate) fn load(dir: &Path) -> anyhow::Result<Self> {
+    pub(crate) fn load(
+        dir: &Path,
+        compiler: Option<std::sync::Arc<Compiler>>,
+    ) -> anyhow::Result<Self> {
         Ok(Self {
             layout: PublicShell::load(dir, "page-preview.html", BODY_SLOT)?,
             unavailable: PublicShell::load(dir, "page-preview-unavailable.html", BODY_SLOT)?,
             body: StandaloneBody::load(dir, true)?,
-            compiler: Compiler::for_shell(dir),
+            compiler,
         })
     }
 

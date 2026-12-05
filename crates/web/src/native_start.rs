@@ -30,8 +30,9 @@ pub(crate) fn load(state: &mut AppState) -> anyhow::Result<()> {
                 .with_context(|| format!("无法打开原生站点目录 {}", path.display()))
         })
         .transpose()?;
+    let mut compilers = crate::native_pages::Compilers::default();
     if let Some(dir) = &all {
-        let compiler = crate::native_pages::embed_entry_available(dir);
+        let compiler = compilers.for_shell(dir).is_some();
         anyhow::ensure!(compiler, "原生站点缺少私有预览编译器入口");
     }
     let paths = Paths { all };
@@ -54,8 +55,10 @@ pub(crate) fn load(state: &mut AppState) -> anyhow::Result<()> {
         state.native_article = Some(Arc::new(crate::native_pages::ArticleShell::load(&path)?));
     }
     if let Some(path) = paths.dir("SLORAY_NATIVE_STANDALONE_TEMPLATE_DIR") {
-        state.native_standalone =
-            Some(Arc::new(crate::native_pages::StandaloneShell::load(&path)?));
+        state.native_standalone = Some(Arc::new(crate::native_pages::StandaloneShell::load(
+            &path,
+            compilers.for_shell(&path),
+        )?));
     }
     if let Some(path) = paths.dir("SLORAY_NATIVE_THEME_TEMPLATE_DIR") {
         state.native_theme_workbench =
@@ -88,7 +91,7 @@ pub(crate) fn load(state: &mut AppState) -> anyhow::Result<()> {
     }
     if let Some(path) = paths.dir("SLORAY_NATIVE_ADMIN_COMMENTS_TEMPLATE_DIR") {
         state.native_admin_comments = Some(Arc::new(
-            crate::native_pages::AdminCommentsShell::load(&path)?,
+            crate::native_pages::AdminCommentsShell::load(&path, compilers.for_shell(&path))?,
         ));
     }
     if let Some(path) = paths.dir("SLORAY_NATIVE_ADMIN_TAGS_TEMPLATE_DIR") {
@@ -109,16 +112,21 @@ pub(crate) fn load(state: &mut AppState) -> anyhow::Result<()> {
         ));
     }
     if let Some(path) = paths.dir("SLORAY_NATIVE_POST_EDITOR_TEMPLATE_DIR") {
-        state.native_post_editor =
-            Some(Arc::new(crate::native_pages::PostEditorShell::load(&path)?));
+        state.native_post_editor = Some(Arc::new(crate::native_pages::PostEditorShell::load(
+            &path,
+            compilers.for_shell(&path),
+        )?));
     }
     if let Some(path) = paths.dir("SLORAY_NATIVE_PAGE_EDITOR_TEMPLATE_DIR") {
-        state.native_page_editor =
-            Some(Arc::new(crate::native_pages::PageEditorShell::load(&path)?));
+        state.native_page_editor = Some(Arc::new(crate::native_pages::PageEditorShell::load(
+            &path,
+            compilers.for_shell(&path),
+        )?));
     }
     if let Some(path) = paths.dir("SLORAY_NATIVE_PAGE_PREVIEW_TEMPLATE_DIR") {
         state.native_page_preview = Some(Arc::new(crate::native_pages::PagePreviewShell::load(
             &path,
+            compilers.for_shell(&path),
         )?));
     }
     state.native_image_source =

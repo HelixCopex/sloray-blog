@@ -36,11 +36,14 @@ pub(crate) struct PostEditorShell {
     error_heading: String,
     dock_delete: String,
     revisions: Template,
-    compiler: Option<Compiler>,
+    compiler: Option<std::sync::Arc<Compiler>>,
 }
 
 impl PostEditorShell {
-    pub(crate) fn load(dir: &Path) -> anyhow::Result<Self> {
+    pub(crate) fn load(
+        dir: &Path,
+        compiler: Option<std::sync::Arc<Compiler>>,
+    ) -> anyhow::Result<Self> {
         let read = |file| std::fs::read_to_string(dir.join("partials").join(file));
         Ok(Self {
             allowed: PublicShell::load_admin(dir, "admin-post-editor.html", BODY)?,
@@ -61,7 +64,7 @@ impl PostEditorShell {
                     (" __SLORAY_POST_EDITOR_REVISION_EMPTY_HIDDEN_ATTR__", 1),
                 ],
             )?,
-            compiler: Compiler::for_shell(dir),
+            compiler,
         })
     }
 
