@@ -3523,7 +3523,7 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "sloray"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "anyhow",
  "clap",
@@ -3544,7 +3544,7 @@ dependencies = [
 
 [[package]]
 name = "sloray-auth"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "anyhow",
  "argon2",
@@ -3568,7 +3568,7 @@ dependencies = [
 
 [[package]]
 name = "sloray-captcha"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "chrono",
  "hex",
@@ -3582,7 +3582,7 @@ dependencies = [
 
 [[package]]
 name = "sloray-config"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "anyhow",
  "figment",
@@ -3594,7 +3594,7 @@ dependencies = [
 
 [[package]]
 name = "sloray-content"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "chrono",
  "hex",
@@ -3612,7 +3612,7 @@ dependencies = [
 
 [[package]]
 name = "sloray-media"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "anyhow",
  "aws-sdk-s3",
@@ -3637,7 +3637,7 @@ dependencies = [
 
 [[package]]
 name = "sloray-migration"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "anyhow",
  "sea-orm",
@@ -3646,7 +3646,7 @@ dependencies = [
 
 [[package]]
 name = "sloray-setup"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "anyhow",
  "sea-orm",
@@ -3659,7 +3659,7 @@ dependencies = [
 
 [[package]]
 name = "sloray-store"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "sea-orm",
  "sloray-config",
@@ -3667,7 +3667,7 @@ dependencies = [
 
 [[package]]
 name = "sloray-web"
-version = "0.2.4"
+version = "0.2.5"
 dependencies = [
  "anyhow",
  "axum",
