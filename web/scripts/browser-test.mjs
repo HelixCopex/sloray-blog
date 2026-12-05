@@ -145,9 +145,8 @@ try {
   await audit();
   check(await page.locator('link[rel=canonical]').getAttribute('href') === 'http://localhost:4321/posts/browser-seed', 'runtime canonical');
   check(await page.locator('script[type="application/ld+json"]').count() === 1, 'JSON-LD missing');
-  await page.getByRole('button', {name:'评论',exact:true}).click();
+  // Set the reader session before the dialog starts fetching its identity.
   await context.addCookies([{name:'sloray_reader',value:process.env.SLORAY_TEST_COMMENT_READER,url:origin,httpOnly:true,sameSite:'Lax'}]);
-  await page.getByRole('button', {name:'关闭评论',exact:true}).click();
   await page.getByRole('button', {name:'评论',exact:true}).click();
   await page.locator('#verified-email').selectOption('reader@example.com');
   await page.locator('#comment-body').fill('浏览器提交的评论');
@@ -216,7 +215,7 @@ try {
   await page.setViewportSize({width:1280,height:720});
   await page.getByRole('button', {name:'打开媒体选择器',exact:true}).click();
   await page.locator('[data-media-list][aria-busy]').waitFor({state:'detached'});
-  await page.locator('#image-file').setInputFiles({name:'cover.png', mimeType:'image/png', buffer:fs.readFileSync(process.env.SLORAY_BROWSER_IMAGE)});
+  await page.locator('#image-file:enabled').setInputFiles({name:'cover.png', mimeType:'image/png', buffer:fs.readFileSync(process.env.SLORAY_BROWSER_IMAGE)});
   const diagnosticStart = mediaDiagnostics.length;
   const uploadPattern = '**/test-public/media/**';
   await page.route(uploadPattern, route => route.fulfill({status:403, contentType:'application/xml',
