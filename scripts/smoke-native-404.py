@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Compare the build-time shell on Axum with an original Astro 404."""
+import argparse
 from html.parser import HTMLParser
 import os
+from pathlib import Path
+import shutil
 import subprocess
 from urllib.parse import urlsplit
 
@@ -46,11 +49,14 @@ class Document(HTMLParser):
                 and url.startswith("/_astro/")}
 
 
-dist = ROOT / "web/dist"
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--dist", type=Path, default=ROOT / "web/dist")
+dist = parser.parse_args().dist.resolve()
 shell = dist / "server/native-shell/404.html"
 assert shell.is_file()
 assert not (dist / "client/__sloray-native-shell").exists()
 with App(api_environment={"SLORAY_NATIVE_404_TEMPLATE": str(shell)}) as app:
+    shutil.copytree(dist, app.root / "dist")
     app.start_web()
     app.sql("UPDATE site_identity SET site_name='新的 & 站名',favicon_url='/custom.svg' WHERE id=1")
     path = "/missing/这里不存在"

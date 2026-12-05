@@ -104,10 +104,10 @@ def main():
             subprocess.run(args + ["-t"], check=True)
             process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             try:
-                def request(path, method="GET"):
+                def request(path, method="GET", extra_headers=None):
                     conn = http.client.HTTPSConnection("127.0.0.1", port, context=ssl._create_unverified_context(), timeout=3)
                     conn.request(method, path, headers={"Host": "blog.example.com:8443", "X-Real-IP": "198.51.100.99",
-                                 "X-Forwarded-Proto": "http", "X-Forwarded-Host": "evil.example", "X-Forwarded-Port": "1234"})
+                                 "X-Forwarded-Proto": "http", "X-Forwarded-Host": "evil.example", "X-Forwarded-Port": "1234"} | (extra_headers or {}))
                     response = conn.getresponse()
                     body = response.read()
                     headers = dict(response.getheaders())
@@ -174,9 +174,13 @@ def main():
                 status, headers, body = request("/_astro/current-hash.A1b2C3.js")
                 assert status == 200 and body == b"current-asset-body", (status, body)
                 assert headers["Cache-Control"] == "public, max-age=31536000, immutable", headers
+                assert headers["Content-Type"] == "text/javascript", headers
                 assert headers["X-Content-Type-Options"] == "nosniff", headers
                 assert headers["X-Frame-Options"] == "DENY", headers
                 assert "X-Backend" not in headers, headers
+                status, cached, body = request("/_astro/current-hash.A1b2C3.js", extra_headers={"If-None-Match": headers["ETag"]})
+                assert status == 304 and not body
+                assert cached["Cache-Control"] == "public, max-age=31536000, immutable", cached
                 status, headers, _ = request("/_astro/current-hash.A1b2C3.js", "HEAD")
                 assert status == 200 and headers["Cache-Control"] == "public, max-age=31536000, immutable", (status, headers)
                 # 2) 只在上一代发布里的哈希文件：回退到 previous，仍 immutable。
