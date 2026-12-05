@@ -2,13 +2,26 @@
 import Icon from '../components/ui/Icon.astro';
 import BaseLayout from './BaseLayout.astro';
 import type { Session } from '../lib/api';
+import type { ComponentProps } from 'astro/types';
 import { serverSession } from '../lib/server-session';
-interface Props { title: string }
-const { title } = Astro.props;
+interface Props {
+  title: string;
+  description?: string;
+  fixture?: {
+    admin: boolean;
+    currentPath: string;
+    accountName?: string;
+    chrome: NonNullable<ComponentProps<typeof BaseLayout>['template']>;
+  };
+}
+const { title, description, fixture } = Astro.props;
 let session: Session | undefined;
-try { session = await serverSession(Astro); } catch { /* 页面显示具体错误。 */ }
-const admin = session?.user?.role === 'admin';
-const current = Astro.url.pathname;
+if (!fixture) {
+  try { session = await serverSession(Astro); } catch { /* 页面显示具体错误。 */ }
+}
+const admin = fixture?.admin ?? (session?.user?.role === 'admin');
+const current = fixture?.currentPath ?? Astro.url.pathname;
+const accountName = fixture?.accountName ?? session?.user?.display_name;
 const links = [
   { href: '/admin/posts', label: '文章', icon: 'edit' },
   ...(admin ? [{ href: '/admin/tags', label: '标签', icon: 'tag' }, { href: '/admin/pages', label: '页面', icon: 'article' }, { href: '/admin/media', label: '媒体', icon: 'image' }] : []),
@@ -19,7 +32,7 @@ const tabPath = current === '/admin/friend-requests' ? '/admin/pages'
   : current === '/admin/messages' ? '/admin/comments' : current;
 const active = links.find(link => tabPath.startsWith(link.href));
 ---
-<BaseLayout title={title}>
+<BaseLayout title={title} description={description} dockContext={fixture ? { kind: 'admin' } : undefined} template={fixture?.chrome}>
   <div slot="chrome" class="admin-chrome" data-current-tab={active?.href}>
     <div class="admin-bar" transition:persist="admin-tabs" transition:animate="none">
       <nav aria-label="后台导航">
@@ -30,7 +43,7 @@ const active = links.find(link => tabPath.startsWith(link.href));
           </a>
         ))}
       </nav>
-      {session?.user && <div class="admin-account"><span>{session.user.display_name}</span><button type="button" class="text" data-logout><Icon name="logout" />退出登录</button></div>}
+      {accountName !== undefined && <div class="admin-account"><span>{accountName}</span><button type="button" class="text" data-logout><Icon name="logout" />退出登录</button></div>}
     </div>
   </div>
   <div class="admin-shell">

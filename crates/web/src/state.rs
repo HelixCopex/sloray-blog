@@ -21,6 +21,8 @@ pub struct AppState {
     pub(crate) native_standalone: Option<Arc<crate::native_pages::StandaloneShell>>,
     pub(crate) native_theme_workbench: Option<Arc<crate::native_pages::ThemeWorkbench>>,
     pub(crate) native_home: Option<Arc<crate::native_pages::HomeShell>>,
+    pub(crate) native_admin_posts: Option<Arc<crate::native_pages::AdminPostsShell>>,
+    pub(crate) native_admin_themes: Option<Arc<crate::native_pages::AdminThemesShell>>,
 }
 
 impl AppState {
@@ -35,6 +37,8 @@ impl AppState {
             native_standalone: None,
             native_theme_workbench: None,
             native_home: None,
+            native_admin_posts: None,
+            native_admin_themes: None,
         }
     }
 

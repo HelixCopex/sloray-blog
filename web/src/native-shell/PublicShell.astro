@@ -1,36 +1,13 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { defaultTheme } from '../lib/theme.mjs';
+import { shellChrome } from './chrome';
 
 interface Props { currentPath?: string; resource?: 'post' | 'page' }
 const { currentPath, resource } = Astro.props;
 const kind = resource ?? (currentPath === '/search' ? 'search' : currentPath === '/' ? 'home' : 'other');
-// Build-time markers for ordinary public pages that share the full site chrome.
-Astro.locals.siteIdentity = { site_name: '__SLORAY_SITE_NAME__', favicon_url: '__SLORAY_SITE_FAVICON__', version: 0 };
-Astro.locals.theme = {
-  ...defaultTheme,
-  css: '__SLORAY_STYLE_CUSTOM__',
-  layout: { ...defaultTheme.layout, posts: '__SLORAY_BODY_POST_STYLE__' },
-};
-const template = {
-  title: '__SLORAY_TAGS_TITLE__',
-  canonical: '__SLORAY_TAGS_CANONICAL__',
-  baseCss: '__SLORAY_STYLE_BASE__',
-  wallpaper: '__SLORAY_WALLPAPER_SRC_ATTR__',
-  wallpaperKey: '__SLORAY_WALLPAPER_KEY__',
-  background: '__SLORAY_WALLPAPER_BACKGROUND_ATTR__',
-  footer: '<!--sl:slot:footer-content-->',
-  nav: {
-    currentPath,
-    editAction: resource ? `<!--sl:slot:${resource}-edit-action-->` : undefined,
-    dockFavicon: '__SLORAY_DOCK_FAVICON__',
-    contextJson: '__SLORAY_NAV_CONTEXT__',
-    pinnedJson: '__SLORAY_NAV_PINNED__',
-    links: '<!--sl:slot:nav-links-->',
-  },
-};
+const chrome = shellChrome(Astro.locals, currentPath, resource);
 ---
-<BaseLayout title="__SLORAY_TAGS_TITLE__" description="__SLORAY_TAGS_DESCRIPTION__" dockContext={{ kind }} template={template}>
+<BaseLayout {...chrome} dockContext={{ kind }}>
   <slot />
   <Fragment slot="dialogs"><slot name="dialogs" /></Fragment>
   <Fragment slot="masthead"><slot name="masthead" /></Fragment>

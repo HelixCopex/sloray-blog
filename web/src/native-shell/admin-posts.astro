@@ -1,0 +1,23 @@
+---
+import AdminShell from './AdminShell.astro';
+import PageHeader from '../components/ui/PageHeader.astro';
+import NavLink from '../components/ui/NavLink.astro';
+import AdminPostsActions from '../components/admin/AdminPostsActions.astro';
+import AdminPostsBackfill from '../components/admin/AdminPostsBackfill.astro';
+import AdminPostsRuntime from '../components/admin/AdminPostsRuntime.astro';
+
+export const prerender = true;
+const path = '/admin/posts';
+---
+<AdminShell currentPath={path}>
+  <PageHeader title="文章管理" />
+  <Fragment set:html="<!--sl:slot:admin-posts-body-->" />
+  <Fragment set:html="<!--sl:part:admin-posts-actions-->" />
+  <AdminPostsActions template="<!--sl:slot:admin-posts-backfill-->" />
+  <Fragment set:html="<!--sl:part:admin-posts-backfill-->" />
+  <AdminPostsBackfill />
+  <Fragment set:html="<!--sl:part:admin-current-nav-link-->" />
+  <NavLink href={path} current={path} label="管理后台" icon="server" choice="admin" />
+  <Fragment set:html="<!--sl:part:end-->" />
+</AdminShell>
+<AdminPostsRuntime />

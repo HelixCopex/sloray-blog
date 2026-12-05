@@ -24,44 +24,72 @@ pub(super) struct PublicChrome {
 
 impl PublicChrome {
     pub(super) async fn load(state: &AppState, headers: &HeaderMap) -> Self {
-        let config = state.config().await;
-        let ((theme, site, pages), session) = tokio::join!(
-            async {
-                if let Some(db) = state.db_optional().await {
-                    let (theme, site, pages) = tokio::join!(
-                        sloray_content::themes::state(&db),
-                        sloray_content::site::get(&db),
-                        feeds::list_pages(&db)
-                    );
-                    (
-                        theme.ok().map(|t| t.package).unwrap_or_default(),
-                        site.unwrap_or_default(),
-                        pages.unwrap_or_default(),
-                    )
-                } else {
-                    (ThemePackage::default(), SiteIdentity::default(), Vec::new())
-                }
-            },
-            async {
-                if headers
-                    .get(header::COOKIE)
-                    .is_some_and(|cookie| !cookie.is_empty())
-                {
-                    session::optional_user(state, headers)
-                        .await
-                        .ok()
-                        .map(|user| user.map(|user| (user.id, user.role == "admin")))
-                } else {
-                    None
-                }
+        let (mut chrome, session) = tokio::join!(Self::load_context(state), async {
+            if headers
+                .get(header::COOKIE)
+                .is_some_and(|cookie| !cookie.is_empty())
+            {
+                session::optional_user(state, headers)
+                    .await
+                    .ok()
+                    .map(|user| user.map(|user| (user.id, user.role == "admin")))
+            } else {
+                None
             }
-        );
+        });
+        chrome.session = session;
+        chrome
+    }
+
+    pub(super) async fn load_admin(state: &AppState, user: Uuid) -> Self {
+        let mut chrome = Self::load_admin_guest(state).await;
+        chrome.session = Some(Some((user, true)));
+        chrome
+    }
+
+    pub(super) async fn load_admin_guest(state: &AppState) -> Self {
+        let mut chrome = Self::load_context(state).await;
+        // Admin pages keep the built-in colors/styles but honor configured Dock pins.
+        chrome.theme = ThemePackage {
+            mobile_dock: std::mem::take(&mut chrome.theme.mobile_dock),
+            ..ThemePackage::default()
+        };
+        chrome.session = Some(None);
+        chrome
+    }
+
+    pub(super) async fn load_admin_redirect(state: &AppState) -> Self {
+        Self {
+            config: state.config().await,
+            theme: ThemePackage::default(),
+            site: SiteIdentity::default(),
+            pages: Vec::new(),
+            session: Some(None),
+        }
+    }
+
+    async fn load_context(state: &AppState) -> Self {
+        let config = state.config().await;
+        let (theme, site, pages) = if let Some(db) = state.db_optional().await {
+            let (theme, site, pages) = tokio::join!(
+                sloray_content::themes::state(&db),
+                sloray_content::site::get(&db),
+                feeds::list_pages(&db)
+            );
+            (
+                theme.ok().map(|t| t.package).unwrap_or_default(),
+                site.unwrap_or_default(),
+                pages.unwrap_or_default(),
+            )
+        } else {
+            (ThemePackage::default(), SiteIdentity::default(), Vec::new())
+        };
         Self {
             config,
             theme,
             site,
             pages,
-            session,
+            session: None,
         }
     }
 

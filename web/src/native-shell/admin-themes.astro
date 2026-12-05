@@ -1,0 +1,7 @@
+---
+import AdminShell from './AdminShell.astro';
+import AdminThemesBody from '../components/admin/AdminThemesBody.astro';
+
+export const prerender = true;
+---
+<AdminShell currentPath="/admin/themes"><AdminThemesBody admin /></AdminShell>

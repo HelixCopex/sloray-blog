@@ -30,6 +30,8 @@ pub(crate) struct PublicShell {
     current_link: Option<Template>,
     body: bool,
     masthead: bool,
+    admin_layout: bool,
+    account: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -101,6 +103,23 @@ impl PublicShell {
         Self::load_parts(dir, "home.html", Some("<!--sl:slot:home-body-->"), None)
     }
 
+    pub(super) fn load_admin(
+        dir: &Path,
+        file: &'static str,
+        body_slot: &'static str,
+    ) -> anyhow::Result<Self> {
+        Self::load_parts(dir, file, Some(body_slot), None)
+    }
+
+    pub(super) fn load_admin_themes(dir: &Path, forbidden: bool) -> anyhow::Result<Self> {
+        let file = if forbidden {
+            "admin-themes-forbidden.html"
+        } else {
+            "admin-themes.html"
+        };
+        Self::load_parts(dir, file, None, None)
+    }
+
     fn load_parts(
         dir: &Path,
         file: &str,
@@ -110,6 +129,11 @@ impl PublicShell {
         let document = std::fs::read_to_string(dir.join(file))?;
         let mut slots = DOCUMENT.to_vec();
         slots.pop();
+        let admin_layout = file.starts_with("admin-");
+        let account = admin_layout && !file.ends_with("-forbidden.html");
+        if admin_layout {
+            slots.pop(); // BaseLayout omits the public footer in the admin shell.
+        }
         if let Some(body_slot) = body_slot {
             slots.push((body_slot, 1));
         }
@@ -117,8 +141,16 @@ impl PublicShell {
         if masthead {
             slots.push(("<!--sl:slot:home-masthead-->", 1));
         }
+        if account {
+            slots.push(("__SLORAY_ADMIN_ACCOUNT_NAME__", 1));
+        }
         let link = std::fs::read_to_string(dir.join("partials/nav-link.html"))?;
-        let admin = std::fs::read_to_string(dir.join("partials/nav-admin-link.html"))?;
+        let admin_file = if account {
+            "partials/admin-current-nav-link.html"
+        } else {
+            "partials/nav-admin-link.html"
+        };
+        let admin = std::fs::read_to_string(dir.join(admin_file))?;
         Template::parse(&admin, &[])?;
         let current_link = if matches!(editable, Some(Editable::StandalonePage)) {
             let template =
@@ -154,6 +186,8 @@ impl PublicShell {
             current_link,
             body: body_slot.is_some(),
             masthead,
+            admin_layout,
+            account,
         })
     }
 
@@ -184,6 +218,15 @@ impl PublicShell {
         masthead: &str,
     ) -> String {
         self.render_parts(page, chrome, None, masthead)
+    }
+
+    pub(super) fn render_admin(
+        &self,
+        page: &PageView,
+        chrome: &PublicChrome,
+        account_name: &str,
+    ) -> String {
+        self.render_parts(page, chrome, None, account_name)
     }
 
     fn render_parts(
@@ -292,13 +335,20 @@ impl PublicShell {
             &context,
             &pinned,
             &links,
-            &footer,
         ];
+        if !self.admin_layout {
+            slots.push(&footer);
+        }
         if self.body {
             slots.push(&page.body);
         }
         if self.masthead {
             slots.push(masthead);
+        }
+        let account_name;
+        if self.account {
+            account_name = html::escape(masthead);
+            slots.push(&account_name);
         }
         let edit_link;
         if let Some(edit) = &self.edit {

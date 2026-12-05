@@ -1,7 +1,8 @@
 ---
 import { serverSession } from '../../../lib/server-session';
 import PageHeader from '../../../components/ui/PageHeader.astro';
-import Button from '../../../components/ui/Button.astro';
+import AdminPostsActions from '../../../components/admin/AdminPostsActions.astro';
+import AdminPostsRuntime from '../../../components/admin/AdminPostsRuntime.astro';
 import AdminLayout from '../../../layouts/AdminLayout.astro';
 import { serverGet, type PostPage } from '../../../lib/api';
 Astro.response.headers.set('Cache-Control', 'no-store');
@@ -17,14 +18,7 @@ try {
 ---
 <AdminLayout title="文章管理">
   <PageHeader title="文章管理" />
-  <div class="post-actions">
-    <Button variant="filled" href="/admin/posts/new" icon="add">新建文章</Button>
-    {!failed && page?.items.length && <post-image-backfill hidden>
-      <button type="button" class="tonal">批量补全缩略图</button>
-      <button type="button" class="text" data-stop hidden>停止补全</button>
-      <p class="hint" role="status"></p>
-    </post-image-backfill>}
-  </div>
+  <AdminPostsActions backfill={!failed && Boolean(page?.items.length)} />
   {failed ? <p role="alert">服务暂时不可用，请稍后重试。</p> : <>
     {!page?.items.length && <p class="card card-filled">还没有文章，点击“新建文章”开始写作。</p>}
     <ul class="content-list">{page?.items.map(post => <li>
@@ -41,8 +35,4 @@ try {
   </>}
   {page?.next_cursor && <a href={`?cursor=${encodeURIComponent(page.next_cursor)}`}>下一页</a>}
 </AdminLayout>
-<style>
-  .post-actions { display: flex; flex-wrap: wrap; align-items: start; gap: .75rem; margin-block: 1rem; }
-  post-image-backfill p:empty { display: none; }
-</style>
-<script>import '../../../lib/post-image-backfill';</script>
+<AdminPostsRuntime />

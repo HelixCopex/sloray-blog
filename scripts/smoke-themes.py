@@ -7,7 +7,9 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from smoke_support import App, ROOT
 
-with App(api_environment={"SLORAY_NATIVE_THEME_TEMPLATE_DIR": str(ROOT / "web/dist/server/native-shell")}) as app:
+shell = str(ROOT / "web/dist/server/native-shell")
+with App(api_environment={"SLORAY_NATIVE_THEME_TEMPLATE_DIR": shell,
+                          "SLORAY_NATIVE_ADMIN_THEMES_TEMPLATE_DIR": shell}) as app:
     status, _, state = app.json('/api/v1/theme', cookie=False)
     assert status == 200 and state['active_theme_id'] is None and state['version'] == 1
     frontend_default = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', "import { defaultTheme } from './web/src/lib/theme.mjs'; process.stdout.write(JSON.stringify(defaultTheme))"], cwd=ROOT, text=True))
@@ -74,6 +76,13 @@ with App(api_environment={"SLORAY_NATIVE_THEME_TEMPLATE_DIR": str(ROOT / "web/di
     fragment = '/admin/themes/workbench'
     assert fragment.encode() in admin_html and b'/_server-islands/ThemeWorkbench' not in admin_html
     author = app.legacy_author_cookie()
+    for cookie, expected in ((None, 403), (author, 403), (app.cookie, 200)):
+        for web in (False, True):
+            status, headers, body = app.request('/admin/themes', web=web, cookie=cookie)
+            assert status == expected and headers['cache-control'] == 'no-store'
+            assert 'cookie' in headers['vary'].lower()
+            assert (fragment.encode() in body) == (expected == 200)
+            assert b'data-themes' not in body and '测试主题'.encode() not in body
     for web in (False, True):
         for cookie in (None, author):
             status, headers, body = app.request(fragment, web=web, cookie=cookie)

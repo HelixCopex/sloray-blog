@@ -1,17 +1,9 @@
 ---
 import { serverSession } from '../../lib/server-session';
 import AdminLayout from '../../layouts/AdminLayout.astro';
-import PageHeader from '../../components/ui/PageHeader.astro';
+import AdminThemesBody from '../../components/admin/AdminThemesBody.astro';
 let admin = false;
 try { admin = (await serverSession(Astro)).user?.role === 'admin'; } catch { /* 显示登录入口。 */ }
 if (!admin) Astro.response.status = 403;
 ---
-<AdminLayout title="主题管理"><PageHeader title="主题" description="管理 JSON＋CSS 主题包，预览颜色、字体和页面布局。" />{admin ? <div class="theme-workbench-shell" data-theme-workbench-fragment="/admin/themes/workbench"><p role="status">正在读取主题库…</p></div> : <p>请使用管理员账号<a href="/login" data-astro-reload>登录</a>。</p>}</AdminLayout>
-<style>
-  /* Keep the footer below the first viewport while the deferred workspace arrives.
-     This style stays on the outer page: the fetched fragment carries no CSS, and
-     every workbench selector already ships in the BaseLayout bundle. */
-  .theme-workbench-shell { min-block-size: 100svh; }
-</style>
-<script>import '../../lib/theme-workbench';</script>
-<script>import '../../lib/theme-workbench-fragment';</script>
+<AdminLayout title="主题管理"><AdminThemesBody admin={admin} /></AdminLayout>

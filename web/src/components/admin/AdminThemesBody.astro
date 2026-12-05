@@ -1,0 +1,11 @@
+---
+import PageHeader from '../ui/PageHeader.astro';
+import '../../styles/admin-themes.css';
+
+interface Props { admin: boolean }
+const { admin } = Astro.props;
+---
+<PageHeader title="主题" description="管理 JSON＋CSS 主题包，预览颜色、字体和页面布局。" />
+{admin ? <div class="theme-workbench-shell" data-admin-themes data-theme-workbench-fragment="/admin/themes/workbench"><p role="status">正在读取主题库…</p></div> : <p>请使用管理员账号<a href="/login" data-astro-reload>登录</a>。</p>}
+<script>import '../../lib/theme-workbench';</script>
+<script>import '../../lib/theme-workbench-fragment';</script>

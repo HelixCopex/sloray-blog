@@ -1,0 +1,12 @@
+---
+import Button from '../ui/Button.astro';
+import AdminPostsBackfill from './AdminPostsBackfill.astro';
+import '../../styles/admin-posts.css';
+
+interface Props { backfill?: boolean; template?: string }
+const { backfill, template } = Astro.props;
+---
+<div class="post-actions" data-admin-posts>
+  <Button variant="filled" href="/admin/posts/new" icon="add">新建文章</Button>
+  {template ? <Fragment set:html={template} /> : backfill && <AdminPostsBackfill />}
+</div>

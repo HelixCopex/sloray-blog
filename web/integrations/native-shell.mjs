@@ -15,6 +15,9 @@ const PAGES = {
   page: pageArtifacts,
   'page-unavailable': html => ({ 'page-unavailable.html': publicDocument(html, publicSlots) }),
   home: homeArtifacts,
+  'admin-posts': adminPostsArtifacts,
+  'admin-themes': html => ({ 'admin-themes.html': publicDocument(html, adminSlots) }),
+  'admin-themes-forbidden': html => ({ 'admin-themes-forbidden.html': publicDocument(html, adminGuestSlots) }),
   'theme-workbench': themeWorkbenchArtifact,
 };
 const CLIENT_TREE = './__sloray-native-shell/';
@@ -143,6 +146,12 @@ const homeSlots = [
   ...publicSlots,
   ['<!--sl:slot:home-body-->', 'html-fragment', 1],
   ['<!--sl:slot:home-masthead-->', 'html-fragment', 1],
+];
+const adminGuestSlots = publicSlots.filter(([token]) => token !== '<!--sl:slot:footer-content-->');
+const adminSlots = [...adminGuestSlots, ['__SLORAY_ADMIN_ACCOUNT_NAME__', 'html-text', 1]];
+const adminPostsSlots = [
+  ...adminSlots,
+  ['<!--sl:slot:admin-posts-body-->', 'html-fragment', 1],
 ];
 const navLinkSlots = [
   ['__SLORAY_NAV_HREF__', 'url-attribute', 2],
@@ -301,6 +310,25 @@ function homeArtifacts(html) {
     'home.html': publicDocument(shell, homeSlots),
     [`partials/${name}.html`]: guestbook,
   };
+}
+
+const adminPostsParts = new Map([
+  ['admin-posts-actions', [['<!--sl:slot:admin-posts-backfill-->', 'html-fragment', 1]]],
+  ['admin-posts-backfill', []],
+  ['admin-current-nav-link', []],
+]);
+
+function adminPostsArtifacts(html) {
+  const { shell, parts } = extractParts(html, [...adminPostsParts.keys()]);
+  const artifacts = { 'admin-posts.html': publicDocument(shell, adminPostsSlots) };
+  for (const [name, part] of parts) {
+    checkPart(name, part, adminPostsParts.get(name));
+    if (name === 'admin-current-nav-link' && count(part, ' aria-current="page"') !== 1) {
+      throw new Error('native-shell: expected an active admin navigation link');
+    }
+    artifacts[`partials/${name}.html`] = part;
+  }
+  return artifacts;
 }
 
 function themeWorkbenchArtifact(html) {

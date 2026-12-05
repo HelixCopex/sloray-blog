@@ -1,0 +1,2 @@
+/* Reserve a viewport until the independently fetched workbench arrives. */
+.theme-workbench-shell[data-admin-themes] { min-block-size: 100svh; }

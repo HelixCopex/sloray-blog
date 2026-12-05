@@ -1,0 +1,2 @@
+.post-actions[data-admin-posts] { display: flex; flex-wrap: wrap; align-items: start; gap: .75rem; margin-block: 1rem; }
+post-image-backfill[data-admin-posts] p[data-admin-posts]:empty { display: none; }

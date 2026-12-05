@@ -73,6 +73,12 @@ pub fn build(state: AppState) -> Router {
             .route("/", get(native_home))
             .route("/fragments/widgets", get(native_widget));
     }
+    if state.native_admin_posts.is_some() {
+        router = router.route("/admin/posts", get(native_admin_posts));
+    }
+    if state.native_admin_themes.is_some() {
+        router = router.route("/admin/themes", get(native_admin_themes));
+    }
     router
         .merge(content::router())
         .merge(feeds::router())
@@ -294,6 +300,24 @@ async fn native_home(State(state): State<AppState>, uri: Uri, headers: HeaderMap
 async fn native_widget(State(state): State<AppState>, uri: Uri) -> Response {
     match &state.native_home {
         Some(home) => home.fragment(&state, &uri).await,
+        None => AppError::NotFound.into_response(),
+    }
+}
+
+async fn native_admin_posts(
+    State(state): State<AppState>,
+    uri: Uri,
+    headers: HeaderMap,
+) -> Response {
+    match &state.native_admin_posts {
+        Some(posts) => posts.respond(&state, &uri, &headers).await,
+        None => AppError::NotFound.into_response(),
+    }
+}
+
+async fn native_admin_themes(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    match &state.native_admin_themes {
+        Some(themes) => themes.respond(&state, &headers).await,
         None => AppError::NotFound.into_response(),
     }
 }
