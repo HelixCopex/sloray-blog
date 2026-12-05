@@ -1,0 +1,17 @@
+---
+import Icon from './Icon.astro';
+
+interface Props { href: string; label: string; icon: string; choice: string; current: string }
+const { href, label, icon, choice, current } = Astro.props;
+---
+<a
+  href={href}
+  data-dock-key={href}
+  data-dock-choice={choice}
+  aria-label={label}
+  title={label}
+  data-astro-prefetch={href.startsWith('/admin/') ? 'false' : undefined}
+  aria-current={current === href || (href === '/admin/posts' && current.startsWith('/admin/')) ? 'page' : undefined}
+>
+  <span class="dock-symbol"><Icon name={icon} /></span>
+</a>

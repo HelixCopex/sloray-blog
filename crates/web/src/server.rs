@@ -70,6 +70,11 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
             crate::native_pages::NotFoundShell::parse(&source)?,
         ));
     }
+    if let Some(path) = std::env::var_os("SLORAY_NATIVE_TAGS_TEMPLATE_DIR") {
+        state.native_tags = Some(std::sync::Arc::new(crate::native_pages::TagsShell::load(
+            std::path::Path::new(&path),
+        )?));
+    }
     let refresh_state = state.clone();
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(Duration::from_secs(2));

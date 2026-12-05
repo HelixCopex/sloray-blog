@@ -104,7 +104,10 @@ class App:
             hdrs["Content-Type"] = "application/json"
         conn.request(method, urllib.parse.quote(path, safe="/%?=&+"), data, hdrs)
         response = conn.getresponse()
-        result = response.status, {k.lower(): v for k, v in response.getheaders()}, response.read()
+        response_headers = {k.lower(): v for k, v in response.getheaders()}
+        if "vary" in response_headers:
+            response_headers["vary"] = response.getheader("Vary")
+        result = response.status, response_headers, response.read()
         conn.close()
         return result
 

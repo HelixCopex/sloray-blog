@@ -172,7 +172,7 @@ async fn list_posts(db: &DatabaseConnection) -> Result<Vec<PostSummary>> {
     }
 }
 
-async fn list_pages(db: &DatabaseConnection) -> Result<Vec<PageSummary>> {
+pub(crate) async fn list_pages(db: &DatabaseConnection) -> Result<Vec<PageSummary>> {
     let mut cursor = None;
     let mut seen = HashSet::new();
     let mut items = Vec::new();

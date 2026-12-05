@@ -35,7 +35,7 @@ fn declarations(colors: &[String; 7]) -> String {
         .join(";")
 }
 
-fn safe_image_url(value: &str) -> bool {
+pub(super) fn safe_image_url(value: &str) -> bool {
     !value.is_empty()
         && value.encode_utf16().count() <= 2048
         && !value

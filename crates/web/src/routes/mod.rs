@@ -2,7 +2,7 @@ pub mod activity;
 pub mod captcha;
 pub mod comment_auth;
 pub mod content;
-mod feeds;
+pub(crate) mod feeds;
 pub mod friend_requests;
 pub mod guestbook;
 pub mod health;
@@ -22,7 +22,7 @@ pub mod users;
 use axum::{
     Json, Router,
     extract::{Request, State},
-    http::{Method, Uri},
+    http::{HeaderMap, Method, Uri},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::get,
@@ -49,7 +49,11 @@ use crate::{AppError, state::AppState};
 /// * `/admin/settings` —— 仅保留直接访问 API 时的救急表单；公网由 Astro 绑定。
 /// * `/api/v1/*` —— 对外 JSON API。
 pub fn build(state: AppState) -> Router {
-    Router::new()
+    let mut router = Router::new();
+    if state.native_tags.is_some() {
+        router = router.route("/tags", get(native_tags));
+    }
+    router
         .merge(content::router())
         .merge(feeds::router())
         .merge(rendering::router())
@@ -199,4 +203,11 @@ async fn not_found(State(state): State<AppState>, method: Method, uri: Uri) -> R
         return shell.respond(&state, &uri, method == Method::HEAD).await;
     }
     AppError::NotFound.into_response()
+}
+
+async fn native_tags(State(state): State<AppState>, uri: Uri, headers: HeaderMap) -> Response {
+    match &state.native_tags {
+        Some(shell) => shell.respond(&state, &uri, &headers).await,
+        None => AppError::NotFound.into_response(),
+    }
 }

@@ -14,6 +14,7 @@ mod pagination;
 mod post_attribution;
 pub mod posts;
 mod public_url;
+pub use public_url::site_link;
 mod query;
 pub mod render_public;
 pub mod render_queue;

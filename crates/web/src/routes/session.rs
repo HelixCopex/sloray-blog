@@ -11,20 +11,20 @@ use uuid::Uuid;
 
 pub(super) const CSRF_COOKIE: &str = "sloray_csrf";
 
-pub(super) fn csrf_token(headers: &HeaderMap) -> String {
+pub(crate) fn csrf_token(headers: &HeaderMap) -> String {
     sloray_auth::read_cookie(headers, CSRF_COOKIE)
         .filter(|v| v.len() == 64 && v.bytes().all(|c| c.is_ascii_hexdigit()))
         .unwrap_or_else(sloray_auth::generate_token)
 }
 
-pub(super) fn csrf_cookie(token: &str, secure: bool) -> String {
+pub(crate) fn csrf_cookie(token: &str, secure: bool) -> String {
     format!(
         "{CSRF_COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax{}",
         if secure { "; Secure" } else { "" }
     )
 }
 
-pub(super) async fn optional_user(
+pub(crate) async fn optional_user(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<Option<sloray_store::entity::users::Model>> {

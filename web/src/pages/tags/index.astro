@@ -3,6 +3,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHeader from '../../components/ui/PageHeader.astro';
 import { ApiRequestError, serverGet } from '../../lib/api';
 import type { components } from '../../lib/schema';
+import '../../styles/tag-directory.css';
 
 const cursor = Astro.url.searchParams.get('cursor');
 const path = cursor ? `/tags?cursor=${encodeURIComponent(cursor)}` : '/tags';
@@ -27,7 +28,3 @@ Astro.response.headers.set('Cache-Control', 'no-store');
     {page?.next_cursor && <a class="button-link tonal" rel="next" href={`/tags?cursor=${encodeURIComponent(page.next_cursor)}`}>下一页</a>}
   </nav>
 </BaseLayout>
-<style>
-  .tag-directory-list { padding: clamp(.875rem, 3vw, 2rem); border-radius: var(--shape-extra-large); background: var(--surface-container); gap: .25rem .5rem; }
-  .tag-directory-nav { display: flex; flex-wrap: wrap; gap: .5rem; }
-</style>

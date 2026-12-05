@@ -1,9 +1,8 @@
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
- * Build-only 404 shell artifact for the native Axum renderer.
+ * Build-only 404 and tag-directory artifacts for the native Axum renderer.
  *
  * Renders the real `BaseLayout bare` + `NotFound` once at build time, replaces
  * the runtime-varying values with one-time ASCII slots, and moves the result
@@ -14,7 +13,7 @@ import { fileURLToPath } from 'node:url';
  * theme CSS, custom CSS, body `data-post-style`) and the 404 status.
  */
 
-const ROUTE = '/__sloray-native-shell/404';
+const PAGES = ['404', 'tags'];
 const CLIENT_TREE = './__sloray-native-shell/';
 
 export const SLOTS = Object.freeze({
@@ -32,7 +31,8 @@ async function exists(url) {
   try {
     await stat(url);
     return true;
-  } catch {
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
     return false;
   }
 }
@@ -107,6 +107,87 @@ export function toSlots(html) {
   return out;
 }
 
+const tagsSlots = [
+  ['__SLORAY_TAGS_TITLE__', 'html-text', 1],
+  ['__SLORAY_TAGS_DESCRIPTION__', 'html-attribute', 1],
+  ['__SLORAY_TAGS_CANONICAL__', 'url-attribute', 1],
+  ['__SLORAY_SITE_FAVICON__', 'url-attribute', 1],
+  ['__SLORAY_DOCK_FAVICON__', 'url-attribute', 1],
+  ['__SLORAY_SITE_NAME__', 'html-text-and-attribute', 3],
+  ['__SLORAY_STYLE_BASE__', 'style-content', 1],
+  ['__SLORAY_STYLE_CUSTOM__', 'style-content', 1],
+  ['__SLORAY_BODY_POST_STYLE__', 'html-attribute', 1],
+  ['__SLORAY_WALLPAPER_SRC_ATTR__', 'optional-attribute', 1],
+  ['__SLORAY_WALLPAPER_BACKGROUND_ATTR__', 'optional-attribute', 1],
+  ['__SLORAY_WALLPAPER_KEY__', 'html-attribute', 1],
+  ['__SLORAY_NAV_CONTEXT__', 'json-attribute', 1],
+  ['__SLORAY_NAV_PINNED__', 'json-attribute', 1],
+  ['<!--sl:slot:nav-links-->', 'html-fragment', 1],
+  ['<!--sl:slot:footer-content-->', 'html-fragment', 1],
+  ['<!--sl:slot:tags-body-->', 'html-fragment', 1],
+];
+const navLinkSlots = [
+  ['__SLORAY_NAV_HREF__', 'url-attribute', 2],
+  ['__SLORAY_NAV_LABEL__', 'html-attribute', 2],
+  ['__SLORAY_NAV_ICON__', 'icon-attribute', 2],
+  ['__SLORAY_NAV_CHOICE__', 'html-attribute', 1],
+];
+
+function count(input, token) { return input.split(token).length - 1; }
+
+function checkSlots(html, slots) {
+  const known = new Set(slots.map(([token]) => token));
+  for (const token of html.match(/__SLORAY_[A-Z_]+__|<!--sl:[^>]*-->/g) ?? []) {
+    if (!known.has(token)) throw new Error(`native-shell: unexpected marker ${token}`);
+  }
+  for (const [token, , expected] of slots) {
+    if (count(html, token) !== expected) throw new Error(`native-shell: expected ${expected} of ${token}`);
+  }
+}
+
+function tagsArtifacts(html) {
+  const markers = ['nav-link', 'nav-admin-link', 'end'].map(id => `<!--sl:partial:${id}-->`);
+  const indexes = markers.map(marker => {
+    if (count(html, marker) !== 1) throw new Error(`native-shell: invalid partial marker ${marker}`);
+    return html.indexOf(marker);
+  });
+  const [start, admin, end] = indexes;
+  if (!(start < admin && admin < end)) throw new Error('native-shell: partial markers out of order');
+
+  const publicLink = html.slice(start + markers[0].length, admin).trim();
+  const adminLink = html.slice(admin + markers[1].length, end).trim();
+  let shell = html.slice(0, start) + html.slice(end + markers[2].length);
+  // Astro emits attributes, not raw attribute holes. Rewrite only the two
+  // known sentinels, keeping their preceding spaces as part of the contract.
+  shell = replaceExactlyOnce(shell, / data-src="__SLORAY_WALLPAPER_SRC_ATTR__"/, ' __SLORAY_WALLPAPER_SRC_ATTR__', 'wallpaper src attribute');
+  shell = replaceExactlyOnce(shell, / data-background="__SLORAY_WALLPAPER_BACKGROUND_ATTR__"/, ' __SLORAY_WALLPAPER_BACKGROUND_ATTR__', 'wallpaper background attribute');
+  if (shell.includes('data-astro-cid-') || shell.includes('__sloray-native-shell')) {
+    throw new Error('native-shell: tags template contains scoped CSS or compiler route references');
+  }
+
+  checkSlots(shell, tagsSlots);
+  checkSlots(publicLink, navLinkSlots);
+  checkSlots(adminLink, []);
+  const schemas = { 'tags.html': tagsSlots, 'partials/nav-link.html': navLinkSlots, 'partials/nav-admin-link.html': [] };
+  const schema = Object.fromEntries(Object.entries(schemas).map(([file, slots]) => [file,
+    slots.map(([token, kind, count]) => ({ token, kind, count })),
+  ]));
+  return {
+    'tags.html': shell,
+    'partials/nav-link.html': publicLink,
+    'partials/nav-admin-link.html': adminLink,
+    'tags.slots.json': JSON.stringify(schema, null, 2) + '\n',
+  };
+}
+
+async function readPrerendered(dir, page) {
+  for (const path of [`${page}/index.html`, `${page}.html`]) {
+    const source = new URL(CLIENT_TREE + path, dir);
+    if (await exists(source)) return readFile(source, 'utf8');
+  }
+  throw new Error(`native-shell: prerendered ${page} shell missing from client output`);
+}
+
 export function nativeShell() {
   let injected = false;
   return {
@@ -115,37 +196,32 @@ export function nativeShell() {
       'astro:config:setup': ({ command, injectRoute }) => {
         // Build only: never expose the compiler route in dev or preview.
         if (command !== 'build') return;
-        injectRoute({ pattern: ROUTE, entrypoint: './src/native-shell/404.astro', prerender: true });
+        for (const page of PAGES) {
+          injectRoute({ pattern: `/__sloray-native-shell/${page}`, entrypoint: `./src/native-shell/${page}.astro`, prerender: true });
+        }
         injected = true;
       },
       'astro:build:done': async ({ dir, logger }) => {
         if (!injected) return;
         const clientTree = new URL(CLIENT_TREE, dir);
-        const candidates = [
-          new URL(`${CLIENT_TREE}404/index.html`, dir), // build.format: directory
-          new URL(`${CLIENT_TREE}404.html`, dir), // build.format: file
-        ];
-        let source;
-        for (const candidate of candidates) {
-          if (await exists(candidate)) {
-            source = candidate;
-            break;
-          }
+        let pages;
+        try {
+          pages = await Promise.all(PAGES.map(page => readPrerendered(dir, page)));
+        } finally {
+          // Neither template nor its compiler route may be served publicly.
+          await rm(clientTree, { recursive: true, force: true });
         }
-        if (!source) {
-          throw new Error('native-shell: prerendered 404 shell missing from client output');
-        }
-        const html = toSlots(await readFile(source, 'utf8'));
-        // dist/client/... -> dist/server/native-shell/404.html
-        const target = new URL('../server/native-shell/404.html', dir);
-        await mkdir(new URL('.', target), { recursive: true });
-        await writeFile(target, html, 'utf8');
-        // Remove the compiler route from the served client tree entirely.
-        await rm(clientTree, { recursive: true, force: true });
         if (await exists(clientTree)) {
           throw new Error('native-shell: compiler route still present under dist/client');
         }
-        logger?.info?.(`native-shell: wrote ${fileURLToPath(target)}`);
+        const [notFound, tags] = pages;
+        const artifacts = { '404.html': toSlots(notFound), ...tagsArtifacts(tags) };
+        for (const [path, content] of Object.entries(artifacts)) {
+          const target = new URL(`../server/native-shell/${path}`, dir);
+          await mkdir(new URL('.', target), { recursive: true });
+          await writeFile(target, content, 'utf8');
+          logger.info(`wrote ${fileURLToPath(target)}`);
+        }
       },
     },
   };

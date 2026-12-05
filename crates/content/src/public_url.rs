@@ -24,11 +24,20 @@ pub(crate) fn parse(raw: &str) -> Option<String> {
 }
 
 pub(crate) fn valid_site_link(url: &str) -> bool {
+    site_link(url).is_some()
+}
+
+/// Validate a same-origin path or canonicalize an absolute public link.
+pub fn site_link(url: &str) -> Option<std::borrow::Cow<'_, str>> {
     let local = url.starts_with('/')
         && !url.starts_with("//")
         && url.len() <= 2048
         && !url
             .chars()
             .any(|c| c.is_control() || c.is_whitespace() || c == '\\');
-    local || parse(url).is_some()
+    if local {
+        Some(std::borrow::Cow::Borrowed(url))
+    } else {
+        parse(url).map(std::borrow::Cow::Owned)
+    }
 }

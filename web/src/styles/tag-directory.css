@@ -1,0 +1,2 @@
+.tag-list.tag-directory-list { padding: clamp(.875rem, 3vw, 2rem); border-radius: var(--shape-extra-large); background: var(--surface-container); gap: .25rem .5rem; }
+.tag-directory-nav { display: flex; flex-wrap: wrap; gap: .5rem; }

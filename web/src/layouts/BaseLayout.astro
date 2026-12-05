@@ -32,9 +32,15 @@ interface Props {
   dockContext?: DockContext;
   /** 错误页等自包含视图：不渲染站点导航、页脚和背景。 */
   bare?: boolean;
+  /** Only the prerendered native shell supplies trusted compile-time markers. */
+  template?: {
+    title: string; canonical: string; baseCss: string; wallpaper: string;
+    wallpaperKey: string; background: string; footer: string;
+    nav: { dockFavicon: string; contextJson: string; pinnedJson: string; links: string };
+  };
 }
 
-const { title, description } = Astro.props;
+const { title, description, template } = Astro.props;
 const bare = Astro.props.bare ?? false;
 const dockContext = Astro.props.dockContext ?? {
   kind:
@@ -47,16 +53,16 @@ const dockContext = Astro.props.dockContext ?? {
           : "other",
 };
 const theme = Astro.locals.theme ?? defaultTheme;
-const wallpaper = safeImageUrl(theme.background?.image_url);
-const canonical = new URL(
+const wallpaper = template?.wallpaper ?? safeImageUrl(theme.background?.image_url);
+const canonical = template?.canonical ?? new URL(
   Astro.props.canonicalPath ?? Astro.url.pathname,
   Astro.locals.publicSiteUrl ?? Astro.site ?? Astro.url.origin,
-);
+).href;
 const siteName = Astro.locals.siteIdentity?.site_name ?? "静缐数据库";
 const favicon = Astro.locals.siteIdentity?.favicon_url ?? "/favicon.svg";
 const footer = footerContent(theme, siteName);
-const pageTitle =
-  Astro.url.pathname === "/" ? siteName : `${title} - ${siteName}`;
+const pageTitle = template?.title ??
+  (Astro.url.pathname === "/" ? siteName : `${title} - ${siteName}`);
 ---
 
 <!doctype html>
@@ -96,7 +102,7 @@ const pageTitle =
       name="description"
       content={description?.trim() || `${pageTitle}。刻印无法保存的记忆。`}
     />
-    <link rel="canonical" href={canonical.href} />
+    <link rel="canonical" href={canonical} />
 
     <!--
       局部导航（也就是通常说的 pjax / AJAX 换页）由 Astro 内置的 ClientRouter 提供。
@@ -124,14 +130,14 @@ const pageTitle =
       }
     </script>
     <ClientRouter fallback="swap" />
-    <style is:inline set:html={themeCss({ ...theme, css: "" })} />
+    <style is:inline set:html={template?.baseCss ?? themeCss({ ...theme, css: "" })} />
     <style is:inline set:html={cssForStyle(theme.css ?? "")} />
   </head>
 
   <body
     data-navigation={bare ? undefined : "side"}
     data-post-style={theme.layout.posts}
-    data-background={!bare && wallpaper ? "image" : undefined}
+    data-background={template?.background ?? (!bare && wallpaper ? "image" : undefined)}
     data-bare={bare ? "" : undefined}
   >
     <div transition:persist="page-loader" set:html={pageLoader} />
@@ -141,7 +147,7 @@ const pageTitle =
         class="site-background"
         aria-hidden="true"
         data-src={wallpaper || undefined}
-        transition:persist={`wallpaper-${encodeURIComponent(wallpaper)}`}
+        transition:persist={template?.wallpaperKey ?? `wallpaper-${encodeURIComponent(wallpaper)}`}
         transition:animate="none"
       ></site-wallpaper>
     )}
@@ -152,7 +158,7 @@ const pageTitle =
     {!bare && (
       <header class="site">
         <span class="site-title">{siteName}</span>
-        <Nav context={dockContext} />
+        <Nav context={dockContext} template={template?.nav} />
       </header>
     )}
 
@@ -184,10 +190,12 @@ const pageTitle =
     {!bare && dockContext.kind !== "admin" && (
       <footer class="site">
         <div class="footer-content">
-          {footer.text && <span>{footer.text}</span>}
-          {footer.links.map((link) => (
-            <a href={link.href}>{link.label}</a>
-          ))}
+          {template ? <Fragment set:html={template.footer} /> : <>
+            {footer.text && <span>{footer.text}</span>}
+            {footer.links.map((link) => (
+              <a href={link.href}>{link.label}</a>
+            ))}
+          </>}
         </div>
       </footer>
     )}

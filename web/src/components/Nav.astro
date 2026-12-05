@@ -1,5 +1,6 @@
 ---
 import Icon from "./ui/Icon.astro";
+import NavLink from "./ui/NavLink.astro";
 import "../styles/dock-search.css";
 import LoadingImage from "./ui/LoadingImage.astro";
 import type { Session, PageSummary } from "../lib/api";
@@ -10,8 +11,9 @@ import type { DockContext } from "../lib/dock-context";
 import { defaultPinned, pageDockKey, type DockPage } from "../lib/dock-rules";
 interface Props {
   context: DockContext;
+  template?: { dockFavicon: string; contextJson: string; pinnedJson: string; links: string };
 }
-const { context } = Astro.props;
+const { context, template } = Astro.props;
 let pages: PageSummary[] = [],
   user: Session["user"];
 if (!Astro.isPrerendered) {
@@ -49,7 +51,7 @@ const editHref =
     : context.kind === "page"
       ? `/admin/pages/${context.id}`
       : "");
-const homeIcon = Astro.locals.siteIdentity?.favicon_url ?? "/still-ray.svg";
+const homeIcon = template?.dockFavicon ?? Astro.locals.siteIdentity?.favicon_url ?? "/still-ray.svg";
 const siteName = Astro.locals.siteIdentity?.site_name ?? "静缐数据库";
 const links = [
   ...pages.map((page) => ({
@@ -75,8 +77,8 @@ const links = [
   class="site-dock"
   data-expanded="false"
   data-disclosure="closed"
-  data-context={JSON.stringify(context)}
-  data-mobile-pinned={JSON.stringify(pinned)}
+  data-context={template?.contextJson ?? JSON.stringify(context)}
+  data-mobile-pinned={template?.pinnedJson ?? JSON.stringify(pinned)}
   transition:persist="site-dock"
   transition:animate="none"
 >
@@ -185,28 +187,8 @@ const links = [
               data-dock-section="navigation"
               aria-label="站点导航"
             >
-              {links.map(({ href, label, icon, choice }) => (
-                <a
-                  href={href}
-                  data-dock-key={href}
-                  data-dock-choice={choice}
-                  aria-label={label}
-                  title={label}
-                  data-astro-prefetch={
-                    href.startsWith("/admin/") ? "false" : undefined
-                  }
-                  aria-current={
-                    current === href ||
-                    (href === "/admin/posts" && current.startsWith("/admin/"))
-                      ? "page"
-                      : undefined
-                  }
-                >
-                  <span class="dock-symbol">
-                    <Icon name={icon} />
-                  </span>
-                </a>
-              ))}
+              {template ? <Fragment set:html={template.links} /> :
+                links.map((link) => <NavLink {...link} current={current} />)}
             </nav>
             <div
               class="dock-context"

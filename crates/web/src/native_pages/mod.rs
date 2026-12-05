@@ -1,5 +1,9 @@
 //! Request-time substitutions into the private, build-rendered public shell.
+mod tags;
+mod template;
 mod theme;
+
+pub(crate) use tags::TagsShell;
 
 use axum::{
     http::{StatusCode, Uri, header},
