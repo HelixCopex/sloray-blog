@@ -1,10 +1,6 @@
 # 本地验证记录
 
-日期：2026-10-09（Asia/Shanghai）。以下是本次实际执行结果，不表示远程 CI 或目标 VPS 已部署。
-环境：Rust stable 1.98.1，以及实际安装验证的 MSRV 1.94.1；Node 24.19.0、pnpm 12.9.1、
-PostgreSQL 18.6；Nginx 1.30.5、ShellCheck 0.11.0、actionlint 1.7.12；
-Playwright 1.62.1 对应 Chromium 151.0.7922.34，axe-core 4.11.1。
-系统 Node 20 不满足要求，因此本次前端使用独立 Node 24。
+日期：2026-10-09（Asia/Shanghai）。以下是本次实际执行结果。这些结果不表示远程 CI 已部署，也不表示目标 VPS 已部署。环境：Rust stable 1.98.1，以及实际安装验证的 MSRV 1.94.1。Node 24.19.0、pnpm 12.9.1、PostgreSQL 18.6。Nginx 1.30.5、ShellCheck 0.11.0、actionlint 1.7.12。Playwright 1.62.1 对应 Chromium 151.0.7922.34，axe-core 4.11.1。系统 Node 20 不满足要求，因此本次前端使用独立 Node 24。
 
 ## 1. 贡献指南门禁
 
@@ -21,7 +17,7 @@ pnpm run check
 pnpm run build
 ```
 
-fmt 退出 0，无输出；clippy 退出 0，最后输出：
+fmt 退出 0，无输出。clippy 退出 0，最后输出：
 
 ```text
 Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.20s
@@ -61,7 +57,7 @@ Checking sloray v0.1.0
 Finished `dev` profile [unoptimized + debuginfo] target(s) in 39.11s
 ```
 
-OpenAPI 生成文件与 Rust 输出逐字节相同；TS api:check 退出 0。astro check：
+OpenAPI 生成文件与 Rust 输出逐字节相同。TS api:check 退出 0。astro check：
 
 ```text
 Result (27 files):
@@ -83,8 +79,7 @@ build 仍有 **5 条第三方空字符串 MODULE_LEVEL_DIRECTIVE 警告**，来�
 
 ## 2. 真实 Postgres 集成与恢复
 
-使用回环临时 PG；每个测试创建 UUID 命名 UTF8 数据库并在结束删除，不使用生产库。
-运行命令（连接串仅为本地示例）：
+使用回环临时 PG。每个测试创建一个 UUID 命名的 UTF8 数据库，并在结束时删除。这些测试不使用生产库。运行命令（连接串仅为本地示例）：
 
 ```bash
 export SLORAY_TEST_DATABASE_URL=postgres://sloray@127.0.0.1:55432/sloray
@@ -123,10 +118,7 @@ PASS 0600 逻辑备份、SHA-256 校验、空库完整恢复，17 张表内容�
 PASS 物理基础备份 + WAL 归档 + recovery_target_time 恢复并提升；保留目标前记录，排除目标后记录
 ```
 
-媒体测试仅连接本机 S3/CDN 协议模拟器；验证私有 bucket 无匿名读取、公开 bucket 无原图，
-完整 SHA-256 校验后才公开 URL。故意制造 CDN 500，日志出现一次预期 WARN，随后重试成功。
-检索压力测试为本机小数据集、应用分词模式，100 请求量，不能代表目标 VPS 容量或生产 SLO。
-pg_jieba 上游递归子模块 + CMake 在 PG 18 开发头文件下编译成功；未安装到宿主或验证线上扩展。
+媒体测试仅连接本机 S3/CDN 协议模拟器。测试验证私有 bucket 无匿名读取，公开 bucket 无原图，只有完整 SHA-256 校验后才公开 URL。测试故意制造 CDN 500，日志出现一次预期 WARN，随后重试成功。检索压力测试使用本机小数据集和应用分词模式，共 100 请求量。该结果不能代表目标 VPS 容量或生产 SLO。pg_jieba 上游递归子模块 + CMake 在 PG 18 开发头文件下编译成功。该扩展未安装到宿主，也未在线上验证扩展。
 
 ## 3. 浏览器、a11y 与 SEO
 
@@ -144,11 +136,7 @@ PASS 浏览器局部导航、前进后退、评论提交、中文搜索、SEO �
 PASS HTML 登录、后台连续保存、跨域直传与封面展示、点赞、审核、删除媒体及管理页 axe 检查
 ```
 
-检查包括 window 状态跨局部导航保持、历史前进后退、动态表单绑定、真实 Cookie/CSRF、
-直接 PUT、封面实际加载、连续保存版本 2、审核后公开、删除封面消失、无 pageerror。
-axe 标签 wcag2a/wcag2aa/wcag21aa：所测公开页面与登录/设置/编辑/媒体页未发现违规；
-首页还检查深色模式。检查唯一 h1、canonical 和 JSON-LD，RSS/sitemap 由 SSR 测试核对。
-自动检查不替代完整键盘/读屏人工审计或全部页面、屏幕尺寸的验收。
+检查包括 window 状态跨局部导航保持、历史前进后退、动态表单绑定、真实 Cookie/CSRF、直接 PUT、封面实际加载、连续保存版本 2、审核后公开、删除封面消失、无 pageerror。axe 标签 wcag2a/wcag2aa/wcag21aa：所测公开页面与登录/设置/编辑/媒体页未发现违规。首页还检查深色模式。测试检查唯一 h1、canonical 和 JSON-LD，RSS/sitemap 由 SSR 测试核对。自动检查不替代完整的键盘/读屏人工审计，也不替代全部页面、屏幕尺寸的验收。
 
 ## 4. 部署与 CI 设计
 
@@ -164,9 +152,7 @@ python3 scripts/check-api.py --validate
 actionlint .github/workflows/ci.yml
 ```
 
-ShellCheck/actionlint 退出 0，无输出；Shell 全部通过 bash -n。
-发布切换/回滚 **23 个 PASS**，滚动流程 **4 个 PASS**，备份策略 **2 个 PASS**。
-真实 Nginx 使用临时 TLS 与隔离上游，输出：
+ShellCheck/actionlint 退出 0，无输出。Shell 全部通过 bash -n。发布切换/回滚 **23 个 PASS**，滚动流程 **4 个 PASS**，备份策略 **2 个 PASS**。真实 Nginx 使用临时 TLS 与隔离上游，输出：
 
 ```text
 PASS 发布包正常路径可接受；拒绝绝对/穿越路径、符号/硬链接、设备与校验清单越界
@@ -179,15 +165,9 @@ Ran 6 tests
 OK
 ```
 
-修复/补充的 CI 设计包括：迁移调用统一根二进制；Postgres 16/17/18 使用匹配版本工具；
-迁移全量 down/up/fresh，避免残留函数导致 fresh 失败；独立 SSR 包与浏览器交互；
-OpenAPI 漂移、引用、operationId、路径参数/请求响应引用/认证兼容性；
-部署与 worker 单元回滚；POST 不重放；备份远端失败保留策略与逻辑/PITR 恢复；
-Rust MSRV；最小 contents:read 权限、超时及并发取消；锁文件构建；空站点地址首次构建。
+修复/补充的 CI 设计包括：迁移调用统一根二进制。Postgres 16/17/18 使用匹配版本工具。迁移全量 down/up/fresh，避免残留函数导致 fresh 失败。独立 SSR 包与浏览器交互。OpenAPI 漂移、引用、operationId、路径参数/请求响应引用/认证兼容性。部署与 worker 单元回滚。POST 不重放。备份远端失败保留策略与逻辑/PITR 恢复。Rust MSRV。最小 contents:read 权限、超时及并发取消。锁文件构建。空站点地址首次构建。
 
-没有远程 GitHub Actions 运行结果，本地仅执行相同验证及 actionlint。
-该轮验证时仓库尚无 Git 提交，兼容性检查的历史基线需在 PR 上执行；本地 6 个独立契约样例
-验证了兼容性检查器，而不是伪造一次历史 diff 通过。
+没有远程 GitHub Actions 运行结果。本地仅执行相同验证及 actionlint。该轮验证时仓库尚无 Git 提交。兼容性检查的历史基线需在 PR 上执行。本地 6 个独立契约样例验证了兼容性检查器，而不是伪造一次历史 diff 通过。
 
 ## 5. 尚属外部环境的验证
 
@@ -199,9 +179,7 @@ Postgres 16/17 矩阵已纳入 CI，本次本地使用 18.6，不声称执行了
 
 ## 6. 开发启动问题修复复验（2026-10-09）
 
-README 原先直接执行 createdb，但本机 5432 没有服务响应；新流程使用
-`scripts/dev-db.sh` 初始化项目私有集群，实际在 127.0.0.1:55432 启动成功。
-默认数据目录 `.dev-cache/postgres` 已验证被 Git 忽略。测试不修改系统 PostgreSQL。
+README 原先直接执行 createdb，但本机 5432 没有服务响应。新流程使用 `scripts/dev-db.sh` 初始化项目私有集群，实际在 127.0.0.1:55432 启动成功。默认数据目录 `.dev-cache/postgres` 已验证被 Git 忽略。测试不修改系统 PostgreSQL。
 
 在临时 Astro 配置中恢复旧 `ssr.noExternal: true`，实际复现输出：
 
@@ -209,9 +187,7 @@ README 原先直接执行 createdb，但本机 5432 没有服务响应；新流�
 {"message":"Failed to create the dev server app: require is not defined","label":null,"level":"error"}
 ```
 
-修复将完整依赖打包限定到 Astro build；开发模式由 Node 加载 CommonJS。
-真实开发服务器 /about 实际返回 HTTP 200；开发代理跟随 SLORAY_API_INTERNAL_URLS
-第一项，并新增 healthz/readyz 代理。复验命令：
+修复将完整依赖打包限定到 Astro build。开发模式由 Node 加载 CommonJS。真实开发服务器 /about 实际返回 HTTP 200。开发代理跟随 SLORAY_API_INTERNAL_URLS 第一项，并新增 healthz/readyz 代理。复验命令：
 
 ```bash
 python3 scripts/test-dev-db.py
@@ -231,31 +207,20 @@ PASS 无 node_modules 的 SSR 发布包、内网 API 故障切换、Markdown 清
 PASS 撤回后旧 ETag 不会返回 304；软删除后后台和公开接口不可见
 ```
 
-数据库测试还验证自定义端口在不再次指定变量时保持、密码不变、目录 0700 和密码 0600。
-Astro dev 测试加入 CI Postgres 矩阵；开发数据库测试加入有服务端工具的恢复 job。
+数据库测试还验证自定义端口在不再次指定变量时保持、密码不变、目录 0700 和密码 0600。Astro dev 测试加入 CI Postgres 矩阵。开发数据库测试加入有服务端工具的恢复 job。
 
-再次执行 fmt、clippy、53 项 Rust 测试、架构/依赖门禁、Astro check/build、
-ShellCheck、actionlint 与 23 项发布切换/回滚检查，全部通过。
-clippy 实际最后输出 `Finished \`dev\` profile [unoptimized + debuginfo] target(s) in 1.36s`；
-Astro check 仍为 27 files / 0 errors / 0 warnings / 0 hints；
-build 输出 `Server built in 1.31s` 和 `Complete!`，保留前述 5 条上游警告。
-首次公告数据库更新遇到 TLS EOF，重试成功后实际输出仍为：
+再次执行 fmt、clippy、53 项 Rust 测试、架构/依赖门禁、Astro check/build、ShellCheck、actionlint 与 23 项发布切换/回滚检查，全部通过。clippy 实际最后输出 `Finished \`dev\` profile [unoptimized + debuginfo] target(s) in 1.36s`。Astro check 仍为 27 files / 0 errors / 0 warnings / 0 hints。build 输出 `Server built in 1.31s` 和 `Complete!`，保留前述 5 条上游警告。首次公告数据库更新遇到 TLS EOF，重试成功后实际输出仍为：
 
 ```text
 advisories ok, bans ok, licenses ok, sources ok
 结果：全部通过
 ```
 
-新的 [开发指南](development.md) 与 [部署手册](deployment.md) 补充启动顺序、端口、
-配置路径、.env 优先级、具体 PG 集群状态与常见错误。根 CLI 的 dotenvy 自动加载
-当前目录/父目录 .env，已有进程环境变量优先；旧模板中的 5432 示例密码不能当作真实凭据。
-新测试自动停止临时 API/SSR 和隔离集群；本次启动的项目开发集群也在验证后停止，数据保留。
+新的 [开发指南](development.md) 与 [部署手册](deployment.md) 补充启动顺序、端口、配置路径、.env 优先级、具体 PG 集群状态与常见错误。根 CLI 的 dotenvy 自动加载当前目录/父目录 .env，已有进程环境变量优先。旧模板中的 5432 示例密码不能当作真实凭据。新测试自动停止临时 API/SSR 和隔离集群。本次启动的项目开发集群也在验证后停止，数据保留。
 
 ## 7. 首版原型的许可证与提交前检查（2026-10-09）
 
-根目录添加 MIT LICENSE；Cargo workspace 已声明 MIT，根 npm 包和 web 包同步声明 MIT。
-发布组装脚本将 LICENSE 随 README 放入版本目录。统一使用 cargo-deny 0.20.2，
-检查全部 workspace、全部功能、开发/构建依赖及传递依赖；私有 crate 不再跳过。
+根目录添加 MIT LICENSE。Cargo workspace 已声明 MIT，根 npm 包和 web 包同步声明 MIT。发布组装脚本将 LICENSE 随 README 放入版本目录。统一使用 cargo-deny 0.20.2，检查全部 workspace、全部功能、开发/构建依赖及传递依赖。私有 crate 不再跳过。
 
 ```bash
 cargo deny --workspace --all-features --locked check licenses
@@ -282,22 +247,13 @@ r-efi 5.3.0 与 6.0.0 声明 `MIT OR Apache-2.0 OR LGPL-2.1-or-later`，本版�
 cargo deny --workspace --all-features --locked --config /tmp/sloray-mit-release-deny.toml check licenses
 ```
 
-同样实际输出 `licenses ok`，确认本版无需依赖 LGPL 分支满足许可策略。
-项目原有 LGPL 政策仍保留；没有通过修改历史治理规则或添加豁免绕过检查。
+同样实际输出 `licenses ok`，确认本版无需依赖 LGPL 分支满足许可策略。项目原有 LGPL 政策仍保留。我们没有修改历史治理规则，也没有添加豁免来绕过检查。
 
-首版提交前再次执行 fmt、clippy、cargo test（53 passed / 0 failed）、冻结前端锁文件安装、
-api:check、Astro check/build、ShellCheck、actionlint 和发布切换/回滚检查，均成功。
-check 输出 27 files / 0 errors / 0 warnings / 0 hints；build 成功，仍有 5 条已记录的上游警告。
-源文件列表未包含运行时配置、setup token、数据库目录、依赖缓存或编译产物。
+首版提交前再次执行 fmt、clippy、cargo test（53 passed / 0 failed）、冻结前端锁文件安装、api:check、Astro check/build、ShellCheck、actionlint 和发布切换/回滚检查，均成功。check 输出 27 files / 0 errors / 0 warnings / 0 hints。build 成功，仍有 5 条已记录的上游警告。源文件列表未包含运行时配置、setup token、数据库目录、依赖缓存或编译产物。
 
 ## 8. dev CI 安装与 PITR 竞态修复（2026-10-09）
 
-针对 dev 提交 `3a260b4` 的 CI：actionlint 不在 install-action 支持列表中，
-回退到 cargo-binstall 后找不到同名 Rust crate；改为下载官方 1.7.12 Linux amd64
-发行包，按官方校验清单固定 SHA-256，再安装到 runner 的 PATH。
-PITR 原脚本的 `00000000*` 不匹配 timeline 1 WAL，且数据库接受只读连接时
-恢复可能尚未完成；改为核对指定 WAL 的大小与 `.done` 标记，并有界等待自动提升。
-失败时保留命令 stderr、目标/WAL/恢复状态和两个集群日志，CI 上传诊断文件。
+针对 dev 提交 `3a260b4` 的 CI：actionlint 不在 install-action 支持列表中。回退到 cargo-binstall 后，找不到同名 Rust crate。于是改为下载官方 1.7.12 Linux amd64 发行包，按官方校验清单固定 SHA-256，再安装到 runner 的 PATH。PITR 原脚本的 `00000000*` 不匹配 timeline 1 WAL。数据库接受只读连接时，恢复可能尚未完成。于是改为核对指定 WAL 的大小与 `.done` 标记，并有界等待自动提升。失败时保留命令 stderr、目标/WAL/恢复状态和两个集群日志，CI 上传诊断文件。
 
 实际执行 CI 中的下载/校验/安装脚本与 actionlint，输出：
 
@@ -355,9 +311,7 @@ Astro build 仍有此前记录的 5 条上游 MODULE_LEVEL_DIRECTIVE 警告，�
 
 ## 9. 原图上传失败诊断（2026-10-09）
 
-本地开发上传显示“上传连接失败”。运行中的 API/Web 将输出写到终端，未保存可回溯
-的服务日志文件；原图 PUT 从浏览器直达 R2，也不会经过 API 服务的请求日志。
-只读检查实际配置的两个 bucket，并发送不创建对象的 CORS 预检，实际结果：
+本地开发上传显示“上传连接失败”。运行中的 API/Web 将输出写到终端，未保存可回溯的服务日志文件。原图 PUT 从浏览器直达 R2，也不会经过 API 服务的请求日志。只读检查实际配置的两个 bucket，并发送不创建对象的 CORS 预检，实际结果：
 
 ```text
 ListObjectsV2(max_keys=0) 原图桶 HTTP 200
@@ -366,15 +320,9 @@ OPTIONS Origin=http://localhost:4321 HTTP 403，无 Access-Control-Allow-* 响�
 OPTIONS Origin=http://127.0.0.1:4321 HTTP 403，无 Access-Control-Allow-* 响应头
 ```
 
-仅请求 content-type，以及加入 if-none-match/校验和头的预检均被拒绝。
-维护者确认原图桶尚未配置 CORS，选择稍后配置，先完成报错改进。
-对象凭据可以读取两个桶，不等于有修改/读取桶配置的权限；GetBucketCors 返回 403。
-这些只读检查未上传真实对象，也没有验证凭据的写入权限。
+仅请求 content-type 的预检，以及加入 if-none-match/校验和头的预检，均被拒绝。维护者确认原图桶尚未配置 CORS，选择稍后配置，先完成报错改进。对象凭据可以读取两个桶，但不等于有修改或读取桶配置的权限。GetBucketCors 返回 403。这些只读检查未上传真实对象，也没有验证凭据的写入权限。
 
-前端新增失败阶段、HTTP 状态、存储错误代码/请求编号（浏览器可读时）、上传编号、
-本站 Origin、仅保留 origin 的存储端点和请求头名称。状态 0 提示可能是 CORS/网络/TLS，
-不将隐藏的 HTTP 错误推断为已知状态。页面可展开详情，Console 记录相同的脱敏诊断；
-不打印预签名路径/查询参数、头值或存储返回的 Message/响应原文。
+前端新增失败阶段、HTTP 状态、存储错误代码/请求编号（浏览器可读时）、上传编号、本站 Origin、仅保留 origin 的存储端点和请求头名称。状态 0 提示可能是 CORS/网络/TLS，不将隐藏的 HTTP 错误推断为已知状态。页面可展开详情，Console 记录相同的脱敏诊断。页面不打印预签名路径/查询参数、头值或存储返回的 Message/响应原文。
 
 Chromium 与隔离数据库/模拟存储实测拒绝 PUT（HTTP 403 / AccessDenied）、网络失败、
 申请许可 API 403、诊断脱敏和失败后重新上传成功，实际输出：
@@ -405,23 +353,11 @@ build 仍有此前记录的 5 条上游 MODULE_LEVEL_DIRECTIVE 警告，返回 0
 
 ## 10. 开发 worker 启动与 PostgreSQL 18 CI（2026-10-09）
 
-维护者成功上传原图后，页面持续显示处理中，公开桶没有派生图。检查运行进程仅有
-`sloray serve`，没有 worker；只读数据库查询显示媒体未 verified、无宽高/派生时间，
-media.generate 任务 attempts=0、last_error 为空，确认任务已入队但从未执行。
-使用运行中 API 的同一份 `web/.dev-cache/runtime/config.json` 执行一次 `worker --once`，
-返回 0。之后媒体 verified=true、width=884、height=1920、派生时间已写入；公开 CDN
-的 640px WebP HEAD 返回 `HTTP/2 200`、`content-type: image/webp`。
-维护者刷新媒体管理页后确认已恢复显示。未修改桶权限、CORS、凭据或原图。
+维护者成功上传原图后，页面持续显示处理中，公开桶没有派生图。检查运行进程仅有 `sloray serve`，没有 worker。只读数据库查询显示：媒体未 verified、无宽高/派生时间，media.generate 任务 attempts=0、last_error 为空。由此确认任务已入队，但从未执行。使用运行中 API 的同一份 `web/.dev-cache/runtime/config.json` 执行一次 `worker --once`，返回 0。之后媒体 verified=true、width=884、height=1920、派生时间已写入。公开 CDN 的 640px WebP HEAD 返回 `HTTP/2 200`、`content-type: image/webp`。维护者刷新媒体管理页后确认已恢复显示。未修改桶权限、CORS、凭据或原图。
 
-新增 `scripts/dev-start.sh` 管理独立 API/Astro/worker，等待 API 就绪后启动 worker，
-共用同一绝对配置路径；复用先前在 web 下创建的配置，两份配置同时存在时要求明确
-选择。日志位于私有开发缓存目录，Ctrl+C/子进程失败清理本次进程组，保留数据库。
-页面等待/超时提示明确原图已经上传，并提醒检查 worker。开发文档将 worker 从
-“可选”改为媒体、定时发布和 outbox 的必要进程，说明存储配置修改后的重启要求。
+新增 `scripts/dev-start.sh` 管理独立 API/Astro/worker。它等待 API 就绪后启动 worker，并共用同一绝对配置路径。脚本复用先前在 web 下创建的配置。两份配置同时存在时，它要求明确选择。日志位于私有开发缓存目录。Ctrl+C 或子进程失败时清理本次进程组，但保留数据库。页面等待/超时提示明确原图已经上传，并提醒检查 worker。开发文档将 worker 从“可选”改为媒体、定时发布和 outbox 的必要进程，说明存储配置修改后的重启要求。
 
-CI 迁移/集成作业只使用 PostgreSQL 18 与 18 客户端，移除 16/17 的重复作业；
-全部原有集成测试和隔离 PITR 保留，并加入开发启动器的进程回归与真实媒体联动测试。
-运行时 PostgreSQL ≥16 的兼容要求保持不变。
+CI 迁移/集成作业只使用 PostgreSQL 18 与 18 客户端，移除 16/17 的重复作业。全部原有集成测试和隔离 PITR 保留，并加入开发启动器的进程回归与真实媒体联动测试。运行时 PostgreSQL ≥16 的兼容要求保持不变。
 
 执行 `python3 scripts/test-dev-start.py`，临时目录中的真实 HTTP/进程组实测输出：
 
@@ -468,11 +404,7 @@ build 仍有已记录的 5 条上游 MODULE_LEVEL_DIRECTIVE 警告，返回 0。
 
 ## 11. 后台页面管理、Markdown 预览与媒体选择器（2026-10-09）
 
-普通页面改为 Postgres `pages` 内容，新增第五条 expand 迁移，默认 about 迁入数据库。
-管理员可创建/编辑/发布/撤回/改址/删除页面，设置导航显示和排序，sitemap 包含已发布页面。
-访客的两处写作入口均移除；直接访问 /login 登录后显示管理后台，后台按角色统一导航。
-文章与页面共用编辑器和服务端 Markdown 清洗；支持分栏预览、明确保存状态、快捷保存、
-未保存离开保护及通过媒体选择器上传/复用/复制 Markdown。封面从图片库选择和移除。
+普通页面改为 Postgres `pages` 内容，新增第五条 expand 迁移，默认 about 迁入数据库。管理员可创建/编辑/发布/撤回/改址/删除页面，设置导航显示和排序，sitemap 包含已发布页面。访客的两处写作入口均移除。直接访问 /login 登录后显示管理后台，后台按角色统一导航。文章与页面共用编辑器和服务端 Markdown 清洗。它们支持分栏预览、明确保存状态、快捷保存、未保存离开保护，并支持通过媒体选择器上传/复用/复制 Markdown。封面从图片库选择和移除。
 
 执行 fmt、clippy（`--locked`）、workspace 测试、架构/依赖门禁、前端
 api:check/check/build、OpenAPI 引用/兼容性与生成漂移、actionlint、发布切换/回滚、
@@ -507,10 +439,7 @@ PASS 撤回后旧 ETag 不会返回 304；软删除后后台和公开接口不�
 PASS 0600 逻辑备份、SHA-256 校验、空库完整恢复，18 张表内容与迁移记录逐表一致
 ```
 
-执行 `smoke-browser.py`，Chromium 与真实 API/独立 SSR、本地模拟对象存储和 worker
-完成端到端操作，移动宽度 390px 无横向溢出；公开页面、编辑器、媒体对话框与页面管理
-执行 axe，未发现所测 WCAG 标签范围的违规。浏览器返回与站内链接离开时取消提示会
-保留正文；定时发布要求日期，切到立即发布会清除未来日期。实际输出：
+执行 `smoke-browser.py`，Chromium 与真实 API/独立 SSR、本地模拟对象存储和 worker 完成端到端操作，移动宽度 390px 无横向溢出。公开页面、编辑器、媒体对话框与页面管理执行 axe，未发现所测 WCAG 标签范围的违规。浏览器返回与站内链接离开时，取消提示会保留正文。定时发布要求日期，切到立即发布会清除未来日期。实际输出：
 
 ```text
 PASS 浏览器局部导航、前进后退、评论提交、中文搜索、SEO 与公开页 axe 检查
@@ -520,17 +449,11 @@ PASS 后台创建页面、草稿/发布/改址/导航排序/撤回/删除、页�
 PASS HTML 登录、后台连续保存、跨域直传与封面展示、点赞、审核、删除媒体及管理页 axe 检查
 ```
 
-build 仍有既有的 5 条上游 MODULE_LEVEL_DIRECTIVE 警告，返回 0。
-临时集群在验证后停止；没有对现有开发/线上数据库执行迁移或使用真实对象存储。
-现有部署启用该功能需要先按正常发布流程执行 `sloray migrate up`；未递增版本号或发布。
+build 仍有既有的 5 条上游 MODULE_LEVEL_DIRECTIVE 警告，返回 0。临时集群在验证后停止。我们没有对现有开发/线上数据库执行迁移，也没有使用真实对象存储。现有部署启用该功能需要先按正常发布流程执行 `sloray migrate up`。本次未递增版本号，也未发布。
 
 ## 12. Material 3、Astro 群岛与主题包（2026-10-09）
 
-新增 JSON＋CSS 主题库与发布快照；第六条 expand 迁移只增加 themes / theme_settings。
-管理员可导入、导出、隔离预览、保存、启用、恢复和删除主题。启用同时核对主题库版本和
-启用记录版本。公开站点采用可配置 Material 配色、字体、宽度、导航、列表和首页区块；
-后台、login、setup 复用内置 Material 样式与本地 SVG 图标。Astro 组件复用结构，原生
-自定义元素维护独立交互，server:defer 延迟读取主题工作台和可选页面目录。
+新增 JSON＋CSS 主题库与发布快照。第六条 expand 迁移只增加 themes / theme_settings。管理员可导入、导出、隔离预览、保存、启用、恢复和删除主题。启用时同时核对主题库版本和启用记录版本。公开站点采用可配置 Material 配色、字体、宽度、导航、列表和首页区块。后台、login、setup 复用内置 Material 样式与本地 SVG 图标。Astro 组件复用结构，原生自定义元素维护独立交互，server:defer 延迟读取主题工作台和可选页面目录。
 
 以下命令实际执行：
 
@@ -558,8 +481,7 @@ pnpm --dir web run build
 [build] Complete!
 ```
 
-构建仍有五个既有上游 MDX / hast-util-to-estree MODULE_LEVEL_DIRECTIVE 警告，构建退出 0。
-未添加任何 Rust/npm 依赖；Material SVG 路径与改编 symbol 附带 Apache-2.0 许可证及来源。
+构建仍有五个既有上游 MDX / hast-util-to-estree MODULE_LEVEL_DIRECTIVE 警告，构建退出 0。本次未添加任何 Rust/npm 依赖。Material SVG 路径与改编 symbol 附带 Apache-2.0 许可证及来源。
 
 本轮 `./scripts/check-architecture.sh` 曾完整通过，实际输出为：
 
@@ -572,16 +494,14 @@ advisories ok, bans ok, licenses ok, sources ok
 结果：全部通过
 ```
 
-最终重跑的行数和 crate 门禁通过，但 GitHub RustSec 在线更新连续遇到 TLS connect error /
-unexpected eof while reading，脚本退出 1。没有改动依赖图或放宽 deny 策略；使用本轮已更新的
-公告库再次执行四项完整检查（缓存提交 550efd3，2026-10-08T16:47:14+02:00）：
+最终重跑时，行数和 crate 门禁通过，但 GitHub RustSec 在线更新连续遇到 TLS connect error / unexpected eof while reading，脚本退出 1。我们没有改动依赖图，也没有放宽 deny 策略。使用本轮已更新的公告库再次执行四项完整检查（缓存提交 550efd3，2026-10-08T16:47:14+02:00）：
 
 ```text
 cargo deny --offline --workspace --all-features --locked --log-level error check advisories bans licenses sources
 advisories ok, bans ok, licenses ok, sources ok
 ```
 
-网络失败不能视为最新在线公告检查成功；push CI 仍执行原样的在线门禁。
+网络失败不能视为最新在线公告检查成功。push CI 仍执行原样的在线门禁。
 
 在 /tmp 独立 PostgreSQL 集群的 UUID 临时数据库上，实际运行 smoke-setup / dev / dev-start /
 content / pages / themes / activity / search / media / migrations / backup，全部退出 0。
@@ -608,8 +528,7 @@ PASS 后台创建页面、草稿/发布/改址/导航排序/撤回/删除、页�
 PASS HTML 登录、后台连续保存、跨域直传与封面展示、点赞、审核、删除媒体及管理页 axe 检查
 ```
 
-截图审阅发现主题变量曾被基础 CSS 覆盖，修复为 cascade layer 并加入真实颜色/列数断言。
-桌面、移动端与深色界面经截图审阅；移动端 iframe 预览滚动到可见区域后检查正文实际渲染。
+截图审阅发现主题变量曾被基础 CSS 覆盖。修复改为 cascade layer，并加入真实颜色/列数断言。桌面、移动端与深色界面经截图审阅。移动端 iframe 预览滚动到可见区域后，检查正文实际渲染。
 
 另外实际执行 deploy/scripts/test-activate-release.sh，输出“结果：全部通过”。
 使用此前编译的 /tmp/nginx-1.30.5/objs/nginx 运行 scripts/test-nginx.py，输出：
@@ -622,16 +541,11 @@ PASS GET 在一个 API 返回 503 时切到健康上游
 PASS 全部上游不可用时正确返回失败
 ```
 
-新增 /admin/themes 与 /_server-islands/ThemeWorkbench 路径分流断言。
-actionlint 1.7.12、git diff --check 退出 0。新前端单元回归、主题 API 冒烟、主题浏览器流程及
-20 表备份核对已接入 CI；尚未推送，以上结果不等于远程 CI 成功。
+新增 /admin/themes 与 /_server-islands/ThemeWorkbench 路径分流断言。actionlint 1.7.12、git diff --check 退出 0。新前端单元回归、主题 API 冒烟、主题浏览器流程及 20 表备份核对已接入 CI。这些改动尚未推送，以上结果不等于远程 CI 成功。
 
 ## 13. 开发启动器适配页面与主题（2026-10-09）
 
-`dev-start.sh` 每次按冻结锁文件同步前端依赖，检查 Node ≥22.12；API 数据库就绪后，
-使用与 API / worker 相同的绝对配置路径执行 `migrate up`。迁移成功后启动 worker，
-迁移失败则停止本次 API / Astro；首次未配置或数据库不可达时保留安装入口。
-迁移进程也纳入 Ctrl+C / SIGTERM 进程组清理，日志为私有 `migrate.log`。
+`dev-start.sh` 每次按冻结锁文件同步前端依赖，并检查 Node ≥22.12。API 数据库就绪后，它使用与 API / worker 相同的绝对配置路径执行 `migrate up`。迁移成功后启动 worker。迁移失败则停止本次 API / Astro。首次未配置或数据库不可达时，保留安装入口。迁移进程也纳入 Ctrl+C / SIGTERM 进程组清理，日志为私有 `migrate.log`。
 
 实际执行 `python3 -u scripts/test-dev-start.py`，输出：
 
@@ -657,11 +571,7 @@ PASS 统一启动器 Ctrl+C 停止真实服务，API / Astro 端口均释放
 PASS 已升级开发库重复启动幂等，不重建页面、不覆盖已启用主题或文章
 ```
 
-其余实际门禁：`cargo fmt --all -- --check`、
-`cargo clippy --locked --workspace --all-targets -- -D warnings`、
-`cargo test --locked --workspace` 均退出 0；Rust 各测试组实际为
-9 / 10 / 7 / 4 / 11 / 7 / 11 项通过，合计 59 项。
-`pnpm --dir web run api:check`、`test`、`check`、`build` 均退出 0，实际输出摘录：
+其余实际门禁：`cargo fmt --all -- --check`、`cargo clippy --locked --workspace --all-targets -- -D warnings`、`cargo test --locked --workspace` 均退出 0。Rust 各测试组实际为 9 / 10 / 7 / 4 / 11 / 7 / 11 项通过，合计 59 项。`pnpm --dir web run api:check`、`test`、`check`、`build` 均退出 0，实际输出摘录：
 
 ```text
 ℹ tests 8
@@ -686,17 +596,12 @@ advisories ok, bans ok, licenses ok, sources ok
 结果：全部通过
 ```
 
-`deploy/scripts/test-activate-release.sh` 实际输出“结果：全部通过”；
-`bash -n`、Python 编译检查与 `git diff --check` 退出 0。
-测试完成后删除临时测试库并停止专用测试集群；未访问现有开发或生产数据库。
-以上是本地验证，未推送，不能替代远程 CI。
+`deploy/scripts/test-activate-release.sh` 实际输出“结果：全部通过”。`bash -n`、Python 编译检查与 `git diff --check` 退出 0。测试完成后删除临时测试库，并停止专用测试集群。测试未访问现有开发或生产数据库。以上是本地验证，未推送，不能替代远程 CI。
 
 
 ## 响应式 Dock、首页编排与站点标识（2026-10-10）
 
-本次新增第七条 expand 迁移，借用项目已有 PostgreSQL 18.6 服务，在 UUID 临时库上测试；
-没有对开发库执行迁移、清空或写入测试文章。启动阶段沙箱进程检查误判导致开发数据库服务停止，
-随后已恢复原服务，复用原数据目录。测试创建的数据库和 API/SSR/worker 进程均已清理。
+本次新增第七条 expand 迁移，借用项目已有 PostgreSQL 18.6 服务，在 UUID 临时库上测试。测试没有对开发库执行迁移、清空或写入测试文章。启动阶段沙箱进程检查误判，导致开发数据库服务停止。随后已恢复原服务，并复用原数据目录。测试创建的数据库和 API/SSR/worker 进程均已清理。
 
 实际执行 `cargo fmt --all -- --check`、`cargo clippy --locked --workspace --all-targets -- -D warnings`、
 `cargo test --locked --workspace`，全部退出 0。Rust 各非空测试组为 9/10/9/4/11/7/11，合计 61 项。
@@ -755,8 +660,7 @@ PASS HTML 登录、后台连续保存、跨域直传与封面展示、点赞、�
 
 ## 纯图标 Dock、随动目录与背景设置（2026-10-10）
 
-使用已有 PostgreSQL 服务创建 UUID 临时库；没有对现有开发库执行迁移或写入测试内容。
-本次不增加数据库迁移或依赖。测试进程与临时库均由 smoke_support 清理。
+使用已有 PostgreSQL 服务创建 UUID 临时库。测试没有对现有开发库执行迁移或写入测试内容。本次不增加数据库迁移或依赖。测试进程与临时库均由 smoke_support 清理。
 
 实际执行 fmt、clippy（workspace/all-targets，-D warnings）、workspace test、架构门禁、
 前端 api:check/test/check/build、OpenAPI validate/向后兼容检查、git diff --check，全部退出 0。
@@ -792,10 +696,7 @@ PASS 背景/遮罩/背景模糊/面板模糊预览与保存启用、导出导入
 PASS HTML 登录、后台连续保存、跨域直传与封面展示、点赞、审核、删除媒体及管理页 axe 检查
 ```
 
-浏览器回归也通过站点标识保存、Markdown/媒体/剪贴板、首页编排与主题导入导出、
-页面创建/发布/撤回/删除；深浅色、减少动态效果和宽主题 Dock 间距均覆盖。
-验证中修复了锚点小数像素高亮边界、Astro 自定义元素 hidden=false 的 SSR 隐藏问题，
-并为可横向滚动的代码块增加键盘焦点。以上为本地验证，未执行远程 push CI 或生产发布。
+浏览器回归也通过站点标识保存、Markdown/媒体/剪贴板、首页编排与主题导入导出、页面创建/发布/撤回/删除。深色、浅色、减少动态效果和宽主题 Dock 间距均覆盖。验证中修复了锚点小数像素高亮边界，以及 Astro 自定义元素 hidden=false 的 SSR 隐藏问题，并为可横向滚动的代码块增加键盘焦点。以上为本地验证，未执行远程 push CI 或生产发布。
 
 ## 页面上下文 Dock 与动作弹窗（2026-10-10）
 
@@ -823,9 +724,7 @@ advisories ok, bans ok, licenses ok, sources ok
 结果：全部通过
 ```
 
-构建仍显示既有上游 MDX/HAST MODULE_LEVEL_DIRECTIVE 提示；没有新增依赖。
-`deploy/scripts/test-activate-release.sh` 退出 0，输出“结果：全部通过”。
-在先构建当前 Rust 二进制与 Astro SSR 后，实际执行（统一设置 SLORAY_TEST_DATABASE_URL）：
+构建仍显示既有上游 MDX/HAST MODULE_LEVEL_DIRECTIVE 提示。本次没有新增依赖。`deploy/scripts/test-activate-release.sh` 退出 0，输出“结果：全部通过”。先构建当前 Rust 二进制与 Astro SSR，再实际执行（统一设置 SLORAY_TEST_DATABASE_URL）：
 
 ```text
 python3 scripts/smoke-migrations.py
@@ -845,20 +744,11 @@ PASS 浏览器局部导航、前进后退、评论提交、中文搜索、SEO �
 PASS 后台创建页面、草稿/发布/改址/导航排序/撤回/删除、页面 axe 与退出后隐藏管理入口
 ```
 
-浏览器同时通过深浅主题、减少动态效果、320/360/768/1440/3840px 布局、随动目录、
-群岛刷新、Markdown/媒体/剪贴板、后台连续保存、点赞/审核及主题与背景配置。
-自定义页面选择 palette 后，公开 Dock 显示对应图标。评论取消历史返回时，
-URL、弹窗与输入均保留；确认放弃后可以正常前进/后退。搜索打开 400ms 后仍停留原文章。
-对新旧动画移动路径都检查同一 Dock/主页节点，并校验原动画已播放时间没有归零。
-人工查看文章、搜索与评论截图，摘要、黑色遮罩和 Dock 布局符合当前要求。
-部署已有环境须先应用第八条迁移或重新启动统一开发脚本完成自动迁移；本地通过不等于远程 CI。
+浏览器同时通过深浅主题、减少动态效果、320/360/768/1440/3840px 布局、随动目录、群岛刷新、Markdown/媒体/剪贴板、后台连续保存、点赞/审核及主题与背景配置。自定义页面选择 palette 后，公开 Dock 显示对应图标。评论取消历史返回时，URL、弹窗与输入均保留。确认放弃后，可以正常前进/后退。搜索打开 400ms 后仍停留原文章。对新旧动画移动路径都检查同一 Dock/主页节点，并校验原动画已播放时间没有归零。人工查看文章、搜索与评论截图，确认摘要、黑色遮罩和 Dock 布局符合当前要求。部署已有环境须先应用第八条迁移，或重新启动统一开发脚本完成自动迁移。本地通过不等于远程 CI。
 
 ## MD3 切页、Dock 新动作与图像聚焦（2026-10-10）
 
-本次按 ADR-0024 移除正文缩放，采用 MD3 曲线的滑出淡出/滑入淡入；新增 Dock 操作
-仅在首次可见时缓动入场。Markdown 图片宽高作为正文属性保存，媒体库提供尺寸，
-编辑器在保存前读取外部图片缺失尺寸；文章和页面使用同一个清洗后加载控件。
-本次没有新增依赖或数据库迁移；真实数据库测试使用 UUID 临时库，不给开发库写入测试内容。
+本次按 ADR-0024 移除正文缩放，采用 MD3 曲线的滑出淡出/滑入淡入。新增 Dock 操作仅在首次可见时缓动入场。Markdown 图片宽高作为正文属性保存，媒体库提供尺寸，编辑器在保存前读取外部图片缺失尺寸。文章和页面使用同一个清洗后加载控件。本次没有新增依赖或数据库迁移。真实数据库测试使用 UUID 临时库，不给开发库写入测试内容。
 
 实际执行并退出 0：`cargo fmt --all -- --check`、
 `cargo clippy --locked --workspace --all-targets -- -D warnings`、
@@ -894,22 +784,11 @@ PASS Markdown 预览/分栏/清洗、未保存离开提示、移动布局、媒�
 PASS HTML 登录、后台连续保存、跨域直传与封面展示、点赞、审核、删除媒体及管理页 axe 检查
 ```
 
-完整浏览器回归还通过随动目录、320/360/768/1440/3840px 布局、深浅主题、主题与背景配置、
-首页编排/群岛刷新、搜索/评论弹窗、历史导航、自定义页面图标及无 JS 阅读。
-新增断言检查真实 CSS 关键帧的退出/进入曲线与方向，原有 Dock 操作不重新入场。
-延迟图片响应时横图按 2:1 原始比例占位；加载完成前后容器高度及下方正文位置误差小于 0.1px。
-人工查看棋盘纹理的占位、聚焦中间帧和最终截图，模糊消失、色块淡出，最终透明度为 1。
-失败的竖图保留 1:2 比例，减少动态效果关闭模糊/渐变，无 JS 图片仍可见。
-媒体库复制携带 400×200 原图尺寸；手工去除属性后的外部链接在保存时恢复该派生图的
-真实解码宽高，并通过 API 验证正文和修订历史都保留属性。没有执行远程 push CI 或发布。
+完整浏览器回归还通过随动目录、320/360/768/1440/3840px 布局、深浅主题、主题与背景配置、首页编排/群岛刷新、搜索/评论弹窗、历史导航、自定义页面图标及无 JS 阅读。新增断言检查真实 CSS 关键帧的退出/进入曲线与方向，原有 Dock 操作不重新入场。延迟图片响应时，横图按 2:1 原始比例占位，加载完成前后容器高度及下方正文位置误差小于 0.1px。人工查看棋盘纹理的占位、聚焦中间帧和最终截图，模糊消失、色块淡出，最终透明度为 1。失败的竖图保留 1:2 比例，减少动态效果关闭模糊/渐变，无 JS 图片仍可见。媒体库复制携带 400×200 原图尺寸。手工去除属性后的外部链接在保存时恢复该派生图的真实解码宽高，并通过 API 验证正文和修订历史都保留属性。没有执行远程 push CI 或发布。
 
 ## 后台持久 Tab、Zen 过渡与统一 Toast（2026-10-10）
 
-按 ADR-0025 将后台 Tab 放入 main 外的持久 chrome，取消 page-content 快照的默认
-尺寸插值，保持自动高度、contain 和顶部对齐。管理 Dock 使用服务器图标；独立页面
-不渲染阅读进度，文章进度轨道透明。Astro 与 Rust 登录/设置页共享彩色 Toast，弹窗
-开启时通知进入弹窗的 DOM 子树并在顶层显示，保证关闭按钮可点击且不夺取输入焦点。
-本次没有新增依赖、数据库字段或迁移。
+按 ADR-0025 将后台 Tab 放入 main 外的持久 chrome，取消 page-content 快照的默认尺寸插值，保持自动高度、contain 和顶部对齐。管理 Dock 使用服务器图标。独立页面不渲染阅读进度，文章进度轨道透明。Astro 与 Rust 登录/设置页共享彩色 Toast。弹窗开启时，通知进入弹窗的 DOM 子树并在顶层显示，保证关闭按钮可点击且不夺取输入焦点。本次没有新增依赖、数据库字段或迁移。
 
 在上述 MD3 验证后追加并实际执行，命令均退出 0：
 `cargo fmt --all -- --check`、`cargo clippy --locked --workspace --all-targets -- -D warnings`、
@@ -944,42 +823,21 @@ PASS HTML 登录、后台连续保存、跨域直传与封面展示、点赞、�
 PASS Zen 1.23.1b 媒体/主题切页快照无拉伸、后台 Tab 保持节点、Toast 顶层显示/弹窗内可点击
 ```
 
-媒体保存回归主动阻断派生图片的网络请求，缺失属性仍从媒体元数据补齐为原图
-400×200，并经 API 检查正文及修订均保留尺寸；封面保存不依赖新的图片下载。
-另创建不可达的正文图片，验证保存成功、正文不丢失、完整导航后显示黄色警告 Toast。
-这取代上一节“重新测量派生图尺寸”的保存策略。文章及图片 MD3 动效、零布局漂移、
-无 JS 阅读、手机 Dock/目录、历史与评论草稿保护等回归继续通过。
+媒体保存回归主动阻断派生图片的网络请求，缺失属性仍从媒体元数据补齐为原图 400×200，并经 API 检查正文及修订均保留尺寸。封面保存不依赖新的图片下载。另创建不可达的正文图片，验证保存成功、正文不丢失、完整导航后显示黄色警告 Toast。这取代上一节“重新测量派生图尺寸”的保存策略。文章及图片 MD3 动效、零布局漂移、无 JS 阅读、手机 Dock/目录、历史与评论草稿保护等回归继续通过。
 
-Zen 使用本机安装的 1.23.1b、原生 WebDriver BiDi 和独立临时 profile，截取媒体/主题
-进入动画中的帧，人工确认字体、表单和预览比例正常。截图位于
-`/tmp/sloray-zen-media-transition.png` 与 `/tmp/sloray-zen-themes-transition.png`。
-可用 `SLORAY_TEST_ZEN=only` 单独执行 Zen 回归；该脚本仅关闭自己启动的测试浏览器。
-构建仍有既有上游 MDX/HAST MODULE_LEVEL_DIRECTIVE 提示，未执行远程 push CI 或发布。
+Zen 使用本机安装的 1.23.1b、原生 WebDriver BiDi 和独立临时 profile，截取媒体/主题进入动画中的帧，人工确认字体、表单和预览比例正常。截图位于 `/tmp/sloray-zen-media-transition.png` 与 `/tmp/sloray-zen-themes-transition.png`。可用 `SLORAY_TEST_ZEN=only` 单独执行 Zen 回归。该脚本仅关闭自己启动的测试浏览器。构建仍有既有上游 MDX/HAST MODULE_LEVEL_DIRECTIVE 提示，未执行远程 push CI 或发布。
 
 ## 切页叠画与 Zen 压缩回归修复（2026-10-10）
 
-上一节的 Zen 验证不足：没有断言截图时动画确实暂停在中间位置，BiDi 截图也不能证明
-浏览器快照层的实际绘制。先前“切页快照无拉伸”的结论不能覆盖维护者报告的故障。
-重查原生动画发现旧、新快照同时可见；未指定 both 填充，新内容在延迟期提前显示，
-旧内容退出后又恢复可见。延迟加载的主题群岛还使快照高度与实际正文不一致。
+上一节的 Zen 验证不足：没有断言截图时动画确实暂停在中间位置，BiDi 截图也不能证明浏览器快照层的实际绘制。先前“切页快照无拉伸”的结论不能覆盖维护者报告的故障。重查原生动画发现旧、新快照同时可见。未指定 both 填充，新内容在延迟期提前显示，旧内容退出后又恢复可见。延迟加载的主题群岛还使快照高度与实际正文不一致。
 
 按 ADR-0026 改用真实 main 的串行动画：加载成功后 200ms 滑出淡出，替换后 350ms
 滑入淡入，保持 MD3 曲线、前进/返回方向与无缩放。跳过原生快照层，Dock 与后台 Tab
 继续持久化。退出和进入分别保持端点状态，中止导航恢复可见正文。
 
-新的 Chromium 回归冻结真实 Web Animations API 动画，断言时间、playState、MD3 曲线、
-交接透明度及旧正文断开。Zen 1.23.1b 使用独立临时 profile，将退出和进入分别暂停于
-120ms，并从 PNG 像素验证 240×64 标记保持原尺寸、未出现另一页的标记；标记的实际
-颜色也必须处于淡出或淡入状态，防止把最终页面误当中间帧。
-覆盖首页到文章、长文章返回首页、主题到账号、账号到主题、主题到媒体。
-主题群岛加载后仍保持预览高度；Dock 和后台 Tab 保持同一节点。
-人工查看主题退出及进入的原生截图，字体、表单和预览比例正常。
+新的 Chromium 回归冻结真实 Web Animations API 动画，断言时间、playState、MD3 曲线、交接透明度及旧正文断开。Zen 1.23.1b 使用独立临时 profile，将退出和进入分别暂停于 120ms，并从 PNG 像素验证 240×64 标记保持原尺寸、未出现另一页的标记。标记的实际颜色也必须处于淡出或淡入状态，防止把最终页面误当中间帧。覆盖首页到文章、长文章返回首页、主题到账号、账号到主题、主题到媒体。主题群岛加载后仍保持预览高度。Dock 和后台 Tab 保持同一节点。人工查看主题退出及进入的原生截图，字体、表单和预览比例正常。
 
-跳过快照会按规范拒绝 ready Promise；在跳过前注册拒绝处理，避免未处理的
-“Transition was skipped”。实际 updateCallbackDone 仍由 Astro 观察，未隐藏换页错误。
-连续导航回归另覆盖没有原生 View Transitions 的兼容路径、退出/进入期间取消、
-减少动态效果及网络失败转完整导航前恢复正文。保留原生 API 的独立验证也通过同样的
-取消与失败恢复断言，pageerror 为 0，没有用测试拦截器处理原生 ready Promise。
+跳过快照会按规范拒绝 ready Promise。在跳过前注册拒绝处理，避免未处理的“Transition was skipped”。实际 updateCallbackDone 仍由 Astro 观察，未隐藏换页错误。连续导航回归另覆盖没有原生 View Transitions 的兼容路径、退出/进入期间取消、减少动态效果，以及网络失败转完整导航前恢复正文。保留原生 API 的独立验证也通过同样的取消与失败恢复断言，pageerror 为 0，没有用测试拦截器处理原生 ready Promise。
 
 实际执行并退出 0：`cargo fmt --all -- --check`、
 `cargo clippy --locked --workspace --all-targets -- -D warnings`、
@@ -1019,23 +877,13 @@ PASS Zen serial themes-media: departing 240×64, arriving 240×64, no stale pixe
 PASS Zen 1.23.1b 公众/后台切页真实中间帧无重叠/压缩、长短正文原尺寸、后台 Tab/Dock 保持节点、Toast 顶层显示/弹窗内可点击
 ```
 
-Zen 截图为 `/tmp/sloray-zen-{home-post,long-post-home,themes-users,users-themes,themes-media}-{departing,arriving}.png`；
-标记和长正文填充仅由测试注入。构建仍有既有上游 MDX/HAST MODULE_LEVEL_DIRECTIVE 提示。
-未执行远程 push CI 或发布。
+Zen 截图为 `/tmp/sloray-zen-{home-post,long-post-home,themes-users,users-themes,themes-media}-{departing,arriving}.png`。标记和长正文填充仅由测试注入。构建仍有既有上游 MDX/HAST MODULE_LEVEL_DIRECTIVE 提示。未执行远程 push CI 或发布。
 
 ## 多图上传与 Material 控件整理（2026-10-11）
 
-阅读项目架构、媒体、后台、主题与贡献文档，并核对 Material 官方按钮、图标按钮、
-卡片、连接式按钮组及无障碍指南。全站按操作强调程度显式使用填充、色调、描边、
-文字按钮；卡片使用填充、描边、抬升三种样式，取消重复的外框与悬浮缩放。
-编辑器切换使用连接式按钮组，保留 `aria-pressed`；操作目标至少 48px，保留键盘焦点
-与减少动态效果设置。规范来源列在 [主题文档](themes.md#控件与卡片)。
+阅读项目架构、媒体、后台、主题与贡献文档，并核对 Material 官方按钮、图标按钮、卡片、连接式按钮组及无障碍指南。全站按操作强调程度显式使用填充、色调、描边、文字按钮。卡片使用填充、描边、抬升三种样式，取消重复的外框与悬浮缩放。编辑器切换使用连接式按钮组，保留 `aria-pressed`。操作目标至少 48px，保留键盘焦点与减少动态效果设置。规范来源列在 [主题文档](themes.md#控件与卡片)。
 
-媒体上传支持一次选择多张，每张独立校验和报告状态，全部原图先完成直传、登记，
-再等待派生图。单张失败不阻断后续图片，重试只包含失败项；已登记但处理超时的图片
-保留在媒体库。缩略图只显示图片与浅蓝色正方形底色，移除外框及可见复制标签，
-保留复制操作的无障碍名称。更新列表复用图片节点，避免重复解码和丢失键盘焦点；
-删除后的迟到轮询响应不能恢复已删除项。
+媒体上传支持一次选择多张，每张独立校验和报告状态，全部原图先完成直传、登记，再等待派生图。单张失败不阻断后续图片，重试只包含失败项。已登记但处理超时的图片保留在媒体库。缩略图只显示图片与浅蓝色正方形底色，移除外框及可见复制标签，保留复制操作的无障碍名称。更新列表复用图片节点，避免重复解码和丢失键盘焦点。删除后的迟到轮询响应不能恢复已删除项。
 
 实际执行并退出 0：`cargo fmt --all -- --check`、
 `cargo clippy --locked --workspace --all-targets -- -D warnings`、
@@ -1073,24 +921,13 @@ PASS HTML 登录、后台连续保存、跨域直传与封面展示、点赞、�
 PASS Zen 1.23.1b 公众/后台切页真实中间帧无重叠/压缩、长短正文原尺寸、后台 Tab/Dock 保持节点、Toast 顶层显示/弹窗内可点击
 ```
 
-人工检查 `/tmp/sloray-media-{desktop,dark,mobile}.png`、
-`/tmp/sloray-media-picker.png`、`/tmp/sloray-media-picker-mobile.png` 和首页截图，
-确认图片无外框、操作层级与响应布局。浏览器使用隔离测试对象服务，未验证真实 R2；
-没有依赖、数据库迁移或部署改动。构建仍有既有上游 MDX/HAST
-MODULE_LEVEL_DIRECTIVE 提示。未执行远程 push CI 或发布。
+人工检查 `/tmp/sloray-media-{desktop,dark,mobile}.png`、`/tmp/sloray-media-picker.png`、`/tmp/sloray-media-picker-mobile.png` 和首页截图，确认图片无外框、操作层级与响应布局。浏览器使用隔离测试对象服务，未验证真实 R2。本次没有依赖、数据库迁移或部署改动。构建仍有既有上游 MDX/HAST MODULE_LEVEL_DIRECTIVE 提示。未执行远程 push CI 或发布。
 
 ## Toast、登录与设置页设计统一（2026-10-11）
 
-Toast 复用共享圆角、语义色填充表面与抬升阴影，去掉外框，关闭按钮使用本地
-Material 图标与 48px 点击目标。保留 ADR-0025 的四类通知、最多四条、顶层显示、
-6/12 秒时长、悬停或聚焦暂停及关闭后焦点恢复；没有改成单条底部 Snackbar。
-浅深色均使用不透明表面，长通知在视口安全区内滚动。
+Toast 复用共享圆角、语义色填充表面与抬升阴影，去掉外框，关闭按钮使用本地 Material 图标与 48px 点击目标。保留 ADR-0025 的四类通知、最多四条、顶层显示、6/12 秒时长、悬停或聚焦暂停及关闭后焦点恢复。没有改成单条底部 Snackbar。浅深色均使用不透明表面，长通知在视口安全区内滚动。
 
-登录与设置页复用 `forms.css`，默认配色对齐后台内置蓝色，读取同一浏览器浅深色偏好。
-登录使用窄幅填充卡片；设置按职责分组，桌面部分字段双列，手机单列。
-帮助文字关联字段，密码和已保存密钥不回显。站点标识的独立保存结果页与安装页也
-使用共享排版。手机设置导航在启用 JS 时默认折叠，键盘可展开，跨断点恢复桌面导航；
-无 JS 时保留展开导航。鉴权、配置校验、原子保存及秘密留空保持的业务逻辑未改动。
+登录与设置页复用 `forms.css`，默认配色对齐后台内置蓝色，读取同一浏览器浅深色偏好。登录使用窄幅填充卡片。设置按职责分组，桌面部分字段双列，手机单列。帮助文字关联字段，密码和已保存密钥不回显。站点标识的独立保存结果页与安装页也使用共享排版。手机设置导航在启用 JS 时默认折叠，键盘可展开，跨断点恢复桌面导航。无 JS 时保留展开导航。鉴权、配置校验、原子保存及秘密留空保持的业务逻辑未改动。
 
 实际执行并退出 0：`cargo fmt --all -- --check`、
 `cargo clippy --locked --workspace --all-targets -- -D warnings`、
@@ -1112,14 +949,7 @@ advisories ok, bans ok, licenses ok, sources ok
 结果：全部通过
 ```
 
-真实 Chromium 使用最终构建和 UUID 隔离数据库执行
-`python3 scripts/smoke-browser.py`，退出 0。覆盖浅深色与 320/390/1280px axe，
-错误登录保留邮箱且不回显密码、无 JS 登录错误文本、浏览器外观偏好、
-运行时设置原生保存、站点标识独立保存及后续媒体上传。
-Toast 检查四类表面、纯文本内容、48px 关闭和键盘焦点恢复；
-设置导航检查初始折叠、键盘展开、同断点保留手动选择、回桌面展开和无 JS 可用。
-完整已有媒体、主题、公开阅读和后台 CRUD 回归均继续通过。
-实际输出包括：
+真实 Chromium 使用最终构建和 UUID 隔离数据库执行 `python3 scripts/smoke-browser.py`，退出 0。覆盖浅深色与 320/390/1280px axe，错误登录保留邮箱且不回显密码、无 JS 登录错误文本、浏览器外观偏好、运行时设置原生保存、站点标识独立保存及后续媒体上传。Toast 检查四类表面、纯文本内容、48px 关闭和键盘焦点恢复。设置导航检查初始折叠、键盘展开、同断点保留手动选择、回桌面展开和无 JS 可用。完整已有媒体、主题、公开阅读和后台 CRUD 回归均继续通过。实际输出包括：
 
 ```text
 PASS 登录页浅深色/320/390/1280px axe、错误保留邮箱不回显密码、无 JS 反馈、Toast 四类表面/48px关闭/纯文本与键盘焦点恢复
@@ -1135,18 +965,11 @@ Toast 最终样式另经 `SLORAY_TEST_ZEN=only python3 scripts/smoke-browser.py`
 PASS Zen 1.23.1b 公众/后台切页真实中间帧无重叠/压缩、长短正文原尺寸、后台 Tab/Dock 保持节点、Toast 顶层显示/弹窗内可点击
 ```
 
-人工检查登录、设置的桌面/手机浅深色截图，以及四种 Toast 表面。
-截图位于 `/tmp/sloray-{login,settings}-{light,dark}-{1280,390}.png` 和
-`/tmp/sloray-toasts-{light,dark}.png`。测试使用隔离 PostgreSQL 和对象服务，
-未验证真实 R2；没有依赖、数据库迁移或部署改动。
-构建仍有既有上游 MDX/HAST MODULE_LEVEL_DIRECTIVE 提示。未执行远程 push CI 或发布。
+人工检查登录、设置的桌面/手机浅深色截图，以及四种 Toast 表面。截图位于 `/tmp/sloray-{login,settings}-{light,dark}-{1280,390}.png` 和 `/tmp/sloray-toasts-{light,dark}.png`。测试使用隔离 PostgreSQL 和对象服务，未验证真实 R2。本次没有依赖、数据库迁移或部署改动。构建仍有既有上游 MDX/HAST MODULE_LEVEL_DIRECTIVE 提示。未执行远程 push CI 或发布。
 
 ## 设置页浏览器 CI 断点竞态修复（2026-10-11）
 
-`dev` 提交 `147d2c1baa5d2067655755220f6e1e20c74dc296` 的
-[push CI #7](https://github.com/HelixCopex/sloray-blog/actions/runs/38102354503)
-共八个作业，七个通过；失败发生在迁移作业的“浏览器交互与无障碍审计”步骤，
-迁移 up/down/up 和此前的真实数据库、SSR 验证均已通过。实际失败日志：
+`dev` 提交 `147d2c1baa5d2067655755220f6e1e20c74dc296` 的 [push CI #7](https://github.com/HelixCopex/sloray-blog/actions/runs/38102354503) 共八个作业，七个通过。失败发生在迁移作业的“浏览器交互与无障碍审计”步骤。迁移 up/down/up 和此前的真实数据库、SSR 验证均已通过。实际失败日志：
 
 ```text
 AssertionError [ERR_ASSERTION]: settings navigation must collapse on mobile
@@ -1155,11 +978,7 @@ at responsive (.../web/scripts/forms-browser.mjs:9:16)
 at async testSettingsDesign (.../web/scripts/forms-browser.mjs:99:3)
 ```
 
-测试在 `setViewportSize()` 返回后立即读取 `details.open`，而设置页通过
-`matchMedia('change')` 异步同步桌面/手机导航状态。完整本地回归也在同一断言失败，
-读取到手机切换前的 `true`。修复仅让测试通过 `waitForFunction` 等待目标展开状态，
-返回桌面后再等待导航链接可见；保留键盘、同一手机断点内用户选择、无 JS 和 axe
-断言，不增加固定延时，不修改产品代码、Toast、依赖、数据库或部署。
+测试在 `setViewportSize()` 返回后立即读取 `details.open`，而设置页通过 `matchMedia('change')` 异步同步桌面/手机导航状态。完整本地回归也在同一断言失败，读取到手机切换前的 `true`。修复仅让测试通过 `waitForFunction` 等待目标展开状态，返回桌面后再等待导航链接可见。修复保留键盘、同一手机断点内用户选择、无 JS 和 axe 断言，不增加固定延时，不修改产品代码、Toast、依赖、数据库或部署。
 
 实际执行并退出 0：`cargo fmt --all -- --check`、
 `cargo clippy --locked --workspace --all-targets -- -D warnings`、
@@ -1184,10 +1003,7 @@ PASS 设置页浅深色/320/390/1280px axe、手机导航折叠/键盘展开/断
 PASS HTML 登录、后台连续保存、跨域直传与封面展示、点赞、审核、删除媒体及管理页 axe 检查
 ```
 
-另用真实页面同步脚本与修复后的等待函数执行 100 次隔离断点切换；等待前有 99 次
-读取到旧状态，等待后全部通过，键盘切换、手机内保留手动状态和桌面可见性均正常。
-构建保留既有上游 MDX/HAST 提示。本节记录本地修复验证，远程修复 CI 结果以新提交的
-GitHub Actions run 为准。
+另用真实页面同步脚本与修复后的等待函数执行 100 次隔离断点切换。等待前有 99 次读取到旧状态，等待后全部通过，键盘切换、手机内保留手动状态和桌面可见性均正常。构建保留既有上游 MDX/HAST 提示。本节记录本地修复验证，远程修复 CI 结果以新提交的 GitHub Actions run 为准。
 
 ## 五版本修订历史与正文恢复（2026-10-11）
 
@@ -1238,17 +1054,11 @@ PASS 修订五版本/相邻差异/XSS、仅正文重置/撤销/预览/字数/离
 PASS HTML 登录、后台连续保存、跨域直传与封面展示、点赞、审核、删除媒体及管理页 axe 检查
 ```
 
-首次沙箱内启动数据库因进程隔离未识别宿主机已有进程，启动尝试使开发库停止；
-已在宿主机恢复，后续数据库验证均使用自动清理的隔离库。依赖审计在宿主机执行，
-以允许更新 RustSec 缓存。构建保留既有 MDX/HAST MODULE_LEVEL_DIRECTIVE 提示。
-新数据迁移未对日常开发库或生产库执行，已裁剪修订不会由 down 或二进制回滚恢复。
-未执行推送、远程 CI 或发布。
+首次沙箱内启动数据库时，因进程隔离未识别宿主机已有进程，启动尝试使开发库停止。已在宿主机恢复，后续数据库验证均使用自动清理的隔离库。依赖审计在宿主机执行，以允许更新 RustSec 缓存。构建保留既有 MDX/HAST MODULE_LEVEL_DIRECTIVE 提示。新数据迁移未对日常开发库或生产库执行，已裁剪修订不会由 down 或二进制回滚恢复。未执行推送、远程 CI 或发布。
 
 ## 后台导航、Markdown 与移动端 Lighthouse（2026-11-15）
 
-在本机以 Astro 生产构建和更新依赖后重新编译的同源 API 运行 Lighthouse 13.6.0。Chromium 151 使用默认移动端
-模拟（412 × 823、4 倍 CPU 限速）。首页、原有文章和关于页使用开发库的当前公开主题及背景；
-[测试 Markdown](markdown-sample.md) 的发布和登录后台审计使用隔离 PostgreSQL 库。
+在本机以 Astro 生产构建和更新依赖后重新编译的同源 API 运行 Lighthouse 13.6.0。Chromium 151 使用默认移动端模拟（412 × 823、4 倍 CPU 限速）。首页、原有文章和关于页使用开发库的当前公开主题及背景。[测试 Markdown](markdown-sample.md) 的发布和登录后台审计使用隔离 PostgreSQL 库。
 
 | 页面 | 性能 | 无障碍 | 最佳实践 | SEO |
 |---|---:|---:|---:|---:|
@@ -1370,14 +1180,14 @@ Rust 工作区输出 63 项测试通过，格式、Clippy 与架构门禁通过�
 
 ## 连续 Dock、手机侧边竖列与切页形变（2026-11-16）
 
-生产构建在隔离 PostgreSQL 18 库与真实 Chromium 中验证。桌面导航、页面操作和工具等距单列排列；
-手机收起时居中横排，展开后移至右侧 66px 宽的单列胶囊。320 × 320px 视口注入 16 个额外导航项后，
+生产构建在隔离 PostgreSQL 18 库与真实 Chromium 中验证。桌面导航、页面操作和工具等距单列排列。
+手机收起时居中横排。展开后移至右侧 66px 宽的单列胶囊。320 × 320px 视口注入 16 个额外导航项后，
 列表在栏内滚动，收起按钮仍留在视口中。Escape、外部点击、焦点恢复、断点切换和无脚本导航通过。
 
-冻结真实动画时间线，确认文章切入时栏体高度位于起止值之间，新按钮透明度介于 0 与 1；
+冻结真实动画时间线，确认文章切入时栏体高度位于起止值之间，新按钮透明度介于 0 与 1。
 切出时原操作立即退出交互与无障碍树，保留带 SVG 图标、无重复 ID 的 inert 绘制副本渐隐。
-原有节点不重复入场；同样的操作集切换文章不产生布局动画；快速反向从当前绘制几何继续。
-滚动区外的选项不生成退出副本。减少动态效果时无形变动画或残留副本，禁用 moveBefore 的旧浏览器路径保留节点及既有时间线。
+原有节点不重复入场。同样的操作集切换文章，不产生布局动画。快速反向时从当前绘制几何继续。
+滚动区外的选项不生成退出副本。减少动态效果时没有形变动画或残留副本。禁用 moveBefore 的旧浏览器路径保留节点及既有时间线。
 
 执行 `SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-browser.py` 退出 0，
 覆盖公开页、正文动效、目录、评论、后台编辑与修订、媒体、主题及 WCAG 2.0/2.1 A/AA 审计。专项实际输出：
@@ -1400,20 +1210,20 @@ advisories ok, bans ok, licenses ok, sources ok
 结果：全部通过
 ```
 
-生产打包仍有上游 MDX 模块的 `MODULE_LEVEL_DIRECTIVE` 警告，构建成功；本次未添加依赖。
+生产打包仍有上游 MDX 模块的 `MODULE_LEVEL_DIRECTIVE` 警告，构建成功。本次未添加依赖。
 以上为本地验证，没有执行远程 push CI 或发布。
 
 ## 固定手机底栏、分阶段侧栏与模糊溶解（2026-11-16）
 
 在生产构建与隔离 PostgreSQL 18 库中运行 Chromium。390 × 844px 的主页和文章页均逐项比较底栏图标的
-坐标与尺寸，展开全过程变化小于 0.1px。展开按钮先用 220ms 脱离底栏并移动到右侧，此阶段额外选项保持隐藏；
+坐标与尺寸，展开全过程变化小于 0.1px。展开按钮先用 220ms 脱离底栏并移动到右侧，此阶段额外选项保持隐藏。
 按钮到达后再用 350ms 展开侧栏。侧栏不包含主页、搜索或文章点赞/评论的副本，桌面保持原有导航顺序。
 
 冻结两个阶段的真实时间线，检查按钮在途位置、侧栏高度中间值与底栏表面释放槽位的宽度。
 操作退出在 160ms 内从清晰变为 24px 模糊并溶解至透明，中间帧同时具有模糊与部分透明，位置没有向上滑移。
-退出副本保留 SVG 图标、inert 与 aria-hidden；滚动裁切仍有效，完整可见项保留模糊边缘。
+退出副本保留 SVG 图标、inert 与 aria-hidden。滚动裁切仍有效，完整可见项保留模糊边缘。
 
-快速反向、在途切页、Escape、外部点击、减少动态效果和断点变化均通过；旧阶段没有稍后重新展开侧栏。
+快速反向、在途切页、Escape、外部点击、减少动态效果和断点变化均通过。旧阶段没有稍后重新展开侧栏。
 320 × 320px 视口注入 16 个导航项，验证独立侧栏滚动、收起按钮可见、隐藏操作立即不可聚焦及焦点恢复。
 完整整站回归覆盖原有公众/后台、编辑与修订、主题预览、媒体、无脚本与旧浏览器持久节点检查，最终退出 0。
 专项实际输出：
@@ -1449,9 +1259,9 @@ advisories ok, bans ok, licenses ok, sources ok
 并验证新发 CSRF Cookie 转交、原样校验提交值及已选健康上游的单次写入。
 
 本机编译的 Nginx 1.30.5 加载仓库生产配置，在临时证书和随机本地 TLS 端口上连接真实 Astro/API。
-公网 Host 带端口，客户端注入错误转发协议、Host 和 Port；Nginx 覆盖/清除后合法来源可保存，
+公网 Host 带端口，客户端注入错误转发协议、Host 和 Port。Nginx 覆盖/清除后合法来源可保存，
 恶意 Origin 与错误 CSRF 均返回 403 且配置不变，CSRF Cookie 带 Secure。
-Origin 检查保持开启。升级需同步主机的 Nginx 配置；发布脚本不会代替此步骤。
+Origin 检查保持开启。升级需同步主机的 Nginx 配置。发布脚本不会代替此步骤。
 
 实际执行以下命令（数据库连接串由项目开发库提供，测试各自创建并删除隔离库）：
 
@@ -1473,7 +1283,7 @@ deploy/scripts/test-activate-release.sh
 git diff --check
 ```
 
-以上命令均退出 0；Rust 工作区合计 65 项测试通过，契约兼容性检查的 6 项样例通过。
+以上命令均退出 0。Rust 工作区合计 65 项测试通过，契约兼容性检查的 6 项样例通过。
 重新运行 `sloray openapi` 的内容与登记契约逐字节一致。使用 CI 固定版本和校验和取得的
 actionlint 1.7.12 检查工作流退出 0。实际输出摘录：
 
@@ -1499,7 +1309,7 @@ PASS Nginx 配置、API/安装/登录与 Astro 设置 GET/POST 分流、Host 保
 完整 Chromium 回归还覆盖正文/历史导航、评论、Markdown/公式/图表、编辑与五版本修订、媒体直传与复用、
 主题预览/启用、独立页面和 WCAG 2.0/2.1 A/AA 审计。人工检查手机浅色与桌面深色设置截图，
 字段和帮助文字布局正常，保存的私密输入为空。构建仍有既有上游 MDX 的 `MODULE_LEVEL_DIRECTIVE` 警告，
-生产打包成功；未新增依赖。此次为本地验证，未执行远程 push CI 或发布。
+生产打包成功。未新增依赖。此次为本地验证，未执行远程 push CI 或发布。
 
 ## 快速切页与整站 Lighthouse（2026-11-16）
 
@@ -1512,18 +1322,18 @@ standard-accelerate / standard-decelerate，退出 100ms、进入 200ms，位移
 
 基线中主题工作台移动端性能为 86、CLS 为 0.2413，最大移动来自异步工作台推走首屏页脚。
 现在加载区域预留一屏高度，保持延迟群岛，在重点复测中性能为 100、CLS 为 0.0248。
-首页小组件按父区块是否有标题选择 h2/h3，独立刷新保持同样层级和字号；修复前无障碍为 98。
+首页小组件按父区块是否有标题选择 h2/h3，独立刷新保持同样层级和字号。修复前无障碍为 98。
 Rust 自包含登录/安装页增加描述与内嵌 favicon，避免浏览器请求不存在的 `/favicon.ico`。
 
 Lighthouse 13.6.0 使用 Chromium 151，手机保留默认 412 × 823、4 倍 CPU 与移动网络模拟，
 桌面使用原生 desktop preset。每份报告启动新的 Astro 生产进程、Chromium 和临时配置，不预热目标 URL，
 不关闭审计、不复用缓存。公开页在隔离库启用从当前开发站点读取的主题包，包括外部背景、19px 背景模糊与
-14px 面板模糊；正文使用完整 Markdown 样稿。隔离库通过正常 API 创建封面、五份修订、独立页面、待审评论、
+14px 面板模糊。正文使用完整 Markdown 样稿。隔离库通过正常 API 创建封面、五份修订、独立页面、待审评论、
 作者、主题和三张真实上传并派生的图片，已登录审计通过同源代理携带临时会话，核对最终 URL 与实际表单内容。
 不改动开发库文章、账号或主题。
 
 登录和安装页原有 `noindex, nofollow` 保留，原始 SEO 分数单独披露，前三项仍按 90 分门槛。
-Lighthouse 拒绝给真实 404 文档评分，因此单独检查其状态与正文；旧 `/admin/settings/site` GET
+Lighthouse 拒绝给真实 404 文档评分，因此单独检查其状态与正文。旧 `/admin/settings/site` GET
 继续核验 303 到 `/admin/settings`，不将目的页当成新的审计成绩。RSS、sitemap、JSON API 和 HTML 片段
 属于非完整页面，沿用功能回归，不列 Lighthouse 评分。
 
@@ -1558,11 +1368,11 @@ PASS 42 份报告，38 份四项 >=90，4 份 noindex 页面前三项 >=90；6 �
 | 账号管理 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 | 设置 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 
-手机最大 CLS 为 0.0579；桌面媒体库首次填入缩略图列表的 CLS 为 0.1566、性能为 91，
+手机最大 CLS 为 0.0579。桌面媒体库首次填入缩略图列表的 CLS 为 0.1566、性能为 91，
 为本轮最低性能分，仍超过门槛。登录/安装页 SEO 为 60，唯一剩余 SEO 扣分项是有意的禁止收录。
 汇总及逐页原始 HTML/JSON 报告保存在 `.dev-cache/lighthouse-20261116/final/summary.json` 和同目录。
 
-复现完整矩阵可执行以下命令；不传 `--theme` 时使用内置默认主题。
+复现完整矩阵可执行以下命令。不传 `--theme` 时使用内置默认主题。
 此次主题包和原始报告保存在忽略目录 `.dev-cache/lighthouse-20261116/`。
 
 ```bash
@@ -1613,17 +1423,17 @@ PASS Zen 1.24.2b 公众/后台切页真实中间帧无重叠/压缩、长短正�
 入场使用起始斜率为零的 Material standard 曲线：前 10ms 不透明度为 0.0285，
 首个 60Hz 帧为 0.0995，避免原 standard-decelerate 首帧约 41% 的阶跃观感。
 
-`main` 保留自然布局、跳转焦点及阅读地标；`#page-content` 独立处理聚焦。
+`main` 保留自然布局、跳转焦点及阅读地标。`#page-content` 独立处理聚焦。
 主题的正文背景由持久的空 `#page-surface` 承接，在交接时保持可见，用 200ms standard 曲线
-从旧矩形变成新矩形，不缩放文字或参与内容排版。形变中的群岛尺寸变化及下一次导航从当前绘制尺寸衔接；
+从旧矩形变成新矩形，不缩放文字或参与内容排版。形变中的群岛尺寸变化及下一次导航从当前绘制尺寸衔接。
 结束后恢复随正文自然铺满。两个背景层统一置于 body 的隔离层内，保持页脚、Dock 和后台 Tab 在前景。
 主题工作台的无脚本预览使用相同结构和样式。减少动态效果、pagehide、取消导航和失败恢复均清理临时状态。
 
-Chromium 覆盖原生与兼容路由，逐段采样透明度/模糊半径/正文坐标；新页首帧前再次导航不会启动过期动画。
+Chromium 覆盖原生与兼容路由，逐段采样透明度/模糊半径/正文坐标。新页首帧前再次导航不会启动过期动画。
 衬底专项验证 640×754 → 900×8124 与 640×12732 → 900×727 的单调尺寸变化，
-保持同一节点与不变的透明度/滤镜；群岛增高和连续切页无尺寸跳变，结束后无多余滚动条。
+保持同一节点与不变的透明度/滤镜。群岛增高和连续切页无尺寸跳变，结束后无多余滚动条。
 最终无暂停播放取得 14 帧，最大帧间隔 16.8ms，正文不移动、聚焦单调、衬底持续可见。
-这是本机浏览器采样结果；逐帧暂停测试另行验证完整曲线的端点与单调性。
+这是本机浏览器采样结果。逐帧暂停测试另行验证完整曲线的端点与单调性。
 Zen 1.24.2b 在首页/文章、长文/首页、主题/账号、账号/主题、主题/媒体的真实中间帧中验证
 原位聚焦、持久衬底形变、动态岛屿原尺寸、Dock/Tab 节点保留及结束清理。
 人工检查浅色衬底收缩截图及 Zen 深色进入截图，确认页脚没有被衬底覆盖，文字无叠画或压缩。
@@ -1643,9 +1453,9 @@ SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" SLORAY_TEST_ZEN=1 python3 
 SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" SLORAY_TEST_MOTION=only SLORAY_TEST_ZEN=1 python3 scripts/smoke-browser.py
 ```
 
-全站交互回归通过；最终背景层级调整后再次执行聚焦/衬底与 Zen 专项。
+全站交互回归通过。最终背景层级调整后再次执行聚焦/衬底与 Zen 专项。
 设置页的键盘回归先等待断点事件稳定两帧，消除初跑时媒体查询恢复 Dock 偏好与按键的竞态。
-Rust 共 65 项、前端共 34 项测试通过；实际输出摘录：
+Rust 共 65 项、前端共 34 项测试通过。实际输出摘录：
 
 ```text
 Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.64s
@@ -1698,10 +1508,10 @@ PASS 42 份原始报告与汇总一致；38 份四项 >=90，4 份 noindex 页�
 | 账号管理 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 | 设置 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 
-手机最低性能 96、桌面最低性能 93；无障碍最低 98、最佳实践均为 100、可收录页 SEO 均为 100。
+手机最低性能 96、桌面最低性能 93。无障碍最低 98、最佳实践均为 100、可收录页 SEO 均为 100。
 登录和安装页 SEO 仍为 60，其余三项均达到门槛，未为评分改变收录策略。
 手机最大 CLS 0.1212（首页）、桌面最大 CLS 0.1566（媒体库），分别对应性能 96 和 93。
-原始 HTML/JSON 报告、逐页汇总与响应检查保存在 `.dev-cache/page-focus/lighthouse/`；
+原始 HTML/JSON 报告、逐页汇总与响应检查保存在 `.dev-cache/page-focus/lighthouse/`。
 构建及浏览器日志保存在 `.dev-cache/page-focus/`。复现最终矩阵：
 
 ```bash
@@ -1711,7 +1521,7 @@ SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/lighthouse
 git diff --check
 ```
 
-构建成功，保留既有上游 MDX 的 `MODULE_LEVEL_DIRECTIVE` 警告。未新增依赖、数据库迁移或版本更改；
+构建成功，保留既有上游 MDX 的 `MODULE_LEVEL_DIRECTIVE` 警告。未新增依赖、数据库迁移或版本更改。
 本轮为本地验证，未推送、执行远程 CI 或发布。
 
 ## 背景与聚焦同步、过大形变淡化（2026-11-16）
@@ -1722,11 +1532,11 @@ git diff --check
 背景与聚焦结束时清理临时层，恢复正文的自然背景。
 
 宽度或高度的双向倍率大于 2 时改用交叉淡化，恰好 2 倍保留形变。
-淡化中的旧、新背景各自保持原尺寸，仅改变空绘制层的透明度；正文仍原位聚焦，不缩放或挤压文字。
+淡化中的旧、新背景各自保持原尺寸，仅改变空绘制层的透明度。正文仍原位聚焦，不缩放或挤压文字。
 连续切页保留当前各层的绘制矩形和透明度，避免中断交叉淡化时跳到端点。
 减少动态效果、进入等待帧取消及 pagehide 均清理临时状态。首次 SSR 的布局和主题预览结构没有变化。
 
-实际执行以下门禁和全站浏览器回归；测试使用隔离库，不更改开发库内容：
+实际执行以下门禁和全站浏览器回归。测试使用隔离库，不更改开发库内容：
 
 ```bash
 cargo fmt --all -- --check
@@ -1743,7 +1553,7 @@ SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" SLORAY_TEST_ZEN=1 python3 
 
 Rust 65 项、前端 34 项测试通过。Chromium 检查原生及兼容路由，逐段采样真实动画，
 验证共同起点/终点、2 倍边界、宽度/高度大变化、正反长短页、剩余时间衔接和中断淡化。
-无暂停播放中，普通形变与大比例淡化均取得 14 帧，最大帧间隔分别为 16.7ms、16.8ms；
+无暂停播放中，普通形变与大比例淡化均取得 14 帧，最大帧间隔分别为 16.7ms、16.8ms。
 每一帧的背景/聚焦阶段一致，正文坐标恒定。这是本机采样结果，曲线和时间戳另作精确断言。
 Zen 1.24.2b 检查 5 组公开/后台切页的真实中间帧，并核对共同开始时间与 200ms 结束时间。
 人工检查了大比例淡化中间帧截图，正文未拉伸，Dock 保持清晰。
@@ -1786,7 +1596,7 @@ PASS 8 份报告，四项评分全部 >=90；原始报告与汇总一致
 ```
 
 本轮最低性能为桌面媒体库 92，最低无障碍 98，最佳实践及 SEO 均为 100。
-原始 HTML/JSON 报告和汇总保存在 `.dev-cache/page-sync/lighthouse/`；其余检查输出保存在 `.dev-cache/page-sync/`。
+原始 HTML/JSON 报告和汇总保存在 `.dev-cache/page-sync/lighthouse/`。其余检查输出保存在 `.dev-cache/page-sync/`。
 复现重点审计：
 
 ```bash
@@ -1802,12 +1612,12 @@ git diff --check
 ## 正文导航样式、标题字重与展开栏（2026-11-16）
 
 Mermaid 样式由 `MarkdownBody.astro` 随页面提供，避免局部导航移除仅由客户端模块注入的样式后，
-已缓存的模块不再重新注入。图表宽度按正文可用空间等比缩小；原先至少保留原宽 85% 的规则，
+已缓存的模块不再重新注入。图表宽度按正文可用空间等比缩小。原先至少保留原宽 85% 的规则，
 在 412px 手机窗口中会让约 440px 的图表超出 348px 可用宽度。
 现在首页进入、历史返回/前进及直接刷新均保留模糊聚焦、稳定占位和适合正文的图宽。
 
 Markdown 一级、二级标题对应正文 `h2`、`h3`，字重从 400 调整为 500（Medium）。
-普通展开栏、Mermaid 源码栏与目录共用展开高度和内容淡入动画；保留原生 `details`、
+普通展开栏、Mermaid 源码栏与目录共用展开高度和内容淡入动画。保留原生 `details`、
 键盘操作、无脚本阅读及减少动态效果。收起动画期间内容不能接收焦点，结束后交由原生隐藏机制处理，
 避免永久设置 `inert` 影响浏览器查找。
 
@@ -1884,7 +1694,7 @@ git diff --check
 Rust 65 项、前端 35 项测试及全站 Chromium/axe 回归通过。既有导航回归将标题字重断言提高到 700，
 继续验证 Mermaid 聚焦/缩放、目录与正文展开栏动画、历史导航和无 JS 阅读。
 另在隔离库创建带标签、嵌套引文、表格、脚注和已审核评论的文章，检查 1280px 浅色、412px 浅/深色和
-320px 深色四种布局；全部无横向溢出、无 WCAG AA 违规，相关岛屿边框计算值均为 0。
+320px 深色四种布局。全部无横向溢出、无 WCAG AA 违规，相关岛屿边框计算值均为 0。
 人工查看桌面浅色全文和手机深色页尾截图，截图保存在 `.dev-cache/island-surfaces/`，
 全站浏览器输出保存在 `.dev-cache/island-surfaces-browser.log`。
 
@@ -1913,7 +1723,7 @@ PASS island appearance {"width":320,"scheme":"dark","weights":["700","700","700"
 松开、取消或窗口失焦会释放指针捕获，离开页面会清理监听和观察器。图形仍保留独立沙盒、源码回退、主题重绘及模糊聚焦。
 
 图框按绘图比例计算高度，移除原先至少 18rem 的固定占位，长图仍限制可视高度。
-412px 手机样稿的时序图实测绘图高约 221px、外框 253px，仅有上下各 16px 留白；
+412px 手机样稿的时序图实测绘图高约 221px、外框 253px，仅有上下各 16px 留白。
 约 2087px 的长图显示在 448px 窗口内，手柄位于窗口外的左下角，拖动时保持可见。
 截图已人工查看，保存在 `.dev-cache/mermaid-pan/`。
 
@@ -1939,7 +1749,7 @@ Rust 65 项、前端 35 项测试及架构/依赖门禁通过。浏览器回归�
 滚动页面而不移动图形，手柄拖动只移动图形，键盘/手柄滚轮、取消捕获、历史重连、主题重绘及可见手柄的 axe 审计。
 既有阅读回归改为断言实际图形与高度上限，检查 320/768/1280px 无多余空白，继续覆盖预览、错误源码及无 JS 阅读。
 
-并行运行构建/开发复核时，既有背景动画测试曾出现一次 `island resize extended the focus deadline` 断言失败；
+并行运行构建/开发复核时，既有背景动画测试曾出现一次 `island resize extended the focus deadline` 断言失败。
 随后同一代码串行完整重跑通过，未修改该动画实现或断言。最终完整输出位于 `.dev-cache/mermaid-pan-browser.log`。
 
 实际输出摘录：
@@ -1969,7 +1779,7 @@ Performance、Accessibility、Best Practices、SEO 各项须 ≥90。维护者�
 
 实际重新构建 Rust 二进制和 Astro 生产产物，使用 Lighthouse 13.6.0、Chromium 151、Node 26.13.1，
 在隔离测试数据库中启用内置默认主题，生成完整 Markdown、封面、修订、独立页面、评论、媒体及后台账号。
-手机保留默认模拟限速，桌面使用 desktop preset；每页使用冷 SSR 进程和冷浏览器，后台通过真实会话访问。
+手机保留默认模拟限速，桌面使用 desktop preset。每页使用冷 SSR 进程和冷浏览器，后台通过真实会话访问。
 完整运行取得 21 个页面/状态 × 两种设备，共 42 份原始 HTML/JSON 报告和 6 项 HTTP 响应检查。
 
 审计命令等价于以下参数（本轮通过本地包装脚本注入测试连接串）：
@@ -1985,7 +1795,7 @@ python3 .dev-cache/lighthouse-20261118/verify-policy.py
 git diff --check
 ```
 
-完整采集进程启动时尚未保留 SEO 豁免，实际以四份 SEO 低分退出 1；维护者确认保留豁免后，
+完整采集进程启动时尚未保留 SEO 豁免，实际以四份 SEO 低分退出 1。维护者确认保留豁免后，
 使用最终脚本的评分函数逐份复核相同原始报告，退出 0。复核同时检查页面/设备矩阵完整性、
 最终 URL、工具版本、冷缓存、报告文件、`noindex` 证据及六项响应记录，没有重写原始评分。
 实际复核输出：
@@ -2019,33 +1829,33 @@ PASS 42 份报告按最终规则复核：38 份四项 >=90，4 份登录/安装�
 | settings | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 
 两种设备上的登录/安装页 SEO 扣分项均只有 `is-crawlable`（有意禁止收录）。
-其余适用评分最低为手机首页性能 92；桌面媒体页性能 93、无障碍 98。
+其余适用评分最低为手机首页性能 92。桌面媒体页性能 93、无障碍 98。
 两类真实 404 与旧设置路径的 303 分别在两种设备下通过响应核验，不伪造 Lighthouse 成绩。
 
-原始报告与采集汇总 `summary.json` 保留在 `.dev-cache/lighthouse-20261118/`；
+原始报告与采集汇总 `summary.json` 保留在 `.dev-cache/lighthouse-20261118/`。
 最终规则的复核汇总为 `summary-current-policy.json`，复核程序与输出分别是
 `verify-policy.py`、`policy-check.log`，响应检查为 `response-checks.json`。
-评分函数的 136 个针对性校验通过，`git diff --check` 退出 0；构建成功且保留既有上游 MDX 警告。
+评分函数的 136 个针对性校验通过，`git diff --check` 退出 0。构建成功且保留既有上游 MDX 警告。
 Chrono 继续使用，停止维护及依赖门禁影响记录在 [已知问题](known-issues.md)，本轮未修改依赖或添加公告豁免。
 本次是本地验证，没有远程 CI 或发布结果。
 
 
 ## 首页稳定占位与 Mermaid 引擎预热（2026-11-18）
 
-首页继续使用 server:defer。占位与最终组件共用标题、图标和配置文字；便笺与 RSS 直接显示
+首页继续使用 server:defer。占位与最终组件共用标题、图标和配置文字。便笺与 RSS 直接显示
 已知内容，标签和页面目录预留一行 48px 操作区域及上下边距。动态列表超过一行时自然增长，
-不裁切内容；禁用 JavaScript 时保留静态文字、订阅链接和动态目录说明。
+不裁切内容。禁用 JavaScript 时保留静态文字、订阅链接和动态目录说明。
 在 320、412、1280px 下延迟真实岛响应，默认主题和含页面目录的自定义主题均验证了
 便笺/订阅加载前后尺寸不变、动态列表不低于预留行、无横向溢出、请求失败及无脚本回退。
 
 Mermaid 在图表进入视口外 1000px 后，等待页面 load 和空闲时间逐个建立 opaque-origin 沙盒，
-执行图表引擎；进入原有 200px 范围才发送源码并绘图。下载字节共享，执行实例仍逐图隔离。
-浏览器专项检查确认预热后 mermaid.render 已存在、引擎脚本仅执行一次，而 SVG 尚未生成；
+执行图表引擎。进入原有 200px 范围才发送源码并绘图。下载字节共享，执行实例仍逐图隔离。
+浏览器专项检查确认预热后 mermaid.render 已存在、引擎脚本仅执行一次，而 SVG 尚未生成。
 远处图表没有创建 iframe，占位尺寸不变。主题重绘保留原 iframe 和执行引擎，绘图串行处理，
-离页清理队列、实例和消息监听；隐藏页面暂停预热，引擎失败或超时释放队列。
+离页清理队列、实例和消息监听。隐藏页面暂停预热，引擎失败或超时释放队列。
 
 本轮评估过通过有限 SVG filter 区域缩小长文模糊范围，但实验浏览器未成功运行，无法确认
-连续插值与实际绘制收益；候选的自定义属性驱动方案也存在逐帧重绘风险，因此未纳入本版。
+连续插值与实际绘制收益。候选的自定义属性驱动方案也存在逐帧重绘风险，因此未纳入本版。
 仍保留原位页面/章节模糊。Chromium 与 Zen 回归确认现有动画、持久 Dock/Tab、取消和减少动态效果正常。
 
 按维护者明确授权，一并提交已有的章节树/编号/高亮与当前标题交互、手机目录覆盖布局、
@@ -2072,7 +1882,7 @@ python3 scripts/lighthouse.py --profiles mobile desktop --minimum 90
 
 本轮浏览器、开发服务和 Lighthouse 命令由忽略目录中的 run-validation.py 注入独立 PostgreSQL
 测试实例连接串（55440），每次创建并删除隔离测试库。准备阶段沙盒进程隔离导致开发库脚本误判，
-影响进程锁并使原实例短暂退出；已恢复原 55432 实例并确认 PostgreSQL 18.7 正常，后续验证使用独立实例。
+影响进程锁并使原实例短暂退出。已恢复原 55432 实例并确认 PostgreSQL 18.7 正常，后续验证使用独立实例。
 验证使用 Rust 1.98.1、Node 26.13.1、pnpm 12.21.0、Lighthouse 13.6.0、Chromium 151 和 Zen 1.24.2b。
 构建仍保留上游 MDX 的 MODULE_LEVEL_DIRECTIVE 警告，退出状态为 0。
 
@@ -2081,8 +1891,8 @@ python3 scripts/lighthouse.py --profiles mobile desktop --minimum 90
 默认主题、完整 Markdown/封面/五份修订/媒体等 fixture 与本日稍早报告一致。
 手机首页对比此前的单次原始报告：性能 92 → 100，CLS 0.1810 → 0.0216，
 本轮 LCP 1060ms、TBT 0ms。此对比不代表真实用户统计或多轮平均。
-手机性能最低 97，最大 LCP 1658ms、最大 TBT 25ms；桌面性能最低 93，最大 LCP 853ms、TBT 均为 0。
-桌面媒体库 CLS 仍为 0.1553，是已有独立问题；分类分数达标不代表全部 Core Web Vitals 达标。
+手机性能最低 97，最大 LCP 1658ms、最大 TBT 25ms。桌面性能最低 93，最大 LCP 853ms、TBT 均为 0。
+桌面媒体库 CLS 仍为 0.1553，是已有独立问题。分类分数达标不代表全部 Core Web Vitals 达标。
 
 实际汇总输出：
 
@@ -2125,8 +1935,8 @@ PASS 42 份原始报告：38 份四项 >=90，4 份 noindex 登录/安装页前�
 
 ## 正文源码复制与 Toast/评论动效（2026-11-18）
 
-代码块、独立公式与 Mermaid 复用右上角 `code_xml` 源码复制按钮；默认弱化，悬停和键盘聚焦时
-呈现按钮背景，触屏保持可见。行内公式不添加按钮。Mermaid 移除源码折叠区；无脚本时显示
+代码块、独立公式与 Mermaid 复用右上角 `code_xml` 源码复制按钮。默认弱化，悬停和键盘聚焦时
+呈现按钮背景，触屏保持可见。行内公式不添加按钮。Mermaid 移除源码折叠区。无脚本时显示
 源码，绘图失败时仍可复制。预览替换内容后，复制与图表事件自动重新绑定。
 
 复制结果复用已有 Toast。成功/普通提示停留 2500ms，警告/错误停留 6000ms，悬停或聚焦暂停
@@ -2177,8 +1987,8 @@ MarkdownBody script HTTP 200
 开发进程。后续添加新模块时先创建依赖文件，再更新导入者，避免同类热更新窗口。
 
 本轮工具版本为 Rust 1.98.1、Node 26.13.1、pnpm 12.21.0、Lighthouse 13.6.0、Chromium 151。
-最终生产构建的全量手机/桌面审计保留冷缓存与默认网络/CPU 模拟；独立测试库通过真实会话
-覆盖后台。登录/安装页继续保留 noindex，仅 SEO 评分按既定规则豁免；404 与 303 响应单列验证。
+最终生产构建的全量手机/桌面审计保留冷缓存与默认网络/CPU 模拟。独立测试库通过真实会话
+覆盖后台。登录/安装页继续保留 noindex，仅 SEO 评分按既定规则豁免。404 与 303 响应单列验证。
 
 实际最终全量命令与输出：
 
@@ -2212,7 +2022,7 @@ PASS 42 份原始报告：38 份四项 >=90，4 份 noindex 登录/安装页前�
 | users | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 | settings | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 
-登录/安装页原始 SEO 均为 60，仅因有意 noindex 单列；其余适用项逐页、逐设备达标。
+登录/安装页原始 SEO 均为 60，仅因有意 noindex 单列。其余适用项逐页、逐设备达标。
 桌面媒体库 CLS 0.1553 是既有独立问题，本次评分通过不代表所有 Core Web Vitals 达标。
 完整 HTML/JSON、summary.json 与 response-checks.json 保存在
 `.dev-cache/lighthouse-source-copy-final-20261118/`，逐份核对了完整页面矩阵、报告存在、实际四项
@@ -2223,14 +2033,14 @@ PASS 42 份原始报告：38 份四项 >=90，4 份 noindex 登录/安装页前�
 
 桌面搜索从 Dock 按钮横向展开为胶囊输入框，手机搜索位于 Dock 主栏上方。搜索是非模态
 表单，不改变正文位置或滚动、不遮暗或模糊阅读内容。回车/搜索按钮查询，Esc 或收起按钮
-恢复入口焦点，点击外部或 Tab 离开关闭而不抢焦点；取消后保留查询。评论保留模态框，
+恢复入口焦点，点击外部或 Tab 离开关闭而不抢焦点。取消后保留查询。评论保留模态框，
 入口图标/框体展开并反向收回，背景 40% 暗色与 8px 模糊，表单文字不缩放。
 
 动效按官方 Token Spec 的 CSS 表格取值：桌面搜索 300ms/200ms standard，手机搜索
 250ms standard.decelerate / 150ms standard，评论展开 400ms
 emphasized.decelerate / 收回 200ms standard。都通过 motion token 读取，
 支持 reduced-motion、resize/软键盘视口变化、导航清理和草稿保护。评论视觉代理使用
-transform，避免逐帧改变宽高/定位造成布局位移。评论、搜索、目录/正文折叠、Dock 和 Toast 的关闭均使用 Standard `cubic-bezier(.2,0,0,1)`；Dock 收回阶段和操作溶解改用 short4 = 200ms。决定见 ADR-0039。
+transform，避免逐帧改变宽高/定位造成布局位移。评论、搜索、目录/正文折叠、Dock 和 Toast 的关闭均使用 Standard `cubic-bezier(.2,0,0,1)`。Dock 收回阶段和操作溶解改用 short4 = 200ms。决定见 ADR-0039。
 
 实际开发文章请求返回 `HTTP 200`。定向浏览器已验证 1280/412/320px 搜索和 1280/412px
 评论，覆盖展开/收回首中末帧、正文零位移、模态/非模态状态、回车、Esc 中断、点击外部、
@@ -2260,7 +2070,7 @@ pnpm --dir web run build
 最终全量 Lighthouse 清单新增 `search-open`、`comment-open`，总计 23 个页面/状态 × 手机和桌面。
 两种展开状态在冷加载时点击真实入口，由标准 Accessibility gatherer 的扩展验证打开状态，
 额外保存 `.state.json`（搜索非模态、评论模态），其余标准审计与分类权重保持不变。
-自定义 gatherer 继续使用 Lighthouse 默认手机参数或完整桌面 preset；逐份检查真实设备类型、
+自定义 gatherer 继续使用 Lighthouse 默认手机参数或完整桌面 preset。逐份检查真实设备类型、
 冷缓存与默认网络/CPU 模拟，不以普通文章页评分替代展开状态。
 
 实际完整浏览器与最终定向回归均通过：
@@ -2278,11 +2088,11 @@ SLORAY_TEST_DIALOGS=only python3 scripts/smoke-browser.py
 ```
 
 定向回归还验证了缺失 Popover API 时的普通固定定位表单，以及禁用 JavaScript 的 `/search`
-链接回退。拒绝编辑器离开确认后，搜索仍然展开且保留输入焦点；评论草稿的离开确认继续生效。
+链接回退。拒绝编辑器离开确认后，搜索仍然展开且保留输入焦点。评论草稿的离开确认继续生效。
 原始测试日志与截图保存在 `.dev-cache/dock-search-20261118/`。
 
 工具版本：Rust 1.98.1、Node 26.13.1、pnpm 12.21.0、Lighthouse 13.6.0、Chromium 151。
-展开状态审计配置不修改默认分类审计和权重，打开状态记录与原始报告一并保留；登录/安装页
+展开状态审计配置不修改默认分类审计和权重，打开状态记录与原始报告一并保留。登录/安装页
 有意 noindex 的原始 SEO 分数按既定规则单列，其余适用评分不降低门槛。
 
 实际最终全量命令与输出：
@@ -2319,7 +2129,7 @@ PASS 46 份原始报告：42 份四项 >=90，4 份 noindex 登录/安装页前�
 | users | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 | settings | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 
-登录/安装页原始 SEO 均为 60，仅因有意 noindex 单列；其余适用项逐页、逐设备达标。
+登录/安装页原始 SEO 均为 60，仅因有意 noindex 单列。其余适用项逐页、逐设备达标。
 桌面媒体库已有 CLS 0.1553，分类评分通过不代表所有 Core Web Vitals 达标。
 完整 HTML/JSON、summary.json、4 份展开状态 `.state.json` 与 response-checks.json 保存在
 `.dev-cache/lighthouse-dock-search-standard-final-20261118/`。
@@ -2576,7 +2386,7 @@ Lighthouse 13.6.0 定向审计结果如下。账号页的两个设备均使用�
 
 ### 双核目标机器容量对照
 
-2026-12-01 在 2 vCPU、1,973 MiB RAM 的 Debian 主机上运行 release Rust、生产 Astro standalone、Node 26.13.1、隔离 PostgreSQL 18.7、两个 API 和一个独立渲染 worker。测试使用 6,040 字节文章、8 并发、3 轮；每种模式每个场景 144 次。1,152 次回环 HTTP 请求全部返回 200。每轮切换读路径和重启 SSR，长尾场景内每个键只访问一次。下表的吞吐使用总成功数除以总时间，P95 对同一场景三轮的全部成功请求取最近秩。
+2026-12-01 在 2 vCPU、1,973 MiB RAM 的 Debian 主机上运行 release Rust、生产 Astro standalone、Node 26.13.1、隔离 PostgreSQL 18.7、两个 API 和一个独立渲染 worker。测试使用 6,040 字节文章、8 并发、3 轮。每种模式每个场景 144 次。1,152 次回环 HTTP 请求全部返回 200。每轮切换读路径和重启 SSR，长尾场景内每个键只访问一次。下表的吞吐使用总成功数除以总时间，P95 对同一场景三轮的全部成功请求取最近秩。
 
 | 场景 | 请求时渲染，req/s | 读取成品，req/s | 请求时渲染 P95 | 读取成品 P95 |
 |---|---:|---:|---:|---:|
@@ -2585,7 +2395,7 @@ Lighthouse 13.6.0 定向审计结果如下。账号页的两个设备均使用�
 | 首页、文章、页面和两个 API 混合 | 89.9 | 204.4 | 211.3 ms | 87.3 ms |
 | 后台生成三篇约 72 KB 大稿期间阅读热门文章 | 33.2 | 78.7 | 309.3 ms | 130.8 ms |
 
-混合流量的请求快慢差异很大。合并样本 P50 从 75.9 ms 降至 32.2 ms；若先计算每轮 P50 再取三轮中位数，则从 15.5 ms 升至 24.5 ms。小样本短测不足以推断该场景的典型请求延迟。成品模式混合轮次的连接池获取 P95 分别为 API 1 的 2.11–3.00 ms、API 2 的 1.24–3.75 ms。SSR 进程采样峰值为 154.1 MiB，独立 worker 加 Node 子进程为 165.8 MiB。128 MiB 是热点缓存预算，两组均保留 worker 以比较写入竞争。以上数据不包含 OpenResty、TLS 或公网延迟。
+混合流量的请求快慢差异很大。合并样本 P50 从 75.9 ms 降至 32.2 ms。若先计算每轮 P50 再取三轮中位数，则从 15.5 ms 升至 24.5 ms。小样本短测不足以推断该场景的典型请求延迟。成品模式混合轮次的连接池获取 P95 分别为 API 1 的 2.11–3.00 ms、API 2 的 1.24–3.75 ms。SSR 进程采样峰值为 154.1 MiB，独立 worker 加 Node 子进程为 165.8 MiB。128 MiB 是热点缓存预算，两组均保留 worker 以比较写入竞争。以上数据不包含 OpenResty、TLS 或公网延迟。
 
 本机同样 1,152 次成功，热门文章从 66.5 提升到 164.6 请求/秒，P95 从 157.6 降至 57.4 ms。可在目标机器使用相同脚本复测。SV1 数据文件 SHA-256 为 `1134449889c337acc4948228fbcb671e5a09ec0008a95ab58663a02622486635`。
 
@@ -2599,7 +2409,7 @@ git diff --check
 # 另用内联 Python 检查新增 YAML 解析、相对链接和标题锚点
 ```
 
-`actionlint 1.7.12` 退出码为 0，仓库全部 6 个工作流通过检查；新增的 3 个工作流、`dependabot.yml` 和 3 个 issue 模板均能解析；README、SECURITY、CONTRIBUTING、AGENTS、部署与开发文档里的相对链接和标题锚点全部存在；`git diff --check` 无输出。
+`actionlint 1.7.12` 退出码为 0，仓库全部 6 个工作流通过检查。新增的 3 个工作流、`dependabot.yml` 和 3 个 issue 模板均能解析。README、SECURITY、CONTRIBUTING、AGENTS、部署与开发文档里的相对链接和标题锚点全部存在。`git diff --check` 无输出。
 
 通过 GitHub API（管理员权限）核对仓库设置，下列值均来自 API 返回值：
 
@@ -2622,7 +2432,7 @@ rulesets=linear-history(dev,main) / main-publishing-authority(main, 8 required c
 | CI | `949c246` | 八项检查全部 success，发布作业 skipped | [46938526600](https://github.com/HelixCopex/sloray-blog/actions/runs/46938526600) |
 | CodeQL | `949c246` | Rust / JavaScript-TypeScript / Actions 三项 success | [46938526472](https://github.com/HelixCopex/sloray-blog/actions/runs/46938526472) |
 
-Dependency Review 只在 pull request 上运行，本次直接推送 `dev` 未触发；OpenSSF Scorecard 在 `main` 推送和每周计划时运行。文档与配置改动没有执行 Lighthouse 全量审计或本地全量测试。
+Dependency Review 只在 pull request 上运行，本次直接推送 `dev` 未触发。OpenSSF Scorecard 在 `main` 推送和每周计划时运行。文档与配置改动没有执行 Lighthouse 全量审计或本地全量测试。
 
 ## v0.2.1 发布与按路径 CI（2026-12-03）
 
@@ -2655,8 +2465,8 @@ python3 -m py_compile scripts/classify-changes.py scripts/check-docs.py \
 git diff --check
 ```
 
-`actionlint 1.7.12` 通过全部 7 个工作流；`check-docs.py` 检查 90 个 Markdown 文件的相对链接、
-图片路径与锚点；CD 门禁测试 4 项通过；YAML 解析与 `git diff --check` 通过。
+`actionlint 1.7.12` 通过全部 7 个工作流。`check-docs.py` 检查 90 个 Markdown 文件的相对链接、
+图片路径与锚点。CD 门禁测试 4 项通过。YAML 解析与 `git diff --check` 通过。
 发布后 `main` 的“必需检查”规则由 main CI 门禁取代，ruleset 只保留 update / creation
 限制，管理员绕过仅用于恢复。
 ### 按改动范围选择作业的实测
@@ -2670,13 +2480,13 @@ concurrency 取消。
 CodeQL 路径忽略提交 `1a4d135` 只改工作流：CI 运行「改动范围」「线性历史」
 「部署脚本」「物理备份」四项并通过（[46953193177](https://github.com/HelixCopex/sloray-blog/actions/runs/46953193177)），
 CodeQL 自身分析 [46953193223](https://github.com/HelixCopex/sloray-blog/actions/runs/46953193223)
-success；没有文档改动，Docs 工作流不触发。此后纯文档提交由 Docs 工作流检查，
+success。没有文档改动，Docs 工作流不触发。此后纯文档提交由 Docs 工作流检查，
 CodeQL 不再为 Markdown 和 `docs/` 改动启动分析。
 
 ## 站内字体、标签回收、存储桶清理与 404 改造（2026-12-03）
 
 本轮把代码字体改为随构建分发的 JetBrains Mono，删除文章时同事务回收无文章使用的标签，
-在媒体管理页增加公开桶孤儿对象清理，并按深色居中样式重做公开 404 视图；README 只保留中文。
+在媒体管理页增加公开桶孤儿对象清理，并按深色居中样式重做公开 404 视图。README 只保留中文。
 
 实际执行：
 
@@ -2693,9 +2503,9 @@ python3 scripts/check-docs.py
 git diff --check
 ```
 
-结果：fmt 与 clippy 退出 0；改动范围的 38 个 Rust 测试全部通过；
-架构门禁的单文件行数、advisories / bans / licenses / sources、依赖方向与版本检查全部通过；
-Astro check 为 0 errors / 0 warnings / 5 个既有提示，前端 47 项测试、3 项渲染产物测试通过；
+结果：fmt 与 clippy 退出 0。改动范围的 38 个 Rust 测试全部通过。
+架构门禁的单文件行数、advisories / bans / licenses / sources、依赖方向与版本检查全部通过。
+Astro check 为 0 errors / 0 warnings / 5 个既有提示，前端 47 项测试、3 项渲染产物测试通过。
 OpenAPI 一致性、7 项 API 契约测试、类型生成漂移检查和 91 个 Markdown 文件的链接/锚点检查通过。
 
 真实数据库与本地 S3 协议模拟器上的实际输出：
@@ -2711,19 +2521,19 @@ PASS 1280px 相册为 3 列瀑布流，选中 display-320.webp，灯箱按需载
 ```
 
 404 另用生产构建在 1094×733 的 Chromium 中核验：HTTP 404、单一 `h1`、无外部字体资源、
-无横向溢出；`/missing-page` 与 `/missing/path` 分别覆盖动态页面和静态 404 路由。
-本轮没有执行全量 Lighthouse 审计；`404` 不属于 Lighthouse 分类评分页面，
+无横向溢出。`/missing-page` 与 `/missing/path` 分别覆盖动态页面和静态 404 路由。
+本轮没有执行全量 Lighthouse 审计。`404` 不属于 Lighthouse 分类评分页面，
 按项目约定使用响应状态与渲染结果单独验证。
 
 完整浏览器回归（主题、后台、媒体、账号及 axe）随后也通过。首次 `dev` CI 在主题页
 的 axe 审计中命中一个正在淡出的 Toast：该元素已有退出动画，按设计不再满足对比度。
 回归脚本改为在审计前移除正在退出的 Toast，并暂停仍在显示的 Toast 计时器，
-避免把过渡帧当成稳定页面；修正后完整浏览器套件复跑通过。
+避免把过渡帧当成稳定页面。修正后完整浏览器套件复跑通过。
 
 
 ## v0.2.2 首页默认小组件优化、倒计时日历、访客留言与友链申请动效（2026-12-03）
 
-本轮移除首页与主题契约中的 `pages` 和 `subscribe` 小组件，新增可配置日程的倒计时日历（`countdown`，留空默认按上海时区倒数下一公历新年）和基于 Postgres 的访客留言组件（`messages`，复用全站评论审核策略、人机验证及 `/admin/messages` 审核队列），优化默认首页组件布局，并用 Material Design You 动效/形状/状态层 token 重做友链页申请区展开收起动效。
+本轮移除首页与主题契约中的 `pages` 和 `subscribe` 小组件。本轮新增可配置日程的倒计时日历（`countdown`，留空默认按上海时区倒数下一公历新年）。本轮也新增基于 Postgres 的访客留言组件（`messages`，复用全站评论审核策略、人机验证及 `/admin/messages` 审核队列）。本轮优化默认首页组件布局。本轮还用 Material Design You 动效/形状/状态层 token 重做友链页申请区展开收起动效。
 
 本地实际执行：
 
@@ -2744,4 +2554,4 @@ SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-them
 git diff --check
 ```
 
-结果：fmt 与 clippy（含 `--locked`）通过；`sloray-content` 17 项单元测试通过；单文件 500 行上限、内部 crate 版本一致与离线 `cargo deny`（advisories / bans / licenses / sources）全部通过；90 个 Markdown 文档链接与锚点通过；OpenAPI 校验与对 `main` 的向后兼容检查通过；`astro check` 0 errors / 0 warnings，`web` 50 项前端单元测试与构建通过；真实数据库迁移（26 条迁移、40 张表、down all → up、fresh）、主题契约（含 `pages`/`subscribe` 拒绝）、首页动效与标签网络（含 320–1440px 无脚本和 axe A/AA 零发现）、访客留言端到端审核流以及友链页申请区 MD3 动效（350ms 展开 / 200ms 收起 / 中断反向 / 减少动效与光暗 axe A/AA 零发现）全部通过。本次未在本地执行全量 Lighthouse 审计，推送至 `dev` 后由远程 CI 继续验证。
+结果：fmt 与 clippy（含 `--locked`）通过。`sloray-content` 17 项单元测试通过。单文件 500 行上限、内部 crate 版本一致与离线 `cargo deny`（advisories / bans / licenses / sources）全部通过。90 个 Markdown 文档链接与锚点通过。OpenAPI 校验与对 `main` 的向后兼容检查通过。`astro check` 0 errors / 0 warnings，`web` 50 项前端单元测试与构建通过。真实数据库迁移（26 条迁移、40 张表、down all → up、fresh）、主题契约（含 `pages`/`subscribe` 拒绝）、首页动效与标签网络（含 320–1440px 无脚本和 axe A/AA 零发现）、访客留言端到端审核流以及友链页申请区 MD3 动效（350ms 展开 / 200ms 收起 / 中断反向 / 减少动效与光暗 axe A/AA 零发现）全部通过。本次未在本地执行全量 Lighthouse 审计，推送至 `dev` 后由远程 CI 继续验证。
