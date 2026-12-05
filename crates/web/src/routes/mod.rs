@@ -79,6 +79,9 @@ pub fn build(state: AppState) -> Router {
     if state.native_admin_themes.is_some() {
         router = router.route("/admin/themes", get(native_admin_themes));
     }
+    if state.native_admin_media.is_some() {
+        router = router.route("/admin/media", get(native_admin_media));
+    }
     router
         .merge(content::router())
         .merge(feeds::router())
@@ -318,6 +321,13 @@ async fn native_admin_posts(
 async fn native_admin_themes(State(state): State<AppState>, headers: HeaderMap) -> Response {
     match &state.native_admin_themes {
         Some(themes) => themes.respond(&state, &headers).await,
+        None => AppError::NotFound.into_response(),
+    }
+}
+
+async fn native_admin_media(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    match &state.native_admin_media {
+        Some(media) => media.respond(&state, &headers).await,
         None => AppError::NotFound.into_response(),
     }
 }

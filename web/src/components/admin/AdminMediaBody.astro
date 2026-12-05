@@ -1,0 +1,9 @@
+---
+import MediaPicker from '../MediaPicker.astro';
+import PageHeader from '../ui/PageHeader.astro';
+
+interface Props { state: 'ready' | 'forbidden' | 'unavailable' }
+const { state } = Astro.props;
+---
+<PageHeader title="媒体管理" />
+{state === 'ready' ? <MediaPicker inline /> : <p role="alert">{state === 'forbidden' ? '只有管理员可以管理媒体。' : '媒体暂时不可用。'}</p>}

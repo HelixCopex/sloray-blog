@@ -1,4 +1,5 @@
 //! Request-time substitutions into the private, build-rendered public shell.
+mod admin_media;
 mod admin_posts;
 mod admin_themes;
 mod article;
@@ -21,6 +22,7 @@ mod template;
 mod theme;
 mod theme_workbench;
 
+pub(crate) use admin_media::AdminMediaShell;
 pub(crate) use admin_posts::AdminPostsShell;
 pub(crate) use admin_themes::AdminThemesShell;
 pub(crate) use article::ArticleShell;

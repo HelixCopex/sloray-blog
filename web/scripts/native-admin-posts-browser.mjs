@@ -22,7 +22,7 @@ try {
         return page.screenshot({ animations: 'disabled' });
       }
       const expected = await render();
-      await page.route(url => url.origin === astro && ['/admin/posts', '/admin/themes', '/admin/themes/workbench'].includes(url.pathname), async route => {
+      await page.route(url => url.origin === astro && ['/admin/posts', '/admin/themes', '/admin/themes/workbench', '/admin/media', '/api/v1/admin/media/library'].includes(url.pathname), async route => {
         const url = new URL(route.request().url());
         const upstream = await route.fetch({ url: `${rust}${url.pathname}${url.search}` });
         await route.fulfill({ response: upstream });
@@ -34,6 +34,12 @@ try {
       await nav.getByRole('link', { name: '主题', exact: true }).click();
       await page.getByRole('heading', { name: '主题', exact: true }).waitFor();
       await page.locator('theme-workbench[data-bound=true]').waitFor();
+      assert.equal(await page.evaluate(() => window.__nativeAdminTabs === document.querySelector('.admin-bar')), true);
+      const library = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/admin/media/library');
+      await nav.getByRole('link', { name: '媒体', exact: true }).click();
+      await page.getByRole('heading', { name: '媒体管理', exact: true }).waitFor();
+      await page.locator('[data-media-picker][data-bound=true]').waitFor();
+      assert.equal((await library).status(), 200);
       assert.equal(await page.evaluate(() => window.__nativeAdminTabs === document.querySelector('.admin-bar')), true);
       await nav.getByRole('link', { name: '文章', exact: true }).click();
       await page.getByRole('heading', { name: '文章管理', exact: true }).waitFor();

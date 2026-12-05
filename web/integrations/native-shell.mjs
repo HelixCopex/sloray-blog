@@ -18,6 +18,9 @@ const PAGES = {
   'admin-posts': adminPostsArtifacts,
   'admin-themes': html => ({ 'admin-themes.html': publicDocument(html, adminSlots) }),
   'admin-themes-forbidden': html => ({ 'admin-themes-forbidden.html': publicDocument(html, adminGuestSlots) }),
+  'admin-media': html => ({ 'admin-media.html': publicDocument(html, adminSlots) }),
+  'admin-media-forbidden': html => ({ 'admin-media-forbidden.html': publicDocument(html, adminSlots) }),
+  'admin-media-unavailable': html => ({ 'admin-media-unavailable.html': publicDocument(html, adminGuestSlots) }),
   'theme-workbench': themeWorkbenchArtifact,
 };
 const CLIENT_TREE = './__sloray-native-shell/';

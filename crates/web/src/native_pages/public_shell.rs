@@ -120,6 +120,10 @@ impl PublicShell {
         Self::load_parts(dir, file, None, None)
     }
 
+    pub(super) fn load_admin_media(dir: &Path, file: &'static str) -> anyhow::Result<Self> {
+        Self::load_parts(dir, file, None, None)
+    }
+
     fn load_parts(
         dir: &Path,
         file: &str,
@@ -130,7 +134,9 @@ impl PublicShell {
         let mut slots = DOCUMENT.to_vec();
         slots.pop();
         let admin_layout = file.starts_with("admin-");
-        let account = admin_layout && !file.ends_with("-forbidden.html");
+        let account = admin_layout
+            && file != "admin-themes-forbidden.html"
+            && !file.ends_with("-unavailable.html");
         if admin_layout {
             slots.pop(); // BaseLayout omits the public footer in the admin shell.
         }

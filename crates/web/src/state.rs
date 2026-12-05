@@ -23,6 +23,7 @@ pub struct AppState {
     pub(crate) native_home: Option<Arc<crate::native_pages::HomeShell>>,
     pub(crate) native_admin_posts: Option<Arc<crate::native_pages::AdminPostsShell>>,
     pub(crate) native_admin_themes: Option<Arc<crate::native_pages::AdminThemesShell>>,
+    pub(crate) native_admin_media: Option<Arc<crate::native_pages::AdminMediaShell>>,
 }
 
 impl AppState {
@@ -39,6 +40,7 @@ impl AppState {
             native_home: None,
             native_admin_posts: None,
             native_admin_themes: None,
+            native_admin_media: None,
         }
     }
 

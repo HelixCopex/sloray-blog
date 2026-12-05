@@ -28,6 +28,7 @@ with App(api_environment={
         'SLORAY_NATIVE_ADMIN_POSTS_TEMPLATE_DIR': shell,
         'SLORAY_NATIVE_ADMIN_THEMES_TEMPLATE_DIR': shell,
         'SLORAY_NATIVE_THEME_TEMPLATE_DIR': shell,
+        'SLORAY_NATIVE_ADMIN_MEDIA_TEMPLATE_DIR': shell,
 }) as app:
     app.start_web()
     author = app.legacy_author_cookie()
@@ -36,6 +37,9 @@ with App(api_environment={
             status, headers, body = app.request('/admin/posts', cookie=cookie, web=web)
             assert status == 302 and headers['location'] == '/login', (web, status, headers)
             assert b'class="content-list"' not in body
+            status, headers, body = app.request('/admin/media', cookie=cookie, web=web)
+            assert status == 302 and headers['location'] == '/login'
+            assert b'data-media-picker' not in body
 
     def compare(path, expected):
         responses = [app.request(path, cookie=app.cookie, web=web) for web in (False, True)]
@@ -76,6 +80,11 @@ with App(api_environment={
     _, failed = compare('/admin/posts?cursor=broken', 503)
     assert '服务暂时不可用'.encode() in failed and b'content-list' not in failed
     token = app.cookie.split(';', 1)[0].split('=', 1)[1]
+    for web in (False, True):
+        status, headers, body = app.request('/admin/media', cookie=app.cookie, web=web)
+        assert status == 200 and headers['cache-control'] == 'no-store'
+        assert b'data-media-picker' in body and b'data-clean-media-bucket' in body
+        assert b'data-current-tab="/admin/media"' in body
     subprocess.run([os.environ.get('NODE_BIN', 'node'), str(ROOT / 'web/scripts/native-admin-posts-browser.mjs'),
                     f'http://127.0.0.1:{app.api_port}', f'http://127.0.0.1:{app.web_port}'],
                    env=os.environ | {'SLORAY_BROWSER_SESSION': token}, check=True)

@@ -1,8 +1,7 @@
 ---
 import { serverSession } from '../../lib/server-session';
-import PageHeader from '../../components/ui/PageHeader.astro';
 import AdminLayout from '../../layouts/AdminLayout.astro';
-import MediaPicker from '../../components/MediaPicker.astro';
+import AdminMediaBody from '../../components/admin/AdminMediaBody.astro';
 let admin = false;
 try {
   const session = await serverSession(Astro);
@@ -12,6 +11,5 @@ try {
 } catch { Astro.response.status = 503; }
 ---
 <AdminLayout title="媒体管理">
-  <PageHeader title="媒体管理" />
-  {admin ? <MediaPicker inline /> : <p role="alert">{Astro.response.status === 403 ? '只有管理员可以管理媒体。' : '媒体暂时不可用。'}</p>}
+  <AdminMediaBody state={admin ? 'ready' : Astro.response.status === 403 ? 'forbidden' : 'unavailable'} />
 </AdminLayout>

@@ -33,3 +33,5 @@ Astro 在构建时生成页面外壳和客户端资源。外壳从静态目录�
 同一目录也可配置 `SLORAY_NATIVE_HOME_TEMPLATE_DIR`（首页及 `/fragments/widgets`）和 `SLORAY_NATIVE_THEME_TEMPLATE_DIR`（仅 `/admin/themes/workbench` 片段，不接管后台外页）。标签和倒计时继续随首页 HTML 返回。便笺和留言的加载请求走既有同源片段地址。主题工作台每次读取片段都独立校验管理员会话，片段不进入共享缓存。
 
 后台文章列表和主题外页分别通过 `SLORAY_NATIVE_ADMIN_POSTS_TEMPLATE_DIR` 和 `SLORAY_NATIVE_ADMIN_THEMES_TEMPLATE_DIR` 试运行。文章列表只接管读取，不改变新建、编辑或发布路由。主题外页与工作台片段各自鉴权，不把主题库数据写进外页。后台外壳保留内置配色、已启用主题的 Dock 分组和跨页保留的标签栏。
+
+媒体管理外页使用 `SLORAY_NATIVE_ADMIN_MEDIA_TEMPLATE_DIR`。它仅提供通过会话检查的 HTML 外壳，浏览器仍使用原同源媒体 API 读取列表、请求上传许可和提交删除。上传和删除的授权边界没有迁到页面模板。

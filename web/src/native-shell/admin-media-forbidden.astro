@@ -1,0 +1,7 @@
+---
+import AdminShell from './AdminShell.astro';
+import AdminMediaBody from '../components/admin/AdminMediaBody.astro';
+
+export const prerender = true;
+---
+<AdminShell currentPath="/admin/media" admin={false} account><AdminMediaBody state="forbidden" /></AdminShell>

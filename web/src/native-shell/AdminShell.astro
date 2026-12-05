@@ -2,10 +2,10 @@
 import AdminLayout from '../layouts/AdminLayout.astro';
 import { shellChrome } from './chrome';
 
-interface Props { currentPath: string; admin?: boolean }
-const { currentPath, admin = true } = Astro.props;
+interface Props { currentPath: string; admin?: boolean; account?: boolean }
+const { currentPath, admin = true, account = admin } = Astro.props;
 const { title, description, template } = shellChrome(Astro.locals, currentPath);
-const fixture = { admin, currentPath, accountName: admin ? '__SLORAY_ADMIN_ACCOUNT_NAME__' : undefined, chrome: template };
+const fixture = { admin, currentPath, accountName: account ? '__SLORAY_ADMIN_ACCOUNT_NAME__' : undefined, chrome: template };
 ---
 <AdminLayout title={title} description={description} fixture={fixture}>
   <slot />
