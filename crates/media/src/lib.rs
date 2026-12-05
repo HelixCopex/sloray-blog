@@ -6,6 +6,7 @@ pub mod dto;
 pub mod gc;
 pub mod manifests;
 mod query;
+pub mod remote_image;
 mod renditions;
 mod storage;
 pub mod uploads;

@@ -43,3 +43,5 @@ Astro 在构建时生成页面外壳和客户端资源。外壳从静态目录�
 `SLORAY_NATIVE_PAGE_EDITOR_TEMPLATE_DIR` 接管独立页面新建与已有页面编辑。管理员鉴权前不读取草稿。使用与旧编辑器相同的区块模板、导航图标与编辑脚本，保存和修订仍走原 JSON API。嵌入区块的源代码在编辑器里只作为转义后的表单文本。
 
 `SLORAY_NATIVE_PAGE_PREVIEW_TEMPLATE_DIR` 接管 `/admin/pages/preview`。沿用浏览器的 multipart 表单、管理员会话和 CSRF 校验。预览只读取本次提交，复用公开独立页的区块结构，不保存草稿或生成持久化成品，并始终返回 `private, no-store` 与 `X-Robots-Tag: noindex`。预览的友链申请不可提交，嵌入代码仍只在原有 iframe 沙箱内执行。
+
+`SLORAY_NATIVE_IMAGE_SOURCE=1` 接管 `/admin/image-source`。沿用 [ADR-0049](0049-cross-origin-article-thumbnails.md) 的同源读取边界。每一跳只连接校验过的公网地址，不使用环境代理、不转发凭据，并保留单进程最多四个并发、总超时 20 秒、最多四次重定向和 16 MiB 流式上限。返回格式按位图签名确定，响应不缓存。

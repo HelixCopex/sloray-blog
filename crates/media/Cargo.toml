@@ -26,6 +26,7 @@ tracing.workspace = true
 aws-sdk-s3.workspace = true
 image.workspace = true
 reqwest.workspace = true
+url.workspace = true
 
 [dev-dependencies]
 axum.workspace = true

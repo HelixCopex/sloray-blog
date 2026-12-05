@@ -170,6 +170,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
             crate::native_pages::PagePreviewShell::load(std::path::Path::new(&path))?,
         ));
     }
+    state.native_image_source = std::env::var("SLORAY_NATIVE_IMAGE_SOURCE").as_deref() == Ok("1");
     let refresh_state = state.clone();
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(Duration::from_secs(2));

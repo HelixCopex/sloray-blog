@@ -6,6 +6,7 @@ pub(crate) mod feeds;
 pub mod friend_requests;
 pub mod guestbook;
 pub mod health;
+mod image_source;
 pub mod media;
 mod native_editors;
 pub mod pages;

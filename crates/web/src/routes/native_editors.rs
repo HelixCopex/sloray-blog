@@ -27,6 +27,9 @@ pub(super) fn router(state: &AppState) -> Router<AppState> {
             )),
         );
     }
+    if state.native_image_source {
+        router = router.route("/admin/image-source", post(super::image_source::read));
+    }
     router
 }
 
