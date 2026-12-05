@@ -63,7 +63,13 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     // 在把 config 移进 AppState 之前先取出来，日志里要用。
     let configured = config.is_configured();
 
-    let state = AppState::new(config, db);
+    let mut state = AppState::new(config, db);
+    if let Some(path) = std::env::var_os("SLORAY_NATIVE_404_TEMPLATE") {
+        let source = std::fs::read_to_string(path)?;
+        state.native_404 = Some(std::sync::Arc::new(
+            crate::native_pages::NotFoundShell::parse(&source)?,
+        ));
+    }
     let refresh_state = state.clone();
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(Duration::from_secs(2));

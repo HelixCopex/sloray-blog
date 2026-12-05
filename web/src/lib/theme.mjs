@@ -2,6 +2,7 @@
 import { commentWebsite } from './comment-website.ts';
 import { countdownEntries } from './countdown.mjs';
 import { timelineEntries } from './post-dates.mjs';
+import tokens from './theme-tokens.json' with { type: 'json' };
 
 export const defaultTheme = {
   schema_version: 1, name: 'Material', description: '默认 Material 3 主题',
@@ -9,24 +10,8 @@ export const defaultTheme = {
   layout: { width: 1120, navigation: 'side', posts: 'list', columns: 1,
     home_blocks: ['posts', 'widgets'], hero_title: '', hero_description: '', footer: '' },
 };
-const palettes = {
-  violet: ['#6750a4','#eaddff','#21005d','#d0bcff','#4f378b','#381e72'],
-  teal: ['#006a60','#9ef2e3','#00201c','#82d5c7','#005048','#003730'],
-  blue: ['#005ac1','#d8e2ff','#001a41','#adc6ff','#004494','#002e69'],
-  rose: ['#984061','#ffd9e2','#3e001d','#ffb0c8','#7b294a','#5f1134'],
-};
-const neutrals = {
-  violet: [['#fef7ff','#f3edf7','#ece6f0','#1d1b20','#49454f','#79747e','#cac4d0'],['#141218','#211f26','#2b2930','#e6e0e9','#cac4d0','#938f99','#49454f']],
-  teal: [['#f4fbf8','#e8f1ed','#e2ebe7','#161d1b','#3f4946','#707975','#bfc9c4'],['#0e1513','#1b211f','#252b29','#dee4e0','#bfc9c4','#89938e','#3f4946']],
-  blue: [['#f9f9ff','#edf0f9','#e7eaf3','#191c20','#43474e','#74777f','#c3c6d0'],['#111318','#1e2025','#282a2f','#e2e2e9','#c3c6d0','#8d9199','#43474e']],
-  rose: [['#fff8f8','#f9e9ed','#f3e3e7','#211a1c','#514348','#837379','#d6c2c8'],['#191114','#281c20','#32262a','#efdee1','#d6c2c8','#9f8c92','#514348']],
-};
-const roles = ['surface','surface-container','surface-high','on-surface','on-surface-variant','outline','outline-variant'];
+const { palettes, neutrals, roles, fonts } = tokens;
 const declarations = colors => roles.map((role, i) => `--${role}:${colors[i]}`).join(';');
-const fonts = {
-  sans: 'var(--font-latin),var(--ui-sans,system-ui)',
-  serif: 'var(--font-latin),ui-serif,"Noto Serif SC",serif', mono: 'ui-monospace,"Noto Sans Mono",monospace',
-};
 /** Escape the HTML parser delimiter while preserving CSS meaning. */
 export function cssForStyle(css) { return css.replaceAll('<', '\\3c '); }
 export const defaultBackground = { image_url: '', blur: 0, overlay: 70, panel_blur: 24 };

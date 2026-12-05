@@ -2,6 +2,7 @@
 import { defineConfig } from 'astro/config';
 import node from '@astrojs/node';
 import { renderWorker } from './integrations/render-worker.mjs';
+import { nativeShell } from './integrations/native-shell.mjs';
 
 const devApi = process.env.SLORAY_API_INTERNAL_URLS?.split(',')[0]?.trim()
   || 'http://127.0.0.1:8080';
@@ -23,7 +24,7 @@ export default defineConfig({
   // 域名可由运行时设置修改。仅监听回环；Nginx 覆盖协议并清除转发 Host/Port。
   // 保留 Origin 检查，HTTPS 原生表单必须按公网协议比较来源（ADR-0033）。
   security: { allowedDomains: [{}] },
-  integrations: [renderWorker(), {
+  integrations: [renderWorker(), nativeShell(), {
     name: 'sloray:standalone-build',
     hooks: {
       'astro:config:setup': ({ command, updateConfig }) => {

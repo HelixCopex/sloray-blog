@@ -198,6 +198,7 @@ jobs:
         run: |
           python3 scripts/smoke-migrations.py
           python3 scripts/smoke-content.py
+          python3 scripts/smoke-native-404.py
           python3 scripts/smoke-render.py
           python3 scripts/smoke-render-worker.py
           python3 scripts/smoke-tag-links.py

@@ -13,12 +13,14 @@ struct Snapshot {
 #[derive(Clone)]
 pub struct AppState {
     snapshot: Arc<RwLock<Snapshot>>,
+    pub(crate) native_404: Option<Arc<crate::native_pages::NotFoundShell>>,
 }
 
 impl AppState {
     pub fn new(config: Config, db: Option<DatabaseConnection>) -> Self {
         Self {
             snapshot: Arc::new(RwLock::new(Snapshot { config, db })),
+            native_404: None,
         }
     }
 

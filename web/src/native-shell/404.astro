@@ -1,0 +1,21 @@
+---
+/**
+ * Build-only 404 shell artifact for the native Axum renderer.
+ *
+ * This file is NOT a public page: it is injected as a prerendered route only
+ * while `astro build` runs (see `web/integrations/native-shell.mjs`). The build
+ * step rewrites runtime values into one-time ASCII slots and moves the result
+ * to `dist/server/native-shell/404.html`; the copy under `dist/client` is
+ * deleted, so the route is never served. Do not add it under `src/pages`.
+ *
+ * It renders the real `BaseLayout bare` + `NotFound` so the artifact carries
+ * the same head, theme styles, ClientRouter wiring and hashed assets as the
+ * live 404 page. The HTTP status is set by Axum, not here.
+ */
+export const prerender = true;
+import BaseLayout from '../layouts/BaseLayout.astro';
+import NotFound from '../components/NotFound.astro';
+---
+<BaseLayout bare title="页面不存在">
+  <NotFound message="这个地址没有对应的内容。" />
+</BaseLayout>

@@ -22,8 +22,9 @@ pub mod users;
 use axum::{
     Json, Router,
     extract::{Request, State},
+    http::{Method, Uri},
     middleware::{self, Next},
-    response::Response,
+    response::{IntoResponse, Response},
     routing::get,
 };
 use serde::Serialize;
@@ -186,7 +187,16 @@ async fn status(State(state): State<AppState>) -> Json<Status> {
     })
 }
 
-/// 未匹配到路由时也返回统一错误信封，而不是 axum 默认的空 body。
-async fn not_found() -> AppError {
-    AppError::NotFound
+/// API 错误继续遵守统一信封，只有已启用迁移的浏览页面使用品牌 404。
+async fn not_found(State(state): State<AppState>, method: Method, uri: Uri) -> Response {
+    let path = uri.path();
+    if (method == Method::GET || method == Method::HEAD)
+        && path != "/api"
+        && !path.starts_with("/api/")
+        && !path.starts_with("/_")
+        && let Some(shell) = &state.native_404
+    {
+        return shell.respond(&state, &uri, method == Method::HEAD).await;
+    }
+    AppError::NotFound.into_response()
 }

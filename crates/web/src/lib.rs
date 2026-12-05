@@ -9,6 +9,7 @@ pub mod openapi;
 
 pub mod error;
 pub mod html;
+mod native_pages;
 pub mod routes;
 pub mod server;
 pub mod state;
