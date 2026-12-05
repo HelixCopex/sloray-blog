@@ -1,8 +1,12 @@
 //! Request-time substitutions into the private, build-rendered public shell.
+mod post_card;
+mod public_shell;
+mod tag_detail;
 mod tags;
 mod template;
 mod theme;
 
+pub(crate) use tag_detail::TagDetailShell;
 pub(crate) use tags::TagsShell;
 
 use axum::{
@@ -18,7 +22,7 @@ const PREFIX: &str = "__SLORAY_404_";
 
 /// The generated file contains only these substitutions. Values are written
 /// once into a parsed template, never interpreted as a second template.
-pub(crate) struct NotFoundShell(Vec<Part>);
+pub(crate) struct NotFoundShell(Vec<Part>, &'static str);
 
 enum Part {
     Literal(String),
@@ -73,11 +77,16 @@ impl NotFoundShell {
         }
         anyhow::ensure!(encountered == u8::MAX, "missing native 404 slots");
         parts.push(Part::Literal(source.to_owned()));
-        Ok(Self(parts))
+        Ok(Self(parts, "页面不存在"))
+    }
+
+    fn titled(mut self, title: &'static str) -> Self {
+        self.1 = title;
+        self
     }
 
     fn render(&self, theme: &ThemePackage, site: &SiteIdentity, canonical: &Url) -> String {
-        let title = format!("页面不存在 - {}", site.site_name);
+        let title = format!("{} - {}", self.1, site.site_name);
         let favicon = site
             .favicon_url
             .as_deref()

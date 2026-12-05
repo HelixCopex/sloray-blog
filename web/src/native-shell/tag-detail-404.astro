@@ -1,0 +1,9 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import NotFound from '../components/NotFound.astro';
+
+export const prerender = true;
+---
+<BaseLayout title="标签不存在" bare>
+  <NotFound title="标签不存在" message="这个标签没有公开文章，或已经被移除。" />
+</BaseLayout>

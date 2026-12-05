@@ -1,19 +1,14 @@
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-/**
- * Build-only 404 and tag-directory artifacts for the native Axum renderer.
- *
- * Renders the real `BaseLayout bare` + `NotFound` once at build time, replaces
- * the runtime-varying values with one-time ASCII slots, and moves the result
- * from the publicly served `dist/client` tree to `dist/server/native-shell/404.html`.
- *
- * Slots are case-sensitive and appear exactly once. The Rust renderer owns the
- * final values (page title, description, canonical/favicon URLs, RSS title,
- * theme CSS, custom CSS, body `data-post-style`) and the 404 status.
- */
-
-const PAGES = ['404', 'tags'];
+// Build-only routes emit private HTML from the real Astro layout. Axum fills
+// the checked slots and owns the response status.
+const PAGES = {
+  '404': html => ({ '404.html': toSlots(html) }),
+  tags: tagsArtifacts,
+  'tag-detail': html => ({ 'tag-detail.html': publicDocument(html, tagDetailSlots) }),
+  'tag-detail-404': html => ({ 'tag-detail-404.html': toSlots(html) }),
+};
 const CLIENT_TREE = './__sloray-native-shell/';
 
 export const SLOTS = Object.freeze({
@@ -101,13 +96,11 @@ export function toSlots(html) {
   if (base !== 1) throw new Error(`native-shell: expected one base theme <style>, found ${base}`);
   if (custom !== 1) throw new Error(`native-shell: expected one custom <style>, found ${custom}`);
 
-  for (const [name, slot] of Object.entries(SLOTS)) {
-    if (!out.includes(slot)) throw new Error(`native-shell: slot ${name} (${slot}) missing from artifact`);
-  }
+  checkSlots(out, Object.values(SLOTS).map(slot => [slot, '', 1]));
   return out;
 }
 
-const tagsSlots = [
+const publicSlots = [
   ['__SLORAY_TAGS_TITLE__', 'html-text', 1],
   ['__SLORAY_TAGS_DESCRIPTION__', 'html-attribute', 1],
   ['__SLORAY_TAGS_CANONICAL__', 'url-attribute', 1],
@@ -124,8 +117,9 @@ const tagsSlots = [
   ['__SLORAY_NAV_PINNED__', 'json-attribute', 1],
   ['<!--sl:slot:nav-links-->', 'html-fragment', 1],
   ['<!--sl:slot:footer-content-->', 'html-fragment', 1],
-  ['<!--sl:slot:tags-body-->', 'html-fragment', 1],
 ];
+const tagsSlots = [...publicSlots, ['<!--sl:slot:tags-body-->', 'html-fragment', 1]];
+const tagDetailSlots = [...publicSlots, ['<!--sl:slot:tag-detail-body-->', 'html-fragment', 1]];
 const navLinkSlots = [
   ['__SLORAY_NAV_HREF__', 'url-attribute', 2],
   ['__SLORAY_NAV_LABEL__', 'html-attribute', 2],
@@ -145,6 +139,18 @@ function checkSlots(html, slots) {
   }
 }
 
+function publicDocument(html, slots) {
+  // Astro emits attributes, not raw attribute holes. Rewrite only the two
+  // known sentinels, keeping their preceding spaces as part of the contract.
+  let shell = replaceExactlyOnce(html, / data-src="__SLORAY_WALLPAPER_SRC_ATTR__"/, ' __SLORAY_WALLPAPER_SRC_ATTR__', 'wallpaper src attribute');
+  shell = replaceExactlyOnce(shell, / data-background="__SLORAY_WALLPAPER_BACKGROUND_ATTR__"/, ' __SLORAY_WALLPAPER_BACKGROUND_ATTR__', 'wallpaper background attribute');
+  if (shell.includes('data-astro-cid-') || shell.includes('__sloray-native-shell')) {
+    throw new Error('native-shell: public template contains scoped CSS or compiler route references');
+  }
+  checkSlots(shell, slots);
+  return shell;
+}
+
 function tagsArtifacts(html) {
   const markers = ['nav-link', 'nav-admin-link', 'end'].map(id => `<!--sl:partial:${id}-->`);
   const indexes = markers.map(marker => {
@@ -156,16 +162,7 @@ function tagsArtifacts(html) {
 
   const publicLink = html.slice(start + markers[0].length, admin).trim();
   const adminLink = html.slice(admin + markers[1].length, end).trim();
-  let shell = html.slice(0, start) + html.slice(end + markers[2].length);
-  // Astro emits attributes, not raw attribute holes. Rewrite only the two
-  // known sentinels, keeping their preceding spaces as part of the contract.
-  shell = replaceExactlyOnce(shell, / data-src="__SLORAY_WALLPAPER_SRC_ATTR__"/, ' __SLORAY_WALLPAPER_SRC_ATTR__', 'wallpaper src attribute');
-  shell = replaceExactlyOnce(shell, / data-background="__SLORAY_WALLPAPER_BACKGROUND_ATTR__"/, ' __SLORAY_WALLPAPER_BACKGROUND_ATTR__', 'wallpaper background attribute');
-  if (shell.includes('data-astro-cid-') || shell.includes('__sloray-native-shell')) {
-    throw new Error('native-shell: tags template contains scoped CSS or compiler route references');
-  }
-
-  checkSlots(shell, tagsSlots);
+  const shell = publicDocument(html.slice(0, start) + html.slice(end + markers[2].length), tagsSlots);
   checkSlots(publicLink, navLinkSlots);
   checkSlots(adminLink, []);
   const schemas = { 'tags.html': tagsSlots, 'partials/nav-link.html': navLinkSlots, 'partials/nav-admin-link.html': [] };
@@ -196,7 +193,7 @@ export function nativeShell() {
       'astro:config:setup': ({ command, injectRoute }) => {
         // Build only: never expose the compiler route in dev or preview.
         if (command !== 'build') return;
-        for (const page of PAGES) {
+        for (const page of Object.keys(PAGES)) {
           injectRoute({ pattern: `/__sloray-native-shell/${page}`, entrypoint: `./src/native-shell/${page}.astro`, prerender: true });
         }
         injected = true;
@@ -206,7 +203,9 @@ export function nativeShell() {
         const clientTree = new URL(CLIENT_TREE, dir);
         let pages;
         try {
-          pages = await Promise.all(PAGES.map(page => readPrerendered(dir, page)));
+          pages = await Promise.all(Object.entries(PAGES).map(async ([page, render]) =>
+            [render, await readPrerendered(dir, page)],
+          ));
         } finally {
           // Neither template nor its compiler route may be served publicly.
           await rm(clientTree, { recursive: true, force: true });
@@ -214,9 +213,8 @@ export function nativeShell() {
         if (await exists(clientTree)) {
           throw new Error('native-shell: compiler route still present under dist/client');
         }
-        const [notFound, tags] = pages;
-        const artifacts = { '404.html': toSlots(notFound), ...tagsArtifacts(tags) };
-        for (const [path, content] of Object.entries(artifacts)) {
+        const artifacts = pages.flatMap(([render, html]) => Object.entries(render(html)));
+        for (const [path, content] of artifacts) {
           const target = new URL(`../server/native-shell/${path}`, dir);
           await mkdir(new URL('.', target), { recursive: true });
           await writeFile(target, content, 'utf8');

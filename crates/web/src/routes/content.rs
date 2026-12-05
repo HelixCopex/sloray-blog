@@ -70,12 +70,21 @@ pub async fn list_posts(
         query.limit,
     )
     .await?;
+    attach_cover_variants(&state, &db, &mut page).await;
+    Ok(Json(page))
+}
+
+pub(crate) async fn attach_cover_variants(
+    state: &AppState,
+    db: &sea_orm::DatabaseConnection,
+    page: &mut PostPage,
+) {
     let covers = page
         .items
         .iter()
         .filter_map(|post| post.cover_media_id)
         .collect();
-    match sloray_media::uploads::cover_variants(&db, &state.config().await, covers).await {
+    match sloray_media::uploads::cover_variants(db, &state.config().await, covers).await {
         Ok(covers) => {
             for post in &mut page.items {
                 if let Some(variants) = post.cover_media_id.and_then(|id| covers.get(&id))
@@ -94,7 +103,6 @@ pub async fn list_posts(
         }
         Err(error) => tracing::warn!(%error, "读取文章封面缩略图失败"),
     }
-    Ok(Json(page))
 }
 
 #[utoipa::path(operation_id="content_get_post", get, path="/api/v1/posts/{slug}", params(("slug"=String, Path)), responses((status=200, body=Post), (status=304), (status=404)))]

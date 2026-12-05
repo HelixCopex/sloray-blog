@@ -3,9 +3,9 @@
 from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from urllib.parse import quote
-from smoke_support import App
+from smoke_support import App, ROOT
 
-with App() as app:
+with App(api_environment={"SLORAY_NATIVE_TAG_DETAIL_TEMPLATE_DIR": str(ROOT / "web/dist/server/native-shell")}) as app:
     def post(slug, tags, status="published"):
         article = {"slug": slug, "title": slug, "body_md": "正文", "status": status, "tags": tags}
         result, _, record = app.json("/api/v1/admin/posts", "POST", article)
@@ -102,17 +102,24 @@ with App() as app:
     print("PASS 后台筛选 75 个标签，连续三页无遗漏或重复；未关联公开文章的标签不可访问")
 
     app.start_web()
-    for old in ("摄影", "photography"):
-        status, headers, _ = app.request("/tags/" + old + "?cursor=" + first_page["next_cursor"], web=True)
-        assert status == 301 and headers["location"] == "/tags/photo?cursor=" + first_page["next_cursor"]
-        assert headers["cache-control"] == "no-store"
-    current_page = "/tags/photo?cursor=" + first_page["next_cursor"]
-    status, _, html = app.request(current_page, web=True)
-    assert status == 200 and f'rel="canonical" href="http://localhost:4321{current_page}"' in html.decode()
-    assert app.request("/tags/隐藏", web=True)[0] == 404
-    assert app.request("/tags/not-found", web=True)[0] == 404
-    status, _, html = app.request("/tags/photo", web=True)
-    assert status == 200 and "标签：摄影" in html.decode()
+    for web in (False, True):
+        for old in ("摄影", "photography"):
+            status, headers, _ = app.request("/tags/" + old + "?cursor=" + first_page["next_cursor"], web=web)
+            assert status == 301 and headers["location"] == "/tags/photo?cursor=" + first_page["next_cursor"]
+            assert headers["cache-control"] == "no-store"
+        current_page = "/tags/photo?cursor=" + first_page["next_cursor"]
+        status, headers, html = app.request(current_page, web=web)
+        assert status == 200 and f'rel="canonical" href="http://localhost:4321{current_page}"' in html.decode()
+        assert headers["cache-control"] == "no-store" and b'href="/posts/first"' in html and b'href="/posts/second"' not in html
+        for path in ("/tags/隐藏", "/tags/not-found"):
+            status, headers, html = app.request(path, web=web)
+            assert status == 404 and headers["cache-control"] == "no-store"
+            assert b"data-bare" in html and "这个标签没有公开文章".encode() in html
+        status, _, html = app.request("/tags/photo", web=web)
+        assert status == 200 and "标签：摄影" in html.decode()
+        assert b'<article class="post-card card-filled">' in html
+        assert b'href="/posts/first"' in html and b'href="/posts/second"' in html
+        assert app.request("/tags/photo?cursor=invalid", web=web)[0] == 422
     sitemap = app.request("/sitemap.xml", web=True)[2].decode()
     assert "/tags/photo</loc>" in sitemap and "/tags/photography</loc>" not in sitemap
     assert "/tags/" + quote("隐藏") not in sitemap

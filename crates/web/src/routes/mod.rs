@@ -21,7 +21,7 @@ pub mod users;
 
 use axum::{
     Json, Router,
-    extract::{Request, State},
+    extract::{Path, Request, State},
     http::{HeaderMap, Method, Uri},
     middleware::{self, Next},
     response::{IntoResponse, Response},
@@ -52,6 +52,9 @@ pub fn build(state: AppState) -> Router {
     let mut router = Router::new();
     if state.native_tags.is_some() {
         router = router.route("/tags", get(native_tags));
+    }
+    if state.native_tag_detail.is_some() {
+        router = router.route("/tags/{slug}", get(native_tag_detail));
     }
     router
         .merge(content::router())
@@ -208,6 +211,18 @@ async fn not_found(State(state): State<AppState>, method: Method, uri: Uri) -> R
 async fn native_tags(State(state): State<AppState>, uri: Uri, headers: HeaderMap) -> Response {
     match &state.native_tags {
         Some(shell) => shell.respond(&state, &uri, &headers).await,
+        None => AppError::NotFound.into_response(),
+    }
+}
+
+async fn native_tag_detail(
+    State(state): State<AppState>,
+    Path(slug): Path<String>,
+    uri: Uri,
+    headers: HeaderMap,
+) -> Response {
+    match &state.native_tag_detail {
+        Some(shell) => shell.respond(&state, &slug, &uri, &headers).await,
         None => AppError::NotFound.into_response(),
     }
 }

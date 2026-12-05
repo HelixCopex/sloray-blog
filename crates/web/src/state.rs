@@ -15,6 +15,7 @@ pub struct AppState {
     snapshot: Arc<RwLock<Snapshot>>,
     pub(crate) native_404: Option<Arc<crate::native_pages::NotFoundShell>>,
     pub(crate) native_tags: Option<Arc<crate::native_pages::TagsShell>>,
+    pub(crate) native_tag_detail: Option<Arc<crate::native_pages::TagDetailShell>>,
 }
 
 impl AppState {
@@ -23,6 +24,7 @@ impl AppState {
             snapshot: Arc::new(RwLock::new(Snapshot { config, db })),
             native_404: None,
             native_tags: None,
+            native_tag_detail: None,
         }
     }
 

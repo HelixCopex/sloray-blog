@@ -1,0 +1,10 @@
+---
+import PublicShell from './PublicShell.astro';
+// The live tag route includes NotFound's CSS even on a successful response.
+import '../styles/not-found.css';
+
+export const prerender = true;
+---
+<PublicShell>
+  <Fragment set:html="<!--sl:slot:tag-detail-body-->" />
+</PublicShell>
