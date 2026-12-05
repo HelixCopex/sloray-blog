@@ -71,13 +71,27 @@ def smoke_runtime(release):
     with contextlib.ExitStack() as cleanup:
         config = Path(cleanup.enter_context(tempfile.TemporaryDirectory())) / "not-initialized.json"
         env = {key: value for key, value in os.environ.items() if not key.startswith("SLORAY_")}
-        env.update({"SLORAY_BIND_ADDR": "127.0.0.1:49180",
-                    "SLORAY_NATIVE_WEB_DIR": str(server / "native-shell")})
+        env["SLORAY_BIND_ADDR"] = "127.0.0.1:49180"
+        profile = release / "deploy/web-profile"
+        native = profile.is_file()
+        if native:
+            assert profile.read_text().strip() == "native-v1"
+            env["SLORAY_NATIVE_WEB_DIR"] = str(server / "native-shell")
         # The uninitialized API logs a temporary setup token. It is not test evidence.
         process = subprocess.Popen([binary, "--config", config, "serve"], env=env, cwd=release,
                                    stdout=subprocess.DEVNULL)
         cleanup.callback(stop, process)
         check_http(process, "http://127.0.0.1:49180/healthz")
+        if not native:
+            # The shared builder also packages the older CD rehearsal baseline.
+            web = subprocess.Popen(["node", server / "entry.mjs"], cwd=release, env=env | {
+                "HOST": "127.0.0.1", "PORT": "49181", "NODE_ENV": "production",
+                "SLORAY_API_INTERNAL_URLS": "http://127.0.0.1:49180",
+            })
+            cleanup.callback(stop, web)
+            check_http(web, "http://127.0.0.1:49181/")
+            print("PASS legacy archive starts its own Astro Web entrypoint")
+            return
         check_response("GET", "/", 200, b"home-masthead")
         check_response("GET", "/readyz", 503)
         assert check_response("GET", "/admin/posts/new", 302).getheader("Location") == "/login"

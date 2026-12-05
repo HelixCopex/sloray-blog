@@ -217,6 +217,7 @@ jobs:
           python3 scripts/smoke-native-page-editor.py
           python3 scripts/smoke-native-image-source.py
           python3 scripts/smoke-native-profile.py
+          python3 scripts/smoke-native-cutover.py
           python3 scripts/smoke-pages.py
           python3 scripts/smoke-friend-requests.py
           python3 scripts/smoke-themes.py
