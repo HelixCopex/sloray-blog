@@ -30,6 +30,8 @@ const PAGES = {
   'admin-comments-unavailable': html => ({ 'admin-comments-unavailable.html': publicDocument(html, adminCommentsGuestSlots) }),
   'admin-tags': adminTagsArtifacts,
   'admin-tags-unavailable': html => ({ 'admin-tags-unavailable.html': publicDocument(html, adminTagsGuestSlots) }),
+  'admin-friend-requests': html => ({ 'admin-friend-requests.html': publicDocument(html, adminFriendRequestsSlots) }),
+  'admin-friend-requests-unavailable': html => ({ 'admin-friend-requests-unavailable.html': publicDocument(html, adminFriendRequestsGuestSlots) }),
   'theme-workbench': themeWorkbenchArtifact,
 };
 const CLIENT_TREE = './__sloray-native-shell/';
@@ -183,6 +185,9 @@ const adminCommentsGuestSlots = [...adminGuestSlots, commentsBodySlot];
 const adminTagsBodySlot = ['<!--sl:slot:admin-tags-body-->', 'html-fragment', 1];
 const adminTagsSlots = [...adminSlots, adminTagsBodySlot];
 const adminTagsGuestSlots = [...adminGuestSlots, adminTagsBodySlot];
+const adminFriendRequestsBodySlot = ['<!--sl:slot:admin-friend-requests-body-->', 'html-fragment', 1];
+const adminFriendRequestsSlots = [...adminSlots, adminFriendRequestsBodySlot];
+const adminFriendRequestsGuestSlots = [...adminGuestSlots, adminFriendRequestsBodySlot];
 const navLinkSlots = [
   ['__SLORAY_NAV_HREF__', 'url-attribute', 2],
   ['__SLORAY_NAV_LABEL__', 'html-attribute', 2],

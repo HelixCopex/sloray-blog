@@ -97,6 +97,12 @@ pub fn build(state: AppState) -> Router {
             get(native_admin_tags).post(native_admin_tags),
         );
     }
+    if state.native_admin_friend_requests.is_some() {
+        router = router.route(
+            "/admin/friend-requests",
+            get(native_admin_friend_requests).post(native_admin_friend_requests),
+        );
+    }
     router
         .merge(content::router())
         .merge(feeds::router())
@@ -389,6 +395,23 @@ async fn native_admin_tags(
 ) -> Response {
     match &state.native_admin_tags {
         Some(tags) => tags.respond(&state, &uri, &headers, &method, body).await,
+        None => AppError::NotFound.into_response(),
+    }
+}
+
+async fn native_admin_friend_requests(
+    State(state): State<AppState>,
+    uri: Uri,
+    method: axum::http::Method,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Response {
+    match &state.native_admin_friend_requests {
+        Some(requests) => {
+            requests
+                .respond(&state, &uri, &headers, &method, body)
+                .await
+        }
         None => AppError::NotFound.into_response(),
     }
 }

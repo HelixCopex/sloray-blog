@@ -38,6 +38,12 @@ pub struct ReviewGroup {
 #[serde(transparent)]
 pub struct ReviewGroups(Vec<ReviewGroup>);
 
+impl ReviewGroups {
+    pub fn items(&self) -> &[ReviewGroup] {
+        &self.0
+    }
+}
+
 #[derive(Debug, Serialize, ToSchema, FromQueryResult)]
 pub struct FriendRequest {
     pub id: Uuid,

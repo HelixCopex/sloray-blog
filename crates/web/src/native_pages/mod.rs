@@ -1,6 +1,7 @@
 //! Request-time substitutions into the private, build-rendered public shell.
 mod admin_comment_queue;
 mod admin_comments;
+mod admin_friend_requests;
 mod admin_media;
 mod admin_messages;
 mod admin_pages;
@@ -29,6 +30,7 @@ mod theme;
 mod theme_workbench;
 
 pub(crate) use admin_comments::AdminCommentsShell;
+pub(crate) use admin_friend_requests::AdminFriendRequestsShell;
 pub(crate) use admin_media::AdminMediaShell;
 pub(crate) use admin_messages::AdminMessagesShell;
 pub(crate) use admin_pages::AdminPagesShell;

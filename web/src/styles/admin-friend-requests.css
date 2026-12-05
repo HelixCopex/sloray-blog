@@ -1,0 +1,20 @@
+.return[data-admin-friend-requests], .filters[data-admin-friend-requests], .filters[data-admin-friend-requests] a[data-admin-friend-requests], .request-title[data-admin-friend-requests], .actions[data-admin-friend-requests], .origin[data-admin-friend-requests] { display: flex; align-items: center; gap: .5rem; }
+.return[data-admin-friend-requests] { width: fit-content; min-height: 44px; }
+.filters[data-admin-friend-requests] { flex-wrap: wrap; gap: .25rem; margin: 1.5rem 0; }
+.filters[data-admin-friend-requests] a[data-admin-friend-requests] { padding: .65rem 1.1rem; min-height: 44px; border-radius: var(--shape-full); color: var(--on-surface); background: var(--surface-container); text-decoration: none; }
+.filters[data-admin-friend-requests] a[data-admin-friend-requests][aria-current] { color: var(--on-secondary-container); background: var(--secondary-container); font-weight: 650; }
+.requests[data-admin-friend-requests] { list-style: none; margin: 1rem 0; padding: 0; display: grid; gap: .375rem; }
+.requests[data-admin-friend-requests] li[data-admin-friend-requests], .empty[data-admin-friend-requests] { overflow-wrap: anywhere; padding: clamp(1rem, 3vw, 1.75rem); border-radius: var(--shape-small); background: var(--surface-container); }
+.requests[data-admin-friend-requests] li[data-admin-friend-requests]:first-child { border-start-start-radius: var(--shape-large); border-start-end-radius: var(--shape-large); }
+.requests[data-admin-friend-requests] li[data-admin-friend-requests]:last-child { border-end-start-radius: var(--shape-large); border-end-end-radius: var(--shape-large); }
+.site-icon[data-admin-friend-requests], .empty[data-admin-friend-requests] > svg { color: var(--on-secondary-container); background: var(--secondary-container); }
+.site-icon[data-admin-friend-requests] { border-radius: var(--shape-full); width: 3rem; height: 3rem; display: grid; place-items: center; flex: none; }
+h2[data-admin-friend-requests] { margin: 0; font-size: 1.25rem; }
+.request-title[data-admin-friend-requests] a[data-admin-friend-requests] svg { width: 1rem; height: 1rem; }
+.origin[data-admin-friend-requests] { flex-wrap: wrap; gap: 1rem; color: var(--on-surface-variant); }
+.origin[data-admin-friend-requests], .avatar-url[data-admin-friend-requests] { font-size: .875rem; }
+form[data-admin-friend-requests] { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; margin: 1rem 0 0; }
+form[data-admin-friend-requests] label[data-admin-friend-requests] { margin: 0; min-width: min(100%, 12rem); }
+form[data-admin-friend-requests] select[data-admin-friend-requests] { margin-bottom: 0; }
+.empty[data-admin-friend-requests] { border-radius: var(--shape-large); text-align: center; padding-block: 3rem; }
+.empty[data-admin-friend-requests] > svg { border-radius: 1.25rem; padding: .75rem; width: 3.5rem; height: 3.5rem; }

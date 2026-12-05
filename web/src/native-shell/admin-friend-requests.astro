@@ -1,0 +1,10 @@
+---
+import AdminShell from './AdminShell.astro';
+import AdminFriendRequestsHeader from '../components/admin/AdminFriendRequestsHeader.astro';
+
+export const prerender = true;
+---
+<AdminShell currentPath="/admin/friend-requests">
+  <AdminFriendRequestsHeader />
+  <Fragment set:html="<!--sl:slot:admin-friend-requests-body-->" />
+</AdminShell>
