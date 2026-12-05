@@ -124,7 +124,9 @@ jobs:
         image: postgres:18
         env:
           POSTGRES_USER: sloray
-          POSTGRES_PASSWORD: sloray
+          # Keep the fixture password distinct from public identifiers. The
+          # settings smoke test checks that it never appears in the HTML.
+          POSTGRES_PASSWORD: ${{ github.run_id }}
           POSTGRES_DB: sloray
         ports:
           - 5432:5432
@@ -135,7 +137,7 @@ jobs:
           --health-retries 5
 
     env:
-      SLORAY_DATABASE_URL: postgres://sloray:sloray@localhost:5432/sloray
+      SLORAY_DATABASE_URL: &ci_database_url ${{ format('postgres://{0}:{1}@{2}/{0}', 'sloray', github.run_id, 'localhost:5432') }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -164,7 +166,7 @@ jobs:
 
       - name: 真实数据库 setup 与双实例冒烟
         env:
-          SLORAY_TEST_DATABASE_URL: postgres://sloray:sloray@localhost:5432/sloray
+          SLORAY_TEST_DATABASE_URL: *ci_database_url
         run: python3 scripts/smoke-setup.py
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -183,7 +185,7 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - name: Astro 开发模式、同源代理与 worker 启动
         env:
-          SLORAY_TEST_DATABASE_URL: postgres://sloray:sloray@localhost:5432/sloray
+          SLORAY_TEST_DATABASE_URL: *ci_database_url
         run: |
           python3 scripts/smoke-dev.py
           python3 scripts/smoke-dev-start.py
@@ -194,7 +196,7 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y nginx
       - name: 内容与 SSR 端到端验证
         env:
-          SLORAY_TEST_DATABASE_URL: postgres://sloray:sloray@localhost:5432/sloray
+          SLORAY_TEST_DATABASE_URL: *ci_database_url
         run: |
           python3 scripts/smoke-migrations.py
           python3 scripts/smoke-content.py
@@ -239,13 +241,13 @@ jobs:
           persist-credentials: false
       - name: 评论验证码上游评分和双实例协议
         env:
-          SLORAY_TEST_DATABASE_URL: postgres://sloray:sloray@localhost:5432/sloray
+          SLORAY_TEST_DATABASE_URL: *ci_database_url
         run: |
           node scripts/check-comment-scoring.mjs .fcaptcha-reference
           python3 scripts/smoke-comment-captcha.py .fcaptcha-reference
       - name: 浏览器交互与无障碍审计
         env:
-          SLORAY_TEST_DATABASE_URL: postgres://sloray:sloray@localhost:5432/sloray
+          SLORAY_TEST_DATABASE_URL: *ci_database_url
         run: |
           node web/scripts/home-motion-browser.mjs
           node web/scripts/tag-network-browser.mjs

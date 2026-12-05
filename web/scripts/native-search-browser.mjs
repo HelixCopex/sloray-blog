@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { assertScreenshotParity } from './native-screenshot.mjs';
 
 const [rustOrigin, astroOrigin] = process.argv.slice(2);
 const browser = await chromium.launch();
@@ -26,7 +27,7 @@ try {
       await page.reload();
       await inspect();
       const actual = await page.screenshot({ animations: 'disabled' });
-      assert.ok(actual.equals(expected), `search screenshots differ at ${width}px`);
+      await assertScreenshotParity(page, { name: 'search', width, expected, actual });
       const disclosure = page.locator('.ranking-help');
       await disclosure.locator('summary').press('Enter');
       assert.ok(await disclosure.evaluate(node => node.open));
