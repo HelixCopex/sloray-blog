@@ -26,3 +26,26 @@
 **复查与移除条件**：在上游发布相关修复或维护者决定启动替换时重新评估。届时先验证完整 workspace
 依赖树是否仍引入 Chrono，再验证 PostgreSQL 时间映射、RFC3339 JSON 与分页游标兼容性，
 完整依赖树移除 Chrono 后删除此豁免，最后重跑 `cargo deny check` 和完整提交门禁，并更新本条状态。
+
+## KI-0002：CodeQL `rust/hard-coded-cryptographic-value`（测试夹具误报）
+
+- **状态**：已知误报，已用 `.github/codeql/codeql-config.yml` 精确排除该查询。
+- **现象**：`crates/auth/src/lib.rs` 的 `#[cfg(test)] mod tests` 中，`hash_password`、`verify_password`、`validate_password` 收到的弱口令字面量（如 `admin`、`password`、`correct horse battery staple`）被报为“硬编码密码”。CodeQL 的 Rust 提取器不评估 `cfg` 属性，无法区分测试代码与生产代码。
+- **判断**：这些是测试输入，不是生产凭据。生产代码的口令散列统一用 argon2id（`hash_password`），会话令牌由随机 UUID 生成，没有真正硬编码的密钥或口令。
+- **影响**：排除只针对该查询，其余默认安全查询照常运行。代价是：若将来在**生产代码**里真的硬编码了密钥，此查询不会再提示，提交评审需人工留意。
+- **复查与移除条件**：CodeQL 的 Rust 提取器能识别 `#[cfg(test)]`，或上游提供按测试路径过滤的机制时，移除该排除并改回默认扫描。
+
+## KI-0003：CodeQL `rust/unsafe-deserialization`（有界且已校验的解析）
+
+- **状态**：已知可接受风险，已用 `.github/codeql/codeql-config.yml` 精确排除该查询。
+- **现象**：`crates/captcha/src/lib.rs::decode_signals` 用 `serde_json::from_str::<Value>` 解析评论验证码的 `signals`。该查询把所有 axum 处理函数参数视为不可信来源、把 `serde_json::from_*` 的第 0 个参数视为汇点，且只承认“数字/布尔/无字段枚举”类型的屏障，`deny_unknown_fields` 与长度上限都不能消除它。
+- **判断**：解析前先做 64 KiB 上限（`MAX_SUBMISSION_BYTES`），并要求 `signals` 的 SHA-256 与客户端 proof 中的 `signals_hash` 一致，否则直接拒绝；解析后校验 `behavioral`/`environmental`/`meta` 三个顶层键均为对象。`serde_json` 默认递归深度上限为 128，`Value` 不涉及多态或 `typetag`，因此 DoS 与代码执行风险已被边界约束。
+- **影响**：排除只针对该查询。代价是：若将来在别处新增对不可信数据的反序列化，此查询不会再提示，提交评审需人工留意。
+- **复查与移除条件**：把该解析改为按固定结构手工读取，或 CodeQL 提供可用的数据流屏障后，移除该排除。
+
+## KI-0004：CodeQL `js/clear-text-storage-of-sensitive-data`（评论草稿会话存储）
+
+- **状态**：已知可接受风险，暂不修改代码；保留该告警为 open，并在发布说明中披露。
+- **现象**：`web/src/lib/guestbook.ts` 为了在“通过 GitHub 验证”跳转返回后恢复用户已输入的评论正文，把正文写入 `sessionStorage`，被报为“明文存储敏感信息”。
+- **决定**：维护者选择保留该草稿体验，否则用户跳转授权后会丢失已输入正文。`sessionStorage` 是会话级、同源、随标签页关闭即清除，且只保存用户自己的评论正文，不再保存昵称、邮箱、个人网站等标识字段（见提交 1865720）。跨站读不到同源 `sessionStorage`，主要风险是同源 XSS，而草稿正文本身就是用户将要公开发布的内容。
+- **复查与移除条件**：若出现不需要落盘的草稿恢复方案，或该同源 XSS 面扩大，则重新评估并移除该持久化。

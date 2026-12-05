@@ -1,0 +1,21 @@
+# CodeQL 配置（高级设置）。工作流 .github/workflows/codeql.yml 的 init 步骤
+# 通过 config-file 引用本文件。
+#
+# 保留 Rust / JavaScript-TypeScript / GitHub Actions 的默认安全查询套件，仅对
+# 两条经过复核的 Rust 查询做精确排除。排除理由与复查条件见 docs/known-issues.md
+# 的 KI-0002（rust/hard-coded-cryptographic-value）与 KI-0003
+# （rust/unsafe-deserialization）。
+name: "SloRAY CodeQL configuration"
+
+query-filters:
+  # KI-0002：CodeQL 的 Rust 提取器不评估 cfg 属性，因此 crates/auth/src/lib.rs 中
+  # #[cfg(test)] 里的弱口令测试夹具会被当成生产环境的硬编码凭据。生产代码的口令
+  # 散列一律用 argon2id，令牌由随机 UUID 生成；不存在真正硬编码的密钥或口令。
+  - exclude:
+      id: rust/hard-coded-cryptographic-value
+
+  # KI-0003：crates/captcha/src/lib.rs 用 serde_json 解析用户提交的 signals。该解析
+  # 在 64 KiB 上限之内，且要求 SHA-256 与客户端 proof 一致后才执行，并校验顶层结构
+  # 为对象；该查询对这种“有界且已校验的 Value”没有可用屏障。
+  - exclude:
+      id: rust/unsafe-deserialization

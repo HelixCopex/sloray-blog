@@ -78,6 +78,9 @@ fn decode_signals(raw: &str, expected_hash: &str) -> Result<Value, &'static str>
     if hex::encode(Sha256::digest(raw.as_bytes())) != expected_hash {
         return Err("pow_not_satisfied");
     }
+    // KI-0003：此处解析的是有界（≤ MAX_SUBMISSION_BYTES）且已按客户端 proof 校验
+    // 的文本；CodeQL rust/unsafe-deserialization 对此类模式没有可用屏障，按
+    // docs/known-issues.md 记录后精确排除该查询。
     let signals: Value = serde_json::from_str(raw).map_err(|_| "invalid_request")?;
     if !["behavioral", "environmental", "meta"]
         .iter()

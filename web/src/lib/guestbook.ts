@@ -222,6 +222,7 @@ class GuestbookComposer extends HTMLElement {
       try {
         // 保存正文草稿，供 GitHub 授权返回后恢复。个人网站可能携带账号口令
         // 或以明文暴露访客标识，按“敏感字段不持久化”要求不写入 sessionStorage。
+        // 正文仍落 sessionStorage 是复核后接受的风险，见 docs/known-issues.md KI-0004。
         sessionStorage.setItem(DRAFT_KEY, JSON.stringify({
           body: bodyInput.value,
         }));
