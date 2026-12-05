@@ -12,7 +12,7 @@ import type { DockContext } from "../lib/dock-context";
 import { defaultPinned, pageDockKey, type DockPage } from "../lib/dock-rules";
 interface Props {
   context: DockContext;
-  template?: { dockFavicon: string; contextJson: string; pinnedJson: string; links: string; currentPath?: string; postEditAction?: string };
+  template?: { dockFavicon: string; contextJson: string; pinnedJson: string; links: string; currentPath?: string; editAction?: string };
 }
 const { context, template } = Astro.props;
 let pages: PageSummary[] = [],
@@ -231,7 +231,7 @@ const links = [
               role="group"
               aria-label="更多页面操作"
             >
-              {template?.postEditAction ? <Fragment set:html={template.postEditAction} /> :
+              {template?.editAction ? <Fragment set:html={template.editAction} /> :
                 editHref && <NavEditLink href={editHref} post={context.kind === "post"} />}
               {editor && user && (
                 <>

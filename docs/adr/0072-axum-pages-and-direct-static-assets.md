@@ -28,4 +28,4 @@ SV1 原来把页面和编译后的 `/_astro/` 资源都转发给 Astro 的常驻
 
 Astro 在构建时生成页面外壳和客户端资源。外壳从静态目录移到 `web/dist/server/native-shell`，不经静态路由公开。Rust 在启动时验证占位符集合，按 HTML、URL、CSS 或已校验成品的上下文填充。
 
-隔离验证时，可在 API 环境按路由设置 `SLORAY_NATIVE_404_TEMPLATE`（指向 `404.html`）、`SLORAY_NATIVE_TAGS_TEMPLATE_DIR`、`SLORAY_NATIVE_TAG_DETAIL_TEMPLATE_DIR`、`SLORAY_NATIVE_SEARCH_TEMPLATE_DIR` 及 `SLORAY_NATIVE_ARTICLE_TEMPLATE_DIR`（目录值都指向 `native-shell`）。不设置则维持原应用路由。代理模板尚不将这些 HTML 路由切到 Axum。没有持久化文章或评论成品时，原生文章候选返回无缓存的明确交接状态，不将 Markdown 原稿直接发送到页面，也不复用过期成品。正式切换前必须验证代理交接与回滚。
+隔离验证时，可在 API 环境按路由设置 `SLORAY_NATIVE_404_TEMPLATE`（指向 `404.html`）、`SLORAY_NATIVE_TAGS_TEMPLATE_DIR`、`SLORAY_NATIVE_TAG_DETAIL_TEMPLATE_DIR`、`SLORAY_NATIVE_SEARCH_TEMPLATE_DIR`、`SLORAY_NATIVE_ARTICLE_TEMPLATE_DIR` 及 `SLORAY_NATIVE_STANDALONE_TEMPLATE_DIR`（目录值都指向 `native-shell`）。不设置则维持原应用路由。代理模板尚不将这些 HTML 路由切到 Axum。没有持久化成品或独立页面仍含嵌入式区块时，原生候选返回无缓存的明确交接状态，不将 Markdown 原稿直接发送到页面，也不复用过期成品。正式切换前必须验证代理交接与回滚。

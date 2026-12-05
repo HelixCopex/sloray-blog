@@ -15,6 +15,11 @@ mod post_attribution;
 pub mod posts;
 mod public_url;
 pub use public_url::site_link;
+
+/// Canonicalize an external link without accepting local or credentialed URLs.
+pub fn external_site_link(raw: &str) -> Option<String> {
+    public_url::parse(raw)
+}
 mod query;
 pub mod render_public;
 pub mod render_queue;

@@ -2,8 +2,8 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { defaultTheme } from '../lib/theme.mjs';
 
-interface Props { currentPath?: string; article?: boolean }
-const { currentPath, article } = Astro.props;
+interface Props { currentPath?: string; resource?: 'post' | 'page' }
+const { currentPath, resource } = Astro.props;
 // Build-time markers for ordinary public pages that share the full site chrome.
 Astro.locals.siteIdentity = { site_name: '__SLORAY_SITE_NAME__', favicon_url: '__SLORAY_SITE_FAVICON__', version: 0 };
 Astro.locals.theme = {
@@ -21,7 +21,7 @@ const template = {
   footer: '<!--sl:slot:footer-content-->',
   nav: {
     currentPath,
-    postEditAction: article ? '<!--sl:slot:post-edit-action-->' : undefined,
+    editAction: resource ? `<!--sl:slot:${resource}-edit-action-->` : undefined,
     dockFavicon: '__SLORAY_DOCK_FAVICON__',
     contextJson: '__SLORAY_NAV_CONTEXT__',
     pinnedJson: '__SLORAY_NAV_PINNED__',
@@ -29,7 +29,7 @@ const template = {
   },
 };
 ---
-<BaseLayout title="__SLORAY_TAGS_TITLE__" description="__SLORAY_TAGS_DESCRIPTION__" dockContext={{ kind: article ? 'post' : currentPath === '/search' ? 'search' : 'other' }} template={template}>
+<BaseLayout title="__SLORAY_TAGS_TITLE__" description="__SLORAY_TAGS_DESCRIPTION__" dockContext={{ kind: resource ?? (currentPath === '/search' ? 'search' : 'other') }} template={template}>
   <slot />
   <Fragment slot="dialogs"><slot name="dialogs" /></Fragment>
 </BaseLayout>

@@ -18,6 +18,7 @@ pub struct AppState {
     pub(crate) native_tag_detail: Option<Arc<crate::native_pages::TagDetailShell>>,
     pub(crate) native_search: Option<Arc<crate::native_pages::SearchShell>>,
     pub(crate) native_article: Option<Arc<crate::native_pages::ArticleShell>>,
+    pub(crate) native_standalone: Option<Arc<crate::native_pages::StandaloneShell>>,
 }
 
 impl AppState {
@@ -29,6 +30,7 @@ impl AppState {
             native_tag_detail: None,
             native_search: None,
             native_article: None,
+            native_standalone: None,
         }
     }
 

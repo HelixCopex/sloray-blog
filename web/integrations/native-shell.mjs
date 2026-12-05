@@ -12,6 +12,8 @@ const PAGES = {
   article: articleArtifacts,
   'article-404': html => ({ 'article-404.html': toSlots(html) }),
   'article-unavailable': html => ({ 'article-unavailable.html': publicDocument(html, publicSlots) }),
+  page: pageArtifacts,
+  'page-unavailable': html => ({ 'page-unavailable.html': publicDocument(html, publicSlots) }),
 };
 const CLIENT_TREE = './__sloray-native-shell/';
 
@@ -130,6 +132,11 @@ const articleSlots = [
   ['<!--sl:slot:article-body-->', 'html-fragment', 1],
   ['<!--sl:slot:post-edit-action-->', 'html-fragment', 1],
 ];
+const pageSlots = [
+  ...publicSlots,
+  ['<!--sl:slot:page-body-->', 'html-fragment', 1],
+  ['<!--sl:slot:page-edit-action-->', 'html-fragment', 1],
+];
 const navLinkSlots = [
   ['__SLORAY_NAV_HREF__', 'url-attribute', 2],
   ['__SLORAY_NAV_LABEL__', 'html-attribute', 2],
@@ -204,31 +211,65 @@ const articleParts = new Map([
   ['article-cc-marks-url', []],
 ]);
 
-function articleArtifacts(html) {
-  const names = [...articleParts.keys()];
+function extractParts(html, names) {
   const markers = [...names, 'end'].map(name => `<!--sl:part:${name}-->`);
   const offsets = markers.map((marker, index) => {
     const offset = html.indexOf(marker);
     if (count(html, marker) !== 1 || (index > 0 && offset <= html.indexOf(markers[index - 1]))) {
-      throw new Error(`native-shell: missing or unordered article part ${marker}`);
+      throw new Error(`native-shell: missing or unordered part ${marker}`);
     }
     return offset;
   });
   const shell = html.slice(0, offsets[0]) + html.slice(offsets.at(-1) + markers.at(-1).length);
+  return { shell, parts: names.map((name, i) =>
+    [name, html.slice(offsets[i] + markers[i].length, offsets[i + 1]).trim()],
+  ) };
+}
+
+function checkPart(name, html, slots) {
+  checkSlots(html, slots);
+  if (!html || html.includes('data-astro-cid-') || html.includes('__sloray-native-shell')) {
+    throw new Error(`native-shell: invalid HTML part ${name}`);
+  }
+}
+
+function articleArtifacts(html) {
+  const { shell, parts } = extractParts(html, [...articleParts.keys()]);
   const artifacts = { 'article.html': publicDocument(shell, articleSlots) };
-  for (const [i, name] of names.entries()) {
-    let part = html.slice(offsets[i] + markers[i].length, offsets[i + 1]).trim();
+  for (let [name, part] of parts) {
     if (name === 'article-toc') {
       part = replaceExactlyOnce(part, / data-native-toc-hidden="__SLORAY_ARTICLE_TOC_HIDDEN_ATTR__"/, ' __SLORAY_ARTICLE_TOC_HIDDEN_ATTR__', 'article TOC hidden attribute');
     }
-    checkSlots(part, articleParts.get(name));
     if (name === 'article-cc-marks-url') {
       if (!/^\/_astro\/cc-marks\.[\w-]+\.svg$/.test(part)) throw new Error('native-shell: expected hashed CC marks asset URL');
       artifacts[`partials/${name}.txt`] = part + '\n';
     } else {
-      if (!part || part.includes('data-astro-cid-')) throw new Error(`native-shell: invalid article part ${name}`);
+      checkPart(name, part, articleParts.get(name));
       artifacts[`partials/${name}.html`] = part;
     }
+  }
+  return artifacts;
+}
+
+const pageParts = new Map([
+  ['page-edit-link', [['__SLORAY_PAGE_EDIT_HREF__', 'url-attribute', 1]]],
+  ['page-current-nav-link', navLinkSlots],
+  ['friend-application', [
+    ['__SLORAY_FRIEND_APPLICATION_ID__', 'html-attribute', 2],
+    ['__SLORAY_FRIEND_APPLICATION_SLUG__', 'html-attribute', 1],
+  ]],
+  ['page-lightbox', []],
+]);
+
+function pageArtifacts(html) {
+  const { shell, parts } = extractParts(html, [...pageParts.keys()]);
+  const artifacts = { 'page.html': publicDocument(shell, pageSlots) };
+  for (const [name, part] of parts) {
+    checkPart(name, part, pageParts.get(name));
+    if (name === 'page-current-nav-link' && count(part, ' aria-current="page"') !== 1) {
+      throw new Error('native-shell: expected an active standalone page navigation link');
+    }
+    artifacts[`partials/${name}.html`] = part;
   }
   return artifacts;
 }

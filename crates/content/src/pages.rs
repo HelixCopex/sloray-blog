@@ -28,14 +28,8 @@ fn stored_icon(icon: &str) -> Option<(&str, Option<&str>)> {
     Some((fallback, Some(icon)))
 }
 
-fn validate(input: &WritePage) -> Result<()> {
-    if input
-        .editor_note
-        .as_ref()
-        .is_some_and(|note| note.chars().count() > 4000)
-    {
-        return Err(Error::Validation("备注不能超过 4000 字".into()));
-    }
+/// A public standalone page must not shadow application routes.
+pub fn valid_public_slug(slug: &str) -> bool {
     // 独立页面位于根路径；预留应用路由和静态资源前缀，避免发布后无法访问。
     let reserved = [
         "admin",
@@ -56,10 +50,21 @@ fn validate(input: &WritePage) -> Result<()> {
         "sitemap",
         "favicon.svg",
     ];
-    if !crate::posts::valid_slug(&input.slug)
-        || reserved
+    crate::posts::valid_slug(slug)
+        && !reserved
             .iter()
-            .any(|slug| input.slug.eq_ignore_ascii_case(slug))
+            .any(|reserved| slug.eq_ignore_ascii_case(reserved))
+}
+
+fn validate(input: &WritePage) -> Result<()> {
+    if input
+        .editor_note
+        .as_ref()
+        .is_some_and(|note| note.chars().count() > 4000)
+    {
+        return Err(Error::Validation("备注不能超过 4000 字".into()));
+    }
+    if !valid_public_slug(&input.slug)
         || input.title.trim().is_empty()
         || input.title.chars().count() > 200
         || input.summary.chars().count() > 1000

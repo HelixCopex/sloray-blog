@@ -1,0 +1,22 @@
+---
+import PublicShell from './PublicShell.astro';
+import ArticleLightbox from '../components/ArticleLightbox.astro';
+import FriendApplication from '../components/FriendApplication.astro';
+import NavEditLink from '../components/ui/NavEditLink.astro';
+import NavLink from '../components/ui/NavLink.astro';
+import './page-styles';
+
+export const prerender = true;
+---
+<PublicShell resource="page">
+  <Fragment set:html="<!--sl:slot:page-body-->" />
+  <Fragment set:html="<!--sl:part:page-edit-link-->" />
+  <NavEditLink href="__SLORAY_PAGE_EDIT_HREF__" post={false} />
+  <Fragment set:html="<!--sl:part:page-current-nav-link-->" />
+  <NavLink href="__SLORAY_NAV_HREF__" current="__SLORAY_NAV_HREF__" label="__SLORAY_NAV_LABEL__" icon="__SLORAY_NAV_ICON__" choice="__SLORAY_NAV_CHOICE__" />
+  <Fragment set:html="<!--sl:part:friend-application-->" />
+  <FriendApplication id="__SLORAY_FRIEND_APPLICATION_ID__" slug="__SLORAY_FRIEND_APPLICATION_SLUG__" />
+  <Fragment set:html="<!--sl:part:page-lightbox-->" />
+  <ArticleLightbox />
+  <Fragment set:html="<!--sl:part:end-->" />
+</PublicShell>

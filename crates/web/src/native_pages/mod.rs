@@ -6,6 +6,7 @@ mod article_visuals;
 mod post_card;
 mod public_shell;
 mod search;
+mod standalone;
 mod tag_detail;
 mod tags;
 mod template;
@@ -13,6 +14,7 @@ mod theme;
 
 pub(crate) use article::ArticleShell;
 pub(crate) use search::SearchShell;
+pub(crate) use standalone::StandaloneShell;
 pub(crate) use tag_detail::TagDetailShell;
 pub(crate) use tags::TagsShell;
 

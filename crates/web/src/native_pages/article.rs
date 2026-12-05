@@ -13,7 +13,7 @@ use url::Url;
 
 use super::{
     NotFoundShell, article_discussion, article_toc, article_visuals,
-    public_shell::{PageView, PublicChrome, PublicShell, encode_component},
+    public_shell::{PageView, PublicChrome, PublicShell, Resource, encode_component},
     template::Template,
 };
 use crate::{
@@ -121,7 +121,9 @@ impl ArticleShell {
             status: StatusCode::OK,
             dock_kind: "post",
         };
-        let html = self.layout.render(&page, &chrome, Some(&view.post));
+        let html = self
+            .layout
+            .render(&page, &chrome, Some(Resource::Post(&view.post)));
         let etag = format!(r#""{}""#, hex::encode(sloray_auth::token_hash(&html)));
         let (status, html) = if matches_etag(headers, &etag) {
             (StatusCode::NOT_MODIFIED, String::new())
@@ -250,7 +252,7 @@ fn matches_etag(headers: &HeaderMap, etag: &str) -> bool {
         })
 }
 
-fn legacy_reader() -> Response {
+pub(super) fn legacy_reader() -> Response {
     // The experimental proxy can retry this exact status on the existing
     // Astro reader. Never substitute unrendered source or a stale artifact.
     (

@@ -111,15 +111,25 @@ fn content_error(error: sloray_content::Error) -> ArticleLoadError {
 
 /// Unique media ids, in first-use order as in the existing Astro reader.
 pub(super) fn media_ids(block: &ArtifactBlock) -> Vec<Uuid> {
+    collect_media_ids(std::iter::once(block))
+}
+
+/// Unique media ids across several blocks (page bodies), first-use order.
+pub(super) fn collect_media_ids<'a>(
+    blocks: impl IntoIterator<Item = &'a ArtifactBlock>,
+) -> Vec<Uuid> {
     let mut seen = BTreeSet::new();
-    block
-        .parts
-        .iter()
-        .filter_map(|part| match part {
-            ArtifactPart::Slot(slot) if seen.insert(slot.id) => Some(slot.id),
-            _ => None,
-        })
-        .collect()
+    let mut ids = Vec::new();
+    for block in blocks {
+        for part in &block.parts {
+            if let ArtifactPart::Slot(slot) = part
+                && seen.insert(slot.id)
+            {
+                ids.push(slot.id);
+            }
+        }
+    }
+    ids
 }
 
 /// Split ids into comma-separated request strings of at most [`MEDIA_BATCH`].
@@ -133,7 +143,7 @@ pub(super) fn media_id_chunks(ids: &[Uuid]) -> impl Iterator<Item = String> {
     })
 }
 
-async fn load_media(
+pub(super) async fn load_media(
     db: &DatabaseConnection,
     config: &Config,
     ids: &[Uuid],
@@ -143,7 +153,7 @@ async fn load_media(
         match uploads::published_batch(db, config, &chunk).await {
             Ok(items) => media.extend(items.into_iter().map(|item| (item.id, item))),
             Err(error) => {
-                tracing::warn!(%error, "读取文章媒体失败，未解析的图片使用占位");
+                tracing::warn!(%error, "读取正文媒体失败，未解析的图片使用占位");
                 break;
             }
         }

@@ -24,6 +24,7 @@ mod artifact;
 mod loader;
 mod materialize;
 mod media;
+mod page_loader;
 
 #[cfg(test)]
 mod tests;
@@ -34,3 +35,4 @@ pub use artifact::{
 };
 pub use loader::{ArticleLoadError, ArticleSnapshot, ArticleView, load_article};
 pub use materialize::{RenderedBlock, materialize, materialize_block};
+pub use page_loader::{PageLoadError, PageSnapshot, PageView, load_page};

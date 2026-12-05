@@ -11,7 +11,10 @@ use axum::{
 };
 use sloray_config::Config;
 use sloray_content::{
-    dto::Post, page_dto::PageSummary, site::SiteIdentity, theme_dto::ThemePackage,
+    dto::Post,
+    page_dto::{Page, PageSummary},
+    site::SiteIdentity,
+    theme_dto::ThemePackage,
 };
 use std::{fmt::Write, path::Path};
 use url::Url;
@@ -31,7 +34,19 @@ pub(crate) struct PublicShell {
     link: Template,
     admin: String,
     edit: Option<Template>,
+    current_link: Option<Template>,
     body: bool,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Resource<'a> {
+    Post(&'a Post),
+    Page(&'a Page),
+}
+
+enum Editable {
+    Article,
+    StandalonePage,
 }
 
 const DOCUMENT: [(&str, usize); 17] = [
@@ -63,7 +78,7 @@ const NAV_LINK: [(&str, usize); 4] = [
 
 impl PublicShell {
     pub(super) fn load(dir: &Path, file: &str, body_slot: &'static str) -> anyhow::Result<Self> {
-        Self::load_parts(dir, file, Some(body_slot), false)
+        Self::load_parts(dir, file, Some(body_slot), None)
     }
 
     pub(super) fn load_article(dir: &Path) -> anyhow::Result<Self> {
@@ -71,19 +86,28 @@ impl PublicShell {
             dir,
             "article.html",
             Some("<!--sl:slot:article-body-->"),
-            true,
+            Some(Editable::Article),
+        )
+    }
+
+    pub(super) fn load_standalone(dir: &Path) -> anyhow::Result<Self> {
+        Self::load_parts(
+            dir,
+            "page.html",
+            Some("<!--sl:slot:page-body-->"),
+            Some(Editable::StandalonePage),
         )
     }
 
     pub(super) fn load_fixed(dir: &Path, file: &str) -> anyhow::Result<Self> {
-        Self::load_parts(dir, file, None, false)
+        Self::load_parts(dir, file, None, None)
     }
 
     fn load_parts(
         dir: &Path,
         file: &str,
         body_slot: Option<&'static str>,
-        has_edit: bool,
+        editable: Option<Editable>,
     ) -> anyhow::Result<Self> {
         let document = std::fs::read_to_string(dir.join(file))?;
         let mut slots = DOCUMENT.to_vec();
@@ -94,13 +118,29 @@ impl PublicShell {
         let link = std::fs::read_to_string(dir.join("partials/nav-link.html"))?;
         let admin = std::fs::read_to_string(dir.join("partials/nav-admin-link.html"))?;
         Template::parse(&admin, &[])?;
-        let edit = if has_edit {
-            slots.push(("<!--sl:slot:post-edit-action-->", 1));
-            let partial = std::fs::read_to_string(dir.join("partials/post-edit-link.html"))?;
-            Some(Template::parse(
-                &partial,
-                &[("__SLORAY_POST_EDIT_HREF__", 1)],
-            )?)
+        let current_link = if matches!(editable, Some(Editable::StandalonePage)) {
+            let template =
+                std::fs::read_to_string(dir.join("partials/page-current-nav-link.html"))?;
+            Some(Template::parse(&template, &NAV_LINK)?)
+        } else {
+            None
+        };
+        let edit = if let Some(editable) = editable {
+            let (slot, file, href) = match editable {
+                Editable::Article => (
+                    "<!--sl:slot:post-edit-action-->",
+                    "partials/post-edit-link.html",
+                    "__SLORAY_POST_EDIT_HREF__",
+                ),
+                Editable::StandalonePage => (
+                    "<!--sl:slot:page-edit-action-->",
+                    "partials/page-edit-link.html",
+                    "__SLORAY_PAGE_EDIT_HREF__",
+                ),
+            };
+            slots.push((slot, 1));
+            let partial = std::fs::read_to_string(dir.join(file))?;
+            Some(Template::parse(&partial, &[(href, 1)])?)
         } else {
             None
         };
@@ -109,6 +149,7 @@ impl PublicShell {
             link: Template::parse(&link, &NAV_LINK)?,
             admin,
             edit,
+            current_link,
             body: body_slot.is_some(),
         })
     }
@@ -128,7 +169,7 @@ impl PublicShell {
         &self,
         page: &PageView,
         chrome: &PublicChrome,
-        post: Option<&Post>,
+        resource: Option<Resource<'_>>,
     ) -> String {
         let PublicChrome {
             theme,
@@ -165,18 +206,25 @@ impl PublicShell {
             .get(page.dock_kind)
             .map(|items| serde_json::to_string(items).expect("string list"))
             .unwrap_or_else(|| {
-                if post.is_some() {
+                if matches!(resource, Some(Resource::Post(_))) {
                     r#"["home","search","like","comment"]"#.into()
                 } else {
                     r#"["home","search"]"#.into()
                 }
             });
-        let links = self.nav_links(pages, signed_in);
+        let current = match resource {
+            Some(Resource::Page(page)) => Some(page.slug.as_str()),
+            _ => None,
+        };
+        let links = self.nav_links(pages, signed_in, current);
         let title = format!("{} - {}", page.title, site.site_name);
         let fallback_description = format!("{title}。刻印无法保存的记忆。");
-        let context = match post {
-            Some(post) => {
+        let context = match resource {
+            Some(Resource::Post(post)) => {
                 serde_json::json!({"kind":"post", "id":post.id, "slug":post.slug, "author_id":post.author_id})
+            }
+            Some(Resource::Page(page)) => {
+                serde_json::json!({"kind":"page", "id":page.id, "slug":page.slug})
             }
             None => serde_json::json!({"kind": page.dock_kind}),
         };
@@ -225,20 +273,33 @@ impl PublicShell {
         }
         let edit_link;
         if let Some(edit) = &self.edit {
-            edit_link = post.filter(|post| matches!(session, Some(Some((id, admin))) if *admin || *id == post.author_id))
-                .map(|post| edit.render(&[&format!("/admin/posts/{}", post.id)]))
-                .unwrap_or_default();
+            edit_link = match (session, resource) {
+                (Some(Some((id, admin))), Some(Resource::Post(post)))
+                    if *admin || *id == post.author_id =>
+                {
+                    edit.render(&[&format!("/admin/posts/{}", post.id)])
+                }
+                (Some(Some((_, true))), Some(Resource::Page(page))) => {
+                    edit.render(&[&format!("/admin/pages/{}", page.id)])
+                }
+                _ => String::new(),
+            };
             slots.push(&edit_link);
         }
         self.document.render(&slots)
     }
 
-    fn nav_links(&self, pages: &[PageSummary], signed_in: bool) -> String {
+    fn nav_links(&self, pages: &[PageSummary], signed_in: bool, current: Option<&str>) -> String {
         let mut links = String::new();
         for page in pages.iter().filter(|page| page.show_in_nav) {
             let href = format!("/{}", encode_component(&page.slug));
             let choice = format!("page:{}", page.slug);
-            links.push_str(&self.link.render(&[
+            let template = if current == Some(page.slug.as_str()) {
+                self.current_link.as_ref().unwrap_or(&self.link)
+            } else {
+                &self.link
+            };
+            links.push_str(&template.render(&[
                 &html::escape(&href),
                 &html::escape(&page.title),
                 &html::escape(&page.dock_icon),

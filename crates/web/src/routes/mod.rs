@@ -62,6 +62,9 @@ pub fn build(state: AppState) -> Router {
     if state.native_article.is_some() {
         router = router.route("/posts/{slug}", get(native_article));
     }
+    if state.native_standalone.is_some() {
+        router = router.route("/{slug}", get(native_standalone));
+    }
     router
         .merge(content::router())
         .merge(feeds::router())
@@ -250,4 +253,18 @@ async fn native_article(
         Some(shell) => shell.respond(&state, &slug, &uri, &headers).await,
         None => AppError::NotFound.into_response(),
     }
+}
+
+async fn native_standalone(
+    State(state): State<AppState>,
+    Path(slug): Path<String>,
+    uri: Uri,
+    headers: HeaderMap,
+) -> Response {
+    if sloray_content::pages::valid_public_slug(&slug)
+        && let Some(shell) = &state.native_standalone
+    {
+        return shell.respond(&state, &slug, &uri, &headers).await;
+    }
+    AppError::NotFound.into_response()
 }
