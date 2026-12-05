@@ -32,6 +32,19 @@ function observeFrames() {
       window.listDurations.set(event.target, getComputedStyle(event.target).animationDuration);
     }
   });
+  window.companionFocusLog = [];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function(frames, options) {
+    const animation = animate.call(this, frames, options);
+    if (options?.id?.startsWith('companion-focus-')) {
+      window.companionFocusLog.push({
+        id: options.id,
+        tag: this.tagName.toLowerCase(),
+        frames: Array.isArray(frames) ? frames : [],
+      });
+    }
+    return animation;
+  };
 }
 
 async function verifyFade(page) {
@@ -128,11 +141,36 @@ async function checkCards(page, mobile) {
     await tab.getByRole('heading', { name: '带封面文章', exact: true }).waitFor();
     await tab.close();
   }
+  await page.evaluate(() => { window.companionFocusLog.length = 0; });
   await second.press('Enter');
   await page.locator('.reading-page h1').waitFor();
   assert.equal(new URL(page.url()).pathname, '/posts/plain');
+  await page.waitForFunction(() => !document.querySelector('[data-page-motion]'));
+  const awayLog = await page.evaluate(() => window.companionFocusLog.slice());
+  for (const tag of ['home-masthead', 'footer']) {
+    const entry = awayLog.find(item => item.id === 'companion-focus-away' && item.tag === tag);
+    assert.ok(entry && entry.frames.at(-1)?.filter?.includes('blur(') && entry.frames.at(-1)?.opacity === 0,
+      `home departure did not blur-fade ${tag}: ${JSON.stringify(awayLog)}`);
+  }
+  assert.ok(awayLog.some(item => item.id === 'companion-focus-arrive' && item.tag === 'footer' && item.frames[0]?.filter?.includes('blur(')),
+    `destination arrival did not blur-fade footer: ${JSON.stringify(awayLog)}`);
+  await page.evaluate(() => { window.companionFocusLog.length = 0; });
   await page.goBack();
   await first.waitFor();
+  await page.waitForFunction(() => !document.querySelector('[data-page-motion]'));
+  const backLog = await page.evaluate(() => ({
+    log: window.companionFocusLog.slice(),
+    clean: [...document.querySelectorAll('body > home-masthead.home-masthead, body > footer.site')].every(el => {
+      const style = getComputedStyle(el);
+      return style.opacity === '1' && style.filter === 'none' && !el.dataset.pageMotion && !el.style.opacity;
+    }),
+  }));
+  for (const tag of ['home-masthead', 'footer']) {
+    const entry = backLog.log.find(item => item.id === 'companion-focus-back-arrive' && item.tag === tag);
+    assert.ok(entry && entry.frames[0]?.filter?.includes('blur(') && entry.frames[0]?.opacity === 0,
+      `home return did not blur-fade ${tag}: ${JSON.stringify(backLog.log)}`);
+  }
+  assert.equal(backLog.clean, true, 'masthead or footer remained hidden/blurred after returning home');
 }
 
 async function checkRefresh(page, fixture) {

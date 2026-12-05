@@ -3,4 +3,4 @@
 }
 /* Surface geometry and content focus have separate paint layers; neither scales the text. */
 @layer layout { .page-surface-layer { position: fixed; inset: auto; pointer-events: none; } }
-#page-content[data-page-motion] { will-change: opacity, filter; }
+[data-page-motion] { will-change: opacity, filter; }

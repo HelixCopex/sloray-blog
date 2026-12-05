@@ -1,3 +1,5 @@
+/* Animate capsule interaction tint while base surface colors follow theme switches immediately. */
+@property --timeline-pill-mix { syntax: "<percentage>"; inherits: true; initial-value: 0%; }
 @layer layout {
   /* Homepage top masthead: clipped unblurred wallpaper showcase scrolling naturally into the blurred background. */
   home-masthead.home-masthead {
@@ -374,6 +376,7 @@
   }
   .post-card-cover:has(.post-thumbnail[data-state=error]) { mask-image: none; }
   .post-card-date {
+    --pill-surface: color-mix(in srgb, var(--primary-container) var(--timeline-pill-mix, 0%), var(--surface-container-lowest));
     grid-column: 1;
     grid-row: 2;
     position: relative;
@@ -389,9 +392,9 @@
     max-inline-size: calc(100% - 2 * var(--post-padding));
     margin: 0 var(--post-padding) var(--post-padding);
     padding: .1875rem .625rem;
-    border: 1px solid var(--timeline-pill-border, color-mix(in srgb, var(--outline-variant) 62%, transparent));
+    border: 1px solid var(--timeline-pill-border, color-mix(in srgb, color-mix(in srgb, var(--primary) 48%, transparent) var(--timeline-pill-mix, 0%), color-mix(in srgb, var(--outline-variant) 62%, transparent)));
     border-radius: var(--timeline-pill-radius, var(--shape-full));
-    background: var(--timeline-pill-bg, var(--surface-container-lowest));
+    background: var(--timeline-pill-bg, var(--pill-surface));
     color: var(--timeline-pill-ink, var(--fg-muted));
     font-family: var(--font-display-num);
     font-size: .875rem;
@@ -403,7 +406,7 @@
   }
   @supports (backdrop-filter: blur(12px)) {
     .post-card-date {
-      background: color-mix(in srgb, var(--timeline-pill-bg, var(--surface-container-lowest)) 90%, transparent);
+      background: color-mix(in srgb, var(--timeline-pill-bg, var(--pill-surface)) 90%, transparent);
       backdrop-filter: blur(12px) saturate(1.15);
     }
   }
@@ -454,28 +457,26 @@
       --timeline-ink: var(--primary);
       --timeline-rail: color-mix(in srgb, var(--primary) 65%, var(--outline-variant));
       --card-feedback: color-mix(in srgb, var(--primary) calc(var(--md-state-hover-opacity) * 100%), transparent);
-      --timeline-pill-bg: var(--primary-container);
+      --timeline-pill-mix: 100%;
       --timeline-pill-ink: var(--on-primary-container);
-      --timeline-pill-border: color-mix(in srgb, var(--primary) 35%, transparent);
     }
   }
   .post-timeline > li:has(a.post-card-inner:is(:focus-visible, :active, [data-pressed])) {
     --timeline-ink: var(--primary);
     --timeline-rail: var(--primary);
     --card-feedback: color-mix(in srgb, var(--primary) calc(var(--md-state-pressed-opacity) * 100%), transparent);
-    --timeline-pill-bg: var(--primary-container);
+    --timeline-pill-mix: 100%;
     --timeline-pill-ink: var(--on-primary-container);
-    --timeline-pill-border: color-mix(in srgb, var(--primary) 48%, transparent);
     --timeline-pill-radius: var(--shape-medium);
   }
   @media (prefers-reduced-motion: no-preference) {
     a.post-card-inner { transition: background-color var(--md-spring-expressive-default-effects-duration) var(--md-spring-expressive-default-effects); }
-    .post-card-date {
-      transition: background-color var(--md-spring-expressive-default-effects-duration) var(--md-spring-expressive-default-effects),
-        border-color var(--md-spring-expressive-default-effects-duration) var(--md-spring-expressive-default-effects),
-        border-radius var(--md-spring-expressive-fast-spatial-duration) var(--md-spring-expressive-fast-spatial);
+    .post-timeline > li {
+      transition: --timeline-pill-mix var(--md-spring-expressive-default-effects-duration) var(--md-spring-expressive-default-effects);
     }
-    .post-timeline > li::before { transition: border-color var(--md-spring-expressive-default-effects-duration) var(--md-spring-expressive-default-effects); }
+    .post-card-date {
+      transition: border-radius var(--md-spring-expressive-fast-spatial-duration) var(--md-spring-expressive-fast-spatial);
+    }
     .guestbook-compose > summary {
       transition: border-radius var(--md-duration-medium-1) var(--md-easing-emphasized),
         scale var(--md-duration-short-2) var(--md-easing-standard);

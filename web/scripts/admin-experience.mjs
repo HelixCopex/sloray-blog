@@ -84,7 +84,8 @@ export async function testAdminChrome(page, origin, audit) {
   await page.locator('#editor[data-bound=true]').waitFor();
   await page.locator('site-dock[data-ready=true]').waitFor();
   await page.getByRole('button',{name:'打开媒体选择器',exact:true}).click();
-  await page.locator('#image-file').setInputFiles({name:'invalid.txt',mimeType:'text/plain',buffer:Buffer.from('test')});
+  // Opening the dialog starts the library request that enables the file input.
+  await page.locator('#media-picker #image-file:enabled').setInputFiles({name:'invalid.txt',mimeType:'text/plain',buffer:Buffer.from('test')});
   await page.locator('[data-upload]').click();
   const modalNotice = page.locator('.toast[data-kind=error]').filter({hasText:'1 张上传失败'});
   await modalNotice.waitFor();
