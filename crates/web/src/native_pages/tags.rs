@@ -119,7 +119,7 @@ impl TagsShell {
                 headers,
                 PageView {
                     title: "全部标签".into(),
-                    description: Some("按标签浏览已发布的文章。"),
+                    description: Some("按标签浏览已发布的文章。".into()),
                     canonical_path: tags.canonical_path(),
                     body: tags.content(),
                     status: tags.status,

@@ -1,4 +1,8 @@
 //! Request-time substitutions into the private, build-rendered public shell.
+mod article;
+mod article_discussion;
+mod article_toc;
+mod article_visuals;
 mod post_card;
 mod public_shell;
 mod search;
@@ -7,6 +11,7 @@ mod tags;
 mod template;
 mod theme;
 
+pub(crate) use article::ArticleShell;
 pub(crate) use search::SearchShell;
 pub(crate) use tag_detail::TagDetailShell;
 pub(crate) use tags::TagsShell;

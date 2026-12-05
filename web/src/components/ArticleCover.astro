@@ -2,74 +2,23 @@
 import Icon from './ui/Icon.astro';
 import LoadingImage from './ui/LoadingImage.astro';
 import type { components } from '../lib/schema';
+import '../styles/article-cover.css';
 
-interface Props { media: components['schemas']['Media']; title: string; summary: string }
-const { media, title, summary } = Astro.props;
+type Props = { media: components['schemas']['Media']; title: string; summary: string } | { assetsOnly: true };
+const cover = 'media' in Astro.props ? Astro.props : undefined;
 const maxWidth = Math.min(Astro.locals.theme?.layout.width ?? 1120, 1120);
 ---
-<div class="reading-hero">
-  <LoadingImage src={media.variants.at(-1)!.url} srcset={media.variants.map(v => `${v.url} ${v.width}w`).join(', ')}
+{cover && <div class="reading-hero" data-article-cover>
+  <LoadingImage src={cover.media.variants.at(-1)!.url} srcset={cover.media.variants.map(v => `${v.url} ${v.width}w`).join(', ')}
     sizes={`(min-width: 1000px) min(100vw - 112px, ${maxWidth}px), min(100vw, ${maxWidth}px)`}
-    width={media.width ?? undefined} height={media.height ?? undefined} alt={`${title}封面`}
+    width={cover.media.width ?? undefined} height={cover.media.height ?? undefined} alt={`${cover.title}封面`}
     frameClass="reading-cover" class="cover" fetchpriority="high" />
-  {summary.trim() && <cover-summary>
-    <p class="reading-summary" id="cover-summary-text">{summary}</p>
+  {cover.summary.trim() && <cover-summary data-article-cover>
+    <p class="reading-summary" id="cover-summary-text" data-article-cover>{cover.summary}</p>
     <button type="button" class="icon-button text" aria-label="展开概要" title="展开概要"
-      aria-controls="cover-summary-text" aria-expanded="false" hidden><Icon name="expand" /></button>
+      aria-controls="cover-summary-text" aria-expanded="false" hidden data-article-cover><Icon name="expand" /></button>
   </cover-summary>}
-</div>
-
-<style>
-  .reading-hero {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    isolation: isolate;
-    margin: 0 calc(-1 * var(--page-gutter)) 2rem;
-    background: #161616;
-  }
-  .reading-hero > :global(.reading-cover), cover-summary { grid-area: 1 / 1; }
-  .reading-hero > :global(.reading-cover) { align-self: start; }
-  cover-summary {
-    --preview-lines: 2;
-    z-index: 1;
-    align-self: end;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 3rem;
-    align-items: end;
-    gap: .5rem;
-    padding: 2.25rem var(--page-gutter) 1rem;
-    color: white;
-    background: linear-gradient(to bottom, transparent, rgb(0 0 0 / .72) 2.25rem, rgb(0 0 0 / .86));
-    pointer-events: none;
-  }
-  cover-summary .reading-summary {
-    max-inline-size: var(--reading-width);
-    margin: 0;
-    color: inherit;
-    pointer-events: auto;
-  }
-  @media screen {
-    cover-summary:defined:has(button[aria-expanded="false"]) .reading-summary {
-      display: -webkit-box;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: var(--preview-lines);
-      overflow: hidden;
-    }
-  }
-  cover-summary button { color: inherit; pointer-events: auto; }
-  cover-summary button:focus-visible { outline-color: currentColor; }
-  cover-summary button[aria-expanded="false"] :global(.icon) { rotate: 180deg; }
-  @media (prefers-reduced-motion: no-preference) {
-    cover-summary button :global(.icon) { transition: rotate var(--md-duration-medium-1) var(--md-easing-standard); }
-  }
-  @media (forced-colors: active) {
-    cover-summary { color: CanvasText; background: Canvas; }
-  }
-  @media print {
-    cover-summary { grid-area: auto; display: block; padding-block: .5rem; color: black; background: white; }
-    cover-summary button { display: none; }
-  }
-</style>
+</div>}
 
 <script>
   class CoverSummary extends HTMLElement {

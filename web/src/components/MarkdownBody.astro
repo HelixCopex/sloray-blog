@@ -4,19 +4,12 @@ import '../styles/code-lines.css';
 import '../styles/gallery.css';
 import '../styles/mermaid.css';
 import '../styles/source-copy.css';
-interface Props { html: string; preview?: boolean; galleryFilter?: boolean }
-const { html, preview, galleryFilter = true } = Astro.props;
+import GalleryPhotoShadow from './GalleryPhotoShadow.astro';
+interface Props { html: string; preview?: boolean; galleryFilter?: boolean; gallerySlot?: string }
+const { html, preview, galleryFilter = true, gallerySlot } = Astro.props;
 ---
-{galleryFilter && (preview || html.includes('data-gallery=""')) &&
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
-    <filter id="gallery-photo-shadow" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
-      <feGaussianBlur in="SourceGraphic" stdDeviation="3.5" />
-      <feOffset dy="4" />
-      <feComponentTransfer result="shadow"><feFuncA type="linear" slope=".63" /></feComponentTransfer>
-      <feMerge><feMergeNode in="shadow" /><feMergeNode in="SourceGraphic" /></feMerge>
-    </filter>
-  </svg>
-}
+{gallerySlot ? <Fragment set:html={gallerySlot} /> :
+  galleryFilter && (preview || html.includes('data-gallery=""')) && <GalleryPhotoShadow />}
 <div class="prose" id={preview ? 'editor-preview-scrollport' : undefined} data-scrollbar-viewport={preview ? '正文预览滚动' : undefined} data-markdown-preview={preview ? '' : undefined} tabindex={preview ? 0 : undefined} role={preview ? 'region' : undefined} aria-label={preview ? '预览内容' : undefined} set:html={html} />
 <script>
   import '../lib/source-copy';

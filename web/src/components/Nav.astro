@@ -1,6 +1,7 @@
 ---
 import Icon from "./ui/Icon.astro";
 import NavLink from "./ui/NavLink.astro";
+import NavEditLink from "./ui/NavEditLink.astro";
 import "../styles/dock-search.css";
 import LoadingImage from "./ui/LoadingImage.astro";
 import type { Session, PageSummary } from "../lib/api";
@@ -11,7 +12,7 @@ import type { DockContext } from "../lib/dock-context";
 import { defaultPinned, pageDockKey, type DockPage } from "../lib/dock-rules";
 interface Props {
   context: DockContext;
-  template?: { dockFavicon: string; contextJson: string; pinnedJson: string; links: string; currentPath?: string };
+  template?: { dockFavicon: string; contextJson: string; pinnedJson: string; links: string; currentPath?: string; postEditAction?: string };
 }
 const { context, template } = Astro.props;
 let pages: PageSummary[] = [],
@@ -230,18 +231,8 @@ const links = [
               role="group"
               aria-label="更多页面操作"
             >
-              {editHref && (
-                <a
-                  class="dock-tool"
-                  href={editHref}
-                  data-dock-key="edit-resource"
-                  aria-label={context.kind === "post" ? "编辑文章" : "编辑页面"}
-                  title={context.kind === "post" ? "编辑文章" : "编辑页面"}
-                  data-astro-prefetch="false"
-                >
-                  <Icon name="edit" />
-                </a>
-              )}
+              {template?.postEditAction ? <Fragment set:html={template.postEditAction} /> :
+                editHref && <NavEditLink href={editHref} post={context.kind === "post"} />}
               {editor && user && (
                 <>
                   {user.role === "admin" && (

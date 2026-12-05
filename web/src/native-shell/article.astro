@@ -1,0 +1,46 @@
+---
+import MarkdownBody from '../components/MarkdownBody.astro';
+import PublicShell from './PublicShell.astro';
+import ArticleCover from '../components/ArticleCover.astro';
+import '../styles/article-license.css';
+import ArticleLightbox from '../components/ArticleLightbox.astro';
+import CommentHelp from '../components/CommentHelp.astro';
+import ActionDialogs from '../components/ActionDialogs.astro';
+import ReadingProgress from '../components/islands/ReadingProgress.astro';
+import ReadingToc from '../components/islands/ReadingToc.astro';
+import '../styles/not-found.css';
+import GalleryPhotoShadow from '../components/GalleryPhotoShadow.astro';
+import NavEditLink from '../components/ui/NavEditLink.astro';
+import marksUrl from '../assets/cc-marks.svg?url&no-inline';
+
+export const prerender = true;
+
+const toc = {
+  hidden: '__SLORAY_ARTICLE_TOC_HIDDEN_ATTR__',
+  label: '__SLORAY_ARTICLE_TOC_CURRENT_LABEL__',
+  branches: '<!--sl:slot:article-toc-branches-->',
+};
+---
+<PublicShell article>
+  <ActionDialogs slot="dialogs" />
+  <article class="reading-page" data-defer-prose>
+    <ArticleCover assetsOnly />
+    <Fragment set:html="<!--sl:slot:article-body-->" />
+    <ArticleLightbox />
+  </article>
+  <Fragment set:html="<!--sl:part:article-progress-->" />
+  <ReadingProgress />
+  <Fragment set:html="<!--sl:part:article-toc-->" />
+  <ReadingToc headings={[]} template={toc} />
+  <Fragment set:html="<!--sl:part:article-markdown-->" />
+  <MarkdownBody html="<!--sl:slot:article-markdown-html-->" gallerySlot="<!--sl:slot:article-gallery-shadow-->" />
+  <Fragment set:html="<!--sl:part:article-gallery-shadow-->" />
+  <GalleryPhotoShadow />
+  <Fragment set:html="<!--sl:part:comment-help-->" />
+  <CommentHelp />
+  <Fragment set:html="<!--sl:part:post-edit-link-->" />
+  <NavEditLink href="__SLORAY_POST_EDIT_HREF__" post />
+  <Fragment set:html="<!--sl:part:article-cc-marks-url-->" />
+  {marksUrl}
+  <Fragment set:html="<!--sl:part:end-->" />
+</PublicShell>

@@ -85,6 +85,11 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
             std::path::Path::new(&path),
         )?));
     }
+    if let Some(path) = std::env::var_os("SLORAY_NATIVE_ARTICLE_TEMPLATE_DIR") {
+        state.native_article = Some(std::sync::Arc::new(
+            crate::native_pages::ArticleShell::load(std::path::Path::new(&path))?,
+        ));
+    }
     let refresh_state = state.clone();
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(Duration::from_secs(2));

@@ -9,6 +9,9 @@ const PAGES = {
   'tag-detail': html => ({ 'tag-detail.html': publicDocument(html, tagDetailSlots) }),
   'tag-detail-404': html => ({ 'tag-detail-404.html': toSlots(html) }),
   search: html => ({ 'search.html': publicDocument(html, searchSlots) }),
+  article: articleArtifacts,
+  'article-404': html => ({ 'article-404.html': toSlots(html) }),
+  'article-unavailable': html => ({ 'article-unavailable.html': publicDocument(html, publicSlots) }),
 };
 const CLIENT_TREE = './__sloray-native-shell/';
 
@@ -122,6 +125,11 @@ const publicSlots = [
 const tagsSlots = [...publicSlots, ['<!--sl:slot:tags-body-->', 'html-fragment', 1]];
 const tagDetailSlots = [...publicSlots, ['<!--sl:slot:tag-detail-body-->', 'html-fragment', 1]];
 const searchSlots = [...publicSlots, ['<!--sl:slot:search-body-->', 'html-fragment', 1]];
+const articleSlots = [
+  ...publicSlots,
+  ['<!--sl:slot:article-body-->', 'html-fragment', 1],
+  ['<!--sl:slot:post-edit-action-->', 'html-fragment', 1],
+];
 const navLinkSlots = [
   ['__SLORAY_NAV_HREF__', 'url-attribute', 2],
   ['__SLORAY_NAV_LABEL__', 'html-attribute', 2],
@@ -177,6 +185,52 @@ function tagsArtifacts(html) {
     'partials/nav-admin-link.html': adminLink,
     'tags.slots.json': JSON.stringify(schema, null, 2) + '\n',
   };
+}
+
+const articleParts = new Map([
+  ['article-progress', []],
+  ['article-toc', [
+    ['__SLORAY_ARTICLE_TOC_HIDDEN_ATTR__', 'optional-attribute', 1],
+    ['__SLORAY_ARTICLE_TOC_CURRENT_LABEL__', 'html-text', 1],
+    ['<!--sl:slot:article-toc-branches-->', 'html-fragment', 1],
+  ]],
+  ['article-markdown', [
+    ['<!--sl:slot:article-gallery-shadow-->', 'html-fragment', 1],
+    ['<!--sl:slot:article-markdown-html-->', 'sanitized-html-fragment', 1],
+  ]],
+  ['article-gallery-shadow', []],
+  ['comment-help', []],
+  ['post-edit-link', [['__SLORAY_POST_EDIT_HREF__', 'url-attribute', 1]]],
+  ['article-cc-marks-url', []],
+]);
+
+function articleArtifacts(html) {
+  const names = [...articleParts.keys()];
+  const markers = [...names, 'end'].map(name => `<!--sl:part:${name}-->`);
+  const offsets = markers.map((marker, index) => {
+    const offset = html.indexOf(marker);
+    if (count(html, marker) !== 1 || (index > 0 && offset <= html.indexOf(markers[index - 1]))) {
+      throw new Error(`native-shell: missing or unordered article part ${marker}`);
+    }
+    return offset;
+  });
+  const shell = html.slice(0, offsets[0]) + html.slice(offsets.at(-1) + markers.at(-1).length);
+  const artifacts = { 'article.html': publicDocument(shell, articleSlots) };
+  for (const [i, name] of names.entries()) {
+    let part = html.slice(offsets[i] + markers[i].length, offsets[i + 1]).trim();
+    if (name === 'article-toc') {
+      part = replaceExactlyOnce(part, / data-native-toc-hidden="__SLORAY_ARTICLE_TOC_HIDDEN_ATTR__"/, ' __SLORAY_ARTICLE_TOC_HIDDEN_ATTR__', 'article TOC hidden attribute');
+    }
+    checkSlots(part, articleParts.get(name));
+    if (name === 'article-cc-marks-url') {
+      if (!/^\/_astro\/cc-marks\.[\w-]+\.svg$/.test(part)) throw new Error('native-shell: expected hashed CC marks asset URL');
+      artifacts[`partials/${name}.txt`] = part + '\n';
+    } else {
+      if (!part || part.includes('data-astro-cid-')) throw new Error(`native-shell: invalid article part ${name}`);
+      artifacts[`partials/${name}.html`] = part;
+    }
+  }
+  return artifacts;
 }
 
 async function readPrerendered(dir, page) {

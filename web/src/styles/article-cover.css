@@ -1,0 +1,50 @@
+/* Stable scope attributes shared by Astro and Axum article markup. */
+.reading-hero[data-article-cover] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  isolation: isolate;
+  margin: 0 calc(-1 * var(--page-gutter)) 2rem;
+  background: #161616;
+}
+.reading-hero[data-article-cover] > .reading-cover, cover-summary[data-article-cover] { grid-area: 1 / 1; }
+.reading-hero[data-article-cover] > .reading-cover { align-self: start; }
+cover-summary[data-article-cover] {
+  --preview-lines: 2;
+  z-index: 1;
+  align-self: end;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 3rem;
+  align-items: end;
+  gap: .5rem;
+  padding: 2.25rem var(--page-gutter) 1rem;
+  color: white;
+  background: linear-gradient(to bottom, transparent, rgb(0 0 0 / .72) 2.25rem, rgb(0 0 0 / .86));
+  pointer-events: none;
+}
+cover-summary[data-article-cover] .reading-summary[data-article-cover] {
+  max-inline-size: var(--reading-width);
+  margin: 0;
+  color: inherit;
+  pointer-events: auto;
+}
+@media screen {
+  cover-summary[data-article-cover]:defined:has(button[aria-expanded="false"]) .reading-summary[data-article-cover] {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: var(--preview-lines);
+    overflow: hidden;
+  }
+}
+cover-summary[data-article-cover] button[data-article-cover] { color: inherit; pointer-events: auto; }
+cover-summary[data-article-cover] button[data-article-cover]:focus-visible { outline-color: currentColor; }
+cover-summary[data-article-cover] button[data-article-cover][aria-expanded="false"] .icon { rotate: 180deg; }
+@media (prefers-reduced-motion: no-preference) {
+  cover-summary[data-article-cover] button[data-article-cover] .icon { transition: rotate var(--md-duration-medium-1) var(--md-easing-standard); }
+}
+@media (forced-colors: active) {
+  cover-summary[data-article-cover] { color: CanvasText; background: Canvas; }
+}
+@media print {
+  cover-summary[data-article-cover] { grid-area: auto; display: block; padding-block: .5rem; color: black; background: white; }
+  cover-summary[data-article-cover] button[data-article-cover] { display: none; }
+}

@@ -4,6 +4,7 @@ import { getPostLicense, getSourceKind, sourceLabels } from '../lib/post-license
 import marksUrl from '../assets/cc-marks.svg?url&no-inline';
 import Icon from './ui/Icon.astro';
 import PostDate from './ui/PostDate.astro';
+import '../styles/article-license.css';
 
 interface Props { post: Post; articleUrl: string }
 const { post, articleUrl } = Astro.props;
@@ -12,151 +13,35 @@ const license = getPostLicense(post);
 const role = { original: '作者', reprint: '转载者', translation: '译者' }[kind];
 const licenseLabel = kind === 'original' ? '文章许可' : '原作许可';
 ---
-<section class="article-license" aria-label="文章署名与许可">
-  <div class="attribution">
-    {license && <svg class="watermark" aria-hidden="true"><use href={`${marksUrl}#cc`} /></svg>}
-    <a class="permalink" href={articleUrl} rel="bookmark">
-      <span class="work-heading">
-        <span class="work-kind">{sourceLabels[kind]}</span>
+<section class="article-license" aria-label="文章署名与许可" data-article-license>
+  <div class="attribution" data-article-license>
+    {license && <svg class="watermark" aria-hidden="true" data-article-license><use href={`${marksUrl}#cc`} /></svg>}
+    <a class="permalink" href={articleUrl} rel="bookmark" data-article-license>
+      <span class="work-heading" data-article-license>
+        <span class="work-kind" data-article-license>{sourceLabels[kind]}</span>
         <span class="work-title">{post.title}</span>
       </span>
-      <span class="work-url">
+      <span class="work-url" data-article-license>
         <Icon name="link" /><span>{decodeURI(articleUrl)}</span>
       </span>
     </a>
-    <dl class="credits">
-      <div><dt>{role}</dt><dd>{post.author_name}</dd></div>
-      {post.published_at && <div><dt>发布于</dt><dd><PostDate value={post.published_at} /></dd></div>}
-      <div><dt>更新于</dt><dd><PostDate value={post.updated_at} /></dd></div>
+    <dl class="credits" data-article-license>
+      <div data-article-license><dt data-article-license>{role}</dt><dd data-article-license>{post.author_name}</dd></div>
+      {post.published_at && <div data-article-license><dt data-article-license>发布于</dt><dd data-article-license><PostDate value={post.published_at} /></dd></div>}
+      <div data-article-license><dt data-article-license>更新于</dt><dd data-article-license><PostDate value={post.updated_at} /></dd></div>
     </dl>
-    {kind !== 'original' && <dl class="source">
-      <div><dt>原作者</dt><dd>{post.source_author}</dd></div>
-      {post.source_url && <div><dt>原文</dt><dd><a href={post.source_url}>{post.source_title || post.source_url}</a></dd></div>}
+    {kind !== 'original' && <dl class="source" data-article-license>
+      <div data-article-license><dt data-article-license>原作者</dt><dd data-article-license>{post.source_author}</dd></div>
+      {post.source_url && <div data-article-license><dt data-article-license>原文</dt><dd data-article-license><a href={post.source_url} data-article-license>{post.source_title || post.source_url}</a></dd></div>}
     </dl>}
   </div>
-  {license ? <a class="license-link" href={license.url} rel={kind === 'original' ? 'license' : undefined}>
-    <span class="license-description">
-      <span class="license-name"><span class="license-label">{licenseLabel}</span><strong>{license.name}</strong></span>
-      <span class="terms">{license.terms}</span>
+  {license ? <a class="license-link" href={license.url} rel={kind === 'original' ? 'license' : undefined} data-article-license>
+    <span class="license-description" data-article-license>
+      <span class="license-name" data-article-license><span class="license-label" data-article-license>{licenseLabel}</span><strong data-article-license>{license.name}</strong></span>
+      <span class="terms" data-article-license>{license.terms}</span>
     </span>
-    <span class="marks" aria-hidden="true">{license.marks.map(mark =>
-      <svg><use href={`${marksUrl}#${mark}`} /></svg>)}</span>
+    <span class="marks" aria-hidden="true" data-article-license>{license.marks.map(mark =>
+      <svg data-article-license><use href={`${marksUrl}#${mark}`} /></svg>)}</span>
     <Icon name="up" class="outbound" />
-  </a> : <p class="unspecified">{licenseLabel}<span>未注明 CC 协议</span></p>}
+  </a> : <p class="unspecified" data-article-license>{licenseLabel}<span>未注明 CC 协议</span></p>}
 </section>
-
-<style>
-  .article-license {
-    --card-inset: clamp(.875rem, 3cqi, 1.25rem);
-    container-type: inline-size;
-    margin-block-start: 1rem;
-    border-radius: var(--shape-extra-large);
-    background: var(--surface-container);
-    color: var(--on-surface);
-    overflow-wrap: anywhere;
-  }
-  .attribution {
-    position: relative;
-    isolation: isolate;
-    overflow: clip;
-    border-radius: var(--shape-extra-large) var(--shape-extra-large) 0 0;
-    padding: .875rem var(--card-inset);
-  }
-  .watermark {
-    position: absolute;
-    z-index: -1;
-    inset-block-start: -1.5rem;
-    inset-inline-end: -1.5rem;
-    inline-size: clamp(5rem, 16cqi, 7.5rem);
-    aspect-ratio: 1;
-    fill: var(--primary);
-    opacity: .1;
-    pointer-events: none;
-  }
-  .permalink {
-    display: grid;
-    align-content: center;
-    gap: .125rem;
-    min-block-size: 48px;
-    inline-size: fit-content;
-    max-inline-size: 100%;
-    color: inherit;
-    text-decoration: none;
-  }
-  .watermark + .permalink { max-inline-size: calc(100% - clamp(3.5rem, 12cqi, 6rem)); }
-  .work-heading {
-    font: 700 clamp(1rem, 3cqi, 1.25rem)/1.4 var(--font-mono);
-    text-wrap: balance;
-  }
-  .work-kind {
-    display: inline-block;
-    margin-inline-end: .125rem;
-    padding: .125rem .5rem;
-    vertical-align: .1em;
-    border-radius: var(--shape-small);
-    color: var(--on-primary-container);
-    background: var(--primary-container);
-    font: 500 .75rem/1rem var(--font);
-  }
-  .work-url {
-    display: flex;
-    align-items: center;
-    gap: .375rem;
-    color: var(--on-surface-variant);
-    font: .8125rem/1.5 var(--font-mono);
-  }
-  .permalink :global(.icon) { inline-size: 1rem; block-size: 1rem; flex-basis: 1rem; }
-  .permalink:is(:hover, :focus-visible) .work-url { color: var(--primary); text-decoration: underline; }
-  dl { margin: 0; }
-  dt, .license-label { color: var(--on-surface-variant); font-size: .8125rem; line-height: 1.25rem; }
-  dd { min-inline-size: 0; margin: 0; font: 500 .875rem/1.25rem var(--font-mono); }
-  .credits, .source { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin-block-start: .5rem; }
-  dl > div { display: flex; align-items: baseline; gap: .375rem; max-inline-size: 100%; }
-  dt { flex: none; }
-  .source { align-items: center; border-block-start: 1px solid var(--outline-variant); }
-  .source a { display: inline-grid; align-content: center; min-inline-size: 48px; min-block-size: 48px; max-inline-size: 100%; }
-  .license-link, .unspecified {
-    display: flex;
-    align-items: center;
-    gap: .75rem;
-    min-block-size: 48px;
-    padding: .375rem var(--card-inset);
-    border-radius: 0 0 var(--shape-extra-large) var(--shape-extra-large);
-    background: var(--secondary-container);
-    color: var(--on-secondary-container);
-    text-decoration: none;
-  }
-  .license-link:is(:hover, :active) { background: color-mix(in srgb, currentColor 8%, var(--secondary-container)); }
-  .license-link:focus-visible { outline-offset: -3px; }
-  .license-description { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 .75rem; flex: 1; }
-  .license-name { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 .625rem; }
-  .license-name strong { font: 700 .9375rem/1.5 var(--font-mono); }
-  .terms { color: var(--on-surface-variant); font-size: .8125rem; line-height: 1.25rem; }
-  .marks { display: flex; gap: .1875rem; color: var(--primary); }
-  .marks svg { inline-size: 1.375rem; block-size: 1.375rem; fill: currentColor; }
-  .license-link :global(.outbound) { inline-size: 1.125rem; block-size: 1.125rem; flex-basis: 1.125rem; rotate: 45deg; }
-  .unspecified { margin: 0; color: var(--on-surface-variant); font-size: .8125rem; }
-  @container (max-width: 29rem) {
-    .watermark + .permalink { max-inline-size: 100%; }
-    .watermark { inline-size: 4rem; inset-block-start: -.875rem; inset-inline-end: -.625rem; }
-    .credits { display: grid; grid-template-columns: minmax(0, 1fr) repeat(2, minmax(max-content, 1fr)); gap: .625rem; }
-    .credits > div { display: block; }
-    .source { display: grid; gap: 0; padding-block-start: .5rem; }
-    .license-link { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: .125rem .375rem; }
-    .license-description { display: contents; }
-    .license-name { grid-area: 1 / 1; }
-    .terms { grid-area: 2 / 1 / auto / -1; }
-    .marks { grid-area: 1 / 2; gap: .125rem; }
-    .marks svg { inline-size: 1.125rem; block-size: 1.125rem; }
-    .license-link :global(.outbound) { grid-area: 1 / 3; }
-  }
-  @container (max-width: 17rem) {
-    .credits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .credits > :first-child { grid-column: 1 / -1; }
-  }
-  @media (forced-colors: active) {
-    .article-license { border: 1px solid CanvasText; }
-    .watermark { display: none; }
-    .license-link { border-block-start: 1px solid LinkText; }
-  }
-</style>

@@ -1,0 +1,10 @@
+---
+import Icon from './Icon.astro';
+
+interface Props { href: string; post: boolean }
+const { href, post } = Astro.props;
+const label = post ? '编辑文章' : '编辑页面';
+---
+<a class="dock-tool" href={href} data-dock-key="edit-resource" aria-label={label} title={label} data-astro-prefetch="false">
+  <Icon name="edit" />
+</a>

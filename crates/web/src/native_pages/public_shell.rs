@@ -9,13 +9,17 @@ use axum::{
     http::{HeaderMap, StatusCode, header},
     response::{Html, IntoResponse, Response},
 };
-use sloray_content::{page_dto::PageSummary, site::SiteIdentity, theme_dto::ThemePackage};
+use sloray_config::Config;
+use sloray_content::{
+    dto::Post, page_dto::PageSummary, site::SiteIdentity, theme_dto::ThemePackage,
+};
 use std::{fmt::Write, path::Path};
 use url::Url;
+use uuid::Uuid;
 
 pub(super) struct PageView {
     pub(super) title: String,
-    pub(super) description: Option<&'static str>,
+    pub(super) description: Option<String>,
     pub(super) canonical_path: String,
     pub(super) body: String,
     pub(super) status: StatusCode,
@@ -26,6 +30,8 @@ pub(crate) struct PublicShell {
     document: Template,
     link: Template,
     admin: String,
+    edit: Option<Template>,
+    body: bool,
 }
 
 const DOCUMENT: [(&str, usize); 17] = [
@@ -57,16 +63,53 @@ const NAV_LINK: [(&str, usize); 4] = [
 
 impl PublicShell {
     pub(super) fn load(dir: &Path, file: &str, body_slot: &'static str) -> anyhow::Result<Self> {
+        Self::load_parts(dir, file, Some(body_slot), false)
+    }
+
+    pub(super) fn load_article(dir: &Path) -> anyhow::Result<Self> {
+        Self::load_parts(
+            dir,
+            "article.html",
+            Some("<!--sl:slot:article-body-->"),
+            true,
+        )
+    }
+
+    pub(super) fn load_fixed(dir: &Path, file: &str) -> anyhow::Result<Self> {
+        Self::load_parts(dir, file, None, false)
+    }
+
+    fn load_parts(
+        dir: &Path,
+        file: &str,
+        body_slot: Option<&'static str>,
+        has_edit: bool,
+    ) -> anyhow::Result<Self> {
         let document = std::fs::read_to_string(dir.join(file))?;
-        let mut slots = DOCUMENT;
-        slots[DOCUMENT.len() - 1] = (body_slot, 1);
+        let mut slots = DOCUMENT.to_vec();
+        slots.pop();
+        if let Some(body_slot) = body_slot {
+            slots.push((body_slot, 1));
+        }
         let link = std::fs::read_to_string(dir.join("partials/nav-link.html"))?;
         let admin = std::fs::read_to_string(dir.join("partials/nav-admin-link.html"))?;
         Template::parse(&admin, &[])?;
+        let edit = if has_edit {
+            slots.push(("<!--sl:slot:post-edit-action-->", 1));
+            let partial = std::fs::read_to_string(dir.join("partials/post-edit-link.html"))?;
+            Some(Template::parse(
+                &partial,
+                &[("__SLORAY_POST_EDIT_HREF__", 1)],
+            )?)
+        } else {
+            None
+        };
         Ok(Self {
             document: Template::parse(&document, &slots)?,
             link: Template::parse(&link, &NAV_LINK)?,
             admin,
+            edit,
+            body: body_slot.is_some(),
         })
     }
 
@@ -76,87 +119,26 @@ impl PublicShell {
         headers: &HeaderMap,
         page: PageView,
     ) -> Response {
-        let config = state.config().await;
-        let db = state.db_optional().await;
-        let ((theme, site, pages), signed_in) = tokio::join!(
-            async {
-                if let Some(db) = db {
-                    let (theme, site, pages) = tokio::join!(
-                        sloray_content::themes::state(&db),
-                        sloray_content::site::get(&db),
-                        feeds::list_pages(&db)
-                    );
-                    (
-                        theme.ok().map(|t| t.package).unwrap_or_default(),
-                        site.unwrap_or_default(),
-                        pages.unwrap_or_default(),
-                    )
-                } else {
-                    (ThemePackage::default(), SiteIdentity::default(), Vec::new())
-                }
-            },
-            async {
-                if headers
-                    .get(header::COOKIE)
-                    .is_some_and(|cookie| !cookie.is_empty())
-                {
-                    session::optional_user(state, headers)
-                        .await
-                        .ok()
-                        .map(|user| user.is_some())
-                } else {
-                    None
-                }
-            }
-        );
-        let base = config
-            .public_site_url
-            .as_deref()
-            .and_then(|url| Url::parse(url).ok())
-            .unwrap_or_else(|| {
-                Url::parse("http://localhost:4321").expect("fixed default site URL")
-            });
-        let canonical = base
-            .join(&page.canonical_path)
-            .expect("fixed path with encoded cursor");
-        let body = self.render(
-            &page,
-            &canonical,
-            &theme,
-            &site,
-            &pages,
-            signed_in == Some(true),
-        );
-        let mut response = (
-            page.status,
-            [
-                (header::CACHE_CONTROL, "no-store"),
-                (header::VARY, "Cookie"),
-            ],
-            Html(body),
-        )
-            .into_response();
-        if signed_in.is_some() {
-            let cookie = session::csrf_cookie(
-                &session::csrf_token(headers),
-                sloray_auth::cookie_is_secure(config.public_site_url.as_deref()),
-            );
-            if let Ok(value) = cookie.parse() {
-                response.headers_mut().append(header::SET_COOKIE, value);
-            }
-        }
-        response
+        let chrome = PublicChrome::load(state, headers).await;
+        let body = self.render(&page, &chrome, None);
+        chrome.response(page.status, body, "no-store", headers)
     }
 
-    fn render(
+    pub(super) fn render(
         &self,
         page: &PageView,
-        canonical: &Url,
-        theme: &ThemePackage,
-        site: &SiteIdentity,
-        pages: &[PageSummary],
-        signed_in: bool,
+        chrome: &PublicChrome,
+        post: Option<&Post>,
     ) -> String {
+        let PublicChrome {
+            theme,
+            site,
+            pages,
+            session,
+            ..
+        } = chrome;
+        let canonical = chrome.canonical(&page.canonical_path);
+        let signed_in = matches!(session, Some(Some(_)));
         let favicon = site
             .favicon_url
             .as_deref()
@@ -182,20 +164,49 @@ impl PublicShell {
             .mobile_dock
             .get(page.dock_kind)
             .map(|items| serde_json::to_string(items).expect("string list"))
-            .unwrap_or_else(|| r#"["home","search"]"#.into());
+            .unwrap_or_else(|| {
+                if post.is_some() {
+                    r#"["home","search","like","comment"]"#.into()
+                } else {
+                    r#"["home","search"]"#.into()
+                }
+            });
         let links = self.nav_links(pages, signed_in);
         let title = format!("{} - {}", page.title, site.site_name);
         let fallback_description = format!("{title}。刻印无法保存的记忆。");
-        let context = serde_json::json!({"kind": page.dock_kind}).to_string();
-        self.document.render(&[
-            &html::escape(&title),
-            &html::escape(page.description.unwrap_or(&fallback_description)),
-            &html::escape(canonical.as_str()),
-            &html::escape(favicon.unwrap_or("/favicon.svg")),
-            &html::escape(favicon.unwrap_or("/still-ray.svg")),
-            &html::escape(&site.site_name),
-            &theme::base_css(theme),
-            &theme::for_style(&theme.css),
+        let context = match post {
+            Some(post) => {
+                serde_json::json!({"kind":"post", "id":post.id, "slug":post.slug, "author_id":post.author_id})
+            }
+            None => serde_json::json!({"kind": page.dock_kind}),
+        };
+        let title = html::escape(&title);
+        let description = html::escape(
+            page.description
+                .as_deref()
+                .filter(|value| !value.trim().is_empty())
+                .map(str::trim)
+                .unwrap_or(&fallback_description),
+        );
+        let canonical = html::escape(canonical.as_str());
+        let favicon_head = html::escape(favicon.unwrap_or("/favicon.svg"));
+        let favicon_dock = html::escape(favicon.unwrap_or("/still-ray.svg"));
+        let site_name = html::escape(&site.site_name);
+        let base_css = theme::base_css(theme);
+        let custom_css = theme::for_style(&theme.css);
+        let wallpaper_key = html::escape(&wallpaper_key);
+        let context = html::escape(&context.to_string());
+        let pinned = html::escape(&pinned);
+        let footer = footer(theme, &site.site_name);
+        let mut slots = vec![
+            title.as_str(),
+            &description,
+            &canonical,
+            &favicon_head,
+            &favicon_dock,
+            &site_name,
+            &base_css,
+            &custom_css,
             if theme.layout.posts == "cards" {
                 "cards"
             } else {
@@ -203,13 +214,23 @@ impl PublicShell {
             },
             &source_attr,
             background_attr,
-            &html::escape(&wallpaper_key),
-            &html::escape(&context),
-            &html::escape(&pinned),
+            &wallpaper_key,
+            &context,
+            &pinned,
             &links,
-            &footer(theme, &site.site_name),
-            &page.body,
-        ])
+            &footer,
+        ];
+        if self.body {
+            slots.push(&page.body);
+        }
+        let edit_link;
+        if let Some(edit) = &self.edit {
+            edit_link = post.filter(|post| matches!(session, Some(Some((id, admin))) if *admin || *id == post.author_id))
+                .map(|post| edit.render(&[&format!("/admin/posts/{}", post.id)]))
+                .unwrap_or_default();
+            slots.push(&edit_link);
+        }
+        self.document.render(&slots)
     }
 
     fn nav_links(&self, pages: &[PageSummary], signed_in: bool) -> String {
@@ -228,6 +249,104 @@ impl PublicShell {
             links.push_str(&self.admin);
         }
         links
+    }
+}
+
+pub(super) struct PublicChrome {
+    pub(super) config: Config,
+    pub(super) theme: ThemePackage,
+    site: SiteIdentity,
+    pages: Vec<PageSummary>,
+    // Outer option records a successful lookup for a cookie-bearing request.
+    // An invalid or absent session does not produce administrative controls.
+    session: Option<Option<(Uuid, bool)>>,
+}
+
+impl PublicChrome {
+    pub(super) async fn load(state: &AppState, headers: &HeaderMap) -> Self {
+        let config = state.config().await;
+        let ((theme, site, pages), session) = tokio::join!(
+            async {
+                if let Some(db) = state.db_optional().await {
+                    let (theme, site, pages) = tokio::join!(
+                        sloray_content::themes::state(&db),
+                        sloray_content::site::get(&db),
+                        feeds::list_pages(&db)
+                    );
+                    (
+                        theme.ok().map(|t| t.package).unwrap_or_default(),
+                        site.unwrap_or_default(),
+                        pages.unwrap_or_default(),
+                    )
+                } else {
+                    (ThemePackage::default(), SiteIdentity::default(), Vec::new())
+                }
+            },
+            async {
+                if headers
+                    .get(header::COOKIE)
+                    .is_some_and(|cookie| !cookie.is_empty())
+                {
+                    session::optional_user(state, headers)
+                        .await
+                        .ok()
+                        .map(|user| user.map(|user| (user.id, user.role == "admin")))
+                } else {
+                    None
+                }
+            }
+        );
+        Self {
+            config,
+            theme,
+            site,
+            pages,
+            session,
+        }
+    }
+
+    pub(super) fn canonical(&self, path: &str) -> Url {
+        let base = self
+            .config
+            .public_site_url
+            .as_deref()
+            .and_then(|url| Url::parse(url).ok())
+            .unwrap_or_else(|| {
+                Url::parse("http://localhost:4321").expect("fixed default site URL")
+            });
+        let (path, query) = path
+            .split_once('?')
+            .map_or((path, None), |(path, query)| (path, Some(query)));
+        let mut result = base;
+        result.set_path(path);
+        result.set_fragment(None);
+        result.set_query(query);
+        result
+    }
+
+    pub(super) fn response(
+        &self,
+        status: StatusCode,
+        body: String,
+        cache: &'static str,
+        headers: &HeaderMap,
+    ) -> Response {
+        let mut response = (
+            status,
+            [(header::CACHE_CONTROL, cache), (header::VARY, "Cookie")],
+            Html(body),
+        )
+            .into_response();
+        if self.session.is_some() {
+            let cookie = session::csrf_cookie(
+                &session::csrf_token(headers),
+                sloray_auth::cookie_is_secure(self.config.public_site_url.as_deref()),
+            );
+            if let Ok(value) = cookie.parse() {
+                response.headers_mut().append(header::SET_COOKIE, value);
+            }
+        }
+        response
     }
 }
 
