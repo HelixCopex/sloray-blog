@@ -25,6 +25,7 @@ jobs:
     outputs:
       backend: ${{ steps.filter.outputs.backend }}
       frontend: ${{ steps.filter.outputs.frontend }}
+      browser_integration: ${{ steps.filter.outputs.browser_integration }}
       deploy: ${{ steps.filter.outputs.deploy }}
       docs_only: ${{ steps.filter.outputs.docs_only }}
     steps:
@@ -109,6 +110,7 @@ jobs:
     needs: changes
     if: >-
       needs.changes.outputs.backend == 'true' ||
+      needs.changes.outputs.browser_integration == 'true' ||
       github.ref == 'refs/heads/main' ||
       github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest

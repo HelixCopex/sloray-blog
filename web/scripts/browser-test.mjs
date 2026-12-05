@@ -40,7 +40,8 @@ page.on('console', message => {
 });
 function check(value, message) { if (!value) throw new Error(message); }
 async function audit() {
-  await page.waitForFunction(() => !document.querySelector('#page-content[data-page-motion], [data-chapter-motion], reading-toc .disclosure-moving, site-dock[data-moving]'));
+  // Measure the settled editor rather than its intentional focus fade during a view change.
+  await page.waitForFunction(() => !document.querySelector('[data-page-motion], [data-view-moving], [data-chapter-motion], reading-toc .disclosure-moving, site-dock[data-moving]'));
   await page.evaluate(() => Promise.all([...document.querySelectorAll('.toast')].flatMap(node => node.getAnimations().map(animation => animation.finished.catch(() => {})))));
   // Keep a toast from starting its fade-out while axe samples colors. Fully
   // visible toasts are still audited; closing ones have already lost contrast

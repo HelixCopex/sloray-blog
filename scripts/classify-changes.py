@@ -17,6 +17,7 @@ BACKEND = re.compile(
     r"rustfmt\.toml$|deny\.toml$|scripts/|docs/api/|\.github/actions/)"
 )
 FRONTEND = re.compile(r"^(web/|scripts/|docs/api/|package\.json$|pnpm-lock\.yaml$)")
+BROWSER_INTEGRATION = re.compile(r"^web/(scripts/|package\.json$|pnpm-lock\.yaml$)")
 DEPLOY = re.compile(r"^(deploy/|scripts/|\.github/workflows/|\.github/actions/)")
 DOCS = re.compile(
     r"(\.md$|^docs/|^LICENSE$|^\.github/ISSUE_TEMPLATE/|"
@@ -47,9 +48,9 @@ def changed_files(event, before, base, head):
 
 def classify(files):
     if files is None:
-        return {"backend": True, "frontend": True, "deploy": True, "docs_only": False}
+        return {"backend": True, "frontend": True, "browser_integration": True, "deploy": True, "docs_only": False}
     if not files:
-        return {"backend": False, "frontend": False, "deploy": False, "docs_only": True}
+        return {"backend": False, "frontend": False, "browser_integration": False, "deploy": False, "docs_only": True}
     flags = {"backend": False, "frontend": False, "deploy": False}
     docs_only = True
     for path in files:
@@ -72,7 +73,7 @@ def classify(files):
             # Unknown path: run the whole matrix instead of silently skipping.
             flags.update(backend=True, frontend=True, deploy=True)
             docs_only = False
-    return {**flags, "docs_only": docs_only}
+    return {**flags, "browser_integration": any(BROWSER_INTEGRATION.search(path) for path in files), "docs_only": docs_only}
 
 
 def main():
