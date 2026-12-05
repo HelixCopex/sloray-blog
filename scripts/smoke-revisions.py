@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Real PostgreSQL: retention, deterministic order, permissions, conflicts and rollback."""
 from concurrent.futures import ThreadPoolExecutor
-from smoke_support import App
+import json
+import os
+import re
+import subprocess
+from smoke_support import App, ROOT
 
-with App() as app:
+with App(api_environment={'SLORAY_NATIVE_POST_EDITOR_TEMPLATE_DIR': str(ROOT / 'web/dist/server/native-shell')}) as app:
     draft = {"slug": "revision-retention", "title": "修订测试", "body_md": "正文 1", "status": "draft", "tags": ["original", "another"]}
     status, _, post = app.json('/api/v1/admin/posts', 'POST', draft)
     assert status == 201
@@ -75,14 +79,35 @@ with App() as app:
     assert app.json(path + '/revisions')[2]['items'][0]['body_md'] == '新版本'
     assert app.sql(f"SELECT count(*) FROM post_revisions WHERE post_id='{identifier}'") == '5'
     app.start_web()
+    for web in (False, True):
+        for path in ('/admin/posts/new', f'/admin/posts/{identifier}'):
+            code, headers, body = app.request(path, web=web)
+            assert code == 302 and headers['location'] == '/login' and b'id="editor"' not in body
+        code, _, body = app.request('/admin/posts/new', cookie=app.cookie, web=web)
+        assert code == 200 and b'data-id="new"' in body and b'data-delete-content' not in body
+        code, _, body = app.request('/admin/posts/not-an-id', cookie=app.cookie, web=web)
+        assert code == 400 and b'id="editor"' not in body
+        code, headers, body = app.request(f'/admin/posts/{identifier}', cookie=app.cookie, web=web)
+        assert code == 200 and headers['cache-control'] == 'no-store'
+        assert b'id="editor"' in body and b'data-delete-content' in body
+        assert b'data-source-start' in body and '新版本'.encode() in body
+        assert b'__SLORAY_' not in body and b'<!--sl:slot:' not in body
+        assert len(re.findall(rb'<tbody data-revision-id=', body)) == 5
+        seed = re.search(rb'<script\b[^>]*\bdata-revision-seed\b[^>]*>(.*?)</script>', body, re.S)[1]
+        assert list(json.loads(seed).values())[0] is None
     app.sql('ALTER TABLE post_revisions RENAME TO post_revisions_unavailable')
     try:
-        status, _, html = app.request(f'/admin/posts/{identifier}', cookie=app.cookie, web=True)
-        assert status == 200
-        assert '修订历史读取失败，请重试。' in html.decode()
-        assert 'id="editor"' in html.decode() and '新版本' in html.decode()
+        for web in (False, True):
+            status, _, html = app.request(f'/admin/posts/{identifier}', cookie=app.cookie, web=web)
+            assert status == 200
+            assert '修订历史读取失败，请重试。' in html.decode() and b'data-revision-error hidden' not in html
+            assert 'id="editor"' in html.decode() and '新版本' in html.decode()
     finally:
         app.sql('ALTER TABLE post_revisions_unavailable RENAME TO post_revisions')
+    browser_session = app.cookie.split(';', 1)[0].split('=', 1)[1]
+    subprocess.run([os.environ.get('NODE_BIN', 'node'), str(ROOT / 'web/scripts/native-post-editor-browser.mjs'),
+                    f'http://127.0.0.1:{app.api_port}', f'http://127.0.0.1:{app.web_port}', identifier],
+                   env=os.environ | {'SLORAY_BROWSER_SESSION': browser_session}, check=True)
     print('PASS 五版本裁剪、文章隔离、鉴权、并发 409、事务失败回滚、同时间排序与游标')
     print('PASS SSR 首次修订加载失败不阻断编辑器或改变文章正文')
     print('PASS 无变更/标签重排/并发重复保存保持版本、时间、修订与 outbox；旧版本 409；元数据变化仍记录版本')

@@ -1,0 +1,19 @@
+---
+import AdminShell from './AdminShell.astro';
+import PostEditorRuntime from '../components/admin/PostEditorRuntime.astro';
+import '../styles/prose.css';
+import '../styles/code-lines.css';
+import '../styles/gallery.css';
+import '../styles/mermaid.css';
+import '../styles/source-copy.css';
+import '../styles/editor.css';
+import '../styles/post-license-fields.css';
+import '../styles/media.css';
+import '../styles/revisions.css';
+
+export const prerender = true;
+---
+<AdminShell currentPath="/admin/posts/new" admin={false}>
+  <Fragment set:html="<!--sl:slot:admin-post-editor-body-->" />
+</AdminShell>
+<PostEditorRuntime />

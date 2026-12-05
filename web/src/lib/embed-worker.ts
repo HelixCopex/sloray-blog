@@ -1,8 +1,9 @@
-// Standalone Node worker for PageBlock::Embed and comment preview. It only
-// *transpiles* author TypeScript to text via the shared `pageEmbedDocument` and
-// renders comment source through the closed `commentMarkdown` whitelist; it
-// never executes authored code and never fetches a URL. The browser executes
-// the embed result inside the sandboxed, unique-origin iframe (ADR-0066).
+// Standalone Node worker for PageBlock::Embed, comment preview and editor preview.
+// It only *transpiles* author TypeScript to text via the shared `pageEmbedDocument`,
+// renders comment source through the closed `commentMarkdown` whitelist, and runs
+// the existing trusted markdown renderer (`renderEditorPreview`). It never executes
+// authored code and never fetches a URL. The browser executes the embed result inside
+// the sandboxed, unique-origin iframe (ADR-0066).
 //
 // Wire protocol (line-delimited JSON over stdin/stdout, one request at a time):
 //   start:   {"ready":true,"protocol":1}
@@ -11,6 +12,8 @@
 //     compile: {"error":"compile","message":string} // deterministic TS diagnostic
 //   comment: {"kind":"comment_preview","sources":string[]}
 //     ok:      {"comments":string[]}                // one closed-rendered fragment each
+//   editor:  {"kind":"editor_preview","markdown":string}
+//     ok:      {"preview":{"html":string,"images":ContentImage[],"character_count":number}}
 //   invalid: {"error":"invalid"}                    // bad frame / wrong types / over limit
 //   other:   {"error":"render_failed"}
 // The protocol version is an integer, not a content fingerprint: unlike the
@@ -19,7 +22,9 @@
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import { commentMarkdown } from './comment-markdown';
+import { needsImageThumbnail } from './markdown-images';
 import { pageEmbedDocument } from './page-embed';
+import { renderEditorPreview } from './render-markdown';
 
 export const EMBED_PROTOCOL = 1;
 // Strict semantic limit: html + css + ts (embed) or the sum of comment sources
@@ -27,6 +32,9 @@ export const EMBED_PROTOCOL = 1;
 export const MAX_INPUT_BYTES = 512_000;
 // At most this many comment sources per comment_preview request.
 export const MAX_COMMENT_SOURCES = 20;
+// Editor previews may exceed the stored body cap, but still need a bound; this
+// mirrors the existing /admin/preview request read cap (2.1M, i.e. >= 2 MiB).
+export const MAX_EDITOR_MARKDOWN_BYTES = 2_100_000;
 // Transport guards. JSON escaping can inflate the encoded body, so the frame
 // cap is deliberately larger than the semantic limit.
 const MAX_FRAME_BYTES = 8 * 1024 * 1024;
@@ -36,7 +44,8 @@ class InvalidRequest extends Error {}
 
 type ParsedRequest =
   | { kind: 'embed'; html: string; css: string; ts: string }
-  | { kind: 'comment_preview'; sources: string[] };
+  | { kind: 'comment_preview'; sources: string[] }
+  | { kind: 'editor_preview'; markdown: string };
 
 function parseRequest(line: string): ParsedRequest {
   let value: unknown;
@@ -57,6 +66,13 @@ function parseRequest(line: string): ParsedRequest {
       if (bytes > MAX_INPUT_BYTES) throw new InvalidRequest();
     }
     return { kind: 'comment_preview', sources };
+  }
+  if (record.kind === 'editor_preview') {
+    const { markdown } = record;
+    if (typeof markdown !== 'string' || Buffer.byteLength(markdown) > MAX_EDITOR_MARKDOWN_BYTES) {
+      throw new InvalidRequest();
+    }
+    return { kind: 'editor_preview', markdown };
   }
   // Existing embed request: {"html","css","ts"}. Any other value of `kind`
   // falls through to this same validation, preserving the previous contract.
@@ -84,6 +100,23 @@ async function run() {
         // Closed whitelist renderer; pure text->HTML, executes nothing.
         const comments = request.sources.map(source => commentMarkdown(source));
         reply = JSON.stringify({ comments });
+        if (Buffer.byteLength(reply) > MAX_RESPONSE_BYTES) reply = JSON.stringify({ error: 'render_failed' });
+      } else if (request.kind === 'editor_preview') {
+        let preview: { html: string; images: unknown[]; character_count: number };
+        try {
+          // Existing trusted renderer; same clean/sanitize pipeline as the editor.
+          const result = await renderEditorPreview(request.markdown);
+          preview = {
+            html: result.code,
+            images: result.images.filter(needsImageThumbnail),
+            character_count: result.characterCount ?? 0,
+          };
+        } catch {
+          reply = JSON.stringify({ error: 'render_failed' });
+          await write(reply);
+          continue;
+        }
+        reply = JSON.stringify({ preview });
         if (Buffer.byteLength(reply) > MAX_RESPONSE_BYTES) reply = JSON.stringify({ error: 'render_failed' });
       } else {
         let srcdoc: string;

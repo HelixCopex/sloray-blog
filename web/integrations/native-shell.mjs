@@ -36,6 +36,8 @@ const PAGES = {
   'admin-users-unavailable': html => ({ 'admin-users-unavailable.html': publicDocument(html, adminUsersGuestSlots) }),
   'admin-settings': adminSettingsArtifacts,
   'admin-settings-unavailable': html => ({ 'admin-settings-unavailable.html': publicDocument(html, adminSettingsGuestSlots) }),
+  'admin-post-editor': adminPostEditorArtifacts,
+  'admin-post-editor-unavailable': html => ({ 'admin-post-editor-unavailable.html': publicDocument(html, adminPostEditorGuestSlots) }),
   'theme-workbench': themeWorkbenchArtifact,
 };
 const CLIENT_TREE = './__sloray-native-shell/';
@@ -198,6 +200,9 @@ const adminUsersGuestSlots = [...adminGuestSlots, adminUsersBodySlot];
 const adminSettingsBodySlot = ['<!--sl:slot:admin-settings-body-->', 'html-fragment', 1];
 const adminSettingsSlots = [...adminSlots, adminSettingsBodySlot];
 const adminSettingsGuestSlots = [...adminGuestSlots, adminSettingsBodySlot];
+const postEditorBodySlot = ['<!--sl:slot:admin-post-editor-body-->', 'html-fragment', 1];
+const adminPostEditorSlots = [...adminSlots, postEditorBodySlot, ['<!--sl:slot:post-editor-dock-delete-->', 'html-fragment', 1]];
+const adminPostEditorGuestSlots = [...adminGuestSlots, postEditorBodySlot];
 const navLinkSlots = [
   ['__SLORAY_NAV_HREF__', 'url-attribute', 2],
   ['__SLORAY_NAV_LABEL__', 'html-attribute', 2],
@@ -449,6 +454,40 @@ function adminSettingsArtifacts(html) {
       }
     }
     checkPart(name, part, adminSettingsParts.get(name));
+    artifacts[`partials/${name}.html`] = part;
+  }
+  return artifacts;
+}
+
+const editorTokens = (names, kind, prefix = '') => names.split(' ').map(name => [`${prefix}__SLORAY_POST_EDITOR_${name}__`, kind, 1]);
+const editorFragments = names => names.split(' ').map(name => [`<!--sl:slot:post-editor-${name}-->`, 'html-fragment', 1]);
+const postEditorParts = new Map([
+  ['post-editor-new-heading', []], ['post-editor-edit-heading', []], ['post-editor-error-heading', []],
+  ['post-editor-form', [
+    ...editorTokens('ID VERSION TITLE SLUG TAGS PUBLISHED_LOCAL PUBLIC_HREF COVER_ID SOURCE_AUTHOR SOURCE_TITLE SOURCE_URL', 'html-attribute'),
+    ...editorTokens('SUMMARY MARKDOWN NOTE CHARACTER_COUNT COVER_STATUS LICENSE_LABEL LICENSE_NC_ND_LABEL', 'html-text'),
+    ...editorTokens('IMAGE_CANDIDATES', 'json-attribute'),
+    ...editorTokens('PUBLISHED_AT_ATTR LANG_ATTR TAG_DESCRIBEDBY_ATTR PUBLIC_HIDDEN_ATTR STATUS_DRAFT_ATTR STATUS_PUBLISHED_ATTR STATUS_SCHEDULED_ATTR NOTE_HIDDEN_ATTR COVER_FRAME_STYLE_ATTR COVER_FRAME_HIDDEN_ATTR COVER_SRC_ATTR COVER_WIDTH_ATTR COVER_HEIGHT_ATTR COVER_CLEAR_HIDDEN_ATTR SOURCE_FIELDS_HIDDEN_ATTR LICENSE_VERSION_HIDDEN_ATTR LICENSE_VERSION_DISABLED_ATTR SOURCE_ORIGINAL_ATTR SOURCE_REPRINT_ATTR SOURCE_TRANSLATION_ATTR LICENSE_UNSPECIFIED_ATTR LICENSE_BY_ATTR LICENSE_BY_SA_ATTR LICENSE_BY_ND_ATTR LICENSE_BY_NC_ATTR LICENSE_BY_NC_SA_ATTR LICENSE_BY_NC_ND_ATTR LICENSE_4_0_ATTR LICENSE_3_0_ATTR LICENSE_2_5_ATTR LICENSE_2_0_ATTR LICENSE_1_0_ATTR', 'optional-attribute', ' '),
+    [' __SLORAY_POST_EDITOR_SOURCE_INPUT_DISABLED_ATTR__', 'optional-attribute', 3],
+    ...editorFragments('tag-labels delete preview-html'),
+  ]],
+  ['post-editor-media', []],
+  ['post-editor-revisions', [
+    ...editorFragments('revision-rows'),
+    ...editorTokens('REVISION_SEED', 'script-safe-json'),
+    ...editorTokens('REVISION_TABLE_HIDDEN_ATTR REVISION_EMPTY_HIDDEN_ATTR', 'optional-attribute', ' '),
+    [' __SLORAY_POST_EDITOR_REVISION_FAILED_HIDDEN_ATTR__', 'optional-attribute', 2],
+  ]],
+  ['post-editor-delete', []], ['post-editor-dock-delete', []],
+]);
+
+function adminPostEditorArtifacts(html) {
+  const { shell, parts } = extractParts(html, [...postEditorParts.keys()]);
+  const artifacts = { 'admin-post-editor.html': publicDocument(shell, adminPostEditorSlots) };
+  for (let [name, part] of parts) {
+    part = part.replace(/ data-native-editor-[a-z]+="(__SLORAY_POST_EDITOR_[A-Z0-9_]+_ATTR__)"/g, ' $1');
+    if (part.includes('data-native-editor-')) throw new Error(`native-shell: invalid editor attribute marker in ${name}`);
+    checkPart(name, part, postEditorParts.get(name));
     artifacts[`partials/${name}.html`] = part;
   }
   return artifacts;

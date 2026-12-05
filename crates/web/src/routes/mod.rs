@@ -7,6 +7,7 @@ pub mod friend_requests;
 pub mod guestbook;
 pub mod health;
 pub mod media;
+mod native_editors;
 pub mod pages;
 mod protection;
 pub mod rendering;
@@ -131,6 +132,7 @@ pub fn build(state: AppState) -> Router {
             );
     }
     router
+        .merge(native_editors::router(&state))
         .merge(content::router())
         .merge(feeds::router())
         .merge(rendering::router())

@@ -1,0 +1,33 @@
+---
+import AdminShell from './AdminShell.astro';
+import PostEditorHeading from '../components/admin/PostEditorHeading.astro';
+import PostEditorForm from '../components/admin/PostEditorForm.astro';
+import PostEditorDelete from '../components/admin/PostEditorDelete.astro';
+import PostEditorRuntime from '../components/admin/PostEditorRuntime.astro';
+import DockEditorDelete from '../components/ui/DockEditorDelete.astro';
+import MediaPicker from '../components/MediaPicker.astro';
+import RevisionHistory from '../components/RevisionHistory.astro';
+
+export const prerender = true;
+---
+<AdminShell currentPath="/admin/posts/new" postEditor>
+  <Fragment set:html="<!--sl:slot:admin-post-editor-body-->" />
+  <Fragment set:html="<!--sl:part:post-editor-new-heading-->" />
+  <PostEditorHeading state="new" />
+  <Fragment set:html="<!--sl:part:post-editor-edit-heading-->" />
+  <PostEditorHeading state="edit" />
+  <Fragment set:html="<!--sl:part:post-editor-error-heading-->" />
+  <PostEditorHeading state="error" />
+  <Fragment set:html="<!--sl:part:post-editor-form-->" />
+  <PostEditorForm admin postTemplate />
+  <Fragment set:html="<!--sl:part:post-editor-media-->" />
+  <MediaPicker allowCover />
+  <Fragment set:html="<!--sl:part:post-editor-revisions-->" />
+  <RevisionHistory postTemplate />
+  <Fragment set:html="<!--sl:part:post-editor-delete-->" />
+  <PostEditorDelete />
+  <Fragment set:html="<!--sl:part:post-editor-dock-delete-->" />
+  <DockEditorDelete post />
+  <Fragment set:html="<!--sl:part:end-->" />
+</AdminShell>
+<PostEditorRuntime />

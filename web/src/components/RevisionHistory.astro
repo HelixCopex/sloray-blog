@@ -3,8 +3,9 @@ import Icon from './ui/Icon.astro';
 import type { RevisionPage } from '../lib/api';
 import { revisionView } from '../lib/revision-view';
 import '../styles/revisions.css';
-interface Props { page?: RevisionPage; initialBody?: string; failed?: boolean }
-const { page, initialBody, failed = false } = Astro.props;
+import { editorSlot, editorHole } from '../lib/post-editor-template';
+interface Props { page?: RevisionPage; initialBody?: string; failed?: boolean; postTemplate?: boolean }
+const { page, initialBody, failed = false, postTemplate } = Astro.props;
 const items = page?.items.slice(0, 5) ?? [];
 // A textarea normalizes CR and strips one leading newline. Reuse its defaultValue only for an exact round-trip.
 const reusable = initialBody?.includes('\r') || initialBody?.startsWith('\n') ? undefined : initialBody;
@@ -18,14 +19,14 @@ const seed = JSON.stringify(originals).replace(/</g, '\\u003c');
       <span class="revision-badge">最近五个版本</span>
     </div>
     <div class="revision-feedback" aria-live="polite">
-      <p data-revision-error hidden={!failed}>修订历史读取失败，请重试。</p>
-      <button type="button" class="text" data-revision-retry hidden={!failed}><Icon name="refresh" />重试加载</button>
+      <p data-revision-error hidden={!postTemplate && !failed} data-native-editor-attr={postTemplate ? editorSlot('REVISION_FAILED_HIDDEN_ATTR') : undefined}>修订历史读取失败，请重试。</p>
+      <button type="button" class="text" data-revision-retry hidden={!postTemplate && !failed} data-native-editor-attr={postTemplate ? editorSlot('REVISION_FAILED_HIDDEN_ATTR') : undefined}><Icon name="refresh" />重试加载</button>
       <button type="button" class="outlined" data-revision-undo hidden><Icon name="refresh" />撤销重置</button>
     </div>
-    <div class="revision-table-frame" data-revision-table hidden={!items.length}>
+    <div class="revision-table-frame" data-revision-table hidden={!postTemplate && !items.length} data-native-editor-attr={postTemplate ? editorSlot('REVISION_TABLE_HIDDEN_ATTR') : undefined}>
       <table class="revision-table" aria-labelledby="revision-history-title">
         <thead><tr><th scope="col">保存时间</th><th scope="col">差异</th><th scope="col">操作</th></tr></thead>
-      {items.map((revision, index) => {
+      {postTemplate ? <Fragment set:html={editorHole('revision-rows')} /> : items.map((revision, index) => {
         const view = revisionView(revision, items[index + 1]);
         const detailId = `revision-detail-${revision.id}`;
         return <tbody data-revision-id={revision.id} data-expanded={String(index === 0)}>
@@ -50,8 +51,8 @@ const seed = JSON.stringify(originals).replace(/</g, '\\u003c');
       })}
       </table>
     </div>
-    <p class="hint" data-revision-empty hidden={failed || !!items.length}>尚无修订历史，保存文章后将在此显示。</p>
+    <p class="hint" data-revision-empty hidden={!postTemplate && (failed || !!items.length)} data-native-editor-attr={postTemplate ? editorSlot('REVISION_EMPTY_HIDDEN_ATTR') : undefined}>尚无修订历史，保存文章后将在此显示。</p>
   </section>
-  <script type="application/json" data-revision-seed set:html={seed} />
+  <script type="application/json" data-revision-seed set:html={postTemplate ? editorSlot('REVISION_SEED') : seed} />
 </revision-history>
 <script>import '../lib/revision-history';</script>

@@ -1,63 +1,56 @@
 ---
 import type { Post } from '../lib/api';
 import { getPostLicense, getSourceKind, licenseOptionLabel, licenseTerms, licenseVersions, sourceLabels } from '../lib/post-license';
+import { editorSlot } from '../lib/post-editor-template';
+import '../styles/post-license-fields.css';
 
-interface Props { post?: Post }
-const { post } = Astro.props;
+interface Props { post?: Post; postTemplate?: boolean }
+const { post, postTemplate } = Astro.props;
 const sourceKind = getSourceKind(post);
 const license = getPostLicense(post);
 const original = sourceKind === 'original';
 const version = license?.version ?? licenseVersions[0];
+const slot = (name: string) => postTemplate ? editorSlot(name) : undefined;
+const choice = (group: string, value: string) => slot(`${group}_${value.toUpperCase().replace(/[.-]/g, '_')}_ATTR`);
 ---
-<post-license-fields class="card card-filled" role="group" aria-labelledby="license-settings-heading">
-  <h2 id="license-settings-heading">来源与许可</h2>
+<post-license-fields class="card card-filled" role="group" aria-labelledby="license-settings-heading" data-post-license>
+  <h2 id="license-settings-heading" data-post-license>来源与许可</h2>
   <label for="source-kind">文章来源</label>
   <select id="source-kind" name="source_kind">
-    {Object.entries(sourceLabels).map(([kind, label]) => <option value={kind} selected={kind === sourceKind}>{label}</option>)}
+    {Object.entries(sourceLabels).map(([kind, label]) => <option value={kind} selected={!postTemplate && kind === sourceKind} data-native-editor-attr={choice('SOURCE', kind)}>{label}</option>)}
   </select>
-  <div class="source-fields" data-source-fields hidden={original}>
+  <div class="source-fields" data-source-fields hidden={!postTemplate && original} data-native-editor-attr={slot('SOURCE_FIELDS_HIDDEN_ATTR')} data-post-license>
     <div>
       <label for="source-author">原作者</label>
-      <input id="source-author" name="source_author" value={post?.source_author} maxlength="200" required disabled={original} />
+      <input id="source-author" name="source_author" value={slot('SOURCE_AUTHOR') ?? post?.source_author} maxlength="200" required disabled={!postTemplate && original} data-native-editor-attr={slot('SOURCE_INPUT_DISABLED_ATTR')} />
     </div>
     <div>
       <label for="source-title">原作标题（选填）</label>
-      <input id="source-title" name="source_title" value={post?.source_title} maxlength="200" disabled={original} />
+      <input id="source-title" name="source_title" value={slot('SOURCE_TITLE') ?? post?.source_title} maxlength="200" disabled={!postTemplate && original} data-native-editor-attr={slot('SOURCE_INPUT_DISABLED_ATTR')} />
     </div>
-    <div class="source-url">
+    <div class="source-url" data-post-license>
       <label for="source-url">原文链接</label>
-      <input id="source-url" name="source_url" type="url" value={post?.source_url} maxlength="2048"
-        pattern="[Hh][Tt][Tt][Pp][Ss]?://.+" placeholder="https://example.com/article" required disabled={original} />
+      <input id="source-url" name="source_url" type="url" value={slot('SOURCE_URL') ?? post?.source_url} maxlength="2048"
+        pattern="[Hh][Tt][Tt][Pp][Ss]?://.+" placeholder="https://example.com/article" required disabled={!postTemplate && original} data-native-editor-attr={slot('SOURCE_INPUT_DISABLED_ATTR')} />
     </div>
   </div>
-  <div class="license-fields">
+  <div class="license-fields" data-post-license>
     <div>
-      <label for="license-code">{original ? '文章许可' : '原作许可'}</label>
+      <label for="license-code">{slot('LICENSE_LABEL') ?? (original ? '文章许可' : '原作许可')}</label>
       <select id="license-code" name="license_code">
-        <option value="unspecified" selected={!license}>未声明</option>
-        {Object.keys(licenseTerms).map(code => <option value={code} selected={code === license?.code}>{licenseOptionLabel(code, version)}</option>)}
+        <option value="unspecified" selected={!postTemplate && !license} data-native-editor-attr={choice('LICENSE', 'unspecified')}>未声明</option>
+        {Object.keys(licenseTerms).map(code => <option value={code} selected={!postTemplate && code === license?.code} data-native-editor-attr={choice('LICENSE', code)}>{postTemplate && code === 'by-nc-nd' ? editorSlot('LICENSE_NC_ND_LABEL') : licenseOptionLabel(code, version)}</option>)}
       </select>
     </div>
-    <div data-license-version hidden={!license}>
+    <div data-license-version hidden={!postTemplate && !license} data-native-editor-attr={slot('LICENSE_VERSION_HIDDEN_ATTR')}>
       <label for="license-version">CC 协议版本</label>
-      <select id="license-version" name="license_version" disabled={!license}>
-        {licenseVersions.map(value => <option value={value} selected={value === version}>{value}</option>)}
+      <select id="license-version" name="license_version" disabled={!postTemplate && !license} data-native-editor-attr={slot('LICENSE_VERSION_DISABLED_ATTR')}>
+        {licenseVersions.map(value => <option value={value} selected={!postTemplate && value === version} data-native-editor-attr={choice('LICENSE', value)}>{value}</option>)}
       </select>
     </div>
   </div>
 </post-license-fields>
 
-<style>
-  post-license-fields { display: block; container-type: inline-size; }
-  h2 { margin: 0; font-size: 1.25rem; }
-  .source-fields, .license-fields { display: grid; column-gap: 1rem; }
-  .source-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
-  .source-url { grid-column: 1 / -1; }
-  .license-fields { grid-template-columns: minmax(0, 1fr) minmax(7rem, .3fr); }
-  @container (max-width: 36rem) {
-    .source-fields, .license-fields { grid-template-columns: minmax(0, 1fr); }
-  }
-</style>
 
 <script>
   import { defaultLicenseCode, licenseOptionLabel, licenseVersions } from '../lib/post-license';

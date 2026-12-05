@@ -32,6 +32,7 @@ pub struct AppState {
         Option<Arc<crate::native_pages::AdminFriendRequestsShell>>,
     pub(crate) native_admin_users: Option<Arc<crate::native_pages::AdminUsersShell>>,
     pub(crate) native_admin_settings: Option<Arc<crate::native_pages::AdminSettingsShell>>,
+    pub(crate) native_post_editor: Option<Arc<crate::native_pages::PostEditorShell>>,
 }
 
 impl AppState {
@@ -56,6 +57,7 @@ impl AppState {
             native_admin_friend_requests: None,
             native_admin_users: None,
             native_admin_settings: None,
+            native_post_editor: None,
         }
     }
 

@@ -1,7 +1,8 @@
 // Focused protocol test for the standalone Node worker that serves PageBlock::Embed
-// (transpile-only) and comment preview (closed commentMarkdown). Run against a
-// production build: `node tests/embed-worker.mjs`. These checks assert the wire
-// contract using benign inputs (no exploit payloads).
+// (transpile-only), comment preview (closed commentMarkdown) and editor preview
+// (trusted markdown renderer). Run against a production build:
+// `node tests/embed-worker.mjs`. These checks assert the wire contract using
+// benign inputs (no exploit payloads).
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -108,6 +109,54 @@ assert.ok(Array.isArray(twenty.comments) && twenty.comments.length === 20, 'twen
 const embedAgain = await ask({ html: '<em>ok</em>', css: '', ts: '' });
 assert.ok(typeof embedAgain.srcdoc === 'string', 'embed requests still work after comment_preview');
 console.log('PASS comment_preview rejects invalid lists, allows 20 entries, and coexists with embed requests');
+
+// --- editor_preview: trusted markdown renderer over a single document -------
+const empty = await ask({ kind: 'editor_preview', markdown: '' });
+assert.equal(empty.preview.html, '');
+assert.deepEqual(empty.preview.images, []);
+assert.equal(empty.preview.character_count, 0);
+console.log('PASS editor_preview empty markdown -> empty preview');
+
+const counts = await ask({ kind: 'editor_preview', markdown: 'hello world' });
+assert.match(counts.preview.html, /<p[^>]*>hello world<\/p>/);
+assert.equal(counts.preview.character_count, 10, 'non-whitespace character count');
+console.log('PASS editor_preview renders HTML and counts characters');
+
+const formattedPreview = await ask({ kind: 'editor_preview', markdown: '# Heading\n\n**bold** and *italic*' });
+assert.match(formattedPreview.preview.html, /<strong>bold<\/strong>/);
+assert.match(formattedPreview.preview.html, /<em>italic<\/em>/);
+assert.match(formattedPreview.preview.html, /data-source-start="\d+"/, 'workspace source offsets preserved');
+assert.match(formattedPreview.preview.html, /data-source-end="\d+"/);
+assert.ok(typeof formattedPreview.preview.character_count === 'number' && formattedPreview.preview.character_count > 0);
+console.log('PASS editor_preview keeps full HTML with workspace source offsets');
+
+// Only image candidates that need a thumbnail are kept (like MarkdownEditor).
+const images = await ask({ kind: 'editor_preview', markdown: [
+  '![plain](https://example.test/a.png)',
+  '',
+  '![sized](https://example.test/b.png){width=100 height=100}',
+  '',
+  '![large](https://example.test/c.png){width=8000 height=100}',
+].join('\n') });
+const urls = images.preview.images.map(image => image.url);
+assert.equal(images.preview.images.length, 2, JSON.stringify(urls));
+assert.ok(urls.includes('https://example.test/a.png'), 'missing dims -> candidate kept');
+assert.ok(urls.includes('https://example.test/c.png'), 'oversized (>3840) -> candidate kept');
+assert.ok(!urls.includes('https://example.test/b.png'), 'valid small dims -> candidate dropped');
+for (const image of images.preview.images) {
+  assert.equal(typeof image.url, 'string');
+  assert.equal(typeof image.start, 'number');
+  assert.equal(typeof image.end, 'number');
+}
+console.log('PASS editor_preview keeps only thumbnail candidates');
+
+// Invalid editor requests: missing/non-string markdown, over the semantic limit.
+assert.deepEqual(await ask({ kind: 'editor_preview' }), { error: 'invalid' });
+assert.deepEqual(await ask({ kind: 'editor_preview', markdown: 5 }), { error: 'invalid' });
+assert.deepEqual(await ask({ kind: 'editor_preview', markdown: 'a'.repeat(2_100_001) }), { error: 'invalid' });
+const embedFinal = await ask({ html: '<u>ok</u>', css: '', ts: '' });
+assert.ok(typeof embedFinal.srcdoc === 'string', 'embed still works after editor_preview');
+console.log('PASS editor_preview rejects invalid input and coexists with embed requests');
 
 child.stdin.end();
 const [code] = await once(child, 'exit');

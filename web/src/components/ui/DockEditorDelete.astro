@@ -1,0 +1,8 @@
+---
+import Icon from './Icon.astro';
+interface Props { post: boolean }
+const label = Astro.props.post ? '删除文章' : '删除页面';
+---
+<button type="button" class="dock-tool text" data-dock-key="editor-delete" data-editor-action="delete" aria-label={label} title={label}>
+  <Icon name="delete" />
+</button>

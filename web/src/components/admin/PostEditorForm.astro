@@ -1,0 +1,35 @@
+---
+import Icon from '../ui/Icon.astro';
+import MarkdownEditor from '../MarkdownEditor.astro';
+import CoverPicker from '../CoverPicker.astro';
+import PostLicenseFields from '../PostLicenseFields.astro';
+import PostEditorDelete from './PostEditorDelete.astro';
+import type { Post } from '../../lib/api';
+import { editorSlot, editorHole } from '../../lib/post-editor-template';
+
+interface Props { id?: string; post?: Post; admin: boolean; postTemplate?: boolean }
+const { id, post, admin, postTemplate } = Astro.props;
+const slot = (name: string) => postTemplate ? editorSlot(name) : undefined;
+const localDate = post?.published_at ? new Date(new Date(post.published_at).getTime() + 8 * 3600 * 1000).toISOString().slice(0, 16) : '';
+const tagLabels = post?.tags.filter(tag => tag.name !== tag.slug).map(tag => `${tag.name}（${tag.slug}）`) ?? [];
+---
+<form id="editor" data-kind="posts" data-id={slot('ID') ?? id} data-version={slot('VERSION') ?? post?.version ?? ''}
+  data-published-at={post?.published_at} data-native-editor-published={slot('PUBLISHED_AT_ATTR')}
+  data-lang={post?.lang} data-native-editor-lang={slot('LANG_ATTR')}>
+  <label for="title">标题</label><input id="title" name="title" required maxlength="200" value={slot('TITLE') ?? post?.title} />
+  <label for="slug">文章地址</label><input id="slug" name="slug" required maxlength="160" value={slot('SLUG') ?? post?.slug} />
+  <p class="hint">公开地址为 /posts/文章地址；使用文字、数字、短横线或下划线。</p>
+  <label for="summary">摘要</label><textarea id="summary" name="summary" maxlength="1000">{slot('SUMMARY') ?? post?.summary}</textarea>
+  {admin && <button type="button" data-open-media class="tonal editor-action-fallback"><Icon name="image" />打开媒体选择器</button>}
+  <MarkdownEditor value={post?.body_md} note={post?.editor_note} thumbnailActions {postTemplate} />
+  <label for="tags">标签（逗号分隔）</label><input id="tags" name="tags" value={slot('TAGS') ?? post?.tags.map(tag => tag.slug).join(', ') ?? ''}
+    aria-describedby={tagLabels.length ? 'tag-display-names' : undefined} data-native-editor-attr={slot('TAG_DESCRIBEDBY_ATTR')} />
+  {postTemplate ? <Fragment set:html={editorHole('tag-labels')} /> : tagLabels.length > 0 && <p class="hint" id="tag-display-names">{tagLabels.join('、')}</p>}
+  <PostLicenseFields {post} {postTemplate} />
+  <label for="status">保存后状态</label><select id="status" name="status"><option value="draft" selected={!postTemplate && (!post || post.status === 'draft')} data-native-editor-attr={slot('STATUS_DRAFT_ATTR')}>草稿（仅后台可见）</option><option value="published" selected={!postTemplate && post?.status === 'published'} data-native-editor-attr={slot('STATUS_PUBLISHED_ATTR')}>发布（立即公开）</option><option value="scheduled" selected={!postTemplate && post?.status === 'scheduled'} data-native-editor-attr={slot('STATUS_SCHEDULED_ATTR')}>定时发布</option></select>
+  <div data-publish-time><label for="published">发布时间（北京时间）</label><input id="published" name="published_at" type="datetime-local" value={slot('PUBLISHED_LOCAL') ?? localDate} /><p class="hint">定时发布必须填写未来时间；立即发布可以留空。</p></div>
+  <CoverPicker id={post?.cover_media_id} canChoose={admin} {postTemplate} />
+  <button type="submit" class="filled editor-action-fallback"><Icon name="save" />保存</button>
+  <a class="editor-action-fallback" data-public-link href={slot('PUBLIC_HREF') ?? (post ? `/posts/${encodeURIComponent(post.slug)}` : '#')} hidden={!postTemplate && post?.status !== 'published'} data-native-editor-attr={slot('PUBLIC_HIDDEN_ATTR')} target="_blank" rel="noopener">查看已发布文章</a>
+  {postTemplate ? <Fragment set:html={editorHole('delete')} /> : post && <PostEditorDelete />}
+</form>

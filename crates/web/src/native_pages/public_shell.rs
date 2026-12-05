@@ -150,6 +150,9 @@ impl PublicShell {
         if account {
             slots.push(("__SLORAY_ADMIN_ACCOUNT_NAME__", 1));
         }
+        if file == "admin-post-editor.html" {
+            slots.push(("<!--sl:slot:post-editor-dock-delete-->", 1));
+        }
         let link = std::fs::read_to_string(dir.join("partials/nav-link.html"))?;
         let admin_file = if account {
             "partials/admin-current-nav-link.html"
@@ -214,7 +217,7 @@ impl PublicShell {
         chrome: &PublicChrome,
         resource: Option<Resource<'_>>,
     ) -> String {
-        self.render_parts(page, chrome, resource, "")
+        self.render_parts(page, chrome, resource, "", None)
     }
 
     pub(super) fn render_home(
@@ -223,7 +226,7 @@ impl PublicShell {
         chrome: &PublicChrome,
         masthead: &str,
     ) -> String {
-        self.render_parts(page, chrome, None, masthead)
+        self.render_parts(page, chrome, None, masthead, None)
     }
 
     pub(super) fn render_admin(
@@ -232,7 +235,17 @@ impl PublicShell {
         chrome: &PublicChrome,
         account_name: &str,
     ) -> String {
-        self.render_parts(page, chrome, None, account_name)
+        self.render_parts(page, chrome, None, account_name, None)
+    }
+
+    pub(super) fn render_post_editor(
+        &self,
+        page: &PageView,
+        chrome: &PublicChrome,
+        name: &str,
+        delete: &str,
+    ) -> String {
+        self.render_parts(page, chrome, None, name, Some(delete))
     }
 
     fn render_parts(
@@ -241,6 +254,7 @@ impl PublicShell {
         chrome: &PublicChrome,
         resource: Option<Resource<'_>>,
         masthead: &str,
+        editor_delete: Option<&str>,
     ) -> String {
         let PublicChrome {
             theme,
@@ -279,6 +293,8 @@ impl PublicShell {
             .unwrap_or_else(|| {
                 if matches!(resource, Some(Resource::Post(_))) {
                     r#"["home","search","like","comment"]"#.into()
+                } else if page.dock_kind == "post-editor" {
+                    r#"["home","search","editor-save","editor-publish"]"#.into()
                 } else {
                     r#"["home","search"]"#.into()
                 }
@@ -301,7 +317,9 @@ impl PublicShell {
             Some(Resource::Page(page)) => {
                 serde_json::json!({"kind":"page", "id":page.id, "slug":page.slug})
             }
-            None => serde_json::json!({"kind": page.dock_kind}),
+            None => {
+                serde_json::json!({"kind": if page.dock_kind == "post-editor" { "admin" } else { page.dock_kind }})
+            }
         };
         let title = html::escape(&title);
         let description = html::escape(
@@ -355,6 +373,9 @@ impl PublicShell {
         if self.account {
             account_name = html::escape(masthead);
             slots.push(&account_name);
+        }
+        if let Some(delete) = editor_delete {
+            slots.push(delete);
         }
         let edit_link;
         if let Some(edit) = &self.edit {

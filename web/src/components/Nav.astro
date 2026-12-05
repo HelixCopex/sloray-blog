@@ -2,6 +2,7 @@
 import Icon from "./ui/Icon.astro";
 import NavLink from "./ui/NavLink.astro";
 import NavEditLink from "./ui/NavEditLink.astro";
+import DockEditorDelete from "./ui/DockEditorDelete.astro";
 import "../styles/dock-search.css";
 import LoadingImage from "./ui/LoadingImage.astro";
 import type { Session, PageSummary } from "../lib/api";
@@ -12,7 +13,7 @@ import type { DockContext } from "../lib/dock-context";
 import { defaultPinned, pageDockKey, type DockPage } from "../lib/dock-rules";
 interface Props {
   context: DockContext;
-  template?: { dockFavicon: string; contextJson: string; pinnedJson: string; links: string; currentPath?: string; editAction?: string };
+  template?: { dockFavicon: string; contextJson: string; pinnedJson: string; links: string; currentPath?: string; editAction?: string; postEditor?: boolean };
 }
 const { context, template } = Astro.props;
 let pages: PageSummary[] = [],
@@ -39,6 +40,7 @@ const dockPage: DockPage = editor
     ? "post-editor"
     : "page-editor"
   : context.kind;
+const editorAllowed = editor && (user || template?.postEditor);
 const pinned = Astro.locals.mobileDock?.[dockPage] ?? defaultPinned(dockPage);
 const canEdit =
   user &&
@@ -137,7 +139,7 @@ const links = [
           role="group"
           aria-label="保存与发布"
         >
-          {editor && user && (
+          {editorAllowed && (
             <>
               <button
                 type="button"
@@ -233,9 +235,9 @@ const links = [
             >
               {template?.editAction ? <Fragment set:html={template.editAction} /> :
                 editHref && <NavEditLink href={editHref} post={context.kind === "post"} />}
-              {editor && user && (
+              {editorAllowed && (
                 <>
-                  {user.role === "admin" && (
+                  {(user?.role === "admin" || template?.postEditor) && (
                     <button
                       type="button"
                       class="dock-tool text"
@@ -260,20 +262,8 @@ const links = [
                   >
                     <Icon name="preview" />
                   </a>
-                  {editor[2] !== "new" && (
-                    <button
-                      type="button"
-                      class="dock-tool text"
-                      data-dock-key="editor-delete"
-                      data-editor-action="delete"
-                      aria-label={
-                        editor[1] === "posts" ? "删除文章" : "删除页面"
-                      }
-                      title={editor[1] === "posts" ? "删除文章" : "删除页面"}
-                    >
-                      <Icon name="delete" />
-                    </button>
-                  )}
+                  {template?.postEditor ? <Fragment set:html="<!--sl:slot:post-editor-dock-delete-->" /> :
+                    editor[2] !== "new" && <DockEditorDelete post={editor[1] === "posts"} />}
                 </>
               )}
             </div>

@@ -81,6 +81,23 @@ impl Compiler {
         Ok(reply.comments)
     }
 
+    pub(super) async fn editor_preview(&self, markdown: &str) -> Result<EditorPreview> {
+        ensure!(
+            markdown.len() <= 2_100_000,
+            "editor preview source too large"
+        );
+        let response: EditorPreviewReply = self
+            .request(serde_json::json!({
+                "kind": "editor_preview", "markdown": markdown
+            }))
+            .await?;
+        ensure!(
+            response.preview.images.is_array(),
+            "invalid editor preview image list"
+        );
+        Ok(response.preview)
+    }
+
     async fn request<R: DeserializeOwned>(&self, input: impl Serialize) -> Result<R> {
         let mut guard = timeout(START_TIMEOUT + CALL_TIMEOUT, self.worker.lock())
             .await
@@ -117,6 +134,18 @@ struct CommentInput<'a> {
 #[derive(Deserialize)]
 struct Comments {
     comments: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct EditorPreviewReply {
+    preview: EditorPreview,
+}
+
+#[derive(Deserialize)]
+pub(super) struct EditorPreview {
+    pub html: String,
+    pub images: serde_json::Value,
+    pub character_count: usize,
 }
 
 #[derive(Deserialize)]

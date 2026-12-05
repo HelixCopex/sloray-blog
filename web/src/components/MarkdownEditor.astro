@@ -4,9 +4,10 @@ import Icon from './ui/Icon.astro';
 import '../styles/editor.css';
 import { renderEditorPreview } from '../lib/render-markdown';
 import { needsImageThumbnail } from '../lib/markdown-images';
-interface Props { value?: string; note?: string | null; thumbnailActions?: boolean }
-const { value = '', note, thumbnailActions } = Astro.props;
-const { code, images, characterCount } = await renderEditorPreview(value);
+import { editorSlot, editorHole } from '../lib/post-editor-template';
+interface Props { value?: string; note?: string | null; thumbnailActions?: boolean; postTemplate?: boolean }
+const { value = '', note, thumbnailActions, postTemplate } = Astro.props;
+const { code, images, characterCount } = postTemplate ? { code: editorHole('preview-html'), images: [], characterCount: editorSlot('CHARACTER_COUNT') } : await renderEditorPreview(value);
 const tools = [
   [['heading', 'format_h2', '二级标题'], ['subheading', 'format_h3', '三级标题'], ['bold', 'format_bold', '粗体'], ['italic', 'format_italic', '斜体'], ['strike', 'strikethrough_s', '删除线']],
   [['list', 'format_list_bulleted', '无序列表'], ['ordered', 'format_list_numbered', '编号列表'], ['tasks', 'checklist', '任务列表'], ['quote', 'format_quote', '引用']],
@@ -26,14 +27,14 @@ const tools = [
       <button type="button" class="icon-button tonal editor-circle" data-formats-toggle aria-controls="editor-format-tools" aria-expanded="false" aria-label="Markdown 格式" title="Markdown 格式"><Icon name="markdown" /></button>
     </div>
     <div class="editor-utility-controls">
-      <button type="button" class="icon-button text editor-circle" data-notes-toggle aria-controls="editor-notes" aria-expanded="false" aria-label="编辑备注" title="编辑备注"><Icon name="note" /><span class="editor-note-dot" hidden={!note} aria-hidden="true"></span></button>
+      <button type="button" class="icon-button text editor-circle" data-notes-toggle aria-controls="editor-notes" aria-expanded="false" aria-label="编辑备注" title="编辑备注"><Icon name="note" /><span class="editor-note-dot" hidden={!postTemplate && !note} data-native-editor-attr={postTemplate ? editorSlot('NOTE_HIDDEN_ATTR') : undefined} aria-hidden="true"></span></button>
       <button type="button" class="icon-button text editor-circle" data-immersive-toggle aria-pressed="false" aria-label="沉浸编辑" title="展开沉浸编辑"><Icon name="fullscreen" /></button>
     </div>
   </div>
   <div class="editor-notes-slot">
     <div id="editor-notes" class="editor-notes" hidden>
       <label for="editor-note">编辑备注（仅后台可见）</label>
-      <textarea id="editor-note" name="editor_note" rows="3" maxlength="4000">{'\n' + (note ?? '')}</textarea>
+      <textarea id="editor-note" name="editor_note" rows="3" maxlength="4000">{'\n' + (postTemplate ? editorSlot('NOTE') : note ?? '')}</textarea>
     </div>
   </div>
   <div class="editor-workspace">
@@ -52,8 +53,8 @@ const tools = [
           <div class="editor-pane-header"><label for="body">正文</label><button type="button" class="text editor-base64-toggle" data-thumbnail-source aria-pressed="false" aria-controls="body" hidden>展开 Base64</button><span class="editor-word-count" data-word-count>{characterCount ?? 0} 字</span></div>
           <div class="editor-source" data-scrollbar-host>
             <div class="editor-source-highlight" aria-hidden="true"></div>
-            <textarea id="body" name="body_md" rows="22" data-scrollbar-viewport="正文滚动">{'\n' + value}</textarea>
-            {thumbnailActions && <div class="editor-thumbnail-actions" data-image-candidates={JSON.stringify(images.filter(needsImageThumbnail))} hidden></div>}
+            <textarea id="body" name="body_md" rows="22" data-scrollbar-viewport="正文滚动">{'\n' + (postTemplate ? editorSlot('MARKDOWN') : value)}</textarea>
+            {thumbnailActions && <div class="editor-thumbnail-actions" data-image-candidates={postTemplate ? editorSlot('IMAGE_CANDIDATES') : JSON.stringify(images.filter(needsImageThumbnail))} hidden></div>}
           </div>
         </div>
       </div>
