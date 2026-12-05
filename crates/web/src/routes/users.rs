@@ -10,6 +10,7 @@ use sloray_auth::{
     profile::{self, AccountAvatar, AvatarChoice},
 };
 use sloray_store::entity::users;
+use uuid::Uuid;
 
 async fn owner(state: &AppState, headers: &HeaderMap, writing: bool) -> Result<users::Model> {
     let user = super::session::optional_user(state, headers)
@@ -56,16 +57,22 @@ pub async fn image(State(state): State<AppState>, headers: HeaderMap) -> Result<
 pub async fn save_avatar(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Json(mut choice): Json<AvatarChoice>,
+    Json(choice): Json<AvatarChoice>,
 ) -> Result<Json<AccountAvatar>> {
     let user = owner(&state, &headers, true).await?;
+    Ok(Json(persist_avatar(&state, user.id, choice).await?))
+}
+
+pub(crate) async fn persist_avatar(
+    state: &AppState,
+    user_id: Uuid,
+    mut choice: AvatarChoice,
+) -> Result<AccountAvatar> {
     let image = match choice.provider_url().map_err(AppError::Validation)? {
         Some(url) => Some(sloray_media::avatars::owner_thumbnail(&url).await?),
         None => None,
     };
-    Ok(Json(
-        profile::save(&state.db().await?, user.id, choice, image).await?,
-    ))
+    Ok(profile::save(&state.db().await?, user_id, choice, image).await?)
 }
 
 #[utoipa::path(operation_id="account_change_password",put,path="/api/v1/admin/account/password",request_body=ChangePassword,responses((status=204),(status=422)))]

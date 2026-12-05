@@ -10,7 +10,7 @@ mod image_source;
 pub mod media;
 mod native_editors;
 pub mod pages;
-mod protection;
+pub(crate) mod protection;
 pub mod rendering;
 pub mod search;
 pub mod session;
@@ -443,10 +443,22 @@ async fn native_admin_users(
     uri: Uri,
     method: axum::http::Method,
     headers: HeaderMap,
+    peer: Option<axum::Extension<axum::extract::ConnectInfo<std::net::SocketAddr>>>,
     body: axum::body::Bytes,
 ) -> Response {
     match &state.native_admin_users {
-        Some(users) => users.respond(&state, &uri, &headers, &method, body).await,
+        Some(users) => {
+            users
+                .respond(
+                    &state,
+                    &uri,
+                    &headers,
+                    &method,
+                    body,
+                    peer.map(|peer| peer.0.0.ip()),
+                )
+                .await
+        }
         None => AppError::NotFound.into_response(),
     }
 }

@@ -1,5 +1,7 @@
 //! Owner account settings: avatar preference and credential change.
-use std::{fmt::Write, path::Path};
+mod form;
+
+use std::{net::IpAddr, path::Path};
 
 use axum::{
     body::Bytes,
@@ -12,7 +14,11 @@ use sloray_auth::{
 };
 
 use super::public_shell::{PageView, PublicChrome, PublicShell};
-use crate::{html::escape, routes::session, state::AppState};
+use crate::{
+    AppError,
+    routes::{protection::AccountWrite, session},
+    state::AppState,
+};
 
 const AVATAR_IMAGE: &str = "/api/v1/admin/account/avatar/image";
 const PASSWORD_MISMATCH: &str = "两次输入的新密码不一致。";
@@ -98,6 +104,7 @@ impl AdminUsersShell {
         headers: &HeaderMap,
         method: &Method,
         body: Bytes,
+        peer: Option<IpAddr>,
     ) -> Response {
         if !matches!(*method, Method::GET | Method::HEAD | Method::POST) {
             return (
@@ -109,7 +116,15 @@ impl AdminUsersShell {
         let saved = url::form_urlencoded::parse(uri.query().unwrap_or_default().as_bytes())
             .any(|(key, value)| key == "saved" && value == "avatar");
         let user = match session::optional_user(state, headers).await {
-            Ok(Some(user)) => user,
+            Ok(Some(user)) if user.is_admin() => user,
+            Ok(Some(_)) => {
+                return (
+                    StatusCode::FORBIDDEN,
+                    [(header::CACHE_CONTROL, "no-store")],
+                    "权限不足",
+                )
+                    .into_response();
+            }
             Ok(None) => return redirect_login(),
             Err(error) => {
                 tracing::warn!(%error, "account session unavailable");
@@ -118,9 +133,9 @@ impl AdminUsersShell {
                 return self.render(
                     &self.unavailable,
                     &chrome,
-                    headers,
+                    None,
                     "",
-                    String::new(),
+                    format!(r#"<p class="notice err" role="alert">{UNAVAILABLE}</p>"#),
                     StatusCode::SERVICE_UNAVAILABLE,
                 );
             }
@@ -137,11 +152,7 @@ impl AdminUsersShell {
                     .find(|(name, _)| name == key)
                     .map(|(_, value)| value.clone())
             };
-            if csrf.len() != 64
-                || !sloray_auth::constant_time_eq(
-                    csrf.as_bytes(),
-                    field("csrf_token").unwrap_or_default().as_bytes(),
-                )
+            if session::verify_form_csrf(headers, &field("csrf_token").unwrap_or_default()).is_err()
             {
                 return (
                     StatusCode::FORBIDDEN,
@@ -150,12 +161,17 @@ impl AdminUsersShell {
                 )
                     .into_response();
             }
+            let write = WriteContext {
+                state,
+                headers,
+                peer,
+            };
             match field("section").as_deref() {
-                Some("password") => match change_password(state, &user, field).await {
+                Some("password") => match change_password(&write, &user, field).await {
                     Ok(()) => return password_redirect(state).await,
                     Err(problem) => error = Some(problem),
                 },
-                Some("avatar") => match save_avatar(state, &user, field).await {
+                Some("avatar") => match save_avatar(&write, &user, field).await {
                     Ok(()) => {
                         let mut response = chrome.response(
                             StatusCode::SEE_OTHER,
@@ -170,7 +186,13 @@ impl AdminUsersShell {
                         return response;
                     }
                     Err(problem) => {
-                        draft = Some(form.clone());
+                        draft = Some(
+                            form.into_iter()
+                                .filter(|(key, _)| {
+                                    matches!(key.as_str(), "source" | "github" | "qq" | "cravatar")
+                                })
+                                .collect(),
+                        );
                         error = Some(problem);
                     }
                 },
@@ -178,8 +200,12 @@ impl AdminUsersShell {
             }
         }
         let (avatar, avatar_error) = load_avatar(state, user.id).await;
-        let status = error.as_ref().map_or(StatusCode::OK, |(code, _)| *code);
-        let page = page_body(
+        let status = if avatar_error.is_some() {
+            StatusCode::SERVICE_UNAVAILABLE
+        } else {
+            error.as_ref().map_or(StatusCode::OK, |(code, _)| *code)
+        };
+        let page = form::page_body(
             &user,
             &csrf,
             avatar.as_ref(),
@@ -191,7 +217,7 @@ impl AdminUsersShell {
         self.render(
             &self.allowed,
             &chrome,
-            headers,
+            Some(&csrf),
             &user.display_name,
             page,
             status,
@@ -202,7 +228,7 @@ impl AdminUsersShell {
         &self,
         template: &PublicShell,
         chrome: &PublicChrome,
-        headers: &HeaderMap,
+        csrf: Option<&str>,
         name: &str,
         body: String,
         status: StatusCode,
@@ -215,11 +241,11 @@ impl AdminUsersShell {
             status,
             dock_kind: "admin",
         };
-        chrome.response(
+        chrome.response_with_csrf(
             status,
             template.render_admin(&page, chrome, name),
             "no-store",
-            headers,
+            csrf,
         )
     }
 }
@@ -263,8 +289,29 @@ async fn password_redirect(state: &AppState) -> Response {
     response
 }
 
+struct WriteContext<'a> {
+    state: &'a AppState,
+    headers: &'a HeaderMap,
+    peer: Option<IpAddr>,
+}
+
+impl WriteContext<'_> {
+    async fn charge(&self, write: AccountWrite) -> Result<(), (StatusCode, String)> {
+        write
+            .enforce(self.state, self.headers, self.peer)
+            .await
+            .map_err(|error| match error {
+                AppError::RateLimited => (StatusCode::TOO_MANY_REQUESTS, error.to_string()),
+                other => {
+                    tracing::warn!(%other, "account write limit unavailable");
+                    (StatusCode::SERVICE_UNAVAILABLE, UNAVAILABLE.into())
+                }
+            })
+    }
+}
+
 async fn change_password(
-    state: &AppState,
+    write: &WriteContext<'_>,
     user: &sloray_store::entity::users::Model,
     field: impl Fn(&str) -> Option<String>,
 ) -> Result<(), (StatusCode, String)> {
@@ -277,10 +324,12 @@ async fn change_password(
         current_password: current,
         new_password: new,
     };
+    write.charge(AccountWrite::Credentials).await?;
     if let Err(message) = input.validate() {
         return Err((StatusCode::UNPROCESSABLE_ENTITY, message));
     }
-    let db = state
+    let db = write
+        .state
         .db()
         .await
         .map_err(|_| (StatusCode::SERVICE_UNAVAILABLE, UNAVAILABLE.to_string()))?;
@@ -298,7 +347,7 @@ async fn change_password(
 }
 
 async fn save_avatar(
-    state: &AppState,
+    write: &WriteContext<'_>,
     user: &sloray_store::entity::users::Model,
     field: impl Fn(&str) -> Option<String>,
 ) -> Result<(), (StatusCode, String)> {
@@ -321,29 +370,16 @@ async fn save_avatar(
             format!("请填写{}。", option.field.unwrap_or("")),
         ));
     }
-    let mut choice = AvatarChoice { source, identifier };
-    let url = choice
-        .provider_url()
-        .map_err(|message| (StatusCode::UNPROCESSABLE_ENTITY, message))?;
-    let image =
-        match url {
-            Some(url) => Some(sloray_media::avatars::owner_thumbnail(&url).await.map_err(
-                |error| {
-                    tracing::warn!(%error, "avatar thumbnail failed");
-                    (StatusCode::SERVICE_UNAVAILABLE, UNAVAILABLE.to_string())
-                },
-            )?),
-            None => None,
-        };
-    let db = state
-        .db()
+    write.charge(AccountWrite::Avatar).await?;
+    let choice = AvatarChoice { source, identifier };
+    crate::routes::users::persist_avatar(write.state, user.id, choice)
         .await
-        .map_err(|_| (StatusCode::SERVICE_UNAVAILABLE, UNAVAILABLE.to_string()))?;
-    profile::save(&db, user.id, choice, image)
-        .await
-        .map_err(|error| {
-            tracing::warn!(%error, "avatar save failed");
-            (StatusCode::SERVICE_UNAVAILABLE, UNAVAILABLE.to_string())
+        .map_err(|error| match error {
+            AppError::Validation(message) => (StatusCode::UNPROCESSABLE_ENTITY, message),
+            other => {
+                tracing::warn!(%other, "avatar save failed");
+                (StatusCode::SERVICE_UNAVAILABLE, UNAVAILABLE.into())
+            }
         })?;
     Ok(())
 }
@@ -367,165 +403,4 @@ fn source_str(source: AvatarSource) -> &'static str {
         AvatarSource::Github => "github",
         AvatarSource::Qq => "qq",
     }
-}
-
-fn icon(name: &str) -> String {
-    let name = escape(name);
-    format!(
-        r##"<svg class="icon" data-icon="{name}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#mi-{name}"></use></svg>"##
-    )
-}
-
-fn page_body(
-    user: &sloray_store::entity::users::Model,
-    csrf: &str,
-    avatar: Option<&AccountAvatar>,
-    avatar_error: Option<&str>,
-    error: Option<&str>,
-    saved: bool,
-    draft: Option<&[(String, String)]>,
-) -> String {
-    let mut body = String::new();
-    if let Some(error) = error {
-        let _ = write!(
-            body,
-            r#"<p class="notice err" role="alert">{}</p>"#,
-            escape(error)
-        );
-    } else if saved {
-        body.push_str(r#"<p class="notice ok" role="status">头像已保存。</p>"#);
-    }
-    body.push_str(r#"<div class="account-panels">"#);
-    render_avatar_section(&mut body, user, csrf, avatar, avatar_error, draft);
-    render_password_section(&mut body, user, csrf);
-    body.push_str("</div>");
-    body
-}
-
-fn render_avatar_section(
-    body: &mut String,
-    user: &sloray_store::entity::users::Model,
-    csrf: &str,
-    avatar: Option<&AccountAvatar>,
-    avatar_error: Option<&str>,
-    draft: Option<&[(String, String)]>,
-) {
-    let first = user
-        .display_name
-        .chars()
-        .next()
-        .map(String::from)
-        .unwrap_or_default();
-    body.push_str(r#"<section class="account-panel" aria-labelledby="avatar-heading"><h2 id="avatar-heading">个人头像</h2><div class="account-identity"><span class="account-avatar" aria-hidden="true">"#);
-    body.push_str(&escape(&first));
-    if avatar.is_some_and(|a| a.has_avatar) {
-        let _ = write!(
-            body,
-            r#"<img width="64" height="64" alt="" data-account-image src="{AVATAR_IMAGE}" /></span>"#
-        );
-    } else {
-        body.push_str(r#"<img width="64" height="64" alt="" data-account-image hidden /></span>"#);
-    }
-    let _ = write!(
-        body,
-        r#"<div><strong>{}</strong><p>{}</p></div></div>"#,
-        escape(&user.display_name),
-        escape(&user.email)
-    );
-    if let Some(error) = avatar_error {
-        let _ = write!(
-            body,
-            r#"<p class="notice err" role="alert">{}</p>"#,
-            escape(error)
-        );
-    }
-    if let Some(avatar) = avatar {
-        let selected = draft
-            .and_then(|form| {
-                form.iter()
-                    .find(|(k, _)| k == "source")
-                    .map(|(_, v)| v.as_str())
-            })
-            .unwrap_or_else(|| source_str(avatar.source));
-        let _ = write!(
-            body,
-            r#"<form method="post" action="/admin/users" id="account-avatar" aria-labelledby="avatar-heading"><input type="hidden" name="csrf_token" value="{}" /><input type="hidden" name="section" value="avatar" /><fieldset class="avatar-options"><legend>评论头像来源</legend>"#,
-            escape(csrf)
-        );
-        for option in &OPTIONS {
-            render_option(body, option, avatar, selected, draft);
-        }
-        let _ = write!(
-            body,
-            r###"</fieldset><button type="submit" class="filled">{}保存头像</button></form>"###,
-            icon("save")
-        );
-    }
-    body.push_str("</section>");
-}
-
-fn render_option(
-    body: &mut String,
-    option: &AvatarOption,
-    avatar: &AccountAvatar,
-    selected: &str,
-    draft: Option<&[(String, String)]>,
-) {
-    let source = source_str(option.source);
-    body.push_str(r#"<div class="avatar-option"><label class="avatar-choice">"#);
-    let _ = write!(
-        body,
-        r#"<input type="radio" name="source" value="{source}"{} required />"#,
-        if selected == source { " checked" } else { "" }
-    );
-    let _ = write!(body, r#"<span>{}"#, escape(option.name));
-    if let Some(hint) = option.hint {
-        let _ = write!(body, "<small>{}</small>", escape(hint));
-    }
-    body.push_str("</span></label>");
-    if let Some(link) = option.link {
-        let _ = write!(
-            body,
-            r##"<a class="button-link text source-site" href="{link}" target="_blank" rel="noopener noreferrer" aria-label="打开 {} 官网（新标签页）">官网{}</a>"##,
-            escape(option.name),
-            icon("arrow_outward")
-        );
-    }
-    if let Some(label) = option.field {
-        let value = draft
-            .and_then(|form| {
-                form.iter()
-                    .find(|(k, _)| k == source)
-                    .map(|(_, v)| v.as_str())
-            })
-            .map(str::to_string)
-            .unwrap_or_else(|| {
-                if source_str(avatar.source) == source {
-                    avatar.identifier.clone()
-                } else {
-                    String::new()
-                }
-            });
-        let mode = option.mode.unwrap_or("text");
-        let _ = write!(
-            body,
-            r#"<div class="source-fields"><label for="avatar-{source}">{}</label><input id="avatar-{source}" name="{source}" type="text" inputmode="{mode}" autocapitalize="off" spellcheck="false" maxlength="254" value="{}" /></div>"#,
-            escape(label),
-            escape(&value)
-        );
-    }
-    body.push_str("</div>");
-}
-
-fn render_password_section(
-    body: &mut String,
-    user: &sloray_store::entity::users::Model,
-    csrf: &str,
-) {
-    let _ = write!(
-        body,
-        r#"<section class="account-panel" aria-labelledby="password-heading"><h2 id="password-heading">修改密码</h2><p class="account-help">修改后，所有已登录设备都需要使用新密码重新登录。</p><form method="post" action="/admin/users" id="account-password" aria-labelledby="password-heading"><input type="hidden" name="csrf_token" value="{}" /><input type="hidden" name="section" value="password" /><input type="text" autocomplete="username" value="{}" hidden /><label for="current-password">当前密码</label><input id="current-password" type="password" name="current_password" autocomplete="current-password" required maxlength="1024" /><label for="new-password">新密码</label><input id="new-password" type="password" name="new_password" autocomplete="new-password" required minlength="8" maxlength="1024" aria-describedby="password-length" /><p class="hint" id="password-length">至少 8 个字符。</p><label for="confirm-password">确认新密码</label><input id="confirm-password" type="password" name="confirm_password" autocomplete="new-password" required maxlength="1024" /><label class="show-passwords" hidden><input type="checkbox" data-show-passwords />显示密码</label><button type="submit" class="filled">更新密码</button></form></section>"#,
-        escape(csrf),
-        escape(&user.email)
-    );
 }

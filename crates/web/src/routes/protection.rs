@@ -3,7 +3,7 @@ use crate::{AppError, state::AppState};
 use axum::{
     body::{Body, to_bytes},
     extract::{ConnectInfo, Request, State},
-    http::{HeaderValue, Method, header},
+    http::{HeaderMap, HeaderValue, Method, header},
     middleware::Next,
     response::{IntoResponse, Response},
 };
@@ -11,6 +11,54 @@ use std::net::{IpAddr, SocketAddr};
 
 #[derive(Clone)]
 pub struct ClientHash(pub Vec<u8>);
+
+type Rule = (&'static str, i64, i64);
+
+#[derive(Clone, Copy)]
+pub(crate) enum AccountWrite {
+    Credentials,
+    Avatar,
+}
+
+impl AccountWrite {
+    fn rule(self) -> Rule {
+        match self {
+            Self::Credentials => ("password", 900, 10),
+            Self::Avatar => ("account-avatar", 60, 30),
+        }
+    }
+
+    pub(crate) async fn enforce(
+        self,
+        state: &AppState,
+        headers: &HeaderMap,
+        peer: Option<IpAddr>,
+    ) -> crate::error::Result<()> {
+        charge(state, headers, peer, self.rule()).await.map(|_| ())
+    }
+}
+
+async fn charge(
+    state: &AppState,
+    headers: &HeaderMap,
+    peer: Option<IpAddr>,
+    (scope, window, maximum): Rule,
+) -> crate::error::Result<ClientHash> {
+    let db = state.db().await?;
+    // Nginx is trusted only on loopback. Never use a public peer's X-Real-IP.
+    let address = peer
+        .filter(|peer| peer.is_loopback())
+        .and_then(|_| headers.get("x-real-ip"))
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<IpAddr>().ok())
+        .or(peer);
+    let subject = address.map_or_else(|| "unknown".to_owned(), |address| address.to_string());
+    let hash = sloray_auth::limits::private_hash(&db, &subject).await?;
+    if !sloray_auth::limits::allow(&db, scope, &hash, window, maximum).await? {
+        return Err(AppError::RateLimited);
+    }
+    Ok(ClientHash(hash))
+}
 
 pub async fn protect(State(state): State<AppState>, mut request: Request, next: Next) -> Response {
     let path = request.uri().path().to_owned();
@@ -49,9 +97,9 @@ pub async fn protect(State(state): State<AppState>, mut request: Request, next: 
         request = Request::from_parts(parts, Body::from(bytes));
     }
     let rule = if writing && path == "/api/v1/admin/account/password" {
-        Some(("password", 900, 10))
+        Some(AccountWrite::Credentials.rule())
     } else if writing && path == "/api/v1/admin/account/avatar" {
-        Some(("account-avatar", 60, 30))
+        Some(AccountWrite::Avatar.rule())
     } else if writing && path == "/api/v1/admin/users" {
         Some(("users", 60, 30))
     } else if writing && path.starts_with("/api/v1/admin/media") {
@@ -75,35 +123,16 @@ pub async fn protect(State(state): State<AppState>, mut request: Request, next: 
     } else {
         None
     };
-    if let Some((scope, window, maximum)) = rule {
-        let db = match state.db().await {
-            Ok(db) => db,
-            Err(e) => return e.into_response(),
-        };
+    if let Some(rule) = rule {
         let peer = request
             .extensions()
             .get::<ConnectInfo<SocketAddr>>()
             .map(|p| p.0.ip());
-        // Nginx 上游只能经 loopback 到达；公网直连时忽略伪造的代理头。
-        let address = peer
-            .filter(|p| p.is_loopback())
-            .and_then(|_| request.headers().get("x-real-ip"))
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.parse::<IpAddr>().ok())
-            .or(peer);
-        let subject = address
-            .map(|v| v.to_string())
-            .unwrap_or_else(|| "unknown".into());
-        let hash = match sloray_auth::limits::private_hash(&db, &subject).await {
-            Ok(hash) => hash,
-            Err(e) => return AppError::Database(e).into_response(),
-        };
-        match sloray_auth::limits::allow(&db, scope, &hash, window, maximum).await {
-            Ok(true) => {
-                request.extensions_mut().insert(ClientHash(hash));
+        match charge(&state, request.headers(), peer, rule).await {
+            Ok(hash) => {
+                request.extensions_mut().insert(hash);
             }
-            Ok(false) => return AppError::RateLimited.into_response(),
-            Err(e) => return AppError::Database(e).into_response(),
+            Err(error) => return error.into_response(),
         }
     }
     let csrf = super::session::csrf_token(request.headers());

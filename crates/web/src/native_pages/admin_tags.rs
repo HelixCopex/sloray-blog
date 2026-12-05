@@ -63,7 +63,7 @@ impl AdminTagsShell {
                 .map(|(_, value)| value.as_ref())
         };
         let q = get("q").unwrap_or("").to_string();
-        let after = get("after").and_then(|value| uuid::Uuid::parse_str(value).ok());
+        let after = get("after").filter(|value| !value.is_empty());
         let saved = get("saved").is_some();
 
         let user = match session::optional_user(state, headers).await {
@@ -89,11 +89,19 @@ impl AdminTagsShell {
                 tracing::warn!(%error, "administrator tag session unavailable");
                 let mut chrome = PublicChrome::load_admin_guest(state).await;
                 chrome.session = None;
-                let body = page_body(&self.filter, &q, &notice_problem(UNAVAILABLE), None, "");
+                let body = page_body(
+                    &self.filter,
+                    &q,
+                    after,
+                    &notice_problem(UNAVAILABLE),
+                    None,
+                    "",
+                    None,
+                );
                 return self.render(
                     &self.unavailable,
                     &chrome,
-                    headers,
+                    None,
                     "",
                     body,
                     StatusCode::SERVICE_UNAVAILABLE,
@@ -105,9 +113,12 @@ impl AdminTagsShell {
             admin: true,
         };
         let csrf = session::csrf_token(headers);
+        let cursor = after.map(uuid::Uuid::parse_str).transpose();
         let (chrome, listing) = tokio::join!(PublicChrome::load_admin(state, user.id), async {
+            let cursor =
+                cursor.map_err(|_| crate::AppError::BadRequest("分页游标无效。".into()))?;
             let db = state.db().await?;
-            Ok::<_, crate::AppError>(tag_links::admin_list(&db, actor, &q, after).await?)
+            Ok::<_, crate::AppError>(tag_links::admin_list(&db, actor, &q, cursor).await?)
         });
         let (status, list, notice) = match listing {
             Ok(list) => (
@@ -118,7 +129,9 @@ impl AdminTagsShell {
             Err(error) => {
                 tracing::warn!(%error, "administrator tag list unavailable");
                 let message = match &error {
-                    crate::AppError::Validation(message) => message.clone(),
+                    crate::AppError::Validation(message) | crate::AppError::BadRequest(message) => {
+                        message.clone()
+                    }
                     _ => UNAVAILABLE.to_string(),
                 };
                 let code = error.into_response().status();
@@ -126,8 +139,8 @@ impl AdminTagsShell {
             }
         };
 
-        if method == Method::POST
-            && let Some(response) = self
+        if method == Method::POST && list.is_some() {
+            return self
                 .edit(
                     state,
                     &chrome,
@@ -139,15 +152,13 @@ impl AdminTagsShell {
                     &csrf,
                     &body,
                 )
-                .await
-        {
-            return response;
+                .await;
         }
-        let body = page_body(&self.filter, &q, &notice, list.as_ref(), &csrf);
+        let body = page_body(&self.filter, &q, after, &notice, list.as_ref(), &csrf, None);
         self.render(
             &self.allowed,
             &chrome,
-            headers,
+            Some(&csrf),
             &user.display_name,
             body,
             status,
@@ -163,10 +174,10 @@ impl AdminTagsShell {
         name: &str,
         actor: Actor,
         q: &str,
-        after: Option<uuid::Uuid>,
+        after: Option<&str>,
         csrf: &str,
         body: &[u8],
-    ) -> Option<Response> {
+    ) -> Response {
         let form: Vec<(String, String)> = url::form_urlencoded::parse(body).into_owned().collect();
         let field = |key: &str| {
             form.iter()
@@ -174,48 +185,56 @@ impl AdminTagsShell {
                 .map(|(_, value)| value.as_str())
         };
         let token = field("csrf_token").unwrap_or_default();
-        if csrf.len() != 64 || !sloray_auth::constant_time_eq(csrf.as_bytes(), token.as_bytes()) {
-            return Some(
-                (
-                    StatusCode::FORBIDDEN,
-                    [(header::CACHE_CONTROL, "no-store")],
-                    "权限不足",
-                )
-                    .into_response(),
-            );
+        if session::verify_form_csrf(headers, token).is_err() {
+            return (
+                StatusCode::FORBIDDEN,
+                [(header::CACHE_CONTROL, "no-store")],
+                "权限不足",
+            )
+                .into_response();
         }
         let Some(id) = valid_id(field("id").unwrap_or_default()) else {
             let list = self.list(state, actor, q, after).await;
             let body = page_body(
                 &self.filter,
                 q,
+                after,
                 &notice_problem("标签标识无效。"),
                 list.as_ref(),
                 csrf,
+                None,
             );
-            return Some(self.render(
+            return self.render(
                 &self.allowed,
                 chrome,
-                headers,
+                Some(csrf),
                 name,
                 body,
                 StatusCode::BAD_REQUEST,
-            ));
+            );
         };
         let slug = field("slug").unwrap_or_default().trim().to_string();
         let previous_slug = field("previous_slug").unwrap_or_default().to_string();
         let db = match state.db().await {
             Ok(db) => db,
             Err(error) => {
-                let body = page_body(&self.filter, q, &notice_problem(UNAVAILABLE), None, csrf);
-                return Some(self.render(
+                let body = page_body(
+                    &self.filter,
+                    q,
+                    after,
+                    &notice_problem(UNAVAILABLE),
+                    None,
+                    csrf,
+                    None,
+                );
+                return self.render(
                     &self.allowed,
                     chrome,
-                    headers,
+                    Some(csrf),
                     name,
                     body,
                     error.into_response().status(),
-                ));
+                );
             }
         };
         match tag_links::update(
@@ -223,41 +242,46 @@ impl AdminTagsShell {
             actor,
             id,
             UpdateTagLink {
-                slug,
+                slug: slug.clone(),
                 previous_slug,
             },
         )
         .await
         {
             Ok(tag) => {
-                let mut next = url::form_urlencoded::Serializer::new(String::new());
-                if !q.is_empty() {
-                    next.append_pair("q", q);
-                }
-                if let Some(cursor) = after {
-                    next.append_pair("after", &cursor.to_string());
-                }
+                let mut next = query_params(q, after);
                 next.append_pair("saved", &tag.id.to_string());
-                let mut response =
-                    chrome.response(StatusCode::SEE_OTHER, String::new(), "no-store", headers);
+                let mut response = chrome.response_with_csrf(
+                    StatusCode::SEE_OTHER,
+                    String::new(),
+                    "no-store",
+                    Some(csrf),
+                );
                 if let Ok(location) =
                     format!("/admin/tags?{}#tag-{}", next.finish(), tag.id).parse()
                 {
                     response.headers_mut().insert(header::LOCATION, location);
                 }
-                Some(response)
+                response
             }
             Err(error) => {
                 let (code, message) = content_problem(error);
                 let list = self.list(state, actor, q, after).await;
+                let edited = matches!(
+                    code,
+                    StatusCode::CONFLICT | StatusCode::UNPROCESSABLE_ENTITY
+                )
+                .then_some((id, slug.as_str()));
                 let body = page_body(
                     &self.filter,
                     q,
+                    after,
                     &notice_problem(&message),
                     list.as_ref(),
                     csrf,
+                    edited,
                 );
-                Some(self.render(&self.allowed, chrome, headers, name, body, code))
+                self.render(&self.allowed, chrome, Some(csrf), name, body, code)
             }
         }
     }
@@ -267,8 +291,9 @@ impl AdminTagsShell {
         state: &AppState,
         actor: Actor,
         q: &str,
-        after: Option<uuid::Uuid>,
+        after: Option<&str>,
     ) -> Option<AdminTagPage> {
+        let after = after.map(uuid::Uuid::parse_str).transpose().ok()?;
         let db = state.db().await.ok()?;
         tag_links::admin_list(&db, actor, q, after).await.ok()
     }
@@ -277,7 +302,7 @@ impl AdminTagsShell {
         &self,
         template: &PublicShell,
         chrome: &PublicChrome,
-        headers: &HeaderMap,
+        csrf: Option<&str>,
         name: &str,
         body: String,
         status: StatusCode,
@@ -290,11 +315,11 @@ impl AdminTagsShell {
             status,
             dock_kind: "admin",
         };
-        chrome.response(
+        chrome.response_with_csrf(
             status,
             template.render_admin(&page, chrome, name),
             "no-store",
-            headers,
+            csrf,
         )
     }
 }
@@ -329,12 +354,25 @@ fn ok_notice() -> String {
     r#"<p class="notice ok" role="status">标签链接已保存。</p>"#.into()
 }
 
+fn query_params(q: &str, after: Option<&str>) -> url::form_urlencoded::Serializer<'static, String> {
+    let mut query = url::form_urlencoded::Serializer::new(String::new());
+    if !q.is_empty() {
+        query.append_pair("q", q);
+    }
+    if let Some(cursor) = after {
+        query.append_pair("after", cursor);
+    }
+    query
+}
+
 fn page_body(
     filter: &Template,
     q: &str,
+    after: Option<&str>,
     notice: &str,
     list: Option<&AdminTagPage>,
     csrf: &str,
+    edited: Option<(uuid::Uuid, &str)>,
 ) -> String {
     let mut body = filter.render(&[&escape(q)]);
     body.push_str(notice);
@@ -348,17 +386,17 @@ fn page_body(
             let _ = write!(body, r#"<p class="card card-filled">{message}</p>"#);
         }
         Some(list) => {
+            let action = escape(&format!("/admin/tags?{}", query_params(q, after).finish()));
             body.push_str(r#"<ul class="manage-tags" data-admin-tags>"#);
             for tag in &list.items {
-                render_tag(&mut body, tag, csrf);
+                let slug = edited
+                    .filter(|(id, _)| *id == tag.id)
+                    .map_or(tag.slug.as_str(), |(_, slug)| slug);
+                render_tag(&mut body, tag, csrf, &action, slug);
             }
             body.push_str("</ul>");
             if let Some(cursor) = list.next_after {
-                let mut next = url::form_urlencoded::Serializer::new(String::new());
-                if !q.is_empty() {
-                    next.append_pair("q", q);
-                }
-                next.append_pair("after", &cursor.to_string());
+                let mut next = query_params(q, Some(&cursor.to_string()));
                 let _ = write!(
                     body,
                     r#"<a class="button-link outlined" href="/admin/tags?{}">下一页</a>"#,
@@ -371,7 +409,7 @@ fn page_body(
     body
 }
 
-fn render_tag(body: &mut String, tag: &Tag, csrf: &str) {
+fn render_tag(body: &mut String, tag: &Tag, csrf: &str, escaped_action: &str, slug: &str) {
     let name = escape(&tag.name);
     let _ = write!(
         body,
@@ -381,10 +419,57 @@ fn render_tag(body: &mut String, tag: &Tag, csrf: &str) {
     );
     let _ = write!(
         body,
-        r#"<form method="post" class="tag-edit" data-admin-tags action="/admin/tags"><input type="hidden" name="id" data-admin-tags value="{}" /><input type="hidden" name="previous_slug" data-admin-tags value="{}" /><input type="hidden" name="csrf_token" data-admin-tags value="{}" /><input aria-label="{name}的链接名" name="slug" data-admin-tags value="{}" required maxlength="160" autocomplete="off" spellcheck="false" /><button class="tonal" data-admin-tags type="submit" aria-label="保存{name}的链接名">保存</button></form></li>"#,
+        r#"<form method="post" class="tag-edit" data-admin-tags action="{escaped_action}"><input type="hidden" name="id" data-admin-tags value="{}" /><input type="hidden" name="previous_slug" data-admin-tags value="{}" /><input type="hidden" name="csrf_token" data-admin-tags value="{}" /><input aria-label="{name}的链接名" name="slug" data-admin-tags value="{}" required maxlength="160" autocomplete="off" spellcheck="false" /><button class="tonal" data-admin-tags type="submit" aria-label="保存{name}的链接名">保存</button></form></li>"#,
         tag.id,
         escape(&tag.slug),
         escape(csrf),
-        escape(&tag.slug)
+        escape(slug)
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use uuid::Uuid;
+
+    #[test]
+    fn retry_replaces_only_the_edited_input_and_keeps_current_slug() {
+        let id = Uuid::from_u128(1);
+        let list = AdminTagPage {
+            items: vec![
+                Tag {
+                    id,
+                    name: "一".into(),
+                    slug: "latest".into(),
+                },
+                Tag {
+                    id: Uuid::from_u128(2),
+                    name: "二".into(),
+                    slug: "other".into(),
+                },
+            ],
+            next_after: None,
+        };
+        let filter = Template::parse("__SLORAY_Q__", &[("__SLORAY_Q__", 1)]).unwrap();
+        let cursor = Uuid::from_u128(3).to_string();
+        let html = page_body(
+            &filter,
+            "a& b",
+            Some(&cursor),
+            "",
+            Some(&list),
+            "test",
+            Some((id, "\"<draft>")),
+        );
+        let mut rows = html.split("<li id=").skip(1);
+        let first = rows.next().unwrap();
+        let second = rows.next().unwrap();
+        assert!(first.contains(&format!(
+            r#"action="/admin/tags?q=a%26+b&amp;after={cursor}""#
+        )));
+        assert!(first.contains(r#"name="previous_slug" data-admin-tags value="latest""#));
+        assert!(first.contains(r#"name="slug" data-admin-tags value="&quot;&lt;draft&gt;""#));
+        assert!(second.contains(r#"name="slug" data-admin-tags value="other""#));
+        assert!(!second.contains("draft"));
+    }
 }
