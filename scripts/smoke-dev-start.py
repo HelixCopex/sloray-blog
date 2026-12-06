@@ -1,31 +1,20 @@
 #!/usr/bin/env python3
-"""真实 API / Astro / worker：升级旧库、主题片段、重复启动及媒体派生。"""
-import hashlib
+"""真实 Axum 与 worker：升级旧库、主题片段、重复启动及媒体清理。"""
 import importlib.util
 import json
 import os
 from pathlib import Path
 import signal
 import socket
-import struct
 import subprocess
 import time
 import urllib.request
-import zlib
 from smoke_support import App, ROOT, port
+from media_fixtures import upload_photo
 
 spec = importlib.util.spec_from_file_location("fake_objects", ROOT / "scripts/fake-objects.py")
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
-
-
-def png():
-    def chunk(kind, body):
-        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
-    return (b"\x89PNG\r\n\x1a\n"
-            + chunk(b"IHDR", struct.pack(">IIBBBBB", 400, 200, 8, 2, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress((b"\0" + b"\x33\x66\x99" * 400) * 200))
-            + chunk(b"IEND", b""))
 
 
 def wait_for_workers(process, log):
@@ -44,10 +33,9 @@ def wait_for_workers(process, log):
 with module.Objects() as objects, App() as app:
     config_path = app.root / "config.json"
     config = json.loads(config_path.read_text())
-    config |= {"s3": {"endpoint": objects.url, "bucket": "test", "region": "auto",
+    config |= {"s3": {"endpoint": objects.url, "region": "auto",
                       "access_key_id": "test-key", "secret_access_key": "test-secret"},
-               "media_public_bucket": "test-public", "media_public_base_url": objects.url + "/test-public",
-               "media_client_uploads": False}
+               "media_public_bucket": "test-public", "media_public_base_url": objects.url + "/test-public"}
     config_path.write_text(json.dumps(config))
     # 只降级一次性测试库，模拟尚未包含页面和主题的旧开发环境。
     status, _, post = app.json("/api/v1/admin/posts", "POST", {
@@ -60,14 +48,14 @@ with module.Objects() as objects, App() as app:
                    env=app.env, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     assert app.sql("SELECT count(*) FROM seaql_migrations") == "4"
     assert app.sql("SELECT to_regclass('pages') IS NULL AND to_regclass('themes') IS NULL") == "t"
-    app.api_port, app.web_port = port(), port()
-    env = app.env | {"SLORAY_DEV_API_PORT": str(app.api_port), "SLORAY_DEV_WEB_PORT": str(app.web_port),
-                     "SLORAY_DEV_CACHE_DIR": str(app.root / "cache")}
-    renderer = app.root / "cache/dev-render-dist/server/render-worker.mjs"
-    assert not renderer.exists()
+    app.api_port = app.web_port = port()
+    cache = app.root / "cache"
+    env = app.env | {"SLORAY_DEV_WEB_PORT": str(app.web_port), "SLORAY_DEV_CACHE_DIR": str(cache)}
+    assert not list(cache.glob('dev-web.*/server/render-worker.mjs'))
     process = app.spawn(["pnpm", "--dir", str(ROOT), "dev"], env, start_new_session=True)
     wait_for_workers(process, app.logs[-1])
-    assert renderer.is_file(), "首次启动必须构建与生产相同的 Node 渲染入口"
+    (renderer,) = cache.glob('dev-web.*/server/render-worker.mjs')
+    assert not renderer.with_name('entry.mjs').exists()
     app.wait(lambda: app.request("/about", web=True)[0] == 200)
     assert app.request("/readyz", web=True)[0] == 200
     assert app.sql("SELECT count(*) FROM seaql_migrations") == "26"
@@ -98,24 +86,19 @@ with module.Objects() as objects, App() as app:
     status, _, html = app.request(fragment, web=True, cookie=app.cookie)
     assert status == 200 and "开发启动主题" in html.decode()
     print("PASS 自动升级四迁移旧库到 26 条迁移/40 表、保留原有文章、页面与主题 API/SSR/片段可用")
-    body = png()
-    status, _, signed = app.json("/api/v1/admin/media/presign", "POST", {
-        "content_type": "image/png", "size_bytes": len(body), "sha256": hashlib.sha256(body).hexdigest()})
-    assert status == 200
-    request = urllib.request.Request(signed["upload_url"], data=body, headers=signed["headers"], method="PUT")
-    assert urllib.request.urlopen(request).status == 200
-    status, _, media = app.json("/api/v1/admin/media", "POST", {"upload_id": signed["upload_id"]})
-    assert status == 201
-    app.wait(lambda: app.json(f"/api/v1/admin/media/{media['id']}")[2]["ready"])
-    result = app.json(f"/api/v1/admin/media/{media['id']}")[2]
-    image = urllib.request.urlopen(result["variants"][0]["url"]).read()
+    media = upload_photo(app)
+    with urllib.request.urlopen(media["variants"][0]["url"]) as response:
+        image = response.read()
     assert image[:4] == b"RIFF" and image[8:12] == b"WEBP"
-    assert app.sql("SELECT count(*) FROM outbox WHERE topic='media.generate' AND processed_at IS NOT NULL") == "1"
-    print("PASS 统一启动真实 API/Astro/worker、同源代理、自动消费媒体任务及公开 WebP 可访问")
+    status, _, preview = app.json('/admin/preview', 'POST', {'body_md': f"![已登记图片](media:{media['id']})"})
+    assert status == 200 and media['variants'][0]['url'] in preview['html'], (status, preview)
+    assert app.json(f"/api/v1/admin/media/{media['id']}", "DELETE")[0] == 204
+    app.wait(lambda: app.sql("SELECT count(*) FROM outbox WHERE topic='media.delete' AND processed_at IS NOT NULL") == "1")
+    print("PASS 单一 Axum 端口提供同源资源、上传与预览公开 WebP、worker 清理已删除媒体")
     os.killpg(process.pid, signal.SIGINT)  # Ctrl+C targets the terminal's foreground process group.
     assert (exit_code := process.wait(timeout=12)) in (130, -signal.SIGINT), exit_code
     # App.wait 不用于清理阶段，因为监督进程已经按预期退出。
-    for value in (app.api_port, app.web_port):
+    for value in (app.api_port,):
         deadline = time.monotonic() + 5
         while True:
             with socket.socket() as listener:
@@ -127,7 +110,7 @@ with module.Objects() as objects, App() as app:
                     if time.monotonic() >= deadline:
                         raise AssertionError("停止后开发服务仍占用端口") from None
             time.sleep(0.1)
-    print("PASS 统一启动器 Ctrl+C 停止真实服务，API / Astro 端口均释放")
+    print("PASS 统一启动器 Ctrl+C 停止真实服务，Axum 端口释放")
     app.processes.remove(process)
     process = app.spawn(["pnpm", "--dir", str(ROOT), "dev"], env, start_new_session=True)
     wait_for_workers(process, app.logs[-1])

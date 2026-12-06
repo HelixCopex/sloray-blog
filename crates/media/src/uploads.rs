@@ -1,11 +1,4 @@
-use crate::{
-    Error, Result,
-    dto::*,
-    query,
-    storage::{self, MAX_BYTES, Storage},
-};
-use aws_sdk_s3::presigning::PresigningConfig;
-use base64::{Engine, engine::general_purpose::STANDARD};
+use crate::{Error, Result, dto::*, query, storage};
 use chrono::{DateTime, Utc};
 use sea_orm::{ConnectionTrait, DatabaseConnection, FromQueryResult, TransactionTrait};
 use sloray_config::Config;
@@ -23,7 +16,6 @@ pub(crate) struct Row {
     pub variants_generated_at: Option<DateTime<Utc>>,
     pub verified: bool,
     pub created_at: DateTime<Utc>,
-    pub sha256: Vec<u8>,
     pub renditions: Option<serde_json::Value>,
     pub photo_info: Option<serde_json::Value>,
 }
@@ -203,7 +195,7 @@ pub async fn library(
             .map(|row| row.library_item(config))
             .collect(),
         next,
-        upload_enabled: config.media_client_uploads && config.media_public_bucket.is_some(),
+        upload_enabled: config.media_public_bucket.is_some(),
     })
 }
 
@@ -215,145 +207,6 @@ pub async fn list(db: &DatabaseConnection, config: &Config) -> Result<Vec<Media>
     )
     .await?;
     Ok(rows.into_iter().map(|row| row.dto(config)).collect())
-}
-
-pub async fn presign(
-    db: &DatabaseConnection,
-    config: &Config,
-    owner: Uuid,
-    input: PresignInput,
-) -> Result<Presigned> {
-    if config.media_client_uploads {
-        return Err(Error::Validation("旧原图上传已关闭，请使用成品上传".into()));
-    }
-    let extension = match input.content_type.as_str() {
-        "image/png" => "png",
-        "image/jpeg" => "jpg",
-        "image/webp" => "webp",
-        _ => return Err(Error::Validation("只支持 PNG、JPEG、WebP 图片".into())),
-    };
-    if !(1..=MAX_BYTES).contains(&input.size_bytes) {
-        return Err(Error::Validation("图片最大 10 MiB".into()));
-    }
-    let hash = hex::decode(&input.sha256)
-        .ok()
-        .filter(|h| h.len() == 32)
-        .ok_or_else(|| Error::Validation("SHA-256 无效".into()))?;
-    let storage = Storage::new(config)?;
-    let bucket = storage.legacy_bucket().ok_or(Error::Disabled)?;
-    if let Some(row)=query::one::<Row,_>(db,"SELECT * FROM media WHERE sha256=$1 AND renditions IS NULL AND deleted_at IS NULL AND verified AND variants_generated_at IS NOT NULL LIMIT 1",vec![hash.clone().into()]).await? {
-        return Ok(Presigned {upload_id:None,upload_url:None,headers:Default::default(),expires_at:None,media:Some(row.dto(config))});
-    }
-    let id = Uuid::now_v7();
-    let now = Utc::now();
-    let key = format!("private/{}/{id}.{extension}", now.format("%Y/%m"));
-    let expires = now + chrono::Duration::minutes(10);
-    let signed = storage
-        .client
-        .put_object()
-        .bucket(bucket)
-        .key(&key)
-        .content_type(&input.content_type)
-        .if_none_match("*")
-        .checksum_sha256(STANDARD.encode(&hash))
-        .presigned(
-            PresigningConfig::expires_in(std::time::Duration::from_secs(600))
-                .map_err(anyhow::Error::new)?,
-        )
-        .await
-        .map_err(anyhow::Error::new)?;
-    let headers = signed
-        .headers()
-        .map(|(k, v)| (k.to_owned(), v.to_owned()))
-        .filter(|(k, _)| k != "host")
-        .collect();
-    query::exec(db,"INSERT INTO media_uploads(id,owner_id,object_key,mime,size_bytes,sha256,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7)",vec![id.into(),owner.into(),key.into(),input.content_type.into(),input.size_bytes.into(),hash.into(),expires.into()]).await?;
-    Ok(Presigned {
-        upload_id: Some(id),
-        upload_url: Some(signed.uri().to_owned()),
-        headers,
-        expires_at: Some(expires),
-        media: None,
-    })
-}
-
-pub async fn register(
-    db: &DatabaseConnection,
-    config: &Config,
-    owner: Uuid,
-    input: RegisterInput,
-) -> Result<Media> {
-    #[derive(FromQueryResult)]
-    struct Ticket {
-        id: Uuid,
-        object_key: String,
-        mime: String,
-        size_bytes: i64,
-        sha256: Vec<u8>,
-        expires_at: DateTime<Utc>,
-        completed_at: Option<DateTime<Utc>>,
-    }
-    let txn = db.begin().await?;
-    let ticket: Ticket = query::one(
-        &txn,
-        "SELECT * FROM media_uploads WHERE id=$1 AND owner_id=$2 FOR UPDATE",
-        vec![input.upload_id.into(), owner.into()],
-    )
-    .await?
-    .ok_or(Error::NotFound)?;
-    if ticket.completed_at.is_some() {
-        return get(&txn, config, ticket.id).await;
-    }
-    if ticket.expires_at < Utc::now() {
-        return Err(Error::Validation("上传许可已过期，请重新选择图片".into()));
-    }
-    let storage = Storage::new(config)?;
-    let bucket = storage.legacy_bucket().ok_or(Error::Disabled)?;
-    let head = storage
-        .client
-        .head_object()
-        .bucket(bucket)
-        .key(&ticket.object_key)
-        .send()
-        .await
-        .map_err(|error| {
-            if error
-                .raw_response()
-                .is_some_and(|r| r.status().as_u16() == 404)
-            {
-                Error::Validation("上传对象尚不存在，请完成上传后重试".into())
-            } else {
-                Error::Internal(anyhow::Error::new(error))
-            }
-        })?;
-    let valid = head.content_length() == Some(ticket.size_bytes)
-        && ticket.size_bytes <= MAX_BYTES
-        && head.content_type() == Some(ticket.mime.as_str());
-    let bytes = if valid {
-        storage.read(bucket, &ticket.object_key, 512, true).await?
-    } else {
-        vec![]
-    };
-    let actual = image::guess_format(&bytes)
-        .ok()
-        .map(|format| format.to_mime_type());
-    if !valid || actual != Some(ticket.mime.as_str()) {
-        storage.remove_from(bucket, &ticket.object_key).await?;
-        return Err(Error::Validation(
-            "实际大小或图片类型与上传声明不匹配".into(),
-        ));
-    }
-    query::exec(&txn,"INSERT INTO media(id,object_key,mime,size_bytes,sha256,uploaded_by) VALUES($1,$2,$3,$4,$5,$6)",vec![ticket.id.into(),ticket.object_key.into(),ticket.mime.into(),ticket.size_bytes.into(),ticket.sha256.into(),owner.into()]).await?;
-    query::exec(&txn,"INSERT INTO outbox(id,topic,payload) VALUES($1,'media.generate',jsonb_build_object('id',$2::text))",vec![Uuid::now_v7().into(),ticket.id.to_string().into()]).await?;
-    query::exec(
-        &txn,
-        "UPDATE media_uploads SET completed_at=now() WHERE id=$1",
-        vec![ticket.id.into()],
-    )
-    .await?;
-    let media = get(&txn, config, ticket.id).await?;
-    txn.commit().await?;
-    Ok(media)
 }
 
 pub async fn delete(db: &DatabaseConnection, id: Uuid) -> Result<()> {
@@ -382,7 +235,11 @@ pub async fn delete(db: &DatabaseConnection, id: Uuid) -> Result<()> {
                 .collect::<Vec<_>>();
             serde_json::json!({"id":id,"rendition_keys":keys})
         }
-        None => serde_json::json!({"id":id,"key":row.object_key,"width":row.width}),
+        // The previous worker accepts this shape on rollback. The current worker
+        // uses the id and width to delete only publicly served WebPs.
+        None => {
+            serde_json::json!({"id":id,"public_v1":true,"key":row.object_key,"width":row.width})
+        }
     };
     query::exec(
         &txn,

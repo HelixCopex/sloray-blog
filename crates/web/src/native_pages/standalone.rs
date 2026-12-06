@@ -9,7 +9,6 @@ use axum::{
 
 use super::{
     NotFoundShell,
-    article::legacy_reader,
     embed::Compiler,
     public_shell::{PageView, PublicChrome, PublicShell, Resource, encode_component},
     standalone_body::{Contents, StandaloneBody, compile_embeds},
@@ -58,7 +57,7 @@ impl StandaloneShell {
             .await
         {
             Ok(PageSnapshot::Rendered(view)) => view,
-            Ok(PageSnapshot::Legacy(_)) => return legacy_reader(),
+            Ok(PageSnapshot::Legacy(_)) => return self.unavailable(&chrome, path, headers),
             Err(PageLoadError::NotFound) => return self.missing.respond(state, uri, false).await,
             Err(error) => {
                 tracing::warn!(%error, "native standalone page artifact unavailable");
@@ -76,7 +75,7 @@ impl StandaloneShell {
             Ok(embeds) => embeds,
             Err(error) => {
                 tracing::warn!(%error, "native embed compiler unavailable");
-                return legacy_reader();
+                return self.unavailable(&chrome, path, headers);
             }
         };
         let page = &snapshot.page;
@@ -89,7 +88,7 @@ impl StandaloneShell {
             rendered: &snapshot.rendered,
         };
         let Some(body) = self.body.render(&content, &embeds) else {
-            return legacy_reader();
+            return self.unavailable(&chrome, path, headers);
         };
         let view = PageView {
             title: page.title.clone(),

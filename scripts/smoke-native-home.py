@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the native home and the same-origin widget HTML with Astro."""
+"""Compare the native home and the same-origin widget HTML across two Axum instances."""
 from html.parser import HTMLParser
 import os
 import subprocess
@@ -25,7 +25,7 @@ class Hooks(HTMLParser):
             self.hrefs.append(attrs["href"])
 
 
-with App(api_environment={"SLORAY_NATIVE_HOME_TEMPLATE_DIR": str(ROOT / "web/dist/server/native-shell")}) as app:
+with App(native=True) as app:
     for index in range(23):
         created = app.json("/api/v1/admin/posts", "POST", {
             "slug": f"home-native-{index}", "title": f"首页文章 {index}", "summary": "公开内容",
@@ -39,14 +39,14 @@ with App(api_environment={"SLORAY_NATIVE_HOME_TEMPLATE_DIR": str(ROOT / "web/dis
         assert b'__SLORAY_' not in html and b'<!--sl:slot:' not in html
         return html
 
-    native, astro = (Hooks(get('/', web)) for web in (False, True))
-    assert len(native.hrefs) == 20 and native.hrefs == astro.hrefs
-    assert native.widgets == astro.widgets and native.bodies == astro.bodies
+    native, replica = (Hooks(get('/', web)) for web in (False, True))
+    assert len(native.hrefs) == 20 and native.hrefs == replica.hrefs
+    assert native.widgets == replica.widgets and native.bodies == replica.bodies
     assert [kind for kind, _, _ in native.bodies] == ["tags", "countdown", "messages"]
     for url, _ in native.widgets:
-        rust, legacy = (Hooks(get(url, web)) for web in (False, True))
-        assert rust.bodies == legacy.bodies
-        assert rust.bodies[0][2] == 'true'
+        primary, replica = (Hooks(get(url, web)) for web in (False, True))
+        assert primary.bodies == replica.bodies
+        assert primary.bodies[0][2] == 'true'
     for web in (False, True):
         assert '小组件配置已变化'.encode() in get('/fragments/widgets?row=99&widget=99', web, 404)
     subprocess.run([os.environ.get("NODE_BIN", "node"), str(ROOT / "web/scripts/native-home-browser.mjs"),

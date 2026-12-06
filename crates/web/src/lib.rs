@@ -15,6 +15,7 @@ mod native_start;
 pub mod routes;
 pub mod server;
 pub mod state;
+mod static_assets;
 pub mod telemetry;
 
 pub use error::{AppError, Result};

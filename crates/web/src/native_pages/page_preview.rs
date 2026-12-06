@@ -157,7 +157,12 @@ impl PagePreviewShell {
             }
         };
         let Some(compiler) = &self.compiler else {
-            return self.problem(&chrome, &headers, StatusCode::NOT_IMPLEMENTED, UNAVAILABLE);
+            return self.problem(
+                &chrome,
+                &headers,
+                StatusCode::SERVICE_UNAVAILABLE,
+                UNAVAILABLE,
+            );
         };
         let markdown = design
             .blocks

@@ -7,10 +7,7 @@ import subprocess
 
 from smoke_support import App, ROOT
 
-shell = str(ROOT / 'web/dist/server/native-shell')
-with App(api_environment={'SLORAY_NATIVE_PAGE_EDITOR_TEMPLATE_DIR': shell,
-                          'SLORAY_NATIVE_PAGE_PREVIEW_TEMPLATE_DIR': shell,
-                          'SLORAY_NATIVE_POST_EDITOR_TEMPLATE_DIR': shell}) as app:
+with App(native=True) as app:
     app.start_web()
     status, _, saved = app.json('/api/v1/admin/pages', 'POST', {
         'slug': 'native-page-compose', 'title': '独立页 & 区块', 'body_md': '**预览正文**',

@@ -1,16 +1,13 @@
 name: Rehearse SV1 deployment
 
 on:
-  push:
-    branches: [dev]
-    paths: [.github/workflows/cd-rehearsal.yml]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 env:
-  BASELINE: 2c1370985842ff36fc5c6b831a544a205ea8b491
+  BASELINE: 975eb44296eb236b91741cc74f5cfc9d2f41cf10
 
 jobs:
   rehearsal-package:
@@ -30,7 +27,9 @@ jobs:
           ref: ${{ env.BASELINE }}
           path: rehearsal-source
           persist-credentials: false
-      - uses: ./.github/actions/build-release
+      # The pinned baseline predates the native-only package layout. Use its
+      # own pinned build toolchain and packager for the verify-only rehearsal.
+      - uses: ./rehearsal-source/.github/actions/build-release
         with:
           source: ${{ github.workspace }}/rehearsal-source
           commit: ${{ env.BASELINE }}
@@ -42,7 +41,7 @@ jobs:
       - name: 固定演练包内部结构
         env:
           BUNDLE_PATH: ${{ steps.provenance.outputs.bundle-path }}
-        run: cp -- "$BUNDLE_PATH" "$RUNNER_TEMP/sloray-rehearsal/provenance.jsonl"
+        run: cp -- "$BUNDLE_PATH" "$RUNNER_TEMP/sloray-rehearsal/attestation.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: rehearsal-${{ github.sha }}
@@ -72,6 +71,6 @@ jobs:
           CD_SSH_KEY: ${{ secrets.SV1_DEPLOY_KEY }}
           CD_HOST_KEY: ${{ vars.SV1_HOST_KEY }}
           CD_HOST: ${{ secrets.SV1_HOST }}
-          RELEASE_VERSION: v0.2.0
+          RELEASE_VERSION: v1.0.0
           RELEASE_COMMIT: ${{ env.BASELINE }}
         run: python3 deploy/cd/send_release.py rehearsal "$RUNNER_TEMP/sloray-rehearsal"

@@ -43,87 +43,20 @@ use crate::{AppError, state::AppState};
 
 /// 组装完整的路由与中间件栈。
 ///
-/// 路径布局（与 `deploy/nginx/sloray.conf` 的分流规则必须保持一致）：
+/// 路径布局（生产代理可直接读取签名包中的公开资源）：
 ///
 /// * `/healthz`、`/readyz` —— 基础设施探针，**对公网开放**（响应体已脱敏）。
 /// * `/setup` —— 首次配置向导。由 **Rust 自己渲染 HTML**，不依赖 Astro/Nginx/域名：
 ///   它必须在"什么都还没配好"的时刻可用。仅在未配置或数据库不可达时响应。
 /// * `/login`、`/logout` —— Rust 自包含登录/登出。
-/// * `/admin/settings` —— 仅保留直接访问 API 时的救急表单；公网由 Astro 绑定。
+/// * `/admin/settings` —— Axum 设置页，无构建产物时使用自包含救急表单。
 /// * `/api/v1/*` —— 对外 JSON API。
 pub fn build(state: AppState) -> Router {
-    let mut router = Router::new();
-    if state.native_tags.is_some() {
-        router = router.route("/tags", get(native_tags));
-    }
-    if state.native_tag_detail.is_some() {
-        router = router.route("/tags/{slug}", get(native_tag_detail));
-    }
-    if state.native_search.is_some() {
-        router = router.route("/search", get(native_search));
-    }
-    if state.native_article.is_some() {
-        router = router.route("/posts/{slug}", get(native_article));
-    }
-    if state.native_standalone.is_some() {
-        router = router.route("/{slug}", get(native_standalone));
-    }
-    if state.native_theme_workbench.is_some() {
-        router = router.route("/admin/themes/workbench", get(native_theme_workbench));
-    }
-    if state.native_home.is_some() {
-        router = router
-            .route("/", get(native_home))
-            .route("/fragments/widgets", get(native_widget));
-    }
-    if state.native_admin_posts.is_some() {
-        router = router.route("/admin/posts", get(native_admin_posts));
-    }
-    if state.native_admin_themes.is_some() {
-        router = router.route("/admin/themes", get(native_admin_themes));
-    }
-    if state.native_admin_media.is_some() {
-        router = router.route("/admin/media", get(native_admin_media));
-    }
-    if state.native_admin_pages.is_some() {
-        router = router.route("/admin/pages", get(native_admin_pages));
-    }
-    if state.native_admin_messages.is_some() {
-        router = router.route("/admin/messages", get(native_admin_messages));
-    }
-    if state.native_admin_comments.is_some() {
-        router = router.route("/admin/comments", get(native_admin_comments));
-    }
-    if state.native_admin_tags.is_some() {
-        router = router.route(
-            "/admin/tags",
-            get(native_admin_tags).post(native_admin_tags),
-        );
-    }
-    if state.native_admin_friend_requests.is_some() {
-        router = router.route(
-            "/admin/friend-requests",
-            get(native_admin_friend_requests).post(native_admin_friend_requests),
-        );
-    }
-    if state.native_admin_users.is_some() {
-        router = router.route(
-            "/admin/users",
-            get(native_admin_users).post(native_admin_users),
-        );
-    }
-    if state.native_admin_settings.is_some() {
-        router = router
-            .route(
-                "/admin/settings",
-                get(native_admin_settings).post(native_admin_settings),
-            )
-            .route(
-                "/admin/settings/site",
-                get(native_admin_settings).post(native_admin_settings),
-            );
+    let router = if state.web.is_some() {
+        native_routes()
     } else {
-        router = router
+        // A bare binary retains its self-contained setup/recovery forms and API.
+        Router::new()
             .route(
                 "/admin/settings",
                 get(pages::settings_form).post(pages::settings_submit),
@@ -131,11 +64,9 @@ pub fn build(state: AppState) -> Router {
             .route(
                 "/admin/settings/site",
                 axum::routing::post(pages::identity::submit),
-            );
-    }
-    let complete_profile = state.complete_native_profile;
+            )
+    };
     let router = router
-        .merge(native_editors::router(&state))
         .merge(content::router())
         .merge(feeds::router())
         .merge(rendering::router())
@@ -188,11 +119,47 @@ pub fn build(state: AppState) -> Router {
                 // 单个 handler panic 不应该带走整个进程。
                 .layer(CatchPanicLayer::new()),
         );
-    if complete_profile {
-        browser_path::compatible(router)
-    } else {
-        router
-    }
+    browser_path::compatible(router)
+}
+
+fn native_routes() -> Router<AppState> {
+    Router::new()
+        .route("/tags", get(native_tags))
+        .route("/tags/{slug}", get(native_tag_detail))
+        .route("/search", get(native_search))
+        .route("/posts/{slug}", get(native_article))
+        .route("/{slug}", get(native_standalone))
+        .route("/admin/themes/workbench", get(native_theme_workbench))
+        .route("/", get(native_home))
+        .route("/fragments/widgets", get(native_widget))
+        .route("/admin/posts", get(native_admin_posts))
+        .route("/admin/themes", get(native_admin_themes))
+        .route("/admin/media", get(native_admin_media))
+        .route("/admin/pages", get(native_admin_pages))
+        .route("/admin/messages", get(native_admin_messages))
+        .route("/admin/comments", get(native_admin_comments))
+        .route(
+            "/admin/tags",
+            get(native_admin_tags).post(native_admin_tags),
+        )
+        .route(
+            "/admin/friend-requests",
+            get(native_admin_friend_requests).post(native_admin_friend_requests),
+        )
+        .route(
+            "/admin/users",
+            get(native_admin_users).post(native_admin_users),
+        )
+        .route(
+            "/admin/settings",
+            get(native_admin_settings).post(native_admin_settings),
+        )
+        .route(
+            "/admin/settings/site",
+            get(native_admin_settings).post(native_admin_settings),
+        )
+        .merge(native_editors::router())
+        .merge(crate::static_assets::router())
 }
 
 async fn response_headers(request: Request, next: Next) -> Response {
@@ -270,25 +237,28 @@ async fn status(State(state): State<AppState>) -> Json<Status> {
     })
 }
 
-/// API 错误继续遵守统一信封，只有已启用迁移的浏览页面使用品牌 404。
+/// API 错误继续遵守统一信封，完整站点的浏览页面使用品牌 404。
 async fn not_found(State(state): State<AppState>, method: Method, uri: Uri) -> Response {
     let path = uri.path();
     if (method == Method::GET || method == Method::HEAD)
         && path != "/api"
         && !path.starts_with("/api/")
         && !path.starts_with("/_")
-        && let Some(shell) = &state.native_404
+        && let Some(web) = &state.web
     {
-        return shell.respond(&state, &uri, method == Method::HEAD).await;
+        return web
+            .not_found
+            .respond(&state, &uri, method == Method::HEAD)
+            .await;
     }
     AppError::NotFound.into_response()
 }
 
 async fn native_tags(State(state): State<AppState>, uri: Uri, headers: HeaderMap) -> Response {
-    match &state.native_tags {
-        Some(shell) => shell.respond(&state, &uri, &headers).await,
-        None => AppError::NotFound.into_response(),
-    }
+    let Some(web) = &state.web else {
+        return AppError::NotFound.into_response();
+    };
+    web.tags.respond(&state, &uri, &headers).await
 }
 
 async fn native_tag_detail(
@@ -297,17 +267,17 @@ async fn native_tag_detail(
     uri: Uri,
     headers: HeaderMap,
 ) -> Response {
-    match &state.native_tag_detail {
-        Some(shell) => shell.respond(&state, &slug, &uri, &headers).await,
-        None => AppError::NotFound.into_response(),
-    }
+    let Some(web) = &state.web else {
+        return AppError::NotFound.into_response();
+    };
+    web.tag_detail.respond(&state, &slug, &uri, &headers).await
 }
 
 async fn native_search(State(state): State<AppState>, uri: Uri, headers: HeaderMap) -> Response {
-    match &state.native_search {
-        Some(shell) => shell.respond(&state, &uri, &headers).await,
-        None => AppError::NotFound.into_response(),
-    }
+    let Some(web) = &state.web else {
+        return AppError::NotFound.into_response();
+    };
+    web.search.respond(&state, &uri, &headers).await
 }
 
 async fn native_article(
@@ -316,10 +286,10 @@ async fn native_article(
     uri: Uri,
     headers: HeaderMap,
 ) -> Response {
-    match &state.native_article {
-        Some(shell) => shell.respond(&state, &slug, &uri, &headers).await,
-        None => AppError::NotFound.into_response(),
-    }
+    let Some(web) = &state.web else {
+        return AppError::NotFound.into_response();
+    };
+    web.article.respond(&state, &slug, &uri, &headers).await
 }
 
 async fn native_standalone(
@@ -329,32 +299,32 @@ async fn native_standalone(
     headers: HeaderMap,
 ) -> Response {
     if sloray_content::pages::valid_public_slug(&slug)
-        && let Some(shell) = &state.native_standalone
+        && let Some(web) = &state.web
     {
-        return shell.respond(&state, &slug, &uri, &headers).await;
+        return web.standalone.respond(&state, &slug, &uri, &headers).await;
     }
     AppError::NotFound.into_response()
 }
 
 async fn native_theme_workbench(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    match &state.native_theme_workbench {
-        Some(workbench) => workbench.respond(&state, &headers).await,
-        None => AppError::NotFound.into_response(),
-    }
+    let Some(web) = &state.web else {
+        return AppError::NotFound.into_response();
+    };
+    web.theme_workbench.respond(&state, &headers).await
 }
 
 async fn native_home(State(state): State<AppState>, uri: Uri, headers: HeaderMap) -> Response {
-    match &state.native_home {
-        Some(home) => home.respond(&state, &uri, &headers).await,
-        None => AppError::NotFound.into_response(),
-    }
+    let Some(web) = &state.web else {
+        return AppError::NotFound.into_response();
+    };
+    web.home.respond(&state, &uri, &headers).await
 }
 
 async fn native_widget(State(state): State<AppState>, uri: Uri) -> Response {
-    match &state.native_home {
-        Some(home) => home.fragment(&state, &uri).await,
-        None => AppError::NotFound.into_response(),
-    }
+    let Some(web) = &state.web else {
+        return AppError::NotFound.into_response();
+    };
+    web.home.fragment(&state, &uri).await
 }
 
 async fn native_admin_posts(
@@ -362,24 +332,24 @@ async fn native_admin_posts(
     uri: Uri,
     headers: HeaderMap,
 ) -> Response {
-    match &state.native_admin_posts {
-        Some(posts) => posts.respond(&state, &uri, &headers).await,
-        None => AppError::NotFound.into_response(),
-    }
+    let Some(web) = &state.web else {
+        return AppError::NotFound.into_response();
+    };
+    web.admin_posts.respond(&state, &uri, &headers).await
 }
 
 async fn native_admin_themes(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    match &state.native_admin_themes {
-        Some(themes) => themes.respond(&state, &headers).await,
-        None => AppError::NotFound.into_response(),
-    }
+    let Some(web) = &state.web else {
+        return AppError::NotFound.into_response();
+    };
+    web.admin_themes.respond(&state, &headers).await
 }
 
 async fn native_admin_media(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    match &state.native_admin_media {
-        Some(media) => media.respond(&state, &headers).await,
-        None => AppError::NotFound.into_response(),
-    }
+    let Some(web) = &state.web else {
+        return AppError::NotFound.into_response();
+    };
+    web.admin_media.respond(&state, &headers).await
 }
 
 async fn native_admin_pages(
@@ -387,10 +357,10 @@ async fn native_admin_pages(
     uri: Uri,
     headers: HeaderMap,
 ) -> Response {
-    match &state.native_admin_pages {
-        Some(pages) => pages.respond(&state, &uri, &headers).await,
-        None => AppError::NotFound.into_response(),
-    }
+    let Some(web) = &state.web else {
+        return AppError::NotFound.into_response();
+    };
+    web.admin_pages.respond(&state, &uri, &headers).await
 }
 
 async fn native_admin_messages(
@@ -398,10 +368,10 @@ async fn native_admin_messages(
     uri: Uri,
     headers: HeaderMap,
 ) -> Response {
-    match &state.native_admin_messages {
-        Some(messages) => messages.respond(&state, &uri, &headers).await,
-        None => AppError::NotFound.into_response(),
-    }
+    let Some(web) = &state.web else {
+        return AppError::NotFound.into_response();
+    };
+    web.admin_messages.respond(&state, &uri, &headers).await
 }
 
 async fn native_admin_comments(
@@ -409,10 +379,10 @@ async fn native_admin_comments(
     uri: Uri,
     headers: HeaderMap,
 ) -> Response {
-    match &state.native_admin_comments {
-        Some(comments) => comments.respond(&state, &uri, &headers).await,
-        None => AppError::NotFound.into_response(),
-    }
+    let Some(web) = &state.web else {
+        return AppError::NotFound.into_response();
+    };
+    web.admin_comments.respond(&state, &uri, &headers).await
 }
 
 async fn native_admin_tags(
@@ -422,10 +392,12 @@ async fn native_admin_tags(
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> Response {
-    match &state.native_admin_tags {
-        Some(tags) => tags.respond(&state, &uri, &headers, &method, body).await,
-        None => AppError::NotFound.into_response(),
-    }
+    let Some(web) = &state.web else {
+        return AppError::NotFound.into_response();
+    };
+    web.admin_tags
+        .respond(&state, &uri, &headers, &method, body)
+        .await
 }
 
 async fn native_admin_friend_requests(
@@ -435,13 +407,13 @@ async fn native_admin_friend_requests(
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> Response {
-    match &state.native_admin_friend_requests {
-        Some(requests) => {
-            requests
-                .respond(&state, &uri, &headers, &method, body)
-                .await
-        }
-        None => AppError::NotFound.into_response(),
+    let Some(web) = &state.web else {
+        return AppError::NotFound.into_response();
+    };
+    {
+        web.admin_friend_requests
+            .respond(&state, &uri, &headers, &method, body)
+            .await
     }
 }
 
@@ -453,20 +425,20 @@ async fn native_admin_users(
     peer: Option<axum::Extension<axum::extract::ConnectInfo<std::net::SocketAddr>>>,
     body: axum::body::Bytes,
 ) -> Response {
-    match &state.native_admin_users {
-        Some(users) => {
-            users
-                .respond(
-                    &state,
-                    &uri,
-                    &headers,
-                    &method,
-                    body,
-                    peer.map(|peer| peer.0.0.ip()),
-                )
-                .await
-        }
-        None => AppError::NotFound.into_response(),
+    let Some(web) = &state.web else {
+        return AppError::NotFound.into_response();
+    };
+    {
+        web.admin_users
+            .respond(
+                &state,
+                &uri,
+                &headers,
+                &method,
+                body,
+                peer.map(|peer| peer.0.0.ip()),
+            )
+            .await
     }
 }
 
@@ -477,12 +449,12 @@ async fn native_admin_settings(
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> Response {
-    match &state.native_admin_settings {
-        Some(settings) => {
-            settings
-                .respond(&state, &uri, &headers, &method, body)
-                .await
-        }
-        None => AppError::NotFound.into_response(),
+    let Some(web) = &state.web else {
+        return AppError::NotFound.into_response();
+    };
+    {
+        web.admin_settings
+            .respond(&state, &uri, &headers, &method, body)
+            .await
     }
 }

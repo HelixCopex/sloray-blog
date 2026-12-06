@@ -1,34 +1,26 @@
-# 原生 Web 发布切换与回滚
+# 原生 Web 升级与回滚
 
-本说明对应 [ADR-0072](adr/0072-axum-pages-and-direct-static-assets.md) 的部署候选。原生模式由签名包内的 `deploy/web-profile` 和主机的显式启用共同决定。代码合入 `dev` 不会配置主机、推进 `main` 或发布版本。
+本文对应 [ADR-0074](adr/0074-axum-only-and-single-media-bucket.md)。新版发布不需要 Astro HTTP 服务、4321 端口或模式标记。最低回滚版本是以原生方式运行的正式签名 `v1.0.0`。仍使用 Astro HTTP 的站点先在 `v1.0.0` 完成原生切换，再升级。旧切换步骤以该标签保留的手册为准。[v1.0.0 切换手册](https://github.com/HelixCopex/sloray-blog/blob/v1.0.0/docs/native-web-cutover.md)
 
-## 演练前确认
+## 先验证回滚包
 
-1. 使用与目标主机相同的 TLS、数据库及发布目录布局。先在隔离环境验证候选配置和签名包。不要通过手工改 `current`、删除旧版本，或运行两套相同站点的代理配置来试切换。
-2. 用新脚本更新 SV1 的 CD 引导入口，仍保持旧站可用。由主机运维安装 `deploy/nginx/sloray-transition.conf`，按站点覆盖证书路径，先运行 `nginx -t` 再重载代理。此时不要写 `.native-web`。它是激活流程管理的回滚状态，不是运维开关。
-3. 通过本机 TLS 查看模式。以下命令应返回 `legacy`，且首页仍由旧 Web 提供。动态 API 和探针一直由 Axum 提供。
+使用受控存储中保留的 `v1.0.0` 正式签名归档与来源证明。校验脚本核对归档 SHA-256、GitHub 仓库、构建及签署提交和 `main` CI 身份。不要用相同标签重编译的文件代替正式包。首次下载入口见 [原包](https://github.com/HelixCopex/sloray-blog/actions/runs/47538041078/artifacts/15940955675) 和 [来源证明](https://github.com/HelixCopex/sloray-blog/actions/runs/47538041078/artifacts/15940188250)。Actions 归档于 2027-01-04 UTC 到期。长期保留时应同时保存归档和证明，不应将它们提交到 Git。
 
-   ```bash
-   curl --noproxy '*' -fsS --resolve blog.sloray.com:443:127.0.0.1 \
-     https://blog.sloray.com/__sloray_web_mode
-   ```
+```bash
+bash scripts/verify-native-rollback-baseline.sh "$archive" "$proof"
+SLORAY_ROLLBACK_ARCHIVE="$archive" \
+  SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" \
+  python3 scripts/smoke-native-cutover.py
+```
 
-只有主机运维确认完成准备，并且维护者批准后续发布时，才在发布根下创建 root 维护的 `.enable-native-web`。已上线的同包重试只复查健康，不会借此改变已上线版本的模式。用下一次获准的签名包激活，或按主机回切入口选择已安装且兼容的签名版本。
+先构建候选 Rust 二进制和前端产物。演练使用隔离数据库、双 Axum、真实 TLS 代理与浏览器。测试向前升级、切回原生 `v1.0.0` 及两代哈希资源可用性。若不指定正式包，本地演练用临时密钥和夹具覆盖相同机制，不能替代真实旧版本的验证。也可手动运行 GitHub `CI` 并启用 `verify_v1_rollback`，该选项只使用仍未过期的固定 GitHub 制品。发布脚本的启停顺序和中断恢复另由 `deploy/scripts/test-activate-release.sh` 检查。
 
-## 激活时发生什么
+## SV1 变更顺序
 
-签名包的校验清单包含页面壳、Markdown 及预览子进程、静态资源和原生配置标记。激活过程中，两台 API 依次重启，并从 `current` 下同一发布包加载全部页面壳。旧模式下的 Astro 保持在线，直到两个 API 的首页和就绪探针通过，且活动 Markdown 渲染器覆盖所有现有公开内容。
+1. 先确认 `v1.0.0` 的两台 Axum 均就绪，当前 Markdown 指纹和覆盖检查通过，并确认回滚包、本机前后两版目录和可恢复的配置备份。在相同拓扑的隔离环境验证候选接收器、代理和签名包。另按[媒体升级](media.md#从双桶升级)完成只读预检和对象备份检查。
+2. 保持正在运行的原生 `v1.0.0` 不变，采用新版 `deploy/nginx/sloray.conf` 的应用分流。SV1 的 OpenResty 由面板管理。只更新站点的应用和 upstream 片段，保留已有 TLS、ACME、HTTP/3、日志和错误页。先运行 `nginx -t`，再 reload。用回环 HTTPS 确认管理探针 `/__sloray_native` 返回 `native`，公网不能使用此探针。验证首页、就绪、登录跳转、两代哈希资源和缺失文件 404。
+3. 通过管理通道安装审核过的新接收器，检查它能识别当前 `v1.0.0` 并完成主机验收。通过专用演练身份运行 verify-only 演练，确认 `current/COMMIT` 和服务 InvocationID 均不改变。此时可以移除过渡模式标记及禁用的旧 Web 单元。真正激活纯原生包必须等维护者发布、同一提交的完整 `main` CI 成功，再由正式 CD 交付。
 
-随后 CD 修改代理模式文件，验证本机 HTTPS 已切到 `native`，再停用 `sloray-web` 的进程及开机启动。Markdown worker、定时任务和 API 继续运行。代理只从 `current` 和 `previous` 提供白名单中的静态资源，不公开私有页面壳或 worker。原生模式不把请求重放给 Astro。
+## 故障处理
 
-## 失败与回切
-
-激活记录保存旧版链接、代理模式、服务单元和 Web 开机状态。验收失败或主机任务中断时，通过 CD 恢复入口继续恢复记录，不能绕过读端兼容检查直接改链接。回到旧版时先启动 Astro 并确认 `4321` 首页响应，再将网页流量切回它。候选版若已经接到过原生流量，回滚后会作为 `previous` 保留其哈希资源，方便回滚前已打开的页面继续加载。切换前失败则恢复原来的 `previous`。
-
-要主动回切，沿用现有主机回切入口选择已安装版本。验收应包括 HTTPS 首页、API 就绪、代理模式、Markdown 渲染器和浏览器后台操作。移除 `.enable-native-web` 只改变下一次激活的选择，不会独自切换当前流量。测试环境若发现异常，保留激活记录与当前、上一代发布目录供排查。
-
-## 本地签名包演练
-
-构建 Rust 二进制和前端，启动测试数据库，再运行 `scripts/smoke-native-cutover.py`。它用临时 Ed25519 测试密钥签两个归档，验签后才解包，并用正式目录校验器检查文件清单。真实代理通过 TLS 连接两台 Axum 实例。验收覆盖 Chromium 加载归档内的资源、编辑器实时预览、一台 API 退出后的故障转移、停止 Astro 后的原生流量，以及重新启动旧 Web 后的回切。上一代哈希资源在两次切换后都应可读。
-
-这个演练不向生产发送请求。它验证本地制品和运行链路，不代替 Debian 构建门禁或 GitHub 发布证明验证。服务启停和中断恢复的顺序另由 `deploy/scripts/test-activate-release.sh` 检查。
+验收失败或主机任务中断时，通过接收器的恢复流程读取激活日志。正常回切使用主机管理员的 `server.py rollback v1.0.0` 或更新的已验证版本。不要手工改 `current`。恢复时保留两代哈希资源与向后兼容的数据库 schema，先确认 Markdown 读端覆盖，再验两台 Axum、生产 HTTPS 与后台读写。旧 Astro 版本已不在自动回切范围之内。

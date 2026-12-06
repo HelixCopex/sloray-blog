@@ -11,7 +11,6 @@ pub struct Changes {
     pub clear_github_oauth: bool,
     pub s3_endpoint: String,
     pub s3_region: String,
-    pub s3_bucket: String,
     pub s3_access_key_id: String,
     pub s3_secret_access_key: String,
     pub media_public_base_url: String,
@@ -66,13 +65,11 @@ fn merge(mut config: Config, input: &Changes) -> Result<Config, String> {
     config.s3 = S3Config {
         endpoint: non_empty(&input.s3_endpoint),
         region: non_empty(&input.s3_region),
-        bucket: non_empty(&input.s3_bucket),
         access_key_id: non_empty(&input.s3_access_key_id),
         secret_access_key: secret_provided.clone().or(config.s3.secret_access_key),
     };
     if config.s3.endpoint.is_none()
         && config.s3.region.is_none()
-        && config.s3.bucket.is_none()
         && config.s3.access_key_id.is_none()
         && secret_provided.is_none()
     {

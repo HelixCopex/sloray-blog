@@ -21,6 +21,9 @@ pub(crate) enum Command {
         /// 处理当前可领取的任务后退出。
         #[arg(long)]
         once: bool,
+        /// 首次安装时回填并启用首个渲染版本，不改变已有版本或候选。
+        #[arg(long, conflicts_with = "once")]
+        bootstrap: bool,
         #[arg(
             long,
             env = "SLORAY_RENDER_ENTRY",
@@ -49,9 +52,9 @@ pub(crate) enum Command {
     RebuildStats,
     /// 从文章原文全量重建中文全文检索索引。
     RebuildSearch,
-    /// 从仍配置的旧私有原图桶重新投递旧媒体的派生图任务。
-    RebuildMedia,
-    /// 列出超过保留期的未登记成品和旧原图；--apply 才执行对象删除。
+    /// 只读检查配置与数据库是否已完成私有原图桶迁移。
+    MediaPreflight,
+    /// 列出超过保留期的未登记公开成品；--apply 才执行对象删除。
     MediaGc {
         #[arg(long)]
         apply: bool,
@@ -98,7 +101,7 @@ pub(crate) enum RenderAction {
     Activate,
     /// 检查当前活动渲染器以及全部公开成品是否就绪，不改动状态。
     CheckCoverage,
-    /// 恢复逐请求渲染，保留已有成品供检查和再次启用。
+    /// 停用活动成品，保留数据供恢复。纯原生站点不再提供逐请求渲染。
     Disable,
     /// 检查目标读端支持的成品格式。0 表示只支持旧版原文。
     CheckReader {
@@ -131,9 +134,9 @@ pub(crate) enum SystemdAction {
         /// 运行时共享目录（配置与 setup token 所在处）
         #[arg(long)]
         shared: Option<PathBuf>,
-        /// Astro 入口文件路径
+        /// Web 构建目录（web/dist）
         #[arg(long)]
-        web_entry: Option<PathBuf>,
+        web_dir: Option<PathBuf>,
     },
     /// 写入单元文件，并按需启用服务
     Install {
@@ -143,7 +146,7 @@ pub(crate) enum SystemdAction {
         #[arg(long)]
         shared: Option<PathBuf>,
         #[arg(long)]
-        web_entry: Option<PathBuf>,
+        web_dir: Option<PathBuf>,
         /// 只写文件，不执行 systemctl daemon-reload / enable
         #[arg(long)]
         no_enable: bool,

@@ -1,4 +1,3 @@
-import { serverGet } from './api';
 import { exceeds4k, gradientThumbnail, thumbnailSource } from './image-thumbnails';
 import { mediaPlaceholder, photoFields, type PhotoAttributes } from './photo-markdown';
 import type { Gallery, MarkdownNode as Node } from './markdown-gallery';
@@ -28,12 +27,18 @@ export async function resolveMedia(tree: Node, attributes: Map<number, ContentIm
 
 export async function readMedia(ids: Set<string>) {
   const pending = [...ids], media = new Map<string, Media>();
-  // Normal articles make one request. Chunk long articles without an N+1
-  // lookup or an unbounded number of simultaneous API requests.
+  // Only the Axum editor child receives its local listener address. The
+  // persisted renderer emits slots and never fetches media.
+  const origin = process.env.SLORAY_PREVIEW_MEDIA_ORIGIN;
+  if (!origin || !/^http:\/\/(?:127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\[::1\]):\d{1,5}$/.test(origin)) return media;
   for (let i = 0; i < pending.length; i += 100) {
     try {
-      for (const item of await serverGet<Media[]>(`/media?ids=${pending.slice(i, i + 100).join(',')}`)) media.set(item.id, item);
-    } catch { break; } // An unavailable library cannot prevent the article from loading.
+      const response = await fetch(`${origin}/api/v1/media?ids=${pending.slice(i, i + 100).join(',')}`, {
+        headers: { accept: 'application/json' }, credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(3500),
+      });
+      if (!response.ok) break;
+      for (const item of await response.json() as Media[]) media.set(item.id, item);
+    } catch { break; } // A failed lookup leaves a readable placeholder in the preview.
   }
   return media;
 }

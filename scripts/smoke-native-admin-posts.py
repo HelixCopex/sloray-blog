@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the native administrator post list with production Astro SSR."""
+"""Compare the native administrator post list across two Axum instances."""
 from html.parser import HTMLParser
 import os
 import subprocess
@@ -23,13 +23,7 @@ class Page(HTMLParser):
 
 
 dist = ROOT / 'web/dist'
-shell = str(dist / 'server/native-shell')
-with App(api_environment={
-        'SLORAY_NATIVE_ADMIN_POSTS_TEMPLATE_DIR': shell,
-        'SLORAY_NATIVE_ADMIN_THEMES_TEMPLATE_DIR': shell,
-        'SLORAY_NATIVE_THEME_TEMPLATE_DIR': shell,
-        'SLORAY_NATIVE_ADMIN_MEDIA_TEMPLATE_DIR': shell,
-}) as app:
+with App(native=True) as app:
     app.start_web()
     author = app.legacy_author_cookie()
     for cookie in (None, author):
@@ -49,10 +43,10 @@ with App(api_environment={
             assert 'sloray_csrf=' in headers['set-cookie']
             assert b'__SLORAY_' not in html and b'<!--sl:slot:' not in html
             assert '管理后台'.encode() in html and '测试站长'.encode() in html
-        native, astro = (Page(html) for _, _, html in responses)
+        native, replica = (Page(html) for _, _, html in responses)
         for attrs in ({'class': 'admin-chrome'}, {'data-astro-transition-persist': 'admin-tabs'}):
-            assert native.find(**attrs) == astro.find(**attrs)
-        assert native.find('a', href='/admin/posts', **{'aria-current': 'page'}) == astro.find('a', href='/admin/posts', **{'aria-current': 'page'})
+            assert native.find(**attrs) == replica.find(**attrs)
+        assert native.find('a', href='/admin/posts', **{'aria-current': 'page'}) == replica.find('a', href='/admin/posts', **{'aria-current': 'page'})
         for element, key in (('script', 'src'), ('link', 'href')):
             for attrs in native.find(element):
                 asset = urlsplit(attrs.get(key, '')).path

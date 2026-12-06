@@ -5,7 +5,6 @@ use aws_sdk_s3::{
         BehaviorVersion, Credentials, Region, RequestChecksumCalculation,
         ResponseChecksumValidation,
     },
-    primitives::ByteStream,
 };
 use sloray_config::Config;
 use std::time::Duration;
@@ -23,7 +22,6 @@ pub fn variant_widths(width: i32) -> impl Iterator<Item = i32> {
 
 pub struct Storage {
     pub client: Client,
-    legacy_bucket: Option<String>,
     pub public_bucket: String,
 }
 
@@ -55,27 +53,20 @@ impl Storage {
             .build();
         Ok(Self {
             client: Client::from_conf(cfg),
-            legacy_bucket: s3.bucket.clone(),
             public_bucket: config.media_public_bucket.clone().ok_or(Error::Disabled)?,
         })
     }
 
-    pub fn legacy_bucket(&self) -> Option<&str> {
-        self.legacy_bucket.as_deref()
-    }
-
-    pub async fn read(
-        &self,
-        bucket: &str,
-        key: &str,
-        maximum: usize,
-        range: bool,
-    ) -> Result<Vec<u8>> {
-        let mut builder = self.client.get_object().bucket(bucket).key(key);
-        if range {
-            builder = builder.range(format!("bytes=0-{}", maximum.saturating_sub(1)));
-        }
-        let mut body = builder.send().await.map_err(anyhow::Error::new)?.body;
+    pub async fn read(&self, key: &str, maximum: usize) -> Result<Vec<u8>> {
+        let mut body = self
+            .client
+            .get_object()
+            .bucket(&self.public_bucket)
+            .key(key)
+            .send()
+            .await
+            .map_err(anyhow::Error::new)?
+            .body;
         let mut bytes = Vec::new();
         while let Some(chunk) = body.next().await {
             let chunk = chunk.map_err(anyhow::Error::new)?;
@@ -88,13 +79,9 @@ impl Storage {
     }
 
     pub async fn remove_variant(&self, key: &str) -> Result<()> {
-        self.remove_from(&self.public_bucket, key).await
-    }
-
-    pub async fn remove_from(&self, bucket: &str, key: &str) -> Result<()> {
         self.client
             .delete_object()
-            .bucket(bucket)
+            .bucket(&self.public_bucket)
             .key(key)
             .send()
             .await
@@ -107,25 +94,6 @@ impl Storage {
             "public,max-age=31536000,immutable"
         } else {
             "public,no-cache"
-        }
-    }
-
-    pub async fn variant(&self, key: &str, bytes: Vec<u8>, immutable: bool) -> Result<()> {
-        let result = self
-            .client
-            .put_object()
-            .bucket(&self.public_bucket)
-            .key(key)
-            .if_none_match("*")
-            .content_type("image/webp")
-            .cache_control(Self::cache_control(immutable))
-            .body(ByteStream::from(bytes))
-            .send()
-            .await;
-        match result {
-            Ok(_) => Ok(()),
-            Err(e) if e.raw_response().is_some_and(|r| r.status().as_u16() == 412) => Ok(()),
-            Err(e) => Err(anyhow::Error::new(e).into()),
         }
     }
 }

@@ -44,7 +44,8 @@ def main():
             config = pathlib.Path(tmp) / "config.json"
             env = {k: v for k, v in os.environ.items() if not k.startswith("SLORAY_")}
             env.update({"SLORAY_S3_ENDPOINT": "https://r2.example.com", "SLORAY_S3_REGION": "auto",
-                        "SLORAY_S3_BUCKET": "test", "SLORAY_S3_ACCESS_KEY_ID": "test-key",
+                        "SLORAY_MEDIA_PUBLIC_BUCKET": "public", "SLORAY_S3_ACCESS_KEY_ID": "test-key",
+                        "SLORAY_MEDIA_PUBLIC_BASE_URL": "https://media.example.com",
                         "SLORAY_S3_SECRET_ACCESS_KEY": "test-secret"})
             # 即使配置损坏，运维修复命令仍须可用；并发首次生成不能互相轮换。
             config.write_text("invalid JSON")
@@ -114,7 +115,7 @@ def main():
             assert all(response[0] == 303 for response in responses), [r[0] for r in responses]
             assert sql("SELECT count(*) FROM users WHERE role='admin'", db_url) == "1"
             configured = json.loads(config.read_text())
-            assert not configured['s3']['bucket'] and configured['media_public_bucket'] == 'public'
+            assert 'bucket' not in configured['s3'] and configured['media_public_bucket'] == 'public'
             for port in ports:
                 until(lambda: request(port, "/readyz")[0] == 200)
                 until(lambda: request(port, "/setup")[0] == 303)
@@ -125,8 +126,10 @@ def main():
             csrf_token = json.loads(csrf_raw)["csrf_token"]
             cookie += "; " + csrf_headers["set-cookie"].split(";", 1)[0]
             settings = {"csrf_token": csrf_token, "site_url": "http://localhost:4321", "s3_endpoint": "https://r2.example.com",
-                        "s3_region": "auto", "s3_bucket": "test", "s3_access_key_id": "test-key",
+                        "s3_region": "auto", "s3_access_key_id": "test-key", "media_public_bucket": "public",
+                        "media_public_base_url": "https://media.example.com",
                         "s3_secret_access_key": "test-secret"}
+            # The bare recovery form is available before a Web bundle is installed.
             assert request(ports[0], "/admin/settings", settings, cookie)[0] == 200
             persisted = json.loads(config.read_text())
             assert persisted["s3"]["secret_access_key"] == "test-secret"

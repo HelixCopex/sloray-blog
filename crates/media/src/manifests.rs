@@ -122,9 +122,6 @@ pub async fn permit(
     owner: Uuid,
     input: UploadManifest,
 ) -> Result<UploadPermit> {
-    if !config.media_client_uploads {
-        return Err(Error::Disabled);
-    }
     renditions::validate(&input)?;
     let storage = Storage::new(config)?;
     let json = serde_json::to_value(&input).map_err(anyhow::Error::new)?;
@@ -201,14 +198,7 @@ pub async fn complete(
         if !exists(&storage, &key, part).await? {
             return Err(Error::Validation(format!("成品 {} 尚未上传", part.name)));
         }
-        let bytes = storage
-            .read(
-                &storage.public_bucket,
-                &key,
-                part.size_bytes as usize,
-                false,
-            )
-            .await?;
+        let bytes = storage.read(&key, part.size_bytes as usize).await?;
         let part = part.clone();
         tokio::task::spawn_blocking(move || renditions::verify(&bytes, &part))
             .await

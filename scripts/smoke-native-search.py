@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the opt-in Axum search route against the Astro implementation."""
+"""Compare search responses across two Axum instances."""
 import os
 import re
 import subprocess
@@ -27,9 +27,8 @@ class SearchBody(HTMLParser):
             self.tokens.append(("text", data.strip()))
 
 
-shell = ROOT / "web/dist/server/native-shell"
-assert (shell / "search.html").is_file()
-with App(api_environment={"SLORAY_NATIVE_SEARCH_TEMPLATE_DIR": str(shell)}) as app:
+assert (ROOT / "web/dist/server/native-shell/search.html").is_file()
+with App(native=True) as app:
     seed_search_content(app)
     app.start_web()
     for path, expected, text in [
@@ -53,7 +52,7 @@ with App(api_environment={"SLORAY_NATIVE_SEARCH_TEMPLATE_DIR": str(shell)}) as a
             from difflib import unified_diff
 
             raise AssertionError("\n".join(unified_diff([str(token) for token in bodies[1]],
-                                                       [str(token) for token in bodies[0]], "Astro", "Axum", lineterm="")))
+                                                       [str(token) for token in bodies[0]], "replica", "primary", lineterm="")))
     subprocess.run([os.environ.get("NODE_BIN", "node"), str(ROOT / "web/scripts/native-search-browser.mjs"),
                     f"http://127.0.0.1:{app.api_port}", f"http://127.0.0.1:{app.web_port}"], check=True)
-print("PASS Axum and Astro search structure, outcomes and cache policy agree")
+print("PASS Axum instances agree on search structure, outcomes and cache policy agree")

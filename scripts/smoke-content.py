@@ -45,17 +45,17 @@ with App() as app:
     assert b'application/ld+json' in html and b'BlogPosting' in html
     assert app.request("/posts/%E6%B5%8B%E8%AF%95%E6%96%87%E7%AB%A0", headers={"If-None-Match": headers["etag"]}, web=True)[0] == 304
     for path in ("/rss.xml", "/sitemap.xml"):
-        status, astro_headers, body = app.request(path, web=True)
+        status, replica_headers, body = app.request(path, web=True)
         assert status == 200
         assert identifier.encode() in body if path == "/rss.xml" else b'%E6%B5%8B' in body
         status, rust_headers, rust_body = app.request(path, headers={"Host": "other.invalid"})
         assert status == 200 and b"other.invalid" not in rust_body
-        assert rust_headers["content-type"] == astro_headers["content-type"]
-        assert rust_headers["cache-control"] == astro_headers["cache-control"] == "no-cache"
+        assert rust_headers["content-type"] == replica_headers["content-type"]
+        assert rust_headers["cache-control"] == replica_headers["cache-control"] == "no-cache"
         assert ET.tostring(ET.fromstring(rust_body)) == ET.tostring(ET.fromstring(body)), path
     assert app.request("/admin/posts", web=True)[0] == 302
     assert app.request("/admin/posts", cookie=app.cookie, web=True)[0] == 200
-    print("PASS 无 node_modules 的 SSR 发布包、内网 API 故障切换、Markdown 清洗、SEO、后台登录和 HTML ETag")
+    print("PASS 无 node_modules 的 Axum 发布包、Markdown 清洗、SEO、后台登录和 HTML ETag")
     article["status"], article["version"] = "draft", 2
     assert app.json(f"/api/v1/admin/posts/{identifier}", "PUT", article)[0] == 200
     assert app.request("/api/v1/posts/测试文章", headers={"If-None-Match": api_etag})[0] == 404

@@ -4,8 +4,7 @@ import re
 
 from smoke_support import App, ROOT
 
-shell = str(ROOT / 'web/dist/server/native-shell')
-with App(api_environment={'SLORAY_NATIVE_ADMIN_USERS_TEMPLATE_DIR': shell}) as app:
+with App(native=True) as app:
     app.start_web()
     WORD = 'password'
     for web in (False, True):

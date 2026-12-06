@@ -13,12 +13,18 @@ from xml.sax.saxutils import escape, unescape
 class Objects:
     def __enter__(self):
         self.objects = {}
+        self.requests = []
         self.purges = []
         self.fail_purge = False
         owner = self
         class Handler(http.server.BaseHTTPRequestHandler):
             protocol_version = 'HTTP/1.1'
             def log_message(self, *_args): pass
+            def parse_request(self):
+                valid = super().parse_request()
+                if valid:
+                    owner.requests.append((self.command, urllib.parse.urlsplit(self.path).path))
+                return valid
             def reply(self, status, body=b'', mime='application/xml', extra=None, length=None):
                 self.send_response(status)
                 self.send_header('Content-Length', str(len(body) if length is None else length))

@@ -208,7 +208,7 @@ impl NotFoundShell {
     }
 }
 
-pub(crate) use embed::Compilers;
+pub(crate) use embed::Compiler;
 
 #[cfg(test)]
 mod tests {
@@ -254,35 +254,5 @@ mod tests {
         assert!(html.contains("<title>页面不存在 - &lt;主站&gt; __SLORAY_404_FAVICON__</title>"));
         assert!(html.contains(r#"<style>/* \3c /style> */</style>"#));
         assert!(html.contains(r#"href="/favicon.svg""#));
-    }
-
-    #[tokio::test]
-    async fn fallback_changes_only_browser_routes_when_configured() {
-        use axum::{body::Body, http::Request};
-        use tower::ServiceExt;
-
-        let mut state = AppState::new(sloray_config::Config::default(), None);
-        state.native_404 = Some(std::sync::Arc::new(NotFoundShell::parse(SHELL).unwrap()));
-        let app = crate::routes::build(state);
-        for (path, media_type) in [
-            ("/missing", "text/html"),
-            ("/api", "application/json"),
-            ("/api/v1/missing", "application/json"),
-            ("/_astro/missing", "application/json"),
-        ] {
-            let response = app
-                .clone()
-                .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())
-                .await
-                .unwrap();
-            assert_eq!(response.status(), StatusCode::NOT_FOUND);
-            assert!(
-                response.headers()[header::CONTENT_TYPE]
-                    .to_str()
-                    .unwrap()
-                    .starts_with(media_type)
-            );
-            assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
-        }
     }
 }

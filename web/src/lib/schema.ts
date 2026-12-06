@@ -141,7 +141,7 @@ export interface paths {
         };
         get: operations["media_list"];
         put?: never;
-        post: operations["media_register"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -174,22 +174,6 @@ export interface paths {
         get: operations["media_library"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/media/presign": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["media_presign"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1451,23 +1435,6 @@ export interface components {
             /** Format: int64 */
             view_count: number;
         };
-        PresignInput: {
-            content_type: string;
-            sha256: string;
-            /** Format: int64 */
-            size_bytes: number;
-        };
-        Presigned: {
-            /** Format: date-time */
-            expires_at?: string | null;
-            headers: {
-                [key: string]: string;
-            };
-            media?: components["schemas"]["Media"] | null;
-            /** Format: uuid */
-            upload_id?: string | null;
-            upload_url?: string | null;
-        };
         PreviewPageDesign: {
             body_md: string;
             design: components["schemas"]["PageDesign"];
@@ -1499,10 +1466,6 @@ export interface components {
         ReadArtifacts: {
             /** @description Immutable render keys returned by a current public article, page or comment. */
             keys: string[];
-        };
-        RegisterInput: {
-            /** Format: uuid */
-            upload_id: string;
         };
         Rendition: {
             /** Format: int32 */
@@ -1572,7 +1535,6 @@ export interface components {
             media_public_base_url: string;
             media_public_bucket: string;
             s3_access_key_id: string;
-            s3_bucket: string;
             s3_endpoint: string;
             s3_region: string;
             s3_secret_configured: boolean;
@@ -1647,7 +1609,6 @@ export interface components {
             media_public_base_url?: string;
             media_public_bucket?: string;
             s3_access_key_id?: string;
-            s3_bucket?: string;
             s3_endpoint?: string;
             s3_region?: string;
             s3_secret_access_key?: string;
@@ -3278,131 +3239,6 @@ export interface operations {
             };
         };
     };
-    media_register: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
-                "X-CSRF-Token": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RegisterInput"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Media"];
-                };
-            };
-            /** @description 统一错误信封 */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description 统一错误信封 */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description 统一错误信封 */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description 统一错误信封 */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description 统一错误信封 */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description 统一错误信封 */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description 统一错误信封 */
-            415: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description 统一错误信封 */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description 统一错误信封 */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description 统一错误信封 */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description 统一错误信封 */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
     media_cleanup_preview: {
         parameters: {
             query?: never;
@@ -3659,131 +3495,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LibraryPage"];
-                };
-            };
-            /** @description 统一错误信封 */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description 统一错误信封 */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description 统一错误信封 */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description 统一错误信封 */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description 统一错误信封 */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description 统一错误信封 */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description 统一错误信封 */
-            415: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description 统一错误信封 */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description 统一错误信封 */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description 统一错误信封 */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description 统一错误信封 */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    media_presign: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
-                "X-CSRF-Token": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PresignInput"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Presigned"];
                 };
             };
             /** @description 统一错误信封 */

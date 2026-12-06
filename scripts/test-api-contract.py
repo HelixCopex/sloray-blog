@@ -82,4 +82,53 @@ class Compatibility(unittest.TestCase):
         self.assertEqual(api.compatible(old, new), [])
         new['components']['schemas']['Note']['properties']['body']['type'] = 'integer'
         self.assertTrue(api.compatible(old, new))
+
+
+class MediaRetirements(unittest.TestCase):
+    def setUp(self):
+        self.release, self.record = api.release_baseline()
+        self.candidate = copy.deepcopy(self.release)
+        del self.candidate['paths']['/api/v1/admin/media']['post']
+        del self.candidate['paths']['/api/v1/admin/media/presign']['post']
+        schemas = self.candidate['components']['schemas']
+        for name in ('RuntimeSettings', 'SettingsUpdate'):
+            del schemas[name]['properties']['s3_bucket']
+        schemas['RuntimeSettings']['required'].remove('s3_bucket')
+
+    def check(self):
+        expected = api.retired_contract(self.release, self.candidate, self.record)
+        return api.compatible(expected, self.candidate)
+
+    def test_exact_retirements_pass_and_the_original_check_still_rejects_them(self):
+        self.assertEqual(self.check(), [])
+        self.assertTrue(api.compatible(self.release, self.candidate))
+
+    def test_unused_retirement_is_an_error(self):
+        for entry in self.record['operations']:
+            path, method = entry['path'], entry['method']
+            self.candidate['paths'][path][method] = self.release['paths'][path][method]
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                self.check()
+            del self.candidate['paths'][path][method]
+        for entry in self.record['properties']:
+            name, field = entry['schema'], entry['name']
+            properties = self.candidate['components']['schemas'][name]['properties']
+            properties[field] = {'type': 'string'}
+            with self.subTest(schema=name), self.assertRaises(ValueError):
+                self.check()
+            del properties[field]
+
+    def test_unlisted_sibling_operation_and_request_field_are_checked(self):
+        del self.candidate['paths']['/api/v1/admin/media']['get']
+        update = self.candidate['components']['schemas']['SettingsUpdate']
+        del update['properties']['s3_region']
+        errors = self.check()
+        self.assertIn('GET /api/v1/admin/media: 接口删除', errors)
+        self.assertTrue(any('.s3_region: 字段删除' in message for message in errors), errors)
+
+    def test_retired_method_must_match_the_baseline_operation(self):
+        self.record['operations'][0]['operationId'] = 'media_list'
+        with self.assertRaises(ValueError):
+            self.check()
+
 if __name__=='__main__': unittest.main()

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local production-build SSR capacity comparison in a disposable PostgreSQL database."""
+"""Measure Axum reads with and without active background rendering in a disposable database."""
 import argparse
 import concurrent.futures
 from collections import Counter
@@ -67,11 +67,11 @@ def cpu_ticks(pid):
         return 0
 
 
-def snapshot(ssr, worker):
+def snapshot(apis, worker):
     children = descendants(worker.pid)
     node = sum(rss(pid) for pid in children)
     parent = rss(worker.pid)
-    return {"ssr": rss(ssr.pid), "worker_rust": parent, "worker_children": node,
+    return {"axum_total": sum(rss(api.pid) for api in apis), "worker_rust": parent, "worker_children": node,
             "worker_total": parent + node}, sum(cpu_ticks(pid) for pid in children)
 
 
@@ -91,14 +91,14 @@ def pool_metrics(log, offset):
     return quantiles(values)
 
 
-def measure(requests, clients, ssr, worker, logs):
+def measure(requests, clients, apis, worker, logs):
     # Correlate acquisition events by process and byte range; never copy SQL, headers or URLs from API logs.
     offsets = [p.stat().st_size for p in logs]
-    peak, start_ticks = snapshot(ssr, worker)
+    peak, start_ticks = snapshot(apis, worker)
     stop = threading.Event()
     def sample():
         while not stop.wait(.1):
-            usage, _ = snapshot(ssr, worker)
+            usage, _ = snapshot(apis, worker)
             for key, value in usage.items():
                 peak[key] = max(peak[key], value)
     sampler = threading.Thread(target=sample, daemon=True)
@@ -119,7 +119,7 @@ def measure(requests, clients, ssr, worker, logs):
     finally:
         stop.set()
         sampler.join()
-    last, end_ticks = snapshot(ssr, worker)
+    last, end_ticks = snapshot(apis, worker)
     for key, value in last.items():
         peak[key] = max(peak[key], value)
     successes = [row for row in rows if row["status"] == 200]
@@ -184,11 +184,12 @@ def run(args, result):
             # The setup service starts without a config; restart it like an installed instance
             # so both probes use the configured JSON subscriber and instrumented PostgreSQL pool.
             stop_process(app, app.processes[0])
-            api1 = app.spawn([str(app.binary), "serve", "--bind", f"127.0.0.1:{app.api_port}"], app.env | API_TRACE)
+            native_env = app.env | API_TRACE | {"SLORAY_WEB_DIR": str(entry.parents[1])}
+            api1 = app.spawn([str(app.binary), "serve", "--bind", f"127.0.0.1:{app.api_port}"], native_env)
             log1 = pathlib.Path(app.logs[-1].name)
             app.wait(lambda: fetch(app.api_port, "/readyz")[0] == 200)
             api2port = port()
-            api2 = app.spawn([str(app.binary), "serve", "--bind", f"127.0.0.1:{api2port}"], app.env | API_TRACE)
+            api2 = app.spawn([str(app.binary), "serve", "--bind", f"127.0.0.1:{api2port}"], native_env)
             app.wait(lambda: fetch(api2port, "/readyz")[0] == 200)
             logs = [log1, pathlib.Path(app.logs[-1].name)]
             for number, (target, log) in enumerate(zip([app.api_port, api2port], logs), 1):
@@ -212,48 +213,41 @@ def run(args, result):
             def empty():
                 return app.sql("SELECT count(*) FROM render_jobs") == "0"
             wait_for(empty, 300, "initial backfill", (worker,))
-            active = False
+            cli("render", "activate")
             for iteration in range(args.rounds):
-                order = ["legacy", "active"] if iteration % 2 == 0 else ["active", "legacy"]
-                for mode in order:
-                    if active != (mode == "active"):
-                        cli("render", "activate" if mode == "active" else "disable")
-                        active = mode == "active"
-                    primary = [app.api_port, api2port] if iteration % 2 == 0 else [api2port, app.api_port]
-                    ssr = app.start_web(upstreams=",".join(f"http://127.0.0.1:{p}" for p in primary))
-                    row = {"round": iteration + 1, "mode": mode, "ssr_primary": 1 if primary[0] == app.api_port else 2, "cases": {}}
-                    result["runs"].append(row)
-                    hot = ("article_html", app.web_port, "/posts/bench-hot")
-                    page = ("page_html", app.web_port, "/bench-page")
-                    mixed = [hot, page, ("home_html", app.web_port, "/"),
-                             ("article_api2", api2port, "/api/v1/posts/bench-hot"),
-                             ("comments_api2", api2port, "/api/v1/posts/bench-hot/comments"),
-                             ("list_api1", app.api_port, "/api/v1/posts?limit=20")]
-                    for trace in [hot, page] * 4 + mixed:
-                        if fetch(trace[1], trace[2])[0] != 200:
-                            raise RuntimeError(f"warmup failed: {trace[0]}")
-                    def record(name, items):
-                        data = measure(items, 8, ssr, worker, logs)
-                        row["cases"][name] = data
-                        print(iteration + 1, mode, name, data["success"], "/", data["total"],
-                              "rps", data["successful_rps"], "p95_ms", data["p95_ms"], flush=True)
-                    record("hot", [hot] * args.requests)
-                    record("cold_unique", [("article_html", app.web_port, f"/posts/bench-tail-{i}") for i in range(args.requests)])
-                    record("mixed", [mixed[i % len(mixed)] for i in range(args.requests)])
-                    def save(pair):
-                        index, draft = pair
-                        data = post(draft["slug"], f"{big}\n{mode} {iteration} {index}", "draft")
-                        updated = checked(app, f"{posts}/{draft['id']}", "PUT", data | {"version": draft["version"]}, 200)
-                        draft["version"] = updated["version"]
-                    with concurrent.futures.ThreadPoolExecutor(max_workers=len(drafts)) as writers:
-                        futures = [writers.submit(save, pair) for pair in enumerate(drafts)]
-                        wait_for(lambda: app.sql("SELECT EXISTS(SELECT FROM render_jobs WHERE lease_token IS NOT NULL)") == "t",
-                                 45, "background render lease", (worker, api1, api2))
-                        record("hot_during_background", [hot] * args.requests)
-                        for future in futures:
-                            future.result()
-                    wait_for(empty, 180, "background completion", (worker,))
-                    stop_process(app, ssr)
+                primary = app.api_port if iteration % 2 == 0 else api2port
+                row = {"round": iteration + 1, "axum_primary": 1 if primary == app.api_port else 2, "cases": {}}
+                result["runs"].append(row)
+                hot = ("article_html", primary, "/posts/bench-hot")
+                page = ("page_html", primary, "/bench-page")
+                mixed = [hot, page, ("home_html", primary, "/"),
+                         ("article_api2", api2port, "/api/v1/posts/bench-hot"),
+                         ("comments_api2", api2port, "/api/v1/posts/bench-hot/comments"),
+                         ("list_api1", app.api_port, "/api/v1/posts?limit=20")]
+                for trace in [hot, page] * 4 + mixed:
+                    if fetch(trace[1], trace[2])[0] != 200:
+                        raise RuntimeError(f"warmup failed: {trace[0]}")
+                def record(name, items):
+                    data = measure(items, 8, (api1, api2), worker, logs)
+                    row["cases"][name] = data
+                    print(iteration + 1, name, data["success"], "/", data["total"],
+                          "rps", data["successful_rps"], "p95_ms", data["p95_ms"], flush=True)
+                record("hot", [hot] * args.requests)
+                record("cold_unique", [("article_html", primary, f"/posts/bench-tail-{i}") for i in range(args.requests)])
+                record("mixed", [mixed[i % len(mixed)] for i in range(args.requests)])
+                def save(pair):
+                    index, draft = pair
+                    data = post(draft["slug"], f"{big}\n{iteration} {index}", "draft")
+                    updated = checked(app, f"{posts}/{draft['id']}", "PUT", data | {"version": draft["version"]}, 200)
+                    draft["version"] = updated["version"]
+                with concurrent.futures.ThreadPoolExecutor(max_workers=len(drafts)) as writers:
+                    futures = [writers.submit(save, pair) for pair in enumerate(drafts)]
+                    wait_for(lambda: app.sql("SELECT EXISTS(SELECT FROM render_jobs WHERE lease_token IS NOT NULL)") == "t",
+                             45, "background render lease", (worker, api1, api2))
+                    record("hot_during_background", [hot] * args.requests)
+                    for future in futures:
+                        future.result()
+                wait_for(empty, 180, "background completion", (worker,))
     finally:
         if hasattr(app, "name"):
             result["cleanup"] = ("confirmed_dropped" if app.sql(f"SELECT count(*) FROM pg_database WHERE datname='{app.name}'", app.base) == "0"

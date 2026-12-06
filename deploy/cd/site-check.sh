@@ -5,8 +5,8 @@ ROOT="${SLORAY_ROOT:-/srv/sloray}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=deploy/scripts/render-compat.sh
 source "$HERE/installer/render-compat.sh"
-# shellcheck source=deploy/scripts/web-profile.sh
-source "$HERE/installer/web-profile.sh"
+# shellcheck source=deploy/scripts/release-layout.sh
+source "$HERE/installer/release-layout.sh"
 
 probe() {
   local response
@@ -37,38 +37,20 @@ public_health() {
   done
 }
 
-proxy_mode() {
-  local want=legacy mode
-  if native_web_live; then want=native; fi
+proxy_ready() {
+  local mode
   mode="$(curl --noproxy '*' -fsS --connect-timeout 3 --max-time 5 \
-    --resolve blog.sloray.com:443:127.0.0.1 https://blog.sloray.com/__sloray_web_mode)"
-  [[ "$mode" == "$want" ]]
-}
-
-legacy_health() {
-  systemctl is-active --quiet sloray-web
-  probe http://127.0.0.1:4321/
+    --resolve blog.sloray.com:443:127.0.0.1 https://blog.sloray.com/__sloray_native)"
+  [[ "$mode" == native ]]
 }
 
 health() {
   health_core
-  if native_web_live; then
-    proxy_mode
-    if systemctl is-active --quiet sloray-web; then return 1; fi
-    probe http://127.0.0.1:8080/
-    probe http://127.0.0.1:8081/
-  else
-    legacy_health
-    if [[ -f "$ROOT/.enable-native-web" ]]; then proxy_mode; fi
-  fi
+  proxy_ready
+  if systemctl is-active --quiet sloray-web || systemctl is-enabled --quiet sloray-web; then return 1; fi
+  probe http://127.0.0.1:8080/
+  probe http://127.0.0.1:8081/
   public_health
-}
-
-active_renderer() {
-  local status
-  status="$(render_admin "$1" status --entry "$1/web/dist/server/render-worker.mjs")"
-  [[ "$status" =~ (^|[[:space:]])active=([a-f0-9]{64}|-)([[:space:]]|$) ]] || return 1
-  printf '%s\n' "${BASH_REMATCH[2]}"
 }
 
 guard() {
@@ -77,56 +59,26 @@ guard() {
   fi
 }
 
-activate_renderer() {
-  local release="$1" entry="$2" deadline=$((SECONDS + 600))
-  until render_admin "$release" activate --entry "$entry"; do
-    (( SECONDS < deadline )) || return 1
-    systemctl is-active --quiet sloray-render || return 1
-    sleep 10
-  done
-}
-
-wait_coverage() {
-  local release="$1" entry="$2" deadline=$((SECONDS + 600))
-  until render_admin "$release" check-coverage --entry "$entry"; do
-    (( SECONDS < deadline )) || return 1
-    systemctl is-active --quiet sloray-render || return 1
-    sleep 10
-  done
-}
-
 case "$operation" in
   guard) guard ;;
   renderer) active_renderer "$2" ;;
   api) wait_probe "http://127.0.0.1:$2/readyz" ;;
   health) health ;;
-  proxy-mode) proxy_mode ;;
-  legacy-web) wait_probe http://127.0.0.1:4321/ ;;
-  rollout) "$HERE/installer/rollout.sh" ;;
-  restart) "$HERE/installer/rollout.sh" --no-migrate ;;
+  proxy-ready) proxy_ready ;;
   verify)
     health
     [[ "$(active_renderer "$2")" == "$(cat "$2/web/dist/server/render-worker.version")" ]]
     ;;
+  evidence)
+    health
+    stamp="$(active_renderer "$ROOT/current")"
+    [[ "$stamp" == "$(<"$ROOT/current/web/dist/server/render-worker.version")" ]]
+    printf 'native 8080=ready 8081=ready renderer=%s\n' "$stamp"
+    ;;
   complete)
     health_core
-    entry="$2/web/dist/server/render-worker.mjs"
-    if [[ "$(active_renderer "$2")" != "$(cat "$2/web/dist/server/render-worker.version")" ]]; then
-      render_admin "$2" prepare --entry "$entry"
-      activate_renderer "$2" "$entry"
-    fi
-    if native_web_target "$2"; then
-      probe http://127.0.0.1:8080/
-      probe http://127.0.0.1:8081/
-      if ! native_web_live; then wait_coverage "$2" "$entry"; fi
-      proxy_mode
-      guard
-      record_native_exposure "$2"
-      switch_web_mode native
-      proxy_mode
-      public_health
-      systemctl disable --now sloray-web
-    fi
+    complete_renderer "$2"
+    guard
     health
     ;;
   restore)

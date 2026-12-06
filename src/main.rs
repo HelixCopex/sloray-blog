@@ -77,9 +77,11 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
     sloray_web::telemetry::init(&config);
 
     match cli.command {
-        Command::RenderWorker { once, entry } => {
-            render::serve(config, cli.config, &entry, once).await
-        }
+        Command::RenderWorker {
+            once,
+            bootstrap,
+            entry,
+        } => render::serve(config, cli.config, &entry, once, bootstrap).await,
         Command::Render { action, entry } => render::control(&config, &entry, action).await,
         Command::Openapi => unreachable!("上面已提前处理"),
         Command::Systemd { .. } => unreachable!("上面已提前处理"),
@@ -125,19 +127,12 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
             );
             Ok(())
         }
-        Command::RebuildMedia => {
-            let db = sloray_store::connect_database(
-                config
-                    .database_url
-                    .as_deref()
-                    .ok_or_else(|| anyhow::anyhow!("请先配置数据库"))?,
-                &config,
-            )
-            .await?;
-            println!(
-                "已重新投递 {} 条媒体派生任务",
-                sloray_media::worker::regenerate(&db, &config).await?
-            );
+        Command::MediaPreflight => {
+            if let Some(url) = config.database_url.as_deref() {
+                let db = sloray_store::connect_database(url, &config).await?;
+                sloray_media::preflight::check(&db).await?;
+            }
+            println!("媒体升级预检通过");
             Ok(())
         }
         Command::MediaGc { apply } => {
@@ -226,24 +221,24 @@ async fn migrate_command(config: &Config, action: MigrateAction) -> anyhow::Resu
 // ---------------------------------------------------------------- systemd
 
 fn systemd_command(action: &SystemdAction) -> anyhow::Result<()> {
-    let (shared, web_entry) = match action {
-        SystemdAction::Print { shared, web_entry }
+    let (shared, web_dir) = match action {
+        SystemdAction::Print { shared, web_dir }
         | SystemdAction::Install {
-            shared, web_entry, ..
+            shared, web_dir, ..
         } => (
             shared
                 .clone()
                 .unwrap_or_else(|| PathBuf::from(systemd::DEFAULT_SHARED_DIR)),
-            web_entry
+            web_dir
                 .clone()
-                .unwrap_or_else(|| PathBuf::from(systemd::DEFAULT_WEB_ENTRY)),
+                .unwrap_or_else(|| PathBuf::from(systemd::DEFAULT_WEB_DIR)),
         ),
     };
 
     // 用 current_exe 而不是猜路径：cargo install 可能装到 ~/.cargo/bin、
     // /usr/local/bin，也可能用 --root 指到任意位置。
     let bin = systemd::current_binary()?;
-    for path in [&bin, &shared, &web_entry] {
+    for path in [&bin, &shared, &web_dir] {
         if !path.is_absolute()
             || path
                 .to_string_lossy()
@@ -253,15 +248,13 @@ fn systemd_command(action: &SystemdAction) -> anyhow::Result<()> {
             anyhow::bail!("systemd 路径必须是绝对路径，且不能含空白、引号、反斜杠或 %");
         }
     }
-    let api_unit = systemd::render_api_unit(&bin, &shared);
-    let web_unit = systemd::render_web_unit(&web_entry);
+    let api_unit = systemd::render_api_unit(&bin, &shared, &web_dir);
     let worker_unit = systemd::render_worker_unit(&bin, &shared);
-    let render_unit = systemd::render_markdown_unit(&bin, &shared, &web_entry);
+    let render_unit = systemd::render_markdown_unit(&bin, &shared, &web_dir);
 
     match action {
         SystemdAction::Print { .. } => {
             println!("{api_unit}");
-            println!("{web_unit}");
             println!("{worker_unit}");
             println!("{render_unit}");
             println!("{}", systemd::WORKER_TIMER_TEMPLATE);
@@ -270,8 +263,10 @@ fn systemd_command(action: &SystemdAction) -> anyhow::Result<()> {
         SystemdAction::Install { dir, no_enable, .. } => {
             if !no_enable
                 && (!shared.is_dir()
-                    || !web_entry.is_file()
-                    || !web_entry.with_file_name("render-worker.mjs").is_file()
+                    || !web_dir.join("client/_astro").is_dir()
+                    || !web_dir.join("server/native-shell/home.html").is_file()
+                    || !web_dir.join("server/render-worker.mjs").is_file()
+                    || !web_dir.join("server/embed-worker.mjs").is_file()
                     || !std::process::Command::new("id")
                         .args(["-u", "sloray"])
                         .output()?
@@ -282,8 +277,7 @@ fn systemd_command(action: &SystemdAction) -> anyhow::Result<()> {
                     "启用前请完成 provision-debian.sh，准备 sloray 用户、shared 目录与 Web 构建产物；仅渲染可用 --no-enable"
                 );
             }
-            let written =
-                systemd::write_units(dir, &api_unit, &web_unit, &worker_unit, &render_unit)?;
+            let written = systemd::write_units(dir, &api_unit, &worker_unit, &render_unit)?;
             for path in &written {
                 println!("已写入 {}", path.display());
             }
@@ -292,7 +286,7 @@ fn systemd_command(action: &SystemdAction) -> anyhow::Result<()> {
                 println!("\n--no-enable：跳过 systemctl。请手动执行：");
                 println!("  systemctl daemon-reload");
                 println!(
-                    "  systemctl enable --now sloray@8080 sloray@8081 sloray-web sloray-worker.timer sloray-render"
+                    "  systemctl enable --now sloray@8080 sloray@8081 sloray-worker.timer sloray-render"
                 );
                 return Ok(());
             }
@@ -300,7 +294,6 @@ fn systemd_command(action: &SystemdAction) -> anyhow::Result<()> {
             let units = [
                 "sloray@8080",
                 "sloray@8081",
-                "sloray-web",
                 "sloray-worker.timer",
                 "sloray-render",
             ];

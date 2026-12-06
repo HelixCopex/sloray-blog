@@ -8,6 +8,12 @@ gh_archive="$(realpath "$3")"
 cd "$(dirname "$0")"
 dest=/usr/local/libexec/sloray-cd
 [[ -s /srv/sloray/current/COMMIT ]] || { echo "install the site before enabling CD" >&2; exit 1; }
+[[ ! -e /srv/sloray/.activation ]] || { echo "finish the preceding installer recovery before replacing the receiver" >&2; exit 1; }
+[[ "$(curl --noproxy '*' -fsS --max-time 5 --resolve blog.sloray.com:443:127.0.0.1 https://blog.sloray.com/__sloray_native)" == native ]]
+if systemctl is-active --quiet sloray-web || systemctl is-enabled --quiet sloray-web; then
+  echo "complete the Axum cutover before replacing the receiver" >&2
+  exit 1
+fi
 key_format='^(ecdsa-sha2-nistp384|ssh-ed25519) [A-Za-z0-9+/=]+([[:space:]][A-Za-z0-9._-]+)?$'
 [[ "$deploy_key" =~ $key_format && "$rehearsal_key" =~ $key_format ]]
 [[ "$(cut -d ' ' -f 2 <<< "$deploy_key")" != "$(cut -d ' ' -f 2 <<< "$rehearsal_key")" ]]
@@ -21,7 +27,7 @@ install -d -m 0755 -o root -g root "$dest" "$dest/installer" /var/lib/sloray-cd-
 install -d -m 0700 -o root -g root /var/lib/sloray-cd{,/production,/rehearsal}
 install -m 0755 -o root -g root server.py site-check.sh ssh-gate "$stage/gh" "$dest/"
 install -m 0755 -o root -g root ../scripts/{activate-release.sh,install-release.sh,rollout.sh} "$dest/installer/"
-install -m 0644 -o root -g root ../scripts/{activation-journal.sh,render-compat.sh,validate-release.py,web-profile.sh} "$dest/installer/"
+install -m 0644 -o root -g root ../scripts/{activation-journal.sh,render-compat.sh,validate-release.py,release-layout.sh} "$dest/installer/"
 
 for account in sloray-deploy sloray-rehearse; do
   key="$deploy_key"

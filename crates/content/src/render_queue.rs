@@ -45,6 +45,10 @@ struct Answer {
 
 pub async fn prepare(db: &DatabaseConnection, version: &str) -> Result<i64> {
     query::exec(db, "SELECT render_prepare($1)", vec![version.into()]).await?;
+    backfill(db, version).await
+}
+
+async fn backfill(db: &DatabaseConnection, version: &str) -> Result<i64> {
     let mut total = 0;
     loop {
         let added = query::one::<Count, _>(
@@ -60,6 +64,53 @@ pub async fn prepare(db: &DatabaseConnection, version: &str) -> Result<i64> {
             return Ok(total);
         }
     }
+}
+
+/// Resume first-install rendering if no renderer has ever been active. Do not
+/// replace a candidate chosen by the release operator or reverse a disable.
+pub async fn prepare_first(db: &DatabaseConnection, version: &str) -> Result<bool> {
+    let tx = db.begin().await?;
+    let first = query::one::<Answer, _>(
+        &tx,
+        "SELECT true AS yes FROM render_control WHERE singleton AND active_version IS NULL
+            AND previous_version IS NULL AND (candidate_version IS NULL OR candidate_version=$1)
+            FOR UPDATE",
+        vec![version.into()],
+    )
+    .await?
+    .is_some();
+    if first {
+        query::exec(&tx, "SELECT render_prepare($1)", vec![version.into()]).await?;
+    }
+    tx.commit().await?;
+    if first {
+        backfill(db, version).await?;
+    }
+    Ok(first)
+}
+
+/// Returns true when first-install work is complete or has been superseded.
+pub async fn activate_first(db: &DatabaseConnection, version: &str) -> Result<bool> {
+    let tx = db.begin().await?;
+    let first = query::one::<Answer, _>(
+        &tx,
+        "SELECT true AS yes FROM render_control WHERE singleton AND active_version IS NULL
+            AND previous_version IS NULL AND candidate_version=$1 FOR UPDATE",
+        vec![version.into()],
+    )
+    .await?
+    .is_some();
+    let done = !first
+        || query::one::<Answer, _>(
+            &tx,
+            "SELECT render_activate($1) AS yes",
+            vec![version.into()],
+        )
+        .await?
+        .ok_or(Error::NotFound)?
+        .yes;
+    tx.commit().await?;
+    Ok(done)
 }
 
 pub async fn status(db: &DatabaseConnection, version: &str) -> Result<Status> {

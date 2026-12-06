@@ -16,7 +16,7 @@ use sloray_content::{
 use uuid::Uuid;
 
 use super::{
-    article::legacy_reader,
+    article::content_not_ready,
     embed::{Compiler, EditorPreview},
     public_shell::{PageView, PublicChrome, PublicShell, encode_component},
 };
@@ -66,7 +66,7 @@ impl PageEditorShell {
         let canonical_path = format!("/admin/pages/{}", encode_component(id));
         let user = match session::optional_user(state, headers).await {
             Ok(Some(user)) if user.is_admin() => user,
-            Ok(Some(_)) => return legacy_reader(),
+            Ok(Some(_)) => return crate::AppError::Forbidden.into_response(),
             Ok(None) => {
                 let chrome = PublicChrome::load_admin_redirect(state).await;
                 let mut response =
@@ -128,7 +128,7 @@ impl PageEditorShell {
             Ok(preview) => preview,
             Err(error) => {
                 tracing::warn!(%error, "page editor preview unavailable");
-                return legacy_reader();
+                return content_not_ready();
             }
         };
         let blocks = self.blocks.render(

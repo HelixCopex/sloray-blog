@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare opt-in Axum tag-directory responses with the existing Astro route."""
+"""Compare tag-directory responses across two Axum instances."""
 import os
 import re
 import subprocess
@@ -28,10 +28,9 @@ class Document(HTMLParser):
 
 
 dist = ROOT / "web/dist"
-shell = dist / "server/native-shell"
-assert (shell / "tags.html").is_file()
+assert (dist / "server/native-shell/tags.html").is_file()
 assert not (dist / "client/__sloray-native-shell").exists()
-with App(api_environment={"SLORAY_NATIVE_TAGS_TEMPLATE_DIR": str(shell)}) as app:
+with App(native=True) as app:
     app.start_web()
 
     def compare(path, expected, cookie=None):
@@ -43,14 +42,14 @@ with App(api_environment={"SLORAY_NATIVE_TAGS_TEMPLATE_DIR": str(shell)}) as app
             assert b"__SLORAY_" not in body and b"<!--sl:slot:" not in body
             assert bool(headers.get("set-cookie")) == bool(cookie)
             docs.append(Document(body))
-        native, astro = docs
+        native, replica = docs
         for rel in ("canonical", "icon", "alternate", "next"):
-            assert native.select("link", rel=rel) == astro.select("link", rel=rel), rel
-        assert native.select("site-dock") == astro.select("site-dock")
-        assert native.select("site-wallpaper") == astro.select("site-wallpaper")
-        assert native.select("body") == astro.select("body")
-        assert native.links(lambda link: "data-dock-choice" in link) == astro.links(lambda link: "data-dock-choice" in link)
-        assert native.links(lambda link: link.get("href", "").startswith("/tags/")) == astro.links(lambda link: link.get("href", "").startswith("/tags/"))
+            assert native.select("link", rel=rel) == replica.select("link", rel=rel), rel
+        assert native.select("site-dock") == replica.select("site-dock")
+        assert native.select("site-wallpaper") == replica.select("site-wallpaper")
+        assert native.select("body") == replica.select("body")
+        assert native.links(lambda link: "data-dock-choice" in link) == replica.links(lambda link: "data-dock-choice" in link)
+        assert native.links(lambda link: link.get("href", "").startswith("/tags/")) == replica.links(lambda link: link.get("href", "").startswith("/tags/"))
         for element, key in (("script", "src"), ("link", "href")):
             for item in native.select(element):
                 asset = urlsplit(item.get(key, "")).path
@@ -97,4 +96,4 @@ with App(api_environment={"SLORAY_NATIVE_TAGS_TEMPLATE_DIR": str(shell)}) as app
     assert custom.select("site-wallpaper")[0]["data-src"] == "/favicon.svg"
     assert custom.links(lambda link: link.get("href") == "https://example.com/")
     assert b'--background-overlay:0.65' in custom_body and b'gap: 1rem;' in custom_body
-print("PASS Axum and Astro /tags agree on links, pagination, session and cache policy")
+print("PASS Axum instances agree for /tags on links, pagination, session and cache policy")

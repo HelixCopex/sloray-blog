@@ -37,8 +37,6 @@ pub struct SetupForm {
     #[serde(default)]
     s3_region: String,
     #[serde(default)]
-    s3_bucket: String,
-    #[serde(default)]
     media_public_bucket: String,
     #[serde(default)]
     media_public_base_url: String,
@@ -53,7 +51,6 @@ impl SetupForm {
         sloray_config::S3Config {
             endpoint: opt(&self.s3_endpoint),
             region: opt(&self.s3_region),
-            bucket: opt(&self.s3_bucket),
             access_key_id: opt(&self.s3_access_key_id),
             secret_access_key: opt(&self.s3_secret_access_key),
         }

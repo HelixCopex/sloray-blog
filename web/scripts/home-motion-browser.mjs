@@ -187,19 +187,23 @@ async function checkRefresh(page, fixture) {
   const heading = await widget.getByRole('heading').elementHandle();
   const gate = Promise.withResolvers();
   const before = fixture.refreshes;
+  await fixture.control('fail-tags');
   fixture.refreshGate = gate.promise;
-  fixture.tagsUnavailable = true;
-  await button.press('Enter');
-  await page.waitForFunction(() => !!document.querySelector('widget-card[aria-busy="true"]'));
-  await page.keyboard.press('Enter');
-  await page.keyboard.press('Space');
-  assert.ok(await button.evaluate(el => el === document.activeElement && el.ariaDisabled === 'true'));
-  gate.resolve();
-  await page.locator('.toast[data-kind="error"]').waitFor();
-  assert.equal(fixture.refreshes - before, 1);
-  assert.ok(await list.isVisible());
-  assert.ok(await button.evaluate(el => el === document.activeElement && !el.ariaDisabled));
-  fixture.tagsUnavailable = false;
+  try {
+    await button.press('Enter');
+    await page.waitForFunction(() => !!document.querySelector('widget-card[aria-busy="true"]'));
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Space');
+    assert.ok(await button.evaluate(el => el === document.activeElement && el.ariaDisabled === 'true'));
+    gate.resolve();
+    await page.locator('.toast[data-kind="error"]').waitFor();
+    assert.equal(fixture.refreshes - before, 1);
+    assert.ok(await list.isVisible());
+    assert.ok(await button.evaluate(el => el === document.activeElement && !el.ariaDisabled));
+  } finally {
+    gate.resolve();
+    await fixture.control('restore-tags');
+  }
   const previousList = await list.elementHandle();
   await page.keyboard.press('Enter');
   await page.locator('.toast[data-kind="success"]').waitFor();
@@ -214,6 +218,7 @@ async function checkRefresh(page, fixture) {
 async function checkHome(browser, fixture, options) {
   const { origin, theme } = fixture;
   theme.background.image_url = sky;
+  await fixture.saveTheme();
   const context = await browser.newContext(options);
   const page = await context.newPage();
   await page.addInitScript(observeFrames);
@@ -287,11 +292,13 @@ async function checkHome(browser, fixture, options) {
     await checkRefresh(page, fixture);
 
     theme.background.image_url = meadow;
+    await fixture.saveTheme();
     await tagLink.click();
     await page.waitForURL('**/tags/design');
     await page.locator(wallpaper + `[data-src="${meadow}"]`).waitFor();
     await verifyFade(page);
     theme.background.image_url = '/wallpaper/missing.svg';
+    await fixture.saveTheme();
     await page.goBack();
     await page.locator(wallpaper + '[data-state="error"]').waitFor();
     assert.equal(await page.locator(wallpaper).evaluate(el => getComputedStyle(el, '::before').opacity), '0');
@@ -317,6 +324,7 @@ function recordWidgetRequests(page) {
 
 async function checkStatic(browser, fixture, options) {
   fixture.theme.background.image_url = sky;
+  await fixture.saveTheme();
   const context = await browser.newContext(options);
   try {
     const page = await context.newPage();
@@ -382,12 +390,14 @@ async function checkDeferredRequests(browser, fixture) {
     await checkRequests();
     // Larger props still fit the coordinate-only fragment GET.
     note.text = '首页便笺'.repeat(200);
+    await fixture.saveTheme();
     requests.length = 0;
     await page.reload();
     await checkRequests();
     console.log('PASS 首页首次访问、返回及刷新时，每个延迟小组件只发出一次片段 GET');
   } finally {
     note.text = originalText;
+    await fixture.saveTheme();
     await page.close();
   }
 }
@@ -442,8 +452,9 @@ async function checkDeferredDisconnect(browser, fixture) {
 }
 
 const fixture = await homeFixture();
-const browser = await chromium.launch();
+let browser;
 try {
+  browser = await chromium.launch();
   await checkDeferredRequests(browser, fixture);
   await checkDeferredComposer(browser, fixture);
   await checkDeferredDisconnect(browser, fixture);
@@ -456,6 +467,5 @@ try {
   await checkStatic(browser, fixture, { javaScriptEnabled: false });
   console.log('PASS 减少动态效果、无 JavaScript 与沙盒主题预览的静态回退');
 } finally {
-  await browser.close();
-  fixture.close();
+  try { await browser?.close(); } finally { await fixture.close(); }
 }

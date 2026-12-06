@@ -5,7 +5,7 @@ from html.parser import HTMLParser
 from urllib.parse import quote
 from smoke_support import App, ROOT
 
-with App(api_environment={"SLORAY_NATIVE_TAG_DETAIL_TEMPLATE_DIR": str(ROOT / "web/dist/server/native-shell")}) as app:
+with App(native=True) as app:
     def post(slug, tags, status="published"):
         article = {"slug": slug, "title": slug, "body_md": "正文", "status": status, "tags": tags}
         result, _, record = app.json("/api/v1/admin/posts", "POST", article)

@@ -1,21 +1,16 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
-const [api, astro, edit] = process.argv.slice(2);
+const [, origin, edit] = process.argv.slice(2);
 const browser = await chromium.launch();
 try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 844 }, reducedMotion: 'reduce' });
-  await context.addCookies([{ name: 'sloray_session', value: process.env.SLORAY_BROWSER_SESSION, url: astro, httpOnly: true }]);
-  await context.route(url => url.origin === astro && (url.pathname.startsWith('/api/v1/') ||
-    ['/admin/pages/new', edit, '/admin/preview', '/admin/pages/preview'].includes(url.pathname)), async route => {
-    const url = new URL(route.request().url());
-    await route.fulfill({ response: await route.fetch({ url: `${api}${url.pathname}${url.search}` }) });
-  });
+  await context.addCookies([{ name: 'sloray_session', value: process.env.SLORAY_BROWSER_SESSION, url: origin, httpOnly: true }]);
   const page = await context.newPage();
-  assert.equal((await page.goto(astro + '/admin/pages/new'))?.status(), 200);
+  assert.equal((await page.goto(origin + '/admin/pages/new'))?.status(), 200);
   await page.locator('#editor[data-bound=true]').waitFor();
   assert.equal(await page.locator('[data-collection=blocks] > [data-kind=body]').count(), 1);
-  assert.equal((await page.goto(astro + edit))?.status(), 200);
+  assert.equal((await page.goto(origin + edit))?.status(), 200);
   const editor = page.locator('#editor[data-bound=true]');
   const list = page.locator('[data-collection=blocks]');
   await editor.waitFor();

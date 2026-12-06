@@ -1,21 +1,15 @@
 ---
 import Icon from './ui/Icon.astro';
-import LoadingImage from './ui/LoadingImage.astro';
-import { serverGet } from '../lib/api';
-import type { components } from '../lib/schema';
 import { editorSlot } from '../lib/post-editor-template';
-interface Props { id?: string | null; canChoose: boolean; postTemplate?: boolean }
-const { id, canChoose, postTemplate } = Astro.props;
-let cover: components['schemas']['Media'] | undefined;
-if (id && !postTemplate) { try { cover = await serverGet(`/media/${id}`); } catch { /* 未就绪封面显示状态。 */ } }
+interface Props { canChoose: boolean }
+const { canChoose } = Astro.props;
 ---
 <fieldset class="cover-picker">
-  <legend>文章封面</legend><input id="cover-media" name="cover_media_id" type="hidden" value={postTemplate ? editorSlot('COVER_ID') : id ?? ''} />
-  {postTemplate ? <focus-image class="image-frame" data-native-editor-style={editorSlot('COVER_FRAME_STYLE_ATTR')} data-native-editor-attr={editorSlot('COVER_FRAME_HIDDEN_ATTR')}><img data-cover-preview class="cover" data-native-editor-src={editorSlot('COVER_SRC_ATTR')} alt="当前文章封面" data-native-editor-width={editorSlot('COVER_WIDTH_ATTR')} data-native-editor-height={editorSlot('COVER_HEIGHT_ATTR')} decoding="async" /></focus-image> :
-    <LoadingImage data-cover-preview class="cover" src={cover?.variants.at(-1)?.url} alt="当前文章封面" width={cover?.width ?? undefined} height={cover?.height ?? undefined} hidden={!cover?.variants.length} />}
-  <p data-cover-status>{postTemplate ? editorSlot('COVER_STATUS') : id ? '已选择封面。' : '尚未选择封面。'}</p>
+  <legend>文章封面</legend><input id="cover-media" name="cover_media_id" type="hidden" value={editorSlot('COVER_ID')} />
+  <focus-image class="image-frame" data-native-editor-style={editorSlot('COVER_FRAME_STYLE_ATTR')} data-native-editor-attr={editorSlot('COVER_FRAME_HIDDEN_ATTR')}><img data-cover-preview class="cover" data-native-editor-src={editorSlot('COVER_SRC_ATTR')} alt="当前文章封面" data-native-editor-width={editorSlot('COVER_WIDTH_ATTR')} data-native-editor-height={editorSlot('COVER_HEIGHT_ATTR')} decoding="async" /></focus-image>
+  <p data-cover-status>{editorSlot('COVER_STATUS')}</p>
   {canChoose && <button type="button" class="tonal" data-open-media><Icon name="image" />从媒体库选择封面</button>}
-  <button type="button" class="text" data-clear-cover hidden={!postTemplate && !id} data-native-editor-attr={postTemplate ? editorSlot('COVER_CLEAR_HIDDEN_ATTR') : undefined}><Icon name="close" />移除封面</button>
+  <button type="button" class="text" data-clear-cover data-native-editor-attr={editorSlot('COVER_CLEAR_HIDDEN_ATTR')}><Icon name="close" />移除封面</button>
 </fieldset>
 <script>
   import { notify } from '../lib/toast';

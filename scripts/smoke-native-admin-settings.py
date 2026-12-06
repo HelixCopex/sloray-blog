@@ -4,7 +4,7 @@ import os
 import re
 import urllib.parse
 
-from smoke_support import App, ROOT
+from smoke_support import App
 
 
 def db_secret():
@@ -12,14 +12,11 @@ def db_secret():
     return urllib.parse.unquote(parts.password or '')
 
 
-shell = str(ROOT / 'web/dist/server/native-shell')
-with App(api_environment={'SLORAY_NATIVE_ADMIN_SETTINGS_TEMPLATE_DIR': shell}) as app:
-    app.start_web()
-    for web in (False, True):
-        status, headers, _ = app.request('/admin/settings', web=web)
-        assert status == 302 and headers['location'] == '/login'
-        status, headers, _ = app.request('/admin/settings/site', web=web)
-        assert status == 303 and headers['location'] == '/admin/settings'
+with App(native=True) as app:
+    status, headers, _ = app.request('/admin/settings')
+    assert status == 302 and headers['location'] == '/login'
+    status, headers, _ = app.request('/admin/settings/site')
+    assert status == 303 and headers['location'] == '/admin/settings'
 
     owner_cookie = app.cookie.split(';', 1)[0]
     status, headers, body = app.request('/admin/settings', cookie=owner_cookie)
@@ -38,6 +35,7 @@ with App(api_environment={'SLORAY_NATIVE_ADMIN_SETTINGS_TEMPLATE_DIR': shell}) a
     page = get()
     assert '设置' in page and 'data-settings-form="site"' in page and 'data-settings-form="runtime"' in page
     assert '站点标识' in page and '站点地址' in page and '数据库' in page
+    assert 'name="s3_bucket"' not in page
     secret = db_secret()
     assert not secret or secret not in page
     assert 'name="db_url"' in page and 'name="s3_secret_access_key"' in page and 'name="cloudflare_api_token"' in page
@@ -65,7 +63,7 @@ with App(api_environment={'SLORAY_NATIVE_ADMIN_SETTINGS_TEMPLATE_DIR': shell}) a
     base = {
         '_section': 'runtime', 'csrf_token': app.csrf, 'site_url': runtime['site_url'],
         'github_client_id': runtime['github_client_id'], 's3_endpoint': runtime['s3_endpoint'],
-        's3_region': runtime['s3_region'], 's3_bucket': runtime['s3_bucket'],
+        's3_region': runtime['s3_region'],
         's3_access_key_id': runtime['s3_access_key_id'], 'media_public_bucket': runtime['media_public_bucket'],
         'media_public_base_url': runtime['media_public_base_url'], 'cloudflare_zone_id': runtime['cloudflare_zone_id'],
     }

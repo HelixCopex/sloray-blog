@@ -2,7 +2,7 @@
 // It only *transpiles* author TypeScript to text via the shared `pageEmbedDocument`,
 // renders comment source through the closed `commentMarkdown` whitelist, and runs
 // the existing trusted markdown renderer (`renderEditorPreview`). It never executes
-// authored code and never fetches a URL. The browser executes the embed result inside
+// authored code; preview media resolution can only contact its local Axum listener. The browser executes the embed result inside
 // the sandboxed, unique-origin iframe (ADR-0066).
 //
 // Wire protocol (line-delimited JSON over stdin/stdout, one request at a time):

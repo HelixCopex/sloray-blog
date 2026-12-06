@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """验证媒体两阶段流程与 outbox；网络全部连接本地模拟器。"""
+import base64
+import copy
 import hashlib
 import importlib.util
 import json
@@ -7,29 +9,106 @@ import struct
 import subprocess
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
-import zlib
-from smoke_support import App, ROOT
+from smoke_support import App, ROOT, port
 
 spec=importlib.util.spec_from_file_location('fake_objects',ROOT/'scripts/fake-objects.py')
 module=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
-def png():
-    def chunk(kind, body): return struct.pack('>I',len(body))+kind+body+struct.pack('>I',zlib.crc32(kind+body))
-    width, height = 800, 200
-    return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',width,height,8,2,0,0,0))+chunk(b'tEXt',b'GPS\0PRIVATE-METADATA')+chunk(b'IDAT',zlib.compress((b'\0'+b'\x33\x66\x99'*width)*height))+chunk(b'IEND',b'')
+
+def restore_media(app, objects, legacy, registered):
+    # Simulate the independent public-object backup and its own v1 digest list.
+    backup = app.root / 'media-backup'
+    backup.mkdir(mode=0o700)
+    dump = backup / 'database.dump'
+    subprocess.check_call(['pg_dump', '--format=custom', '--no-owner', '--no-privileges',
+                           '--file', str(dump), '--dbname', app.url])
+    metadata = {}
+    for key, (body, mime, modified, cache) in objects.objects.items():
+        assert key.startswith('public/media/')
+        relative = key.removeprefix('public/')
+        target = backup / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(body)
+        metadata[relative] = {'mime': mime, 'modified': modified, 'cache': cache,
+                              'size': len(body), 'sha256': hashlib.sha256(body).hexdigest()}
+    metadata_file = backup / 'objects.json'
+    metadata_file.write_text(json.dumps(metadata))
+
+    name = 'sloray_media_restore_' + uuid.uuid4().hex
+    restored_db = urllib.parse.urlunsplit(urllib.parse.urlsplit(app.base)._replace(path='/' + name))
+    app.sql(f'CREATE DATABASE "{name}" TEMPLATE template0 ENCODING \'UTF8\'', app.base)
+    server = None
+    try:
+        subprocess.check_call(['pg_restore', '--exit-on-error', '--no-owner', '--no-privileges',
+                               '--dbname', restored_db, str(dump)])
+        with module.Objects() as recovered:
+            metadata = json.loads(metadata_file.read_text())
+            expected = {}
+            for image in (legacy, registered):
+                media_id = image['id']
+                for variant in image['variants'] + image['detail_variants']:
+                    key = urllib.parse.urlsplit(variant['url']).path.removeprefix('/test-public/')
+                    expected[key] = media_id
+            assert len(expected) == 5 and set(expected) == set(metadata)
+            renditions = json.loads(app.sql(f"SELECT renditions FROM media WHERE id='{registered['id']}'", restored_db))
+            manifest = {f"media/{registered['id']}/v2/{part['name']}.webp": part for part in renditions}
+            assert app.sql(f"SELECT renditions IS NULL FROM media WHERE id='{legacy['id']}'", restored_db) == 't'
+            for key, info in metadata.items():
+                body = (backup / key).read_bytes()
+                size, sha256 = info['size'], info['sha256']
+                if key in manifest:
+                    size, sha256 = manifest[key]['size_bytes'], manifest[key]['sha256']
+                else:
+                    assert key.startswith(f"media/{legacy['id']}/v1/")
+                assert info['mime'] == 'image/webp' and len(body) == size and hashlib.sha256(body).hexdigest() == sha256
+                recovered.objects['public/' + key] = (body, info['mime'], info['modified'], info['cache'])
+
+            node = copy.copy(app)
+            node.api_port = port()
+            config = json.loads((app.root / 'config.json').read_text())
+            config.update(database_url=restored_db, media_public_base_url=recovered.url + '/test-public')
+            config['s3']['endpoint'] = recovered.url
+            config['cloudflare_api_base_url'] = recovered.url
+            path = backup / 'recovery.json'
+            path.write_text(json.dumps(config))
+            env = app.env | {'SLORAY_CONFIG_FILE': str(path)}
+            server = node.spawn([str(app.binary), 'serve', '--bind', f'127.0.0.1:{node.api_port}'], env)
+            node.wait(lambda: node.request('/readyz')[0] == 200)
+            observed = set()
+            for image in (legacy, registered):
+                media_id = image['id']
+                path = f'/api/v1/admin/media/{media_id}'
+                assert node.json(path, cookie=False)[0] == 401
+                status, _, owner = node.json(path)
+                assert status == 200 and owner['id'] == media_id and owner['ready']
+                status, _, public = node.json(f'/api/v1/media/{media_id}', cookie=False)
+                assert status == 200 and public == owner
+                for variant in public['variants'] + public['detail_variants']:
+                    url = variant['url']
+                    key = urllib.parse.urlsplit(url).path.removeprefix('/test-public/')
+                    assert expected[key] == media_id
+                    observed.add(key)
+                    with urllib.request.urlopen(url) as response:
+                        body = response.read()
+                        assert response.headers.get_content_type() == 'image/webp'
+                    info = manifest.get(key, metadata[key])
+                    assert len(body) == info.get('size_bytes', metadata[key]['size'])
+                    assert hashlib.sha256(body).hexdigest() == info['sha256']
+            assert observed == set(expected)
+        print('PASS 数据库与公开成品隔离恢复：原键/MIME，v1 独立摘要、v2 清单摘要，管理员与匿名读取')
+    finally:
+        if server is not None:
+            server.terminate()
+            server.wait(timeout=15)
+            app.processes.remove(server)
+        app.sql(f'DROP DATABASE "{name}" WITH (FORCE)', app.base)
 
 
-def upload_v2(app, objects, legacy, legacy_input):
-    config_path = app.root / 'config.json'
-    config = json.loads(config_path.read_text())
-    single = config | {'media_client_uploads': True,
-                       's3': {key: value for key, value in config['s3'].items() if key != 'bucket'}}
-    config_path.write_text(json.dumps(single))
-    app.wait(lambda: app.json('/api/v1/admin/settings')[2]['runtime']['s3_bucket'] == '')
-    assert app.json('/api/v1/admin/media/presign', 'POST', legacy_input)[0] == 422
+def upload_v2(app, objects, legacy):
     assert app.json(f"/api/v1/media/{legacy['id']}", cookie=False)[2]['variants'] == legacy['variants']
     assert all(urllib.request.urlopen(variant['url']).status == 200 for variant in legacy['variants'])
     storage_bodies = [urllib.request.urlopen(variant['url']).read() for variant in legacy['variants']]
@@ -77,6 +156,7 @@ def upload_v2(app, objects, legacy, legacy_input):
     assert {item['id'] for item in public} == {registered['id'], legacy['id']}
     assert registered['photo_info']['camera'] == 'Sample camera' and all('photo_info' not in item for item in public)
     assert len(registered['detail_variants']) == 1 and len(registered['variants']) == 2
+    restore_media(app, objects, legacy, registered)
     app.sql("""INSERT INTO media(id,object_key,mime,size_bytes,sha256,created_at)
         SELECT gen_random_uuid(),'private/page-fixture-'||n,'image/png',1,decode(repeat('00',32),'hex'),'2000-01-01'
         FROM generate_series(1,104) n""")
@@ -89,6 +169,7 @@ def upload_v2(app, objects, legacy, legacy_input):
         seen.update(batch)
         query = '?before=' + (page['next'] or '')
     assert registered['id'] in seen and page['next'] is None
+    app.sql("DELETE FROM media WHERE object_key LIKE 'private/page-fixture-%'")
 
     # A signed manifest cannot make a type-mismatched or metadata-bearing
     # object selectable, even if the bucket accepted the declared checksum.
@@ -142,7 +223,7 @@ def upload_v2(app, objects, legacy, legacy_input):
     objects.objects['public/' + permit_key] = (permit_body, 'image/webp', time.time() - 90000, '')
     objects.objects['public/' + orphan_key] = (b'orphan', 'image/webp', time.time() - 90000, '')
     objects.objects['public/' + recent_key] = (b'recent', 'image/webp', time.time(), '')
-    objects.objects['private/keep-me.png'] = (b'legacy', 'image/png', time.time() - 90000, '')
+    objects.objects['private/old.png'] = (b'legacy', 'image/png', time.time() - 90000, '')
     legacy_public = len([key for key in objects.objects if key.startswith('public/media/') and '/v1/' in key])
     protected = legacy_public + 3
     assert app.json('/api/v1/admin/media/cleanup', cookie=False)[0] == 401
@@ -154,45 +235,69 @@ def upload_v2(app, objects, legacy, legacy_input):
     assert 'public/' + orphan_key not in objects.objects
     assert 'public/' + keep_key in objects.objects and 'public/' + permit_key in objects.objects
     assert 'public/' + recent_key in objects.objects
-    assert 'private/keep-me.png' in objects.objects
+    assert 'private/old.png' in objects.objects
+    assert all(urllib.request.urlopen(variant['url']).status == 200 for variant in legacy['variants'])
     assert app.json('/api/v1/admin/media/cleanup')[2]['removed'] == 0
     subprocess.check_call([str(ROOT/'target/debug/sloray'), 'worker', '--once'], env=app.env)
     assert any(orphan_key in url for body in objects.purges for url in body.get('files', []))
     print('PASS 清理公开桶只删除超期且无记录引用的对象，保留在用成品、活动上传许可、宽限期内上传和私有原图')
-    config_path.write_text(json.dumps(config))
-    app.wait(lambda: app.json('/api/v1/admin/settings')[2]['runtime']['s3_bucket'] == 'test')
     print('PASS 单桶成品直传、到期续签仅补缺档、登记幂等、EXIF 建议、106 张媒体翻页、旧链接、清单 GC 与删除')
 
+
+def preflight(app, expected=0, extra_env=None):
+    run = subprocess.run([str(app.binary), 'media-preflight'], env=app.env | (extra_env or {}),
+                         capture_output=True, text=True)
+    assert (run.returncode == 0) == (expected == 0), (run.returncode, run.stderr)
+    return run.stderr
+
+
 with module.Objects() as objects, App() as app:
-    config=json.loads((app.root/'config.json').read_text())
-    config |= {'s3':{'endpoint':objects.url,'bucket':'test','region':'auto','access_key_id':'test-key','secret_access_key':'test-secret'},'media_public_bucket':'test-public','media_public_base_url':objects.url+'/test-public','media_client_uploads':False,'cloudflare_zone_id':'testzone','cloudflare_api_token':'test-token','cloudflare_api_base_url':objects.url}
-    (app.root/'config.json').write_text(json.dumps(config))
-    time.sleep(2.2)
-    body=png()
-    input={'content_type':'image/png','size_bytes':len(body),'sha256':hashlib.sha256(body).hexdigest()}
-    assert app.json('/api/v1/admin/media/presign','POST',input,cookie=False)[0]==401
-    assert app.json('/api/v1/admin/media/presign','POST',input|{'content_type':'image/svg+xml'})[0]==422
-    status,_,signed=app.json('/api/v1/admin/media/presign','POST',input)
-    assert status==200,(status,signed)
-    assert 'X-Amz-Algorithm=AWS4-HMAC-SHA256' in signed['upload_url']
-    assert signed['headers']['if-none-match']=='*'
-    assert '/test/private/' in signed['upload_url']
-    request=urllib.request.Request(signed['upload_url'],data=body,headers=signed['headers'],method='PUT')
-    assert urllib.request.urlopen(request).status==200
-    try: urllib.request.urlopen(request); raise AssertionError('immutable key overwritten')
-    except urllib.error.HTTPError as error: assert error.code==412
-    status,_,media=app.json('/api/v1/admin/media','POST',{'upload_id':signed['upload_id']})
-    assert status==201,(status,media)
-    assert not media['ready'] and not media['variants']
-    assert app.json(f"/api/v1/media/{media['id']}",cookie=False)[0]==404
-    assert app.json('/api/v1/admin/media','POST',{'upload_id':signed['upload_id']})[2]['id']==media['id']
-    subprocess.check_call([str(ROOT/'target/debug/sloray'),'worker','--once'],env=app.env)
-    result=app.json(f"/api/v1/media/{media['id']}",cookie=False)[2]
-    for key in [k for k in objects.objects if k.startswith('private/')]:
-        for url in (objects.url+'/test/'+key,objects.url+'/test-public/'+key):
-            try: urllib.request.urlopen(url); raise AssertionError('original publicly readable')
-            except urllib.error.HTTPError as error: assert error.code in (403,404)
-    assert result['ready'] and result['width']==800 and [v['width'] for v in result['variants']]==[320,640],result
+    config_path = app.root / 'config.json'
+    config = json.loads(config_path.read_text())
+    config |= {'s3': {'endpoint': objects.url, 'region': 'auto', 'access_key_id': 'test-key',
+                      'secret_access_key': 'test-secret', 'bucket': None}, 'media_client_uploads': True,
+               'media_public_bucket': 'test-public', 'media_public_base_url': objects.url + '/test-public',
+               'cloudflare_zone_id': 'testzone', 'cloudflare_api_token': 'test-token', 'cloudflare_api_base_url': objects.url}
+    config_path.write_text(json.dumps(config))
+    app.wait(lambda: app.json('/api/v1/admin/media/library')[2]['upload_enabled'])
+    replica_port = port()
+    app.spawn([str(app.binary), 'serve', '--bind', f'127.0.0.1:{replica_port}'], app.env)
+    app.wait(lambda: urllib.request.urlopen(f'http://127.0.0.1:{replica_port}/readyz').status == 200)
+    preflight(app, extra_env={'SLORAY_S3_BUCKET': '', 'SLORAY_MEDIA_CLIENT_UPLOADS': 'true'})
+    preflight(app, 1, {'SLORAY_S3_BUCKET': 'test'})
+    preflight(app, 1, {'SLORAY_MEDIA_CLIENT_UPLOADS': 'false'})
+    assert app.request('/api/v1/admin/media/presign', 'POST', {}, cookie=app.cookie, csrf=app.csrf)[0] == 405
+    assert app.request('/api/v1/admin/media', 'POST', {}, cookie=app.cookie, csrf=app.csrf)[0] == 405
+    assert app.json('/api/v1/admin/media')[0] == 200
+    # Restore a v1 row and its two public WebPs from a pre-upgrade backup.
+    media_id = str(uuid.uuid4())
+    app.sql(f"""INSERT INTO media(id,object_key,mime,size_bytes,sha256,width,height)
+        VALUES('{media_id}','private/old.png','image/png',1,decode(repeat('00',32),'hex'),800,200)""")
+    app.sql("""INSERT INTO media_uploads(id,owner_id,object_key,mime,size_bytes,sha256,expires_at)
+        SELECT gen_random_uuid(),id,'private/pending','image/png',1,decode(repeat('00',32),'hex'),now()+interval '10 minutes' FROM users LIMIT 1""")
+    app.sql(f"""INSERT INTO outbox(id,topic,payload,available_at) VALUES
+        (gen_random_uuid(),'media.generate','{{"id":"{media_id}"}}',now()+interval '1 day'),
+        (gen_random_uuid(),'media.delete','{{"id":"{media_id}","key":"private/former"}}',now()+interval '1 day')""")
+    message = preflight(app, 1)
+    for count in ('有效原图许可 1', '未就绪旧媒体 1', '待派生任务 1', '待删除原图任务 1'):
+        assert count in message, message
+    assert preflight(app, 1) == message
+    assert not objects.requests
+    blocked_config = app.root / 'old-media.json'
+    blocked_config.write_text(json.dumps(config | {'s3': config['s3'] | {'bucket': 'originals'}}))
+    assert 's3.bucket' in preflight(app, 1, {'SLORAY_CONFIG_FILE': str(blocked_config), 'SLORAY_S3_BUCKET': ''})
+    app.sql(f"UPDATE media SET verified=true,variants_generated_at=now() WHERE id='{media_id}'")
+    app.sql("UPDATE media_uploads SET expires_at=now()-interval '1 hour'")
+    app.sql("UPDATE outbox SET processed_at=now() WHERE topic IN ('media.generate','media.delete')")
+    preflight(app)
+    v1 = {320: 'UklGRiQAAABXRUJQVlA4TBcAAAAvP8ETAAdQs840s/8BAEX6/58i+p/6AQA=',
+          640: 'UklGRioAAABXRUJQVlA4TB4AAAAvf8InAAdQs840s/8BBWkbMPUvfzei/8n9v//3XwE='}
+    for width, blob in v1.items():
+        objects.objects[f'public/media/{media_id}/v1/{width}.webp'] = (base64.b64decode(blob), 'image/webp', time.time()-90000, '')
+    result = app.json(f'/api/v1/media/{media_id}', cookie=False)[2]
+    assert [v['width'] for v in result['variants']] == [320, 640]
+    assert all('/v1/' in v['url'] for v in result['variants'])
+    media = result
     post = {'slug': 'cover-test', 'title': '带封面的文章', 'body_md': '正文',
             'status': 'published', 'cover_media_id': media['id'], 'tags': ['covers']}
     assert app.json('/api/v1/admin/posts', 'POST', post)[0] == 201
@@ -201,32 +306,22 @@ with module.Objects() as objects, App() as app:
     listed = listed_post()
     assert listed['cover_thumbnail_url'] == result['variants'][0]['url']
     assert listed['cover_srcset'] == ', '.join(f"{v['url']} {v['width']}w" for v in result['variants'])
-    variants=[obj for key,obj in objects.objects.items() if key.startswith('public/media/')]
-    assert variants and all(obj[0][:4]==b'RIFF' and obj[0][8:12]==b'WEBP' and b'PRIVATE-METADATA' not in obj[0] for obj in variants)
-    assert app.json('/api/v1/admin/media/presign','POST',input)[2]['media']['id']==media['id']
-    print('PASS 预签名直传、条件创建、防重放覆盖、两阶段登记、私有原图与验证后的 SHA-256 秒传')
-    print('PASS worker 生成 WebP 派生图，元数据标记消失，登记重试幂等')
-    upload_v2(app, objects, result, input)
-    bad=b'<svg><script>bad</script></svg>'
-    status,_,signed=app.json('/api/v1/admin/media/presign','POST',input|{'size_bytes':len(bad),'sha256':hashlib.sha256(bad).hexdigest()})
-    urllib.request.urlopen(urllib.request.Request(signed['upload_url'],data=bad,headers=signed['headers'],method='PUT'))
-    assert app.json('/api/v1/admin/media','POST',{'upload_id':signed['upload_id']})[0]==422
+    upload_v2(app, objects, result)
     objects.fail_purge=True
     assert app.json(f"/api/v1/admin/media/{media['id']}",'DELETE',{})[0]==204
+    preflight(app)  # A queued deletion of public v1 WebPs needs no private storage.
     listed = listed_post()
     assert 'cover_thumbnail_url' not in listed and 'cover_srcset' not in listed
     print('PASS 公开列表返回头图缩略图，删除头图后仍可列出文章')
     subprocess.check_call([str(ROOT/'target/debug/sloray'),'worker','--once'],env=app.env)
-    assert app.sql(f"SELECT attempts FROM outbox WHERE topic='media.delete' AND payload->>'id'='{media['id']}'")=='1'
+    assert app.sql(f"SELECT attempts FROM outbox WHERE topic='media.delete' AND payload ? 'public_v1' AND payload->>'id'='{media['id']}'")=='1'
     assert app.json(f"/api/v1/media/{media['id']}",cookie=False)[0]==404
     objects.fail_purge=False
     app.sql("UPDATE outbox SET available_at=now()")
     subprocess.check_call([str(ROOT/'target/debug/sloray'),'worker','--once'],env=app.env)
-    assert app.sql(f"SELECT processed_at IS NOT NULL FROM outbox WHERE topic='media.delete' AND payload->>'id'='{media['id']}'")=='t'
+    assert app.sql(f"SELECT processed_at IS NOT NULL FROM outbox WHERE topic='media.delete' AND payload ? 'public_v1' AND payload->>'id'='{media['id']}'")=='t'
+    assert not any(f'public/media/{media_id}/v1/' in key for key in objects.objects)
+    assert 'private/old.png' in objects.objects
+    assert all(path != '/test' and not path.startswith('/test/') for _, path in objects.requests)
     assert objects.purges
-    objects.objects['private/orphan.png']=(b'orphan','image/png',time.time()-90000,'')
-    output=subprocess.check_output([str(ROOT/'target/debug/sloray'),'media-gc'],env=app.env,text=True)
-    assert 'candidate private/orphan.png' in output and 'private/orphan.png' in objects.objects
-    subprocess.check_call([str(ROOT/'target/debug/sloray'),'media-gc','--apply'],env=app.env)
-    assert 'private/orphan.png' not in objects.objects
-    print('PASS magic bytes 拒绝伪装 SVG，删除立即隐藏，CDN 失败退避/重试，孤儿 GC 默认 dry-run')
+    print('PASS 升级预检识别配置、在途许可、未完成旧图和延后任务；公开 v1 删除与 CDN 重试均成功')

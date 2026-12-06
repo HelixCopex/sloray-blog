@@ -7,9 +7,7 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from smoke_support import App, ROOT
 
-shell = str(ROOT / "web/dist/server/native-shell")
-with App(api_environment={"SLORAY_NATIVE_THEME_TEMPLATE_DIR": shell,
-                          "SLORAY_NATIVE_ADMIN_THEMES_TEMPLATE_DIR": shell}) as app:
+with App(native=True) as app:
     status, _, state = app.json('/api/v1/theme', cookie=False)
     assert status == 200 and state['active_theme_id'] is None and state['version'] == 1
     frontend_default = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', "import { defaultTheme } from './web/src/lib/theme.mjs'; process.stdout.write(JSON.stringify(defaultTheme))"], cwd=ROOT, text=True))

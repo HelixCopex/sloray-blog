@@ -1,11 +1,15 @@
 import { once } from 'node:events';
-import { createServer } from 'node:http';
+import { spawn } from 'node:child_process';
+import { createServer, request } from 'node:http';
+import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
 import { defaultTheme } from '../src/lib/theme.mjs';
 
-// Serve the built Astro app, including its widget fragments, on the fixture origin.
-export async function homeFixture() {
-  process.env.ASTRO_NODE_AUTOSTART = 'disabled';
-  const { handler } = await import('../dist/server/entry.mjs');
+const coverPath = '/media/00000000-0000-4000-8000-000000000001/v2/display-320.webp';
+
+// Axum serves every page, asset, API and fragment. The proxy only supplies test
+// images and can delay fixture requests at a precise point in the browser flow.
+export async function homeFixture(suite = 'home') {
   const theme = structuredClone(defaultTheme);
   theme.layout.home_rows = [
     { kind: 'posts', title: '文章' },
@@ -18,63 +22,84 @@ export async function homeFixture() {
     ] },
   ];
   theme.background = { image_url: '/wallpaper/sky.svg', blur: 6, overlay: 5, panel_blur: 5 };
-  const posts = ['covered', 'plain'].map((slug, i) => ({
-    id: slug, slug, title: i ? '无封面文章' : '带封面文章', summary: '文章摘要',
-    published_at: i ? '2025-12-01' : '2026-11-01', body_md: '正文', tags: [],
-    cover_thumbnail_url: i ? null : '/still-ray.svg',
-  }));
-  const design = { id: '00000000-0000-4000-8000-000000000001', slug: 'design', name: '设计', post_count: 1 };
-  const fixture = { theme, imageBodies: new Map(), refreshes: 0, tagsUnavailable: false, networkReads: 0,
-    tags: [design], network: { nodes: [design], edges: [], groups: [], total_tags: 1 },
+  const fixture = { theme, imageBodies: new Map(), refreshes: 0,
     wallpaperGate: Promise.resolve(), deferredGate: Promise.resolve(), refreshGate: Promise.resolve() };
+  let backend;
   const server = createServer(async (req, res) => {
-    const { pathname, searchParams } = new URL(req.url, 'http://localhost');
-    if (pathname.startsWith('/wallpaper/')) {
-      await fixture.wallpaperGate;
-      if (pathname.endsWith('/missing.svg')) return res.writeHead(404).end();
-      const headers = { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=3600', ETag: '"v1"' };
-      if (req.headers['if-none-match'] === headers.ETag) return res.writeHead(304, headers).end();
-      fixture.imageBodies.set(pathname, (fixture.imageBodies.get(pathname) ?? 0) + 1);
-      const fill = pathname.endsWith('/sky.svg') ? '#284e82' : '#306a48';
-      return res.writeHead(200, headers).end(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="${fill}"/></svg>`);
-    }
-    if (pathname === '/fragments/widgets') {
-      fixture.refreshes++;
-      const row = theme.layout.home_rows[Number(searchParams.get('row'))];
-      const widget = row?.widgets?.[Number(searchParams.get('widget'))];
-      if (widget?.kind === 'note' || widget?.kind === 'messages') await fixture.deferredGate;
-      await fixture.refreshGate;
-    }
-    if (!pathname.startsWith('/api/v1/')) return handler(req, res);
-    const json = (data, status = 200) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(data));
-    if (pathname.startsWith('/api/v1/tags/by-slug/')) {
-      const tag = fixture.tags.find(t => t.slug === decodeURIComponent(pathname.split('/').at(-1)));
-      return tag ? json(tag) : json({}, 404);
-    }
-    switch (pathname.slice('/api/v1'.length)) {
-      case '/theme': return json({ package: theme, version: 1 });
-      case '/site': return json({ identity: { site_name: '动效测试' } });
-      case '/posts': return json({ items: posts });
-      case '/pages': return json({ items: [{ slug: 'about', title: '关于' }] });
-      case '/messages': return json({ items: [{ id: '00000000-0000-4000-8000-000000000002', site_role: null, author_name: '测试访客', email_verified: false, personal_website_url: null, body: '首屏测试留言', status: 'approved', created_at: '2026-12-01T00:00:00Z' }], next_cursor: null });
-      case '/tags': return json(fixture.tags);
-      case '/tags/network':
-        fixture.networkReads++;
-        return fixture.tagsUnavailable ? json({}, 503) : json(fixture.network);
-      case '/tag-directory': {
-        const start = fixture.tags.findIndex(tag => tag.id === searchParams.get('cursor')) + 1;
-        const items = fixture.tags.slice(start, start + Number(searchParams.get('limit') || 20));
-        return json({ items, next_cursor: start + items.length < fixture.tags.length ? items.at(-1).id : null });
+    try {
+      const { pathname, searchParams } = new URL(req.url, 'http://localhost');
+      if (pathname === coverPath) {
+        return res.writeHead(200, { 'Content-Type': 'image/webp' }).end(Buffer.from(backend.cover, 'base64'));
       }
-      case '/posts/covered': return json(posts[0]);
-      case '/posts/plain': return json(posts[1]);
-      default: return json({ items: [] });
+      if (pathname.startsWith('/wallpaper/')) {
+        await fixture.wallpaperGate;
+        if (res.destroyed) return;
+        if (pathname.endsWith('/missing.svg')) return res.writeHead(404).end();
+        const headers = { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=3600', ETag: '"v1"' };
+        if (req.headers['if-none-match'] === headers.ETag) return res.writeHead(304, headers).end();
+        fixture.imageBodies.set(pathname, (fixture.imageBodies.get(pathname) ?? 0) + 1);
+        const fill = pathname.endsWith('/sky.svg') ? '#284e82' : '#306a48';
+        return res.writeHead(200, headers).end(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="${fill}"/></svg>`);
+      }
+      if (pathname === '/fragments/widgets') {
+        fixture.refreshes++;
+        const row = theme.layout.home_rows[Number(searchParams.get('row'))];
+        const widget = row?.widgets?.[Number(searchParams.get('widget'))];
+        if (widget?.kind === 'note' || widget?.kind === 'messages') await fixture.deferredGate;
+        await fixture.refreshGate;
+      }
+      if (res.destroyed) return;
+      const upstream = request({ host: '127.0.0.1', port: backend.port, path: req.url,
+        method: req.method, headers: req.headers }, incoming => {
+        res.writeHead(incoming.statusCode, incoming.headers);
+        incoming.pipe(res);
+      });
+      upstream.on('error', error => {
+        if (!res.headersSent && !res.destroyed) res.writeHead(502).end(error.message);
+        else res.destroy();
+      });
+      res.on('close', () => upstream.destroy());
+      req.pipe(upstream);
+    } catch (error) {
+      if (!res.headersSent && !res.destroyed) res.writeHead(500).end(error.message);
+      else res.destroy();
     }
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   fixture.origin = `http://127.0.0.1:${server.address().port}`;
-  process.env.SLORAY_API_INTERNAL_URLS = fixture.origin;
-  fixture.close = () => { server.close(); server.closeAllConnections(); };
-  return fixture;
+  const child = spawn(process.env.PYTHON_BIN || 'python3', [
+    fileURLToPath(new URL('../../scripts/native-browser-fixture.py', import.meta.url)), fixture.origin, suite,
+  ], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  const exit = once(child, 'exit');
+  // Prevent a spawn error from being reported as an unhandled rejection while a reader is pending.
+  void exit.catch(() => {});
+  child.stdin.on('error', () => {});
+  function read() {
+    return Promise.race([lines.next().then(({ value, done }) => {
+      if (done) throw new Error('Axum fixture closed before responding');
+      return JSON.parse(value);
+    }), exit.then(([code, signal]) => { throw new Error(`Axum fixture exited: ${code ?? signal}`); })]);
+  }
+  fixture.control = async (op, data = {}) => {
+    child.stdin.write(JSON.stringify({ op, ...data }) + '\n');
+    return read();
+  };
+  fixture.saveTheme = () => fixture.control('theme', { package: theme });
+  fixture.close = async () => {
+    const closed = new Promise(resolve => server.close(resolve));
+    server.closeAllConnections();
+    child.stdin.end();
+    const [[code]] = await Promise.all([exit, closed]);
+    if (code !== 0) throw new Error(`Axum fixture cleanup failed: ${code}`);
+  };
+  try {
+    backend = await read();
+    await fixture.saveTheme();
+    return fixture;
+  } catch (error) {
+    await fixture.close().catch(() => {});
+    throw error;
+  }
 }

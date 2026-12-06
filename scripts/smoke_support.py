@@ -21,9 +21,12 @@ def port():
 
 
 class App:
-    def __init__(self, binary=None, api_environment=None):
+    def __init__(self, binary=None, api_environment=None, *, native=False, auto_render=True, dist=None):
         self.binary = binary or ROOT / "target/debug/sloray"
         self.api_environment = api_environment or {}
+        self.native = native
+        self.auto_render = auto_render
+        self.dist = dist or ROOT / "web/dist"
 
     def __enter__(self):
         try:
@@ -42,9 +45,12 @@ class App:
         self.tmp = tempfile.TemporaryDirectory(prefix="sloray-content-")
         self.root = pathlib.Path(self.tmp.name)
         self.processes, self.logs = [], []
+        self.render_process = None
         self.api_port = port()
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("SLORAY_")}
         self.env.update({"SLORAY_CONFIG_FILE": str(self.root / "config.json")})
+        if self.native:
+            self.env.update(self.web_environment())
         binary = self.binary
         token = subprocess.check_output([str(binary), "setup-token"], env=self.env, text=True, stderr=subprocess.DEVNULL).strip()
         self.spawn([str(binary), "serve", "--bind", f"127.0.0.1:{self.api_port}"], self.env | self.api_environment)
@@ -59,6 +65,8 @@ class App:
         self.csrf = json.loads(body)["csrf_token"]
         self.cookie += "; " + headers["set-cookie"].split(";", 1)[0]
         self.password = owner_password
+        if self.native and self.auto_render:
+            self.start_renderer()
         return self
 
     def sql(self, statement, url=None):
@@ -128,14 +136,30 @@ class App:
           SELECT gen_random_uuid(),id,sha256('{token}'::bytea),now()+interval '1 day' FROM legacy""")
         return f"sloray_session={token}; sloray_csrf={self.csrf}"
 
-    def start_web(self, upstreams=None, extra_env=None):
+    def web_environment(self):
+        # A copied release bundle cannot borrow packages from web/node_modules.
+        dist = self.root / "dist"
+        if not dist.exists():
+            shutil.copytree(self.dist, dist)
+        return {"SLORAY_WEB_DIR": str(dist)}
+
+    def start_renderer(self):
+        if self.render_process is not None:
+            return self.render_process
+        env = self.env | self.web_environment()
+        entry = self.root / "dist/server/render-worker.mjs"
+        for command in [("render", "prepare"), ("render-worker", "--once"), ("render", "activate")]:
+            subprocess.run([str(self.binary), *command, "--entry", str(entry)], env=env, check=True, capture_output=True)
+        self.render_process = self.spawn([str(self.binary), "render-worker", "--entry", str(entry)], env)
+        return self.render_process
+
+    def start_web(self, extra_env=None):
+        """Run a second Axum instance against the same isolated database."""
         self.web_port = port()
-        # 复制到无 node_modules 的发布目录，防止构建机依赖掩盖遗漏。
-        if not (self.root / "dist").exists():
-            shutil.copytree(ROOT / "web/dist", self.root / "dist")
-        env = self.env | {"HOST": "127.0.0.1", "PORT": str(self.web_port), "SLORAY_API_INTERNAL_URLS": upstreams or f"http://127.0.0.1:1,http://127.0.0.1:{self.api_port}"} | (extra_env or {})
-        node = os.environ.get("NODE_BIN", "node")
-        process = self.spawn([node, str(self.root / "dist/server/entry.mjs")], env)
+        env = self.env | self.web_environment() | (extra_env or {})
+        if self.auto_render:
+            self.start_renderer()
+        process = self.spawn([str(self.binary), "serve", "--bind", f"127.0.0.1:{self.web_port}"], env)
         self.wait(lambda: self.request("/about", web=True)[0] == 200)
         return process
 

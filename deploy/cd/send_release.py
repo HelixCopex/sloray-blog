@@ -118,6 +118,10 @@ def delivery(mode, directory):
             if state == "success":
                 if status.get("current") != commit:
                     raise DeliveryError("SV1 返回的运行提交与发布提交不同")
+                evidence = status.get("evidence", "")
+                if not re.fullmatch(r"native 8080=ready 8081=ready renderer=[a-f0-9]{64}", evidence):
+                    raise DeliveryError("SV1 未返回双实例就绪及原生渲染器证据")
+                print(f"SV1 {request_id}: {evidence}", flush=True)
                 return status
             if state in {"failed", "rolled_back", "interrupted"}:
                 raise DeliveryError(f"{state} ({status.get('reason', 'installation')})")

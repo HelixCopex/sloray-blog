@@ -4,22 +4,20 @@ import argparse
 import contextlib
 import http.client
 import http.server
-import hashlib
 import importlib.util
 import json
 import os
 import pathlib
 import shlex
 import socket
-import struct
 import subprocess
 import threading
 import time
 import urllib.parse
-import urllib.request
-import zlib
+import uuid
 
 from comment_fixtures import reader_session
+from media_fixtures import upload_photo
 from smoke_support import App, ROOT, port
 
 objects_spec = importlib.util.spec_from_file_location("fake_objects", ROOT / "scripts/fake-objects.py")
@@ -28,7 +26,7 @@ objects_spec.loader.exec_module(objects_module)
 
 
 @contextlib.contextmanager
-def proxy(app, web_port, *, admin=False, setup_port=None, comment_state=None):
+def proxy(app, web_port, *, admin=False, comment_state=None):
     reader = reader_session(app) if comment_state == 'comment-reader-open' else None
     class Proxy(http.server.BaseHTTPRequestHandler):
         def log_message(self, *_args):
@@ -48,9 +46,7 @@ def proxy(app, web_port, *, admin=False, setup_port=None, comment_state=None):
                 self.end_headers()
                 self.wfile.write(data)
                 return
-            native = path in ("/login", "/logout", "/setup", "/healthz", "/readyz") or path.startswith("/api/")
-            target = (setup_port or app.api_port) if native else web_port
-            conn = http.client.HTTPConnection("127.0.0.1", target, timeout=30)
+            conn = http.client.HTTPConnection("127.0.0.1", web_port, timeout=30)
             headers = {k: v for k, v in self.headers.items() if k.lower() not in ("connection", "accept-encoding")}
             # Isolated audit origins supply only the identity required for their UI state.
             # Keep credentials out of CLI arguments and Lighthouse configuration/reports.
@@ -66,8 +62,10 @@ def proxy(app, web_port, *, admin=False, setup_port=None, comment_state=None):
                 fields = {'title':'未保存的预览样稿','summary':'预览页面编排','slug':'reading','body_md':'## 草稿正文',
                           'design':json.dumps({'width':'wide','header':'tonal','blocks':[{'kind':'body'},{'kind':'applications'}]}),
                           'dock_icon':'reading','csrf_token':app.csrf}
-                body = urllib.parse.urlencode(fields).encode()
-                headers.update({'Content-Type':'application/x-www-form-urlencoded','Content-Length':str(len(body)),
+                boundary = 'sloray-lighthouse-' + uuid.uuid4().hex
+                body = (''.join(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'
+                                for key, value in fields.items()) + f'--{boundary}--\r\n').encode()
+                headers.update({'Content-Type':f'multipart/form-data; boundary={boundary}','Content-Length':str(len(body)),
                                 'Origin':'http://' + self.headers['Host']})
             try:
                 conn.request(method, self.path, body, headers)
@@ -109,24 +107,25 @@ def proxy(app, web_port, *, admin=False, setup_port=None, comment_state=None):
 
 
 @contextlib.contextmanager
-def cold_web(app, dist, log):
+def cold_web(app, dist, log, *, setup=False):
     number = port()
-    env = app.env | {"HOST": "127.0.0.1", "PORT": str(number),
-                     "SLORAY_API_INTERNAL_URLS": f"http://127.0.0.1:{app.api_port}"}
+    env = app.env | {"SLORAY_WEB_DIR": str(dist)}
+    if setup:
+        env["SLORAY_CONFIG_FILE"] = str(app.root / "unconfigured/config.json")
     with log.open("w") as stream:
-        proc = subprocess.Popen([os.environ.get("NODE_BIN", "node"), str(dist / "server/entry.mjs")],
+        proc = subprocess.Popen([str(app.binary), "serve", "--bind", f"127.0.0.1:{number}"],
                                 env=env, stdout=stream, stderr=stream)
         try:
             for _ in range(160):
                 if proc.poll() is not None:
-                    raise RuntimeError(f"SSR 提前退出，见 {log}")
+                    raise RuntimeError(f"Axum 提前退出，见 {log}")
                 try:
                     with socket.create_connection(("127.0.0.1", number), timeout=.1):
                         break
                 except OSError:
                     time.sleep(.05)
             else:
-                raise RuntimeError("SSR 监听超时")
+                raise RuntimeError("Axum 监听超时")
             yield number
         finally:
             proc.terminate()
@@ -140,36 +139,12 @@ def cold_web(app, dist, log):
 def seed_media(app, objects):
     config_file = app.root / "config.json"
     config = json.loads(config_file.read_text())
-    config.update({"s3": {"endpoint": objects.url, "bucket": "test", "region": "auto",
-                          "access_key_id": "test-key", "secret_access_key": "test-secret"},
-                   "media_public_bucket": "test-public", "media_public_base_url": objects.url + "/test-public",
-                   "media_client_uploads": False})
-    config_file.write_text(json.dumps(config))
-    time.sleep(2.2)  # The real API watches its deployment configuration.
-
-    def chunk(kind, body):
-        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
-
-    ids = []
-    for color in (b"\x33\x66\x99", b"\x99\x66\x33", b"\x33\x99\x66"):
-        body = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 400, 200, 8, 2, 0, 0, 0))
-                + chunk(b"IDAT", zlib.compress((b"\0" + color * 400) * 200)) + chunk(b"IEND", b""))
-        status, _, signed = app.json("/api/v1/admin/media/presign", "POST", {
-            "content_type": "image/png", "size_bytes": len(body), "sha256": hashlib.sha256(body).hexdigest()})
-        assert status == 200
-        with urllib.request.urlopen(urllib.request.Request(
-                signed["upload_url"], data=body, headers=signed["headers"], method="PUT")) as response:
-            assert response.status == 200
-        status, _, media = app.json("/api/v1/admin/media", "POST", {"upload_id": signed["upload_id"]})
-        assert status == 201
-        ids.append(media["id"])
-    subprocess.run([str(ROOT / "target/debug/sloray"), "worker", "--once"], env=app.env,
-                   check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    assert app.json(f"/api/v1/media/{media['id']}", cookie=False)[2]["ready"]
-    config["media_client_uploads"] = True
+    config.update({"s3": {"endpoint": objects.url, "region": "auto", "access_key_id": "test-key",
+                           "secret_access_key": "test-secret"}, "media_public_bucket": "test-public",
+                   "media_public_base_url": objects.url + "/test-public"})
     config_file.write_text(json.dumps(config))
     app.wait(lambda: app.json("/api/v1/admin/media/library")[2]["upload_enabled"])
-    return ids
+    return [upload_photo(app, index)["id"] for index in range(3)]
 
 
 def seed(app, objects, theme_file=None):
@@ -219,7 +194,7 @@ def seed(app, objects, theme_file=None):
         VALUES (gen_random_uuid(),'路过的读者','很喜欢这里的文字与排版节奏。','approved','auto_approved',1),
                (gen_random_uuid(),'新访客','这是一条待审核的首页留言。','pending','manual',1)""")
     # Rebuild derived search data through the normal worker, never write a second authority.
-    subprocess.run([str(ROOT / "target/debug/sloray"), "worker", "--once"], env=app.env,
+    subprocess.run([str(app.binary), "worker", "--once"], env=app.env,
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return [
         ("home", "/", "河岸观测手记", False, 200),
@@ -315,25 +290,26 @@ def main():
         parser.error("运行次数必须大于 0，评分门槛必须在 90–100 之间")
     args.output = args.output.resolve()
     args.output.mkdir(parents=True, exist_ok=True)
-    assert (args.dist / "server/entry.mjs").is_file(), "先运行 pnpm --dir web run build"
+    dist = args.dist.resolve()
+    renderer = dist / "server/render-worker.mjs"
+    assert renderer.is_file() and (dist / "server/native-shell/home.html").is_file(), "先运行 pnpm --dir web run build"
     chrome = subprocess.check_output([os.environ.get("NODE_BIN", "node"), "--input-type=module", "-e",
         "import { chromium } from 'playwright'; process.stdout.write(chromium.executablePath())"],
         cwd=ROOT / "web", text=True).strip()
     results, response_checks = [], []
     with objects_module.Objects() as objects, App() as app:
         pages = seed(app, objects, args.theme)
+        for cmd in (('render', 'prepare'), ('render-worker', '--once'), ('render', 'activate')):
+            subprocess.run([str(app.binary), *cmd, "--entry", str(renderer)], env=app.env, check=True)
         if args.pages:
             assert set(args.pages) <= {item[0] for item in pages}, "未知页面名称"
             pages = [item for item in pages if item[0] in args.pages]
-        setup_port = port()
-        app.spawn([str(ROOT / "target/debug/sloray"), "serve", "--bind", f"127.0.0.1:{setup_port}"],
-                  app.env | {"SLORAY_CONFIG_FILE": str(app.root / "unconfigured/config.json")})
         for profile in args.profiles:
             for name, path, marker, admin, status in pages:
                 for run in range(1, args.runs + 1):
                     prefix = args.output / f"{profile}-{name}-{run}"
-                    with cold_web(app, args.dist.resolve(), prefix.with_suffix(".server.log")) as web_port:
-                        with proxy(app, web_port, admin=admin, comment_state=name, setup_port=setup_port if name == "setup" else None) as public_port:
+                    with cold_web(app, dist, prefix.with_suffix(".server.log"), setup=name == "setup") as web_port:
+                        with proxy(app, web_port, admin=admin, comment_state=name) as public_port:
                             encoded = urllib.parse.quote(path, safe="/%?=&+")
                             url = f"http://127.0.0.1:{public_port}{encoded}"
                             # Lighthouse rejects error documents without assigning scores. Keep the
@@ -419,6 +395,9 @@ def main():
                             print(profile, name, score_text, f"LCP {result['lcp_ms']}ms TBT {result['tbt_ms']}ms CLS {result['cls']:.4f}", flush=True)
                             for reason in failures:
                                 print(f"FAIL {profile} {name} 第 {run} 次：{reason}", flush=True)
+    if not results:
+        print(f"PASS {len(response_checks)} 项 HTTP 状态核对，未生成 Lighthouse 分类评分", flush=True)
+        return False
     failures = [item for item in results if item["failures"]]
     print(f"{'FAIL' if failures else 'PASS'} {len(results)} 份报告，评分门槛 {args.minimum}，{len(failures)} 份未达标（含缺失或无效评分）；登录/安装页保留 noindex，SEO 单列", flush=True)
     return bool(failures)

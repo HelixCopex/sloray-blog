@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Verify native standalone page publication and the embed handoff."""
+"""Verify native standalone page publication and isolated embed failures."""
 import os
 import re
+import shutil
 import html as html_lib
 import subprocess
-from smoke_support import App, ROOT, port
+from smoke_support import App, ROOT
 
 entry = ROOT / "web/dist/server/render-worker.mjs"
-shell = entry.parent / "native-shell"
 
-with App(api_environment={"SLORAY_NATIVE_STANDALONE_TEMPLATE_DIR": str(shell)}) as app:
+with App(native=True, auto_render=False) as app:
     blocks = [
         {"kind": "body"},
         {"kind": "action", "label": "查看标签", "url": "/tags"},
@@ -30,7 +30,7 @@ with App(api_environment={"SLORAY_NATIVE_STANDALONE_TEMPLATE_DIR": str(shell)}) 
                             "css": "output{color:teal}", "ts": "const value: number = 1; document.querySelector('output')!.textContent = String(value);", "height": 120},
     ]}}
     assert app.json("/api/v1/admin/pages", "POST", embedded)[0] == 201
-    assert app.request("/native-page")[0] == 501
+    assert app.request("/native-page")[0] == 503
     for arguments in [("render", "prepare"), ("render-worker", "--once"), ("render", "activate")]:
         subprocess.run([str(app.binary), *arguments, "--entry", str(entry)], env=app.env,
                        capture_output=True, check=True)
@@ -48,18 +48,17 @@ with App(api_environment={"SLORAY_NATIVE_STANDALONE_TEMPLATE_DIR": str(shell)}) 
         assert "default-src 'none'" in document and "form-action 'none'" in document
         assert 'data:text/javascript;base64,' in document
         nonces.add(nonce)
-    legacy_port = port()
-    app.spawn([str(app.binary), 'serve', '--bind', f'127.0.0.1:{legacy_port}'], app.env | {
-        'SLORAY_NATIVE_STANDALONE_TEMPLATE_DIR': str(shell),
-        'SLORAY_EMBED_ENTRY': str(app.root / 'missing-embed-worker.mjs'),
-    })
-    original_port = app.api_port
-    try:
-        app.api_port = legacy_port
-        app.wait(lambda: app.request('/healthz')[0] == 200)
-        assert app.request('/native-embed')[0] == 501
-    finally:
-        app.api_port = original_port
+    broken = app.root / 'incomplete-site'
+    shutil.copytree(ROOT / 'web/dist', broken)
+    (broken / 'server/embed-worker.mjs').unlink()
+    startup = subprocess.run([str(app.binary), 'serve', '--bind', '127.0.0.1:0'],
+                             env=app.env | {'SLORAY_WEB_DIR': str(broken)}, capture_output=True, timeout=12)
+    assert startup.returncode != 0 and b'embed-worker.mjs' in startup.stderr
+    # A worker unavailable at runtime cannot silently fall back to a second page reader.
+    previous_port = app.web_port
+    app.start_web(extra_env={'NODE_BIN': str(app.root / 'missing-node')})
+    assert app.request('/native-embed', web=True)[0] == 503
+    app.web_port = previous_port
     for web in (False, True):
         status, headers, html = app.request("/native-page", web=web)
         assert status == 200 and headers["cache-control"] == "no-store"
@@ -77,4 +76,4 @@ with App(api_environment={"SLORAY_NATIVE_STANDALONE_TEMPLATE_DIR": str(shell)}) 
     assert app.json(f'/api/v1/admin/pages/{saved["id"]}', "PUT", write | {"version": saved["version"], "status": "draft"})[0] == 200
     assert app.request("/native-page")[0] == app.request("/native-page", web=True)[0] == 404
     assert app.request("/api/v1/missing")[1]["content-type"].startswith("application/json")
-print("PASS native standalone blocks, isolated embeds, missing-compiler handoff and withdrawal")
+print("PASS native standalone blocks, isolated embeds, missing-compiler errors and withdrawal")

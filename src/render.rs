@@ -25,7 +25,7 @@ pub(crate) fn default_entry() -> PathBuf {
     if local.is_file() {
         local
     } else {
-        Path::new(sloray_setup::systemd::DEFAULT_WEB_ENTRY).with_file_name("render-worker.mjs")
+        Path::new(sloray_setup::systemd::DEFAULT_WEB_DIR).join("server/render-worker.mjs")
     }
 }
 
@@ -54,7 +54,7 @@ pub async fn control(config: &Config, entry: &Path, action: RenderAction) -> Res
     }
     if matches!(action, RenderAction::Disable) {
         queue::disable(&db).await?;
-        println!("已切回旧版公开读取路径，保留渲染成品");
+        println!("已停用活动渲染版本，保留渲染成品");
         return Ok(());
     }
     let version = Renderer::start(entry).await?.version;
@@ -128,8 +128,9 @@ pub async fn serve(
     config_path: Option<PathBuf>,
     entry: &Path,
     once: bool,
+    bootstrap: bool,
 ) -> Result<()> {
-    let work = serve_until_stopped(config, config_path, entry, once);
+    let work = serve_until_stopped(config, config_path, entry, once, bootstrap);
     #[cfg(unix)]
     {
         use tokio::signal::unix::{SignalKind, signal};
@@ -152,6 +153,7 @@ async fn serve_until_stopped(
     config_path: Option<PathBuf>,
     entry: &Path,
     once: bool,
+    bootstrap: bool,
 ) -> Result<()> {
     let path = config_path.unwrap_or_else(|| sloray_config::DEFAULT_CONFIG_FILE.into());
     while config.database_url.is_none() && !once {
@@ -161,6 +163,7 @@ async fn serve_until_stopped(
     let db = connect(&config).await?;
     let initial = Renderer::start(entry).await?;
     let initial_version = initial.version.clone();
+    let mut first = bootstrap && queue::prepare_first(&db, &initial_version).await?;
     let mut entries = available_entries(entry, &initial_version)?;
     let mut renderer = Some(initial);
     let versions = entries.keys().cloned().collect::<Vec<_>>();
@@ -230,6 +233,9 @@ async fn serve_until_stopped(
                 }
             }
             continue;
+        }
+        if first {
+            first = !queue::activate_first(&db, &initial_version).await?;
         }
         let Some(listener) = &mut listener else {
             return Ok(());

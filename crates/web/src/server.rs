@@ -65,7 +65,11 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     let configured = config.is_configured();
 
     let mut state = AppState::new(config, db);
-    crate::native_start::load(&mut state).context("加载原生站点构建产物失败")?;
+    let listener = TcpListener::bind(bind_addr)
+        .await
+        .map_err(|e| anyhow::anyhow!("无法监听 {bind_addr}：{e}"))?;
+    let bind_addr = listener.local_addr()?;
+    state.web = crate::native_start::load(bind_addr).context("加载 Axum 站点构建产物失败")?;
     let refresh_state = state.clone();
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(Duration::from_secs(2));
@@ -77,10 +81,6 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         }
     });
     let app = routes::build(state);
-
-    let listener = TcpListener::bind(bind_addr)
-        .await
-        .map_err(|e| anyhow::anyhow!("无法监听 {bind_addr}：{e}"))?;
 
     info!(
         %bind_addr,

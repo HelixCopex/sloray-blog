@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Signed fixture archives, two real Axum instances, and real TLS proxy cutover."""
+"""Forward and back through one TLS proxy with two real Axum instances."""
 import contextlib
 import http.client
 import os
@@ -11,7 +11,9 @@ import subprocess
 import tempfile
 import time
 
-from native_release_fixture import _verify_signature, build_rehearsal_releases
+from native_release_fixture import (
+    BASELINE_ASSET, CANDIDATE_ASSET, _verify_signature, build_rehearsal_releases, official_baseline,
+)
 from smoke_support import App, ROOT, port
 
 
@@ -41,14 +43,14 @@ def replace_link(site, name, target):
     pending.replace(site / name)
 
 
-def start_proxy(app, work, site, api_ports, web_port, https_port):
+def start_proxy(app, work, site, api_ports, https_port):
     cert, key = work / 'local.crt', work / 'local.key'
     (work / 'logs').mkdir(exist_ok=True)
     subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
                     '-subj', '/CN=localhost', '-addext', 'subjectAltName=IP:127.0.0.1',
                     '-keyout', str(key), '-out', str(cert)], check=True, capture_output=True)
-    config = (ROOT / 'deploy/nginx/sloray-transition.conf').read_text()
-    for old, new in zip((8080, 8081, 4321), (*api_ports, web_port)):
+    config = (ROOT / 'deploy/nginx/sloray.conf').read_text()
+    for old, new in zip((8080, 8081), api_ports):
         config = config.replace(f'127.0.0.1:{old}', f'127.0.0.1:{new}')
     config = (config.replace('/srv/sloray', str(site))
               .replace('listen 80;', f'listen 127.0.0.1:{port()};')
@@ -83,41 +85,40 @@ def probe(number, tls, path, *, cookie=None, body=None, method='GET', csrf=None)
         return response.status, dict((k.lower(), v) for k, v in response.getheaders()), response.read()
 
 
-def switch_mode(site, mode):
-    # Same root-owned marker operation as the deployment hook, not host systemd.
-    subprocess.run(['bash', '-c', 'ROOT="$1"; source "$2"; switch_web_mode "$3"', 'cutover',
-                    str(site), str(ROOT / 'deploy/scripts/web-profile.sh'), mode], check=True)
+def web_environment(release):
+    dist = release / 'web/dist'
+    if release.name == 'v1.0.0':
+        return {'SLORAY_NATIVE_WEB_DIR': str(dist / 'server/native-shell')}
+    return {'SLORAY_WEB_DIR': str(dist)}
 
 
-def exercise(site, legacy, native):
-    replace_link(site, 'current', legacy)
-    with App(binary=legacy / 'bin/sloray') as app:
+def start_axum(app, release, number):
+    child = app.spawn([str(release / 'bin/sloray'), 'serve', '--bind', f'127.0.0.1:{number}'],
+                      app.env | web_environment(release))
+    ready(child, number, '/readyz')
+    ready(child, number, '/')
+    return child
+
+
+def activate_renderer(app, release):
+    entry = release / 'web/dist/server/render-worker.mjs'
+    for args in [('render', 'prepare'), ('render-worker', '--once'), ('render', 'activate'), ('render', 'check-coverage')]:
+        subprocess.run([release / 'bin/sloray', *args, '--entry', entry], env=app.env, check=True, capture_output=True)
+
+
+def exercise(site, baseline, candidate):
+    replace_link(site, 'current', baseline)
+    with App(binary=baseline / 'bin/sloray', api_environment=web_environment(baseline)) as app:
         node = os.environ.get('NODE_BIN', 'node')
         status, _, post = app.json('/api/v1/admin/posts', 'POST', {
             'slug': 'signed-cutover', 'title': '签名包切换演练', 'body_md': '**跨模式存续**', 'status': 'published',
         })
         assert status == 201
-        server = native / 'web/dist/server'
-        worker = server / 'render-worker.mjs'
-        for args in [('render', 'prepare'), ('render-worker', '--once'), ('render', 'activate'), ('render', 'check-coverage')]:
-            subprocess.run([native / 'bin/sloray', *args, '--entry', worker], env=app.env, check=True, capture_output=True)
-        app_port = app.api_port
-        web_port, https_port, primary, secondary = port(), port(), port(), port()
+        activate_renderer(app, baseline)
+        https_port, primary, secondary = port(), port(), port()
         ports = (primary, secondary)
-        backends = []
-        for target in ports:
-            backend = app.spawn([str(native / 'bin/sloray'), 'serve', '--bind', f'127.0.0.1:{target}'],
-                                app.env | {'SLORAY_NATIVE_WEB_DIR': str(server / 'native-shell')})
-            ready(backend, target, '/readyz')
-            backends.append(backend)
-        # The legacy process runs only when needed and reads the existing API
-        # through a stable port, just as the retained service does in production.
-        web_env = app.env | {'HOST': '127.0.0.1', 'PORT': str(web_port),
-                             'SLORAY_API_INTERNAL_URLS': f'http://127.0.0.1:{app_port}'}
-        web_args = [node, str(legacy / 'web/dist/server/entry.mjs')]
-        web = app.spawn(web_args, web_env)
-        ready(web, web_port, '/')
-        proxy, tls = start_proxy(app, app.root, site, ports, web_port, https_port)
+        backends = [start_axum(app, baseline, target) for target in ports]
+        proxy, tls = start_proxy(app, app.root, site, ports, https_port)
 
         def request(path, code=200, **kwargs):
             status, headers, raw = probe(https_port, tls, path, **kwargs)
@@ -127,7 +128,7 @@ def exercise(site, legacy, native):
         deadline = time.monotonic() + 10
         while True:
             try:
-                assert request('/__sloray_web_mode')[1].strip() == b'legacy'
+                assert request('/__sloray_native')[1].strip() == b'native'
                 break
             except OSError:
                 if proxy.poll() is not None or time.monotonic() > deadline:
@@ -136,19 +137,28 @@ def exercise(site, legacy, native):
         slug = '/posts/signed-cutover'
         title = '签名包切换演练'.encode()
         assert title in request(slug)[1]
-        assert not (legacy / 'deploy/web-profile').exists()
-        assert (native / 'deploy/web-profile').read_text().strip() == 'native-v1'
-        old_asset = '/_astro/rehearsal-legacy.C0ffee.js'
-        new_asset = '/_astro/rehearsal-native.C0ffee.js'
-        assert request(old_asset)[1] == (legacy / ('web/dist/client' + old_asset)).read_bytes()
+        assert not (candidate / 'deploy/web-profile').exists()
+        assert not (candidate / 'web/dist/server/entry.mjs').exists()
+        baseline_client, candidate_client = [r / 'web/dist/client' for r in (baseline, candidate)]
+        if baseline.name == 'v1.0.0':
+            old_asset = '/' + next(p.relative_to(baseline_client).as_posix()
+                                   for p in sorted((baseline_client / '_astro').glob('*.js'))
+                                   if not (candidate_client / p.relative_to(baseline_client)).exists())
+        else:
+            old_asset = '/' + BASELINE_ASSET
+        new_asset = '/' + CANDIDATE_ASSET
+        assert request(old_asset)[1] == (baseline_client / old_asset[1:]).read_bytes()
 
-        replace_link(site, 'previous', legacy)
-        replace_link(site, 'current', native)
-        switch_mode(site, 'native')
-        stop(web)
-        assert web.poll() is not None and request('/__sloray_web_mode')[1].strip() == b'native'
+        replace_link(site, 'previous', baseline)
+        replace_link(site, 'current', candidate)
+        for index, number in enumerate(ports):
+            stop(backends[index])
+            assert title in request(slug)[1]
+            backends[index] = start_axum(app, candidate, number)
+        activate_renderer(app, candidate)
+        assert request('/__sloray_native')[1].strip() == b'native'
         assert request(old_asset)[0]['cache-control'].endswith('immutable')
-        assert request(new_asset)[1] == (native / ('web/dist/client' + new_asset)).read_bytes()
+        assert request(new_asset)[1] == (candidate_client / new_asset[1:]).read_bytes()
         assert request('/__sloray-native-shell/home', 404)[1].find(b'__SLORAY_') == -1
         assert request('/web/dist/server/entry.mjs', 404)[0]['cache-control'] == 'no-store'
         assert title in request(slug)[1] and b'native-web' not in request(slug)[1]
@@ -170,33 +180,34 @@ def exercise(site, legacy, native):
         stop(backends[0])
         assert title in request(slug)[1]
 
-        replace_link(site, 'previous', native)
-        replace_link(site, 'current', legacy)
-        web = app.spawn(web_args, web_env)
-        ready(web, web_port, '/')
-        switch_mode(site, 'legacy')
-        # The remaining native API is gone. The proxy must reach the legacy
-        # Web process for this request, which uses the original Rust API.
-        stop(backends[1])
-        assert request('/__sloray_web_mode')[1].strip() == b'legacy'
+        replace_link(site, 'previous', candidate)
+        replace_link(site, 'current', baseline)
+        for index, number in enumerate(ports):
+            stop(backends[index])
+            backends[index] = start_axum(app, baseline, number)
+            assert title in request(slug)[1]
+        activate_renderer(app, baseline)
+        assert request('/__sloray_native')[1].strip() == b'native'
         assert title in request(slug)[1]
-        assert request(new_asset)[1] == (native / ('web/dist/client' + new_asset)).read_bytes()
-        print('PASS locally signed archives, two real Axum instances, TLS proxy, Astro stop and legacy rollback')
+        assert request(new_asset)[1] == (candidate_client / new_asset[1:]).read_bytes()
+        print(f'PASS {baseline.name} → {candidate.name} → {baseline.name}, two real Axum instances and TLS proxy without Astro HTTP')
 
 
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory(prefix='sloray-native-cutover-') as path:
         site = Path(path)
-        legacy, native = build_rehearsal_releases(site, ROOT / 'target/debug/sloray', ROOT / 'web/dist')
+        baseline, candidate = build_rehearsal_releases(site, ROOT / 'target/debug/sloray', ROOT / 'web/dist')
         archives = site / 'archives'
         try:
-            _verify_signature(archives / (legacy.name + '.tar.gz'),
-                              archives / (native.name + '.tar.gz.sig'), archives / (native.name + '.pub'))
+            _verify_signature(archives / (baseline.name + '.tar.gz'),
+                              archives / (candidate.name + '.tar.gz.sig'), archives / (candidate.name + '.pub'))
         except subprocess.CalledProcessError:
             pass
         else:
             raise AssertionError('the native signature accepted different archive bytes')
         package_smoke = runpy.run_path(str(ROOT / 'deploy/cd/smoke-package.py'))['smoke_runtime']
-        package_smoke(legacy)
-        package_smoke(native)
-        exercise(site, legacy, native)
+        if archive := os.environ.get('SLORAY_ROLLBACK_ARCHIVE'):
+            baseline = official_baseline(site, Path(archive))
+        package_smoke(baseline)
+        package_smoke(candidate)
+        exercise(site, baseline, candidate)

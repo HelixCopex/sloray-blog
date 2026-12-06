@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 use super::{
     admin_comment_queue,
-    article::legacy_reader,
+    article::content_not_ready,
     embed::Compiler,
     public_shell::{PageView, PublicChrome, PublicShell},
     template::Template,
@@ -115,7 +115,7 @@ impl AdminCommentsShell {
                 )
                     .into_response();
             }
-            Ok(Some(_)) => return legacy_reader(),
+            Ok(Some(_)) => return crate::AppError::Forbidden.into_response(),
             Ok(None) => {
                 let mut response = PublicChrome::load_admin_redirect(state).await.response(
                     StatusCode::FOUND,
@@ -165,7 +165,7 @@ impl AdminCommentsShell {
                     Ok(value) => value,
                     Err(error) => {
                         tracing::warn!(%error, "comment review preview unavailable");
-                        return legacy_reader();
+                        return content_not_ready();
                     }
                 },
                 None => BTreeMap::new(),

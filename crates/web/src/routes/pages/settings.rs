@@ -72,7 +72,7 @@ fn render_settings(
 
   <section class="form-card" aria-labelledby="storage-heading">
     <h2 id="storage-heading">对象存储</h2>
-    <p class="hint" id="storage-help">填写公开媒体桶的 S3 凭据。升级期间可填写旧私有原图桶。</p>
+    <p class="hint" id="storage-help">填写公开媒体桶的 S3 凭据。</p>
     <div class="form-grid">
     <div class="field-full">
     <label for="s3_endpoint">Endpoint</label>
@@ -80,9 +80,6 @@ fn render_settings(
     </div><div>
     <label for="s3_region">Region</label>
     <input id="s3_region" name="s3_region" type="text" value="{s3_region}">
-    </div><div>
-    <label for="s3_bucket">旧私有原图桶（可选）</label>
-    <input id="s3_bucket" name="s3_bucket" type="text" value="{s3_bucket}" aria-describedby="storage-help">
     </div><div>
     <label for="s3_access_key_id">Access Key ID</label>
     <input id="s3_access_key_id" name="s3_access_key_id" type="text" value="{s3_access_key_id}">
@@ -161,7 +158,6 @@ fn render_settings(
         masked = html::escape(&masked),
         s3_endpoint = opt(&config.s3.endpoint),
         s3_region = opt(&config.s3.region),
-        s3_bucket = opt(&config.s3.bucket),
         s3_access_key_id = opt(&config.s3.access_key_id),
     );
 

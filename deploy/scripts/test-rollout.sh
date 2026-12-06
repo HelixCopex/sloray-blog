@@ -28,12 +28,11 @@ case "${!#}" in
   http://127.0.0.1:8081/readyz)
     if [[ "${SECOND_API_FAIL:-0}" == 1 ]]; then exit 22; fi
     ;;
-  http://127.0.0.1:4321/)
+  http://127.0.0.1:8080/)
     if [[ "${WEB_FAIL:-0}" == 1 ]]; then exit 22; fi
-    # 首次请求到达时 SSR 可能还没启动。
+    # 页面探针失败时也必须重试，不能把 readyz 当作整站验收。
     if [[ ! -f "$TEST_COUNTER.web" ]]; then touch "$TEST_COUNTER.web"; exit 7; fi
     ;;
-  http://127.0.0.1:4321/*) exit 22 ;; # 普通内容页可以未发布。
 esac
 n=0
 if [[ -f "$TEST_COUNTER" ]]; then n=$(cat "$TEST_COUNTER"); fi
@@ -46,7 +45,7 @@ export PATH="$WORK/bin:$PATH"
 
 "$SCRIPT_DIR/rollout.sh" > "$WORK/first.log"
 grep -q '/healthz' "$TEST_LOG"
-[[ "$(grep -c 'http://127.0.0.1:4321/$' "$TEST_LOG")" == 2 ]]
+if grep -q ':4321/' "$TEST_LOG"; then echo 'FAIL 首次安装访问了已退役端口'; exit 1; fi
 if grep -q 'systemd-run' "$TEST_LOG"; then echo 'FAIL 初次启动不应提前迁移'; exit 1; fi
 echo 'PASS 首次启动检查 healthz；第一次探测失败后仍等待成功'
 
@@ -57,9 +56,11 @@ printf '0' > "$TEST_COUNTER"
 "$SCRIPT_DIR/rollout.sh" > "$WORK/configured.log"
 grep -q "EnvironmentFile=-$SLORAY_ENV_FILE" "$TEST_LOG"
 grep -q '/readyz' "$TEST_LOG"
+[[ "$(grep -c 'http://127.0.0.1:8080/$' "$TEST_LOG")" == 2 ]]
+grep -q 'http://127.0.0.1:8081/$' "$TEST_LOG"
 grep -q 'systemctl restart sloray@8081' "$TEST_LOG"
 echo 'PASS 已配置发布沿用 API 环境文件，逐个等待 readyz'
-echo 'PASS SSR 首页启动延迟后重试成功，发布不依赖可撤回的页面'
+echo 'PASS 两个 Axum 首页均就绪，首个首页延迟后重试成功'
 
 : > "$TEST_LOG"
 if MIGRATION_RC=1 "$SCRIPT_DIR/rollout.sh" > "$WORK/migration.log" 2>&1; then
@@ -86,13 +87,14 @@ if SECOND_API_FAIL=1 "$SCRIPT_DIR/rollout.sh" > "$WORK/second-timeout.log" 2>&1;
   echo 'FAIL 第二个 API 未就绪却继续发布'; exit 1
 fi
 grep -q 'systemctl restart sloray@8081' "$TEST_LOG"
-if grep -q 'systemctl restart sloray-web' "$TEST_LOG"; then echo 'FAIL API 未就绪却切换了 SSR'; exit 1; fi
-echo 'PASS 第二个 API 就绪超时后中止 SSR 切换'
+if grep -q 'systemctl start sloray-worker.timer' "$TEST_LOG"; then echo 'FAIL API 未就绪却启动了 worker'; exit 1; fi
+echo 'PASS 第二个 API 就绪超时后中止发布'
 
 : > "$TEST_LOG"
 if WEB_FAIL=1 "$SCRIPT_DIR/rollout.sh" > "$WORK/web-timeout.log" 2>&1; then
   echo 'FAIL Web 未就绪却报告发布成功'; exit 1
 fi
 if grep -q 'systemctl start sloray-worker.timer' "$TEST_LOG"; then echo 'FAIL Web 失败后启动了 worker'; exit 1; fi
-echo 'PASS SSR 首页持续不可用时中止发布'
+if grep -q 'systemctl restart sloray@8081' "$TEST_LOG"; then echo 'FAIL 第一实例页面未就绪却启动了第二实例'; exit 1; fi
+echo 'PASS 第一实例首页持续不可用时保留第二实例并中止发布'
 echo '结果：全部通过'

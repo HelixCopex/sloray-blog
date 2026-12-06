@@ -1,9 +1,0 @@
----
-import { serverSession } from '../../lib/server-session';
-import AdminLayout from '../../layouts/AdminLayout.astro';
-import AdminThemesBody from '../../components/admin/AdminThemesBody.astro';
-let admin = false;
-try { admin = (await serverSession(Astro)).user?.role === 'admin'; } catch { /* 显示登录入口。 */ }
-if (!admin) Astro.response.status = 403;
----
-<AdminLayout title="主题管理"><AdminThemesBody admin={admin} /></AdminLayout>

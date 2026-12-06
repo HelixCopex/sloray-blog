@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Test-only builder for paired legacy/native rehearsal release archives.
+"""Build locally signed Axum fixtures and optionally load the official rollback baseline.
 
 The fixtures are built from the *actual* local Rust binary and prebuilt web/dist.
 Each archive carries its own SHA256SUMS and is signed with a temporary Ed25519
@@ -14,11 +14,11 @@ Layout produced under ``root``::
     archives/<version>.pub
     releases/<version>/            # verified, unpacked release
 
-``build_rehearsal_releases`` returns ``(legacy_release, native_release)``.
+``build_rehearsal_releases`` returns ``(baseline, candidate)``.
 Asset paths (relative to each release's web/dist/client):
 
-    legacy: _astro/rehearsal-legacy.C0ffee.js
-    native: _astro/rehearsal-native.C0ffee.js
+    baseline fixture: _astro/rehearsal-baseline.C0ffee.js
+    candidate fixture: _astro/rehearsal-candidate.C0ffee.js
 """
 from __future__ import annotations
 
@@ -31,11 +31,12 @@ import subprocess
 import tarfile
 import tempfile
 
-LEGACY_VERSION = "rehearsal-legacy-fixture"
-NATIVE_VERSION = "rehearsal-native-fixture"
-LEGACY_ASSET = "_astro/rehearsal-legacy.C0ffee.js"
-NATIVE_ASSET = "_astro/rehearsal-native.C0ffee.js"
-WEB_PROFILE = "deploy/web-profile"
+BASELINE_VERSION = "rehearsal-baseline-fixture"
+CANDIDATE_VERSION = "rehearsal-candidate-fixture"
+BASELINE_ASSET = "_astro/rehearsal-baseline.C0ffee.js"
+CANDIDATE_ASSET = "_astro/rehearsal-candidate.C0ffee.js"
+OFFICIAL_COMMIT = "975eb44296eb236b91741cc74f5cfc9d2f41cf10"
+OFFICIAL_DIGEST = "f346999e5b4386b4ad8a7e6ba4d6006bbc7169ca66e5e0a812494bad368d98f3"
 VALIDATE_RELEASE = pathlib.Path(__file__).resolve().parents[1] / 'deploy/scripts/validate-release.py'
 
 
@@ -97,7 +98,7 @@ def _verify_manifest(release: pathlib.Path, version: str) -> None:
 
 
 def _stage_release(stage: pathlib.Path, version: str, binary: pathlib.Path,
-                   dist: pathlib.Path, asset: str, native: bool,
+                    dist: pathlib.Path, asset: str,
                    commit_char: str) -> None:
     stage.mkdir(parents=True, exist_ok=True)
     (stage / "bin").mkdir()
@@ -107,18 +108,15 @@ def _stage_release(stage: pathlib.Path, version: str, binary: pathlib.Path,
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     asset_path = stage / "web/dist/client" / asset
     asset_path.parent.mkdir(parents=True, exist_ok=True)
-    generation = "native" if native else "legacy"
-    asset_path.write_text(f'console.log("rehearsal-{generation}");\n', encoding="utf-8")
+    asset_path.write_text(f'console.log("{version}");\n', encoding="utf-8")
     (stage / "deploy").mkdir(exist_ok=True)
     (stage / "deploy/README").write_text("本地演练发布，不是生产 SLSA 制品。\n", encoding="utf-8")
-    if native:
-        (stage / WEB_PROFILE).write_text("native-v1\n", encoding="utf-8")
     (stage / "VERSION").write_text(f"{version}\n", encoding="utf-8")
     (stage / "COMMIT").write_text(f"{commit_char * 40}\n", encoding="utf-8")
 
 
 def _build_one(root: pathlib.Path, binary: pathlib.Path, dist: pathlib.Path,
-               version: str, asset: str, native: bool, commit_char: str,
+               version: str, asset: str, commit_char: str,
                private_key: pathlib.Path) -> pathlib.Path:
     archives = root / "archives"
     releases = root / "releases"
@@ -130,7 +128,7 @@ def _build_one(root: pathlib.Path, binary: pathlib.Path, dist: pathlib.Path,
 
     with tempfile.TemporaryDirectory(prefix=f"{version}-stage-", dir=root) as tmp:
         staging = pathlib.Path(tmp) / "stage"
-        _stage_release(staging, version, binary, dist, asset, native, commit_char)
+        _stage_release(staging, version, binary, dist, asset, commit_char)
         _write_manifest(staging)
         _make_archive(staging, version, archive)
 
@@ -139,6 +137,11 @@ def _build_one(root: pathlib.Path, binary: pathlib.Path, dist: pathlib.Path,
 
     # 先验签，再解包；解包后先验清单，最后才放到 releases/ 下的最终路径。
     _verify_signature(archive, signature, public_key)
+    return _unpack(root, archive, version)
+
+
+def _unpack(root: pathlib.Path, archive: pathlib.Path, version: str) -> pathlib.Path:
+    releases = root / "releases"
     _run(["python3", str(VALIDATE_RELEASE), "--archive", str(archive)])
     with tempfile.TemporaryDirectory(prefix=f"{version}-verify-", dir=root) as tmp:
         unpacked = pathlib.Path(tmp)
@@ -152,10 +155,19 @@ def _build_one(root: pathlib.Path, binary: pathlib.Path, dist: pathlib.Path,
     return destination
 
 
+def official_baseline(root: pathlib.Path, archive: pathlib.Path) -> pathlib.Path:
+    if _sha256(archive) != OFFICIAL_DIGEST:
+        raise ValueError("v1.0.0 rollback archive digest does not match the official release")
+    release = _unpack(root, archive, "v1.0.0")
+    assert (release / "COMMIT").read_text().strip() == OFFICIAL_COMMIT
+    assert (release / "deploy/web-profile").read_text().strip() == "native-v1"
+    return release
+
+
 def build_rehearsal_releases(
     root: pathlib.Path, binary: pathlib.Path, dist: pathlib.Path
 ) -> tuple[pathlib.Path, pathlib.Path]:
-    """Build and verify both rehearsal releases; return ``(legacy, native)``."""
+    """Build and verify both rehearsal releases; return ``(baseline, candidate)``."""
     root = pathlib.Path(root).resolve()
     binary = pathlib.Path(binary).resolve()
     dist = pathlib.Path(dist).resolve()
@@ -168,8 +180,8 @@ def build_rehearsal_releases(
     with tempfile.TemporaryDirectory(prefix="native-fixture-key-") as key_dir:
         private_key = pathlib.Path(key_dir) / "fixture.key"
         _run(["openssl", "genpkey", "-algorithm", "ED25519", "-out", str(private_key)])
-        legacy = _build_one(root, binary, dist, LEGACY_VERSION, LEGACY_ASSET,
-                            False, "1", private_key)
-        native = _build_one(root, binary, dist, NATIVE_VERSION, NATIVE_ASSET,
-                            True, "2", private_key)
-    return legacy, native
+        baseline = _build_one(root, binary, dist, BASELINE_VERSION, BASELINE_ASSET,
+                              "1", private_key)
+        candidate = _build_one(root, binary, dist, CANDIDATE_VERSION, CANDIDATE_ASSET,
+                               "2", private_key)
+    return baseline, candidate

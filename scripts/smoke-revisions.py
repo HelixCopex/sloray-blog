@@ -7,7 +7,7 @@ import re
 import subprocess
 from smoke_support import App, ROOT
 
-with App(api_environment={'SLORAY_NATIVE_POST_EDITOR_TEMPLATE_DIR': str(ROOT / 'web/dist/server/native-shell')}) as app:
+with App(native=True) as app:
     draft = {"slug": "revision-retention", "title": "修订测试", "body_md": "正文 1", "status": "draft", "tags": ["original", "another"]}
     status, _, post = app.json('/api/v1/admin/posts', 'POST', draft)
     assert status == 201

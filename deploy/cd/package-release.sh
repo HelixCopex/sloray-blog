@@ -42,13 +42,13 @@ install -d "$stage/bin" "$stage/web"
 install -m 0755 target/release/sloray "$stage/bin/sloray"
 cp -r web/dist "$stage/web/"
 cp -r deploy docs README*.md CONTRIBUTING.md AGENTS.md LICENSE deny.toml "$stage/"
-if [[ -f deploy/web-profile ]]; then
-  [[ "$(<"$stage/deploy/web-profile")" == native-v1 ]]
-fi
 install -D -m 0644 web/public/still-ray.svg "$stage/web/public/still-ray.svg"
 find "$stage" -type d -name __pycache__ -prune -exec rm -rf -- {} +
 printf 'v%s\n' "$version" > "$stage/VERSION"
 printf '%s\n' "$commit" > "$stage/COMMIT"
+# shellcheck source=deploy/scripts/release-layout.sh
+source "$stage/deploy/scripts/release-layout.sh"
+[[ "$(release_layout "$stage")" == native ]]
 # The manifest covers every file except itself.
 # shellcheck disable=SC2094
 (cd "$stage" && find . -type f ! -path ./SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
@@ -60,5 +60,6 @@ mkdir "$work/unpacked"
 tar --no-same-owner --no-same-permissions -xzf /out/sloray-linux-amd64.tar.gz -C "$work/unpacked"
 release="$work/unpacked/v$version"
 (cd "$release" && sha256sum --strict --check --quiet SHA256SUMS)
+python3 "$stage/deploy/scripts/validate-release.py" --directory "$release" --sealed
 python3 /builder/smoke-package.py "$release" "$version"
 printf 'PASS %s %s Debian 12 amd64\n' "$version" "$commit"

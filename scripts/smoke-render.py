@@ -5,13 +5,12 @@ import concurrent.futures
 import hashlib
 import json
 import os
-import re
 import subprocess
 from smoke_support import App, ROOT
 
 entry = ROOT / "web/dist/server/render-worker.mjs"
 
-with App(api_environment={"SLORAY_NATIVE_ARTICLE_TEMPLATE_DIR": str(entry.parent / "native-shell")}) as app:
+with App(native=True, auto_render=False) as app:
     def cli(*args, check=True):
         run = subprocess.run([str(app.binary), *args, "--entry", str(entry)], env=app.env,
                              capture_output=True, text=True)
@@ -37,15 +36,10 @@ with App(api_environment={"SLORAY_NATIVE_ARTICLE_TEMPLATE_DIR": str(entry.parent
                 show_in_nav=False, nav_order=1, design={"width":"reading","header":"plain","blocks":[
                     {"kind":"body"},{"kind":"markdown","text":"## Extra\n\nA **block**"}]})
     assert app.json("/api/v1/admin/pages","POST",page)[0] == 201
-    legacy = app.start_web(upstreams=f"http://127.0.0.1:{app.api_port}")
-    old_html = app.request("/posts/render-old",web=True)[2]
-    old_page = app.request("/render-page",web=True)[2]
-    assert b'<strong>old-body</strong>' in old_html and b'<strong>old-comment</strong>' in old_html
-    legacy_status, legacy_headers, _ = app.request("/posts/render-old")
-    assert legacy_status == 501 and legacy_headers["cache-control"] == "no-store"
-    legacy.terminate()
-    legacy.wait(timeout=10)
-    app.processes.remove(legacy)
+    before_status, before_headers, before_body = app.request("/posts/render-old")
+    assert before_status == 503 and before_headers["cache-control"] == "no-store"
+    assert b"old-body" not in before_body
+    assert app.request("/render-page")[0] == 503
     cli("render","prepare")
     assert cli("render","activate",check=False) != 0
     cli("render-worker","--once")
@@ -55,21 +49,16 @@ with App(api_environment={"SLORAY_NATIVE_ARTICLE_TEMPLATE_DIR": str(entry.parent
     assert set(fragments([key,ck])) == {key,ck}
     response = app.request("/api/v1/posts/render-old", headers={"x-sloray-render-manifest":"1"})
     assert json.loads(response[2])["body_md"] == "" and public("render-old")[2]["body_md"] == post["body_md"]
-    events = app.root / "fragment-events"
-    app.start_web(upstreams=f"http://127.0.0.1:{app.api_port}", extra_env={
-        "NODE_OPTIONS":"--import="+str(ROOT/"scripts/smoke-render-guard.mjs"), "SLORAY_TEST_RENDER_EVENTS":str(events)})
+    # A public reader can serve persisted HTML with no Node executable.
+    # Only the separate worker and editor/runtime embed requests need Node.
+    app.start_web(extra_env={"NODE_BIN": str(app.root / "missing-node")})
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
         reads = list(executor.map(lambda _:app.request("/posts/render-old",web=True), range(8)))
+    old_html = reads[0][2]
+    assert b'<strong>old-body</strong>' in old_html and b'<strong>old-comment</strong>' in old_html
     assert all(status == 200 and html == old_html for status, _, html in reads)
-    assert app.request("/render-page",web=True)[2] == old_page
-    # Lazy render chunks may never be loaded on the public path. Confirm both
-    # declarations match the tripwire in this exact build, even in that case.
-    patterns = set()
-    for chunk in (app.root / "dist/server/chunks").glob("*.mjs"):
-        patterns.update(re.findall(r"function (renderArticle|commentMarkdown)\([^\n]*\) \{", chunk.read_text()))
-    assert patterns == {"renderArticle", "commentMarkdown"} and "guard installed" in events.read_text()
-    reads_of_key = [line for line in events.read_text().splitlines() if line.startswith('[') and key in json.loads(line)]
-    assert 1 <= len(reads_of_key) <= 2, reads_of_key
+    assert app.request("/render-page",web=True)[0] == 200
+    assert b'<strong>block</strong>' in app.request("/render-page",web=True)[2]
     etag = reads[0][1]["etag"]
     assert app.request("/posts/render-old",web=True,headers={"If-None-Match":etag})[0] == 304
     status, headers, native = app.request("/posts/render-old")
@@ -86,7 +75,7 @@ with App(api_environment={"SLORAY_NATIVE_ARTICLE_TEMPLATE_DIR": str(entry.parent
     assert b"/admin/posts/" + pid.encode() in native_admin and b"/admin/posts/" + pid.encode() not in native
     subprocess.run([os.environ.get("NODE_BIN", "node"), str(ROOT / "web/scripts/native-article-browser.mjs"),
                     f"http://127.0.0.1:{app.api_port}", f"http://127.0.0.1:{app.web_port}"], check=True)
-    print("PASS legacy and persisted HTML agree; cold, concurrent, hot, page and 304 requests tolerate disabled Markdown parsers")
+    print("PASS cold, concurrent, hot, page and 304 requests use persisted HTML without Node")
     post.update(slug="render-new", title="RenderNewTitle", body_md="**intermediate**", tags=["new-tag"])
     status, headers, saved = app.json("/api/v1/admin/posts/"+pid,"PUT",post|{"version":saved["version"]})
     assert status == 200 and headers["x-sloray-render-state"] == "pending"

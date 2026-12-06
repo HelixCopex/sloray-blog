@@ -1,24 +1,10 @@
 ---
 import PageHeader from '../ui/PageHeader.astro';
-import IdentitySettingsForm from './IdentitySettingsForm.astro';
-import SettingsAside from './SettingsAside.astro';
-import RuntimeSettingsForm from './RuntimeSettingsForm.astro';
-import type { SettingsPageModel } from '../../lib/settings-page';
 import '../../styles/settings.css';
-type Props = { model: SettingsPageModel } | { bodySlot: string };
-const model = 'model' in Astro.props ? Astro.props.model : undefined;
-const identity = model?.settings?.identity;
+interface Props { bodySlot: string }
 ---
 <div class="settings-page">
   <PageHeader title="设置" description="管理站点标识、公开地址、评论认证与媒体服务。" />
-  {'bodySlot' in Astro.props ? <Fragment set:html={Astro.props.bodySlot} /> : model && <>
-    {model.error && <p class="notice err" role="alert">{model.error}</p>}
-    {model.notice && <p class="notice ok" role="status">{model.notice}</p>}
-    {model.settings ? <>
-      {identity ? <IdentitySettingsForm {identity} csrf={model.csrf} /> : <SettingsAside kind="identity-unavailable" />}
-      <SettingsAside kind="help" />
-      <RuntimeSettingsForm value={model.settings.runtime} csrf={model.csrf} clearCdn={model.clearCdn} clearGithub={model.clearGithub} />
-    </> : <SettingsAside kind="recovery" />}
-  </>}
+  <Fragment set:html={Astro.props.bodySlot} />
 </div>
 <script>import '../../lib/settings';</script>

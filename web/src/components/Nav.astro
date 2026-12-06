@@ -1,35 +1,15 @@
 ---
 import Icon from "./ui/Icon.astro";
-import NavLink from "./ui/NavLink.astro";
-import NavEditLink from "./ui/NavEditLink.astro";
-import DockEditorDelete from "./ui/DockEditorDelete.astro";
 import "../styles/dock-search.css";
 import LoadingImage from "./ui/LoadingImage.astro";
-import type { Session, PageSummary } from "../lib/api";
-import { serverSession } from "../lib/server-session";
-import { allPublicPages } from "../lib/pages";
 import Appearance from "./islands/Appearance.astro";
 import type { DockContext } from "../lib/dock-context";
-import { defaultPinned, pageDockKey, type DockPage } from "../lib/dock-rules";
+import { defaultPinned, type DockPage } from "../lib/dock-rules";
 interface Props {
   context: DockContext;
   template?: { dockFavicon: string; contextJson: string; pinnedJson: string; links: string; currentPath?: string; editAction?: string; editorResource?: 'post' | 'page' };
 }
 const { context, template } = Astro.props;
-let pages: PageSummary[] = [],
-  user: Session["user"];
-if (!Astro.isPrerendered) {
-  [pages, user] = await Promise.all([
-    allPublicPages()
-      .then((items) => items.filter((page) => page.show_in_nav))
-      .catch(() => []),
-    Astro.request.headers.get("cookie")
-      ? serverSession(Astro)
-          .then((session) => session.user)
-          .catch(() => undefined)
-      : undefined,
-  ]);
-}
 const current = template?.currentPath ?? Astro.url.pathname;
 const editor =
   context.kind === "admin"
@@ -40,40 +20,10 @@ const dockPage: DockPage = editor
     ? "post-editor"
     : "page-editor"
   : context.kind;
-const editorAllowed = editor && (user || template?.editorResource);
-const pinned = Astro.locals.mobileDock?.[dockPage] ?? defaultPinned(dockPage);
-const canEdit =
-  user &&
-  (user.role === "admin" ||
-    (context.kind === "post" && user.id === context.author_id));
-const editHref =
-  canEdit &&
-  context.id &&
-  (context.kind === "post"
-    ? `/admin/posts/${context.id}`
-    : context.kind === "page"
-      ? `/admin/pages/${context.id}`
-      : "");
-const homeIcon = template?.dockFavicon ?? Astro.locals.siteIdentity?.favicon_url ?? "/still-ray.svg";
+const editorAllowed = editor && template?.editorResource;
+const pinned = defaultPinned(dockPage);
+const homeIcon = template?.dockFavicon ?? "/still-ray.svg";
 const siteName = Astro.locals.siteIdentity?.site_name ?? "静缐数据库";
-const links = [
-  ...pages.map((page) => ({
-    href: `/${encodeURIComponent(page.slug)}`,
-    label: page.title,
-    icon: page.dock_icon ?? "article",
-    choice: pageDockKey(page.slug),
-  })),
-  ...(user
-    ? [
-        {
-          href: "/admin/posts",
-          label: "管理后台",
-          icon: "server",
-          choice: "admin",
-        },
-      ]
-    : []),
-];
 ---
 
 <site-dock
@@ -190,8 +140,7 @@ const links = [
               data-dock-section="navigation"
               aria-label="站点导航"
             >
-              {template ? <Fragment set:html={template.links} /> :
-                links.map((link) => <NavLink {...link} current={current} />)}
+              {template && <Fragment set:html={template.links} />}
             </nav>
             <div
               class="dock-context"
@@ -233,12 +182,10 @@ const links = [
               role="group"
               aria-label="更多页面操作"
             >
-              {template?.editAction ? <Fragment set:html={template.editAction} /> :
-                editHref && <NavEditLink href={editHref} post={context.kind === "post"} />}
+              {template?.editAction && <Fragment set:html={template.editAction} />}
               {editorAllowed && (
                 <>
-                  {(user?.role === "admin" || template?.editorResource) && (
-                    <button
+                  <button
                       type="button"
                       class="dock-tool text"
                       data-dock-key="editor-media"
@@ -248,7 +195,6 @@ const links = [
                     >
                       <Icon name="image" />
                     </button>
-                  )}
                   <a
                     class="dock-tool"
                     data-dock-key="editor-preview"
@@ -262,8 +208,7 @@ const links = [
                   >
                     <Icon name="preview" />
                   </a>
-                  {template?.editorResource ? <Fragment set:html={`<!--sl:slot:${template.editorResource}-editor-dock-delete-->`} /> :
-                    editor[2] !== "new" && <DockEditorDelete post={editor[1] === "posts"} />}
+                  {<Fragment set:html={`<!--sl:slot:${editorAllowed}-editor-dock-delete-->`} />}
                 </>
               )}
             </div>

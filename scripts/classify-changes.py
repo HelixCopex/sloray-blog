@@ -17,7 +17,6 @@ BACKEND = re.compile(
     r"rustfmt\.toml$|deny\.toml$|scripts/|docs/api/|\.github/actions/)"
 )
 FRONTEND = re.compile(r"^(web/|scripts/|docs/api/|package\.json$|pnpm-lock\.yaml$)")
-BROWSER_INTEGRATION = re.compile(r"^web/(scripts/|package\.json$|pnpm-lock\.yaml$)")
 DEPLOY = re.compile(r"^(deploy/|scripts/|\.github/workflows/|\.github/actions/)")
 DOCS = re.compile(
     r"(\.md$|^docs/|^LICENSE$|^\.github/ISSUE_TEMPLATE/|"
@@ -73,7 +72,10 @@ def classify(files):
             # Unknown path: run the whole matrix instead of silently skipping.
             flags.update(backend=True, frontend=True, deploy=True)
             docs_only = False
-    return {**flags, "browser_integration": any(BROWSER_INTEGRATION.search(path) for path in files), "docs_only": docs_only}
+    # Shell sources, client assets, patches and build configuration all feed
+    # the same release. Exercise the Axum/browser integration when they change.
+    browser_integration = any(path.startswith('web/') and not DOCS.search(path) for path in files)
+    return {**flags, "browser_integration": browser_integration, "docs_only": docs_only}
 
 
 def main():

@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""真实 API + Astro dev：覆盖启动、CommonJS、同源代理与 Markdown SSR。"""
-import json
+"""从发布形态的开发包启动 Axum，验证同源资源和已生成的 Markdown。"""
 import os
 import re
 import subprocess
-from smoke_support import App, ROOT, port
+from smoke_support import App, ROOT
 
 with App() as app:
     status, _, post = app.json("/api/v1/admin/posts", "POST", {
@@ -16,16 +15,8 @@ with App() as app:
         'slug': 'markdown-sample', 'title': '河岸观测手记', 'status': 'published',
         'body_md': (ROOT / 'docs/markdown-sample.md').read_text(),
     })[0] == 201
-    app.web_port = port()
-    env = app.env | {"ASTRO_TELEMETRY_DISABLED": "1",
-                     "SLORAY_API_INTERNAL_URLS": f"http://127.0.0.1:{app.api_port}"}
-    astro = ROOT / "web/node_modules/astro"
-    cli = json.loads((astro / "package.json").read_text())["bin"]["astro"]
-    process = app.spawn([os.environ.get("NODE_BIN", "node"),
-                         str(astro / cli), "dev",
-                         "--root", str(ROOT / "web"), "--ignore-lock", "--port", str(app.web_port)], env)
-    # 先请求静态页，不能只以端口打开作为启动成功的证据。
-    app.wait(lambda: app.request("/about", web=True)[0] == 200)
+    process = app.start_web()
+    env = app.env
     assert app.request("/healthz", web=True)[0] == 200
     assert app.request("/readyz", web=True)[0] == 200
     status, _, body = app.request("/api/v1/posts", web=True)
@@ -58,4 +49,4 @@ with App() as app:
     assert process.poll() is None
     subprocess.run([os.environ.get('NODE_BIN', 'node'), str(ROOT / 'web/scripts/markdown-navigation.mjs')],
                    env=env | {'SLORAY_BROWSER_URL': f'http://127.0.0.1:{app.web_port}'}, check=True)
-    print("PASS Astro dev 实际页面、同源 API/登录/探针代理、设置公共布局/原生提交、Markdown 清洗与内容即时更新")
+    print("PASS Axum 开发页面、同源 API/登录/探针、设置公共布局/原生提交、Markdown 清洗与内容即时更新")

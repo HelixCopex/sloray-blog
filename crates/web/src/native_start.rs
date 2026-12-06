@@ -1,136 +1,99 @@
-//! Selects the release's complete native web bundle or individual shadow routes.
-use crate::state::AppState;
-use anyhow::Context;
-use std::{path::PathBuf, sync::Arc};
+//! Load a complete, immutable Axum web bundle before accepting requests.
+use crate::native_pages::*;
+use anyhow::{Context, ensure};
+use std::{
+    net::SocketAddr,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
-struct Paths {
-    all: Option<PathBuf>,
+pub(crate) struct WebBundle {
+    pub client: PathBuf,
+    pub not_found: NotFoundShell,
+    pub tags: TagsShell,
+    pub tag_detail: TagDetailShell,
+    pub search: SearchShell,
+    pub article: ArticleShell,
+    pub standalone: StandaloneShell,
+    pub theme_workbench: ThemeWorkbench,
+    pub home: HomeShell,
+    pub admin_posts: AdminPostsShell,
+    pub admin_themes: AdminThemesShell,
+    pub admin_media: AdminMediaShell,
+    pub admin_pages: AdminPagesShell,
+    pub admin_messages: AdminMessagesShell,
+    pub admin_comments: AdminCommentsShell,
+    pub admin_tags: AdminTagsShell,
+    pub admin_friend_requests: AdminFriendRequestsShell,
+    pub admin_users: AdminUsersShell,
+    pub admin_settings: AdminSettingsShell,
+    pub post_editor: PostEditorShell,
+    pub page_editor: PageEditorShell,
+    pub page_preview: PagePreviewShell,
 }
 
-impl Paths {
-    fn dir(&self, key: &str) -> Option<PathBuf> {
-        self.all
-            .clone()
-            .or_else(|| std::env::var_os(key).map(PathBuf::from))
-    }
-
-    fn file(&self, key: &str, name: &str) -> Option<PathBuf> {
-        self.all
-            .as_ref()
-            .map(|dir| dir.join(name))
-            .or_else(|| std::env::var_os(key).map(PathBuf::from))
-    }
-}
-
-pub(crate) fn load(state: &mut AppState) -> anyhow::Result<()> {
-    let all = std::env::var_os("SLORAY_NATIVE_WEB_DIR")
-        .map(PathBuf::from)
-        .map(|path| {
-            path.canonicalize()
-                .with_context(|| format!("无法打开原生站点目录 {}", path.display()))
+impl WebBundle {
+    fn load(root: &Path, listener: SocketAddr) -> anyhow::Result<Self> {
+        let root = root
+            .canonicalize()
+            .with_context(|| format!("无法打开站点构建目录 {}", root.display()))?;
+        let client = root.join("client").canonicalize()?;
+        ensure!(
+            client.starts_with(&root) && client.join("_astro").is_dir(),
+            "站点缺少客户端构建资源"
+        );
+        let server = root.join("server");
+        for name in [
+            "render-worker.mjs",
+            "render-worker.version",
+            "render-reader.format",
+            "embed-worker.mjs",
+        ] {
+            ensure!(server.join(name).is_file(), "站点缺少私有渲染产物 {name}");
+        }
+        let dir = server.join("native-shell");
+        let compiler = Compiler::load(&server.join("embed-worker.mjs"), listener)
+            .context("站点缺少私有预览编译器入口")?;
+        Ok(Self {
+            client,
+            not_found: NotFoundShell::parse(&std::fs::read_to_string(dir.join("404.html"))?)?,
+            tags: TagsShell::load(&dir)?,
+            tag_detail: TagDetailShell::load(&dir)?,
+            search: SearchShell::load(&dir)?,
+            article: ArticleShell::load(&dir)?,
+            standalone: StandaloneShell::load(&dir, Some(compiler.clone()))?,
+            theme_workbench: ThemeWorkbench::load(&dir)?,
+            home: HomeShell::load(&dir)?,
+            admin_posts: AdminPostsShell::load(&dir)?,
+            admin_themes: AdminThemesShell::load(&dir)?,
+            admin_media: AdminMediaShell::load(&dir)?,
+            admin_pages: AdminPagesShell::load(&dir)?,
+            admin_messages: AdminMessagesShell::load(&dir)?,
+            admin_comments: AdminCommentsShell::load(&dir, Some(compiler.clone()))?,
+            admin_tags: AdminTagsShell::load(&dir)?,
+            admin_friend_requests: AdminFriendRequestsShell::load(&dir)?,
+            admin_users: AdminUsersShell::load(&dir)?,
+            admin_settings: AdminSettingsShell::load(&dir)?,
+            post_editor: PostEditorShell::load(&dir, Some(compiler.clone()))?,
+            page_editor: PageEditorShell::load(&dir, Some(compiler.clone()))?,
+            page_preview: PagePreviewShell::load(&dir, Some(compiler))?,
         })
-        .transpose()?;
-    let mut compilers = crate::native_pages::Compilers::default();
-    if let Some(dir) = &all {
-        let compiler = compilers.for_shell(dir).is_some();
-        anyhow::ensure!(compiler, "原生站点缺少私有预览编译器入口");
     }
-    let paths = Paths { all };
-    if let Some(path) = paths.file("SLORAY_NATIVE_404_TEMPLATE", "404.html") {
-        let source = std::fs::read_to_string(path)?;
-        state.native_404 = Some(Arc::new(crate::native_pages::NotFoundShell::parse(
-            &source,
-        )?));
-    }
-    if let Some(path) = paths.dir("SLORAY_NATIVE_TAGS_TEMPLATE_DIR") {
-        state.native_tags = Some(Arc::new(crate::native_pages::TagsShell::load(&path)?));
-    }
-    if let Some(path) = paths.dir("SLORAY_NATIVE_TAG_DETAIL_TEMPLATE_DIR") {
-        state.native_tag_detail = Some(Arc::new(crate::native_pages::TagDetailShell::load(&path)?));
-    }
-    if let Some(path) = paths.dir("SLORAY_NATIVE_SEARCH_TEMPLATE_DIR") {
-        state.native_search = Some(Arc::new(crate::native_pages::SearchShell::load(&path)?));
-    }
-    if let Some(path) = paths.dir("SLORAY_NATIVE_ARTICLE_TEMPLATE_DIR") {
-        state.native_article = Some(Arc::new(crate::native_pages::ArticleShell::load(&path)?));
-    }
-    if let Some(path) = paths.dir("SLORAY_NATIVE_STANDALONE_TEMPLATE_DIR") {
-        state.native_standalone = Some(Arc::new(crate::native_pages::StandaloneShell::load(
-            &path,
-            compilers.for_shell(&path),
-        )?));
-    }
-    if let Some(path) = paths.dir("SLORAY_NATIVE_THEME_TEMPLATE_DIR") {
-        state.native_theme_workbench =
-            Some(Arc::new(crate::native_pages::ThemeWorkbench::load(&path)?));
-    }
-    if let Some(path) = paths.dir("SLORAY_NATIVE_HOME_TEMPLATE_DIR") {
-        state.native_home = Some(Arc::new(crate::native_pages::HomeShell::load(&path)?));
-    }
-    if let Some(path) = paths.dir("SLORAY_NATIVE_ADMIN_POSTS_TEMPLATE_DIR") {
-        state.native_admin_posts =
-            Some(Arc::new(crate::native_pages::AdminPostsShell::load(&path)?));
-    }
-    if let Some(path) = paths.dir("SLORAY_NATIVE_ADMIN_THEMES_TEMPLATE_DIR") {
-        state.native_admin_themes = Some(Arc::new(crate::native_pages::AdminThemesShell::load(
-            &path,
-        )?));
-    }
-    if let Some(path) = paths.dir("SLORAY_NATIVE_ADMIN_MEDIA_TEMPLATE_DIR") {
-        state.native_admin_media =
-            Some(Arc::new(crate::native_pages::AdminMediaShell::load(&path)?));
-    }
-    if let Some(path) = paths.dir("SLORAY_NATIVE_ADMIN_PAGES_TEMPLATE_DIR") {
-        state.native_admin_pages =
-            Some(Arc::new(crate::native_pages::AdminPagesShell::load(&path)?));
-    }
-    if let Some(path) = paths.dir("SLORAY_NATIVE_ADMIN_MESSAGES_TEMPLATE_DIR") {
-        state.native_admin_messages = Some(Arc::new(
-            crate::native_pages::AdminMessagesShell::load(&path)?,
-        ));
-    }
-    if let Some(path) = paths.dir("SLORAY_NATIVE_ADMIN_COMMENTS_TEMPLATE_DIR") {
-        state.native_admin_comments = Some(Arc::new(
-            crate::native_pages::AdminCommentsShell::load(&path, compilers.for_shell(&path))?,
-        ));
-    }
-    if let Some(path) = paths.dir("SLORAY_NATIVE_ADMIN_TAGS_TEMPLATE_DIR") {
-        state.native_admin_tags = Some(Arc::new(crate::native_pages::AdminTagsShell::load(&path)?));
-    }
-    if let Some(path) = paths.dir("SLORAY_NATIVE_ADMIN_FRIEND_REQUESTS_TEMPLATE_DIR") {
-        state.native_admin_friend_requests = Some(Arc::new(
-            crate::native_pages::AdminFriendRequestsShell::load(&path)?,
-        ));
-    }
-    if let Some(path) = paths.dir("SLORAY_NATIVE_ADMIN_USERS_TEMPLATE_DIR") {
-        state.native_admin_users =
-            Some(Arc::new(crate::native_pages::AdminUsersShell::load(&path)?));
-    }
-    if let Some(path) = paths.dir("SLORAY_NATIVE_ADMIN_SETTINGS_TEMPLATE_DIR") {
-        state.native_admin_settings = Some(Arc::new(
-            crate::native_pages::AdminSettingsShell::load(&path)?,
-        ));
-    }
-    if let Some(path) = paths.dir("SLORAY_NATIVE_POST_EDITOR_TEMPLATE_DIR") {
-        state.native_post_editor = Some(Arc::new(crate::native_pages::PostEditorShell::load(
-            &path,
-            compilers.for_shell(&path),
-        )?));
-    }
-    if let Some(path) = paths.dir("SLORAY_NATIVE_PAGE_EDITOR_TEMPLATE_DIR") {
-        state.native_page_editor = Some(Arc::new(crate::native_pages::PageEditorShell::load(
-            &path,
-            compilers.for_shell(&path),
-        )?));
-    }
-    if let Some(path) = paths.dir("SLORAY_NATIVE_PAGE_PREVIEW_TEMPLATE_DIR") {
-        state.native_page_preview = Some(Arc::new(crate::native_pages::PagePreviewShell::load(
-            &path,
-            compilers.for_shell(&path),
-        )?));
-    }
-    state.native_image_source =
-        paths.all.is_some() || std::env::var("SLORAY_NATIVE_IMAGE_SOURCE").as_deref() == Ok("1");
-    state.complete_native_profile = paths.all.is_some();
-    Ok(())
+}
+
+pub(crate) fn load(listener: SocketAddr) -> anyhow::Result<Option<Arc<WebBundle>>> {
+    let root = if let Some(path) = std::env::var_os("SLORAY_WEB_DIR") {
+        Some(PathBuf::from(path))
+    } else {
+        let executable = std::env::current_exe()?;
+        executable
+            .parent()
+            .and_then(Path::parent)
+            .map(|prefix| prefix.join("web/dist"))
+            .filter(|root| root.exists())
+    };
+    root.as_deref()
+        .map(|root| WebBundle::load(root, listener))
+        .transpose()
+        .map(|site| site.map(Arc::new))
 }

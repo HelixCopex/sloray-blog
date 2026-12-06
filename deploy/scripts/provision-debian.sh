@@ -133,11 +133,9 @@ SLORAY_DATABASE_MAX_CONNECTIONS=10
 SLORAY_DATABASE_ACQUIRE_TIMEOUT_SECS=5
 SLORAY_SHUTDOWN_TIMEOUT_SECS=10
 
-# ---- 下面这些等到对应里程碑再填 ----
-# M2 媒体（对象存储）
+# 可选媒体配置（公开成品桶）
 # SLORAY_S3_ENDPOINT=https://<accountid>.r2.cloudflarestorage.com
 # SLORAY_S3_REGION=auto
-# SLORAY_S3_BUCKET=sloray-originals
 # SLORAY_MEDIA_PUBLIC_BUCKET=sloray-public
 # SLORAY_S3_ACCESS_KEY_ID=
 # SLORAY_S3_SECRET_ACCESS_KEY=

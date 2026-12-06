@@ -29,8 +29,6 @@ pub struct SettingsUpdate {
     #[serde(default)]
     pub s3_region: String,
     #[serde(default)]
-    pub s3_bucket: String,
-    #[serde(default)]
     pub s3_access_key_id: String,
     #[serde(default)]
     pub s3_secret_access_key: String,
@@ -56,7 +54,6 @@ impl From<SettingsUpdate> for sloray_setup::settings::Changes {
             db_url: input.db_url,
             s3_endpoint: input.s3_endpoint,
             s3_region: input.s3_region,
-            s3_bucket: input.s3_bucket,
             s3_access_key_id: input.s3_access_key_id,
             s3_secret_access_key: input.s3_secret_access_key,
             media_public_base_url: input.media_public_base_url,
@@ -79,7 +76,6 @@ pub struct RuntimeSettings {
     database_url_masked: String,
     s3_endpoint: String,
     s3_region: String,
-    s3_bucket: String,
     s3_access_key_id: String,
     s3_secret_configured: bool,
     media_public_base_url: String,
@@ -108,7 +104,6 @@ impl From<sloray_config::Config> for RuntimeSettings {
             site_url: config.public_site_url.unwrap_or_default(),
             s3_endpoint: config.s3.endpoint.unwrap_or_default(),
             s3_region: config.s3.region.unwrap_or_default(),
-            s3_bucket: config.s3.bucket.unwrap_or_default(),
             s3_access_key_id: config.s3.access_key_id.unwrap_or_default(),
             s3_secret_configured: config.s3.secret_access_key.is_some(),
             media_public_base_url: config.media_public_base_url.unwrap_or_default(),

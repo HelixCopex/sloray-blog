@@ -78,7 +78,7 @@ test('timeline cover masks share the same cubic across each gap and follow the v
   run[1].inkRight = 410;
   assert.ok(timelineMasks(run).every((mask, i) => mask !== longText[i]));
 });
-const apiUrl = await compile('api', {'import.meta.env.SLORAY_API_INTERNAL_URL':'undefined'});
+const apiUrl = await compile('api');
 const api = await import(apiUrl);
 const settingsModel = await import(await compile('settings-model'));
 test('settings form projection preserves public drafts without serializing submitted credentials', () => {
@@ -92,15 +92,6 @@ test('settings form projection preserves public drafts without serializing submi
   assert.ok(!JSON.stringify(draft).includes('private'));
   assert.equal(settingsModel.settingsPath('site'),'/admin/settings/site');
 });
-test('SSR writes use the selected upstream once and preserve the submitted CSRF proof', async () => {
-  const original = globalThis.fetch, calls = [];
-  globalThis.fetch = async (url, init) => { calls.push({url,init}); return new Response(JSON.stringify({error:{code:'unavailable',message:'not applied'}}), {status:503}); };
-  try {
-    await assert.rejects(api.serverWrite('http://selected.test','/admin/settings','PUT',{}, {cookie:'sloray_session=test','x-csrf-token':'submitted'}), error => error.status === 503);
-    assert.equal(calls.length,1); assert.equal(calls[0].url,'http://selected.test/api/v1/admin/settings');
-    assert.equal(calls[0].init.headers['x-csrf-token'],'submitted'); assert.equal(calls[0].init.redirect,'error');
-  } finally { globalThis.fetch = original; }
-});
 const headingsUrl = await compile('markdown', {
   "'./markdown-mermaid'": JSON.stringify(await compile('markdown-mermaid')),
 });
@@ -111,7 +102,7 @@ const imagesUrl = await compile('markdown-images', {
   ...photoMarkup,
   "'./image-thumbnails'": JSON.stringify(thumbnailsUrl),
   "'./markdown-photo-frames'": JSON.stringify(await compile('markdown-photo-frames', {
-    ...photoMarkup, "'./image-thumbnails'": JSON.stringify(thumbnailsUrl), "'./api'": JSON.stringify(apiUrl),
+    ...photoMarkup, "'./image-thumbnails'": JSON.stringify(thumbnailsUrl),
   })),
 });
 const markdown = await import(await compile('render-markdown', {
@@ -623,17 +614,4 @@ test('client API returns typed errors, sends CSRF with credentials and handles 2
   await assert.rejects(api.clientGet('/x'), e => e instanceof api.ApiRequestError && e.status === 409 && e.code === 'conflict');
   globalThis.fetch = async () => new Response('<h1>Bad gateway</h1>',{status:502});
   await assert.rejects(api.clientGet('/x'), e => e.status === 502 && !e.message.includes('<h1>'));
-});
-test('SSR retries unavailable upstreams, but preserves authorization and abort semantics', async t => {
-  const original = globalThis.fetch, previous = process.env.SLORAY_API_INTERNAL_URLS;
-  t.after(() => { globalThis.fetch = original; if (previous === undefined) delete process.env.SLORAY_API_INTERNAL_URLS; else process.env.SLORAY_API_INTERNAL_URLS = previous; });
-  process.env.SLORAY_API_INTERNAL_URLS = 'http://a,http://b';
-  const urls = []; globalThis.fetch = async url => { urls.push(url); return url.startsWith('http://a') ? new Response('',{status:503}) : Response.json({ok:true}); };
-  assert.deepEqual(await api.serverGet('/site'),{ok:true}); assert.equal(urls.length,2);
-  globalThis.fetch = async () => Response.json({error:{code:'forbidden',message:'forbidden'}},{status:403});
-  await assert.rejects(api.serverGet('/admin/themes'), e => e.status===403);
-  await assert.rejects(api.serverGet('/site',{method:'POST'}), /只支持读取/);
-  const controller = new AbortController(); controller.abort();
-  globalThis.fetch = async () => { throw controller.signal.reason; };
-  await assert.rejects(api.serverGet('/site',{signal:controller.signal}), {name:'AbortError'});
 });

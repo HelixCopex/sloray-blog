@@ -5,6 +5,7 @@ pub mod avatars;
 pub mod dto;
 pub mod gc;
 pub mod manifests;
+pub mod preflight;
 mod query;
 pub mod remote_image;
 mod renditions;

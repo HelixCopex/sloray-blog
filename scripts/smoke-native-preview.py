@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare authenticated live Markdown preview with the rollback route."""
+"""Compare authenticated live Markdown preview across two Axum listeners."""
 import http.client
 import json
 from contextlib import closing
@@ -7,8 +7,7 @@ from contextlib import closing
 from smoke_support import App, ROOT
 
 
-shell = str(ROOT / 'web/dist/server/native-shell')
-with App(api_environment={'SLORAY_NATIVE_POST_EDITOR_TEMPLATE_DIR': shell}) as app:
+with App(native=True) as app:
     app.start_web()
     path = '/admin/preview'
     source = (

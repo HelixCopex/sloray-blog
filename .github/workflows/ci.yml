@@ -5,6 +5,11 @@ on:
     branches: [dev, main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      verify_v1_rollback:
+        description: 同时使用 v1.0.0 正式签名包验证跨版本回滚
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -97,17 +102,21 @@ jobs:
         run: |
           cargo run --locked --bin sloray -- openapi > "$RUNNER_TEMP/openapi.json"
           cmp docs/api/openapi.json "$RUNNER_TEMP/openapi.json"
-          python3 scripts/check-api.py --validate
+          python3 scripts/check-api.py --validate --check-retirements
           python3 scripts/test-api-contract.py
 
       - name: OpenAPI 向后兼容性
         if: github.event_name == 'pull_request'
         env:
           BASE_REF: ${{ github.event.pull_request.base.sha }}
-        run: python3 scripts/check-api.py --base-ref "$BASE_REF"
+        run: python3 scripts/check-api.py --base-ref "$BASE_REF" --check-retirements
 
   migrations:
     name: 迁移（Postgres 18 上 up / down / up）
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
     needs: changes
     if: >-
       needs.changes.outputs.backend == 'true' ||
@@ -164,11 +173,6 @@ jobs:
       - name: 重新应用（验证可重放）
         run: cargo run --locked --bin sloray -- migrate up
 
-      - name: 真实数据库 setup 与双实例冒烟
-        env:
-          SLORAY_TEST_DATABASE_URL: *ci_database_url
-        run: python3 scripts/smoke-setup.py
-
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 12.9.1
@@ -180,21 +184,25 @@ jobs:
       - name: 安装前端依赖
         working-directory: web
         run: pnpm install --frozen-lockfile
+      - name: 构建 Axum 页面壳、浏览器资源和私有 worker
+        working-directory: web
+        run: pnpm run build
+      - name: 安装 HTTPS 代理验证工具
+        run: sudo apt-get update -qq && sudo apt-get install -y nginx
+      - name: 真实数据库 setup 与双实例冒烟
+        env:
+          SLORAY_TEST_DATABASE_URL: *ci_database_url
+        run: python3 scripts/smoke-setup.py
       - name: 安装浏览器
         working-directory: web
         run: pnpm exec playwright install --with-deps chromium
-      - name: Astro 开发模式、同源代理与 worker 启动
+      - name: Axum 开发服务、同源页面与 worker 启动
         env:
           SLORAY_TEST_DATABASE_URL: *ci_database_url
         run: |
           python3 scripts/smoke-dev.py
           python3 scripts/smoke-dev-start.py
-      - name: 构建独立 SSR 产物
-        working-directory: web
-        run: pnpm run build
-      - name: 安装 HTTPS 设置验证工具
-        run: sudo apt-get update -qq && sudo apt-get install -y nginx
-      - name: 内容与 SSR 端到端验证
+      - name: 内容与 Axum 页面端到端验证
         env:
           SLORAY_TEST_DATABASE_URL: *ci_database_url
         run: |
@@ -219,6 +227,7 @@ jobs:
           python3 scripts/smoke-native-page-editor.py
           python3 scripts/smoke-native-image-source.py
           python3 scripts/smoke-native-profile.py
+          python3 scripts/smoke-render-bootstrap.py
           python3 scripts/smoke-native-cutover.py
           python3 scripts/smoke-pages.py
           python3 scripts/smoke-friend-requests.py
@@ -232,6 +241,31 @@ jobs:
           python3 scripts/smoke-tag-discovery.py
           python3 scripts/smoke-media.py
           python3 scripts/smoke-backup.py
+      - name: 读取 v1.0.0 正式包及证明（需工件仍在保留期内）
+        if: github.event_name == 'workflow_dispatch' && inputs.verify_v1_rollback
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          repository: HelixCopex/sloray-blog
+          run-id: 47538041078
+          artifact-ids: 15940955675,15940188250
+          github-token: ${{ github.token }}
+          merge-multiple: true
+          digest-mismatch: error
+          path: ${{ runner.temp }}/sloray-v1-baseline
+      - name: 核对原包摘要与受保护 main 的签署证明
+        if: github.event_name == 'workflow_dispatch' && inputs.verify_v1_rollback
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash scripts/verify-native-rollback-baseline.sh \
+            "$RUNNER_TEMP/sloray-v1-baseline/sloray-linux-amd64.tar.gz" \
+            "$RUNNER_TEMP/sloray-v1-baseline/attestation.json"
+      - name: 使用已验证的 v1.0.0 包演练跨版本回滚
+        if: github.event_name == 'workflow_dispatch' && inputs.verify_v1_rollback
+        env:
+          SLORAY_ROLLBACK_ARCHIVE: ${{ runner.temp }}/sloray-v1-baseline/sloray-linux-amd64.tar.gz
+          SLORAY_TEST_DATABASE_URL: *ci_database_url
+        run: python3 scripts/smoke-native-cutover.py
       - name: 获取固定版本的 FCaptcha 对照样本
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -296,7 +330,7 @@ jobs:
           SLORAY_PUBLIC_SITE_URL: ""
         run: pnpm run build
 
-      - name: 生产 SSR 与持久化渲染器回归
+      - name: 构建产物与持久化渲染器回归
         run: pnpm run test:render
       - name: 嵌入代码编译器协议与沙箱成品
         working-directory: web
@@ -385,12 +419,8 @@ jobs:
         run: deploy/scripts/test-rollout.sh
       - name: 备份失败与保留策略
         run: deploy/scripts/test-backup.sh
-      - name: Nginx 配置与路径分流
-        run: python3 scripts/test-nginx.py
-      - name: 验证无 Astro 的代理候选与静态白名单
+      - name: 验证原生代理、路径分流、故障切换与静态白名单
         run: python3 scripts/test-nginx-native.py
-      - name: 验证代理原生切换和旧版回退
-        run: python3 scripts/test-nginx-transition.py
 
   recovery:
     name: 物理备份与按时间点恢复

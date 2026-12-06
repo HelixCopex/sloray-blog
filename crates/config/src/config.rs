@@ -57,14 +57,12 @@ pub enum LogFormat {
 pub struct S3Config {
     pub endpoint: Option<String>,
     pub region: Option<String>,
-    /// 仅在升级期间读取旧流水线的私有原图。
-    pub bucket: Option<String>,
     pub access_key_id: Option<String>,
     pub secret_access_key: Option<String>,
 }
 
 impl S3Config {
-    /// 凭据可同时用于新公开桶和可选的旧私有桶。
+    /// 签发公开媒体桶上传许可所需的凭据。
     pub fn is_complete(&self) -> bool {
         self.endpoint.is_some()
             && self.region.is_some()
@@ -75,7 +73,6 @@ impl S3Config {
     pub fn is_empty(&self) -> bool {
         self.endpoint.is_none()
             && self.region.is_none()
-            && self.bucket.is_none()
             && self.access_key_id.is_none()
             && self.secret_access_key.is_none()
     }
@@ -138,7 +135,6 @@ pub struct Config {
     pub media_public_base_url: Option<String>,
     /// 保存浏览器上传的成品，以及旧流水线的公开派生图。
     pub media_public_bucket: Option<String>,
-    pub media_client_uploads: bool,
     pub cloudflare_zone_id: Option<String>,
     pub cloudflare_api_token: Option<String>,
     pub cloudflare_api_base_url: Option<String>,
@@ -167,7 +163,6 @@ impl Default for Config {
             s3: S3Config::default(),
             media_public_base_url: None,
             media_public_bucket: None,
-            media_client_uploads: true,
             cloudflare_zone_id: None,
             cloudflare_api_token: None,
             cloudflare_api_base_url: None,
@@ -199,16 +194,19 @@ impl Config {
     }
 
     fn with_environment(source: Figment, config_file: PathBuf) -> anyhow::Result<Self> {
-        let mut config: Config = source
-            .merge(Env::prefixed("SLORAY_").map(|key| {
-                // 保留 database_url 等字段的下划线，只对 S3 的扁平环境变量映射嵌套层。
-                if let Some(field) = key.as_str().to_ascii_lowercase().strip_prefix("s3_") {
-                    format!("s3.{field}").into()
-                } else {
-                    key.into()
-                }
-            }))
-            .extract()?;
+        // Check the saved settings before overrides too: an instance may restart
+        // without today's override, and saving settings must not hide an old bucket.
+        check_retired_media(&source)?;
+        let source = source.merge(Env::prefixed("SLORAY_").map(|key| {
+            // 保留 database_url 等字段的下划线，只对 S3 的扁平环境变量映射嵌套层。
+            if let Some(field) = key.as_str().to_ascii_lowercase().strip_prefix("s3_") {
+                format!("s3.{field}").into()
+            } else {
+                key.into()
+            }
+        }));
+        check_retired_media(&source)?;
+        let mut config: Config = source.extract()?;
 
         config.config_file = config_file;
         config.normalize();
@@ -237,7 +235,6 @@ impl Config {
         self.cloudflare_api_base_url = non_empty(&self.cloudflare_api_base_url);
         self.s3.endpoint = non_empty(&self.s3.endpoint);
         self.s3.region = non_empty(&self.s3.region);
-        self.s3.bucket = non_empty(&self.s3.bucket);
         self.s3.access_key_id = non_empty(&self.s3.access_key_id);
         self.s3.secret_access_key = non_empty(&self.s3.secret_access_key);
     }
@@ -308,12 +305,10 @@ impl Config {
         if self.media_public_base_url.is_some() != self.media_public_bucket.is_some() {
             anyhow::bail!("媒体公开地址与公开 bucket 必须同时配置");
         }
-        if self.media_public_bucket.is_some()
-            && (!self.s3.is_complete() || self.media_public_bucket == self.s3.bucket)
-        {
-            anyhow::bail!("公开媒体需要完整 S3 凭据，旧私有原图桶必须与公开桶分开");
+        if self.media_public_bucket.is_some() && !self.s3.is_complete() {
+            anyhow::bail!("公开媒体需要完整 S3 凭据");
         }
-        if self.s3.is_complete() && self.s3.bucket.is_none() && self.media_public_bucket.is_none() {
+        if self.s3.is_complete() && self.media_public_bucket.is_none() {
             anyhow::bail!("请填写公开媒体桶与公开地址");
         }
 
@@ -354,6 +349,28 @@ impl Config {
             tracing::warn!("生产环境建议设置 SLORAY_LOG_FORMAT=json，便于日志采集与检索");
         }
     }
+}
+
+fn check_retired_media(source: &Figment) -> anyhow::Result<()> {
+    #[derive(Deserialize, Default)]
+    struct OldS3 {
+        bucket: Option<String>,
+    }
+    #[derive(Deserialize)]
+    struct OldMedia {
+        #[serde(default)]
+        s3: OldS3,
+        media_client_uploads: Option<bool>,
+    }
+    let old: OldMedia = source.extract()?;
+    if old.s3.bucket.is_some_and(|name| !name.trim().is_empty())
+        || old.media_client_uploads == Some(false)
+    {
+        anyhow::bail!(
+            "请先在旧版完成私有原图桶迁移，清除 s3.bucket、SLORAY_S3_BUCKET 和旧上传模式，再升级"
+        );
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -415,10 +432,11 @@ mod tests {
             s3: S3Config {
                 endpoint: Some("https://x.r2.cloudflarestorage.com".into()),
                 region: Some("auto".into()),
-                bucket: Some("b".into()),
                 access_key_id: Some("k".into()),
                 secret_access_key: Some("s".into()),
             },
+            media_public_bucket: Some("media".into()),
+            media_public_base_url: Some("https://media.example.com".into()),
             ..Config::default()
         };
         assert!(full.validate().is_ok());
@@ -436,25 +454,22 @@ mod tests {
     }
 
     #[test]
-    fn public_media_cannot_share_the_private_bucket() {
-        let mut config = Config {
-            s3: S3Config {
-                endpoint: Some("https://objects.example.com".into()),
-                region: Some("auto".into()),
-                bucket: Some("originals".into()),
-                access_key_id: Some("key".into()),
-                secret_access_key: Some("secret".into()),
-            },
-            media_public_base_url: Some("https://media.example.com".into()),
-            ..Config::default()
-        };
-        assert!(config.validate().is_err());
-        config.media_public_bucket = Some("originals".into());
-        assert!(config.validate().is_err());
-        config.media_public_bucket = Some("variants".into());
-        assert!(config.validate().is_ok());
-        config.s3.bucket = None;
-        assert!(config.validate().is_ok());
+    fn upgrade_accepts_cleared_legacy_settings_and_rejects_dependencies() {
+        for (json, valid) in [
+            (r#"{}"#, true),
+            (
+                r#"{"s3":{"bucket":null},"media_client_uploads":true}"#,
+                true,
+            ),
+            (r#"{"s3":{"bucket":" "}}"#, true),
+            (r#"{"s3":{"bucket":"originals"}}"#, false),
+            (r#"{"media_client_uploads":false}"#, false),
+        ] {
+            assert_eq!(
+                check_retired_media(&Figment::from(Json::string(json))).is_ok(),
+                valid
+            );
+        }
     }
 
     #[test]

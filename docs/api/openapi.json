@@ -1638,159 +1638,6 @@
             "session": []
           }
         ]
-      },
-      "post": {
-        "tags": [
-          "media"
-        ],
-        "operationId": "media_register",
-        "parameters": [
-          {
-            "name": "X-CSRF-Token",
-            "in": "header",
-            "description": "从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RegisterInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Media"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "统一错误信封",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "统一错误信封",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "统一错误信封",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "统一错误信封",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "统一错误信封",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "统一错误信封",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "统一错误信封",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "统一错误信封",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "统一错误信封",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "统一错误信封",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "统一错误信封",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ]
       }
     },
     "/api/v1/admin/media/cleanup": {
@@ -2093,161 +1940,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LibraryPage"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "统一错误信封",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "统一错误信封",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "统一错误信封",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "统一错误信封",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "统一错误信封",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "统一错误信封",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "统一错误信封",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "统一错误信封",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "统一错误信封",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "统一错误信封",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "统一错误信封",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "session": []
-          }
-        ]
-      }
-    },
-    "/api/v1/admin/media/presign": {
-      "post": {
-        "tags": [
-          "media"
-        ],
-        "operationId": "media_presign",
-        "parameters": [
-          {
-            "name": "X-CSRF-Token",
-            "in": "header",
-            "description": "从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PresignInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Presigned"
                 }
               }
             }
@@ -13592,73 +13284,6 @@
           }
         }
       },
-      "PresignInput": {
-        "type": "object",
-        "required": [
-          "content_type",
-          "size_bytes",
-          "sha256"
-        ],
-        "properties": {
-          "content_type": {
-            "type": "string"
-          },
-          "sha256": {
-            "type": "string"
-          },
-          "size_bytes": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      },
-      "Presigned": {
-        "type": "object",
-        "required": [
-          "headers"
-        ],
-        "properties": {
-          "expires_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "headers": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            },
-            "propertyNames": {
-              "type": "string"
-            }
-          },
-          "media": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Media"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "upload_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "upload_url": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        }
-      },
       "PreviewPageDesign": {
         "type": "object",
         "required": [
@@ -13764,18 +13389,6 @@
               "format": "uuid"
             },
             "description": "Immutable render keys returned by a current public article, page or comment."
-          }
-        }
-      },
-      "RegisterInput": {
-        "type": "object",
-        "required": [
-          "upload_id"
-        ],
-        "properties": {
-          "upload_id": {
-            "type": "string",
-            "format": "uuid"
           }
         }
       },
@@ -13998,7 +13611,6 @@
           "database_url_masked",
           "s3_endpoint",
           "s3_region",
-          "s3_bucket",
           "s3_access_key_id",
           "s3_secret_configured",
           "media_public_base_url",
@@ -14038,9 +13650,6 @@
             "type": "string"
           },
           "s3_access_key_id": {
-            "type": "string"
-          },
-          "s3_bucket": {
             "type": "string"
           },
           "s3_endpoint": {
@@ -14295,9 +13904,6 @@
             "type": "string"
           },
           "s3_access_key_id": {
-            "type": "string"
-          },
-          "s3_bucket": {
             "type": "string"
           },
           "s3_endpoint": {

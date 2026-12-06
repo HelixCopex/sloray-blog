@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """OpenAPI 漂移之外，拒绝删除接口和收紧既有请求/响应契约。"""
 import argparse
+import copy
 import json
 import pathlib
 import subprocess
@@ -157,10 +158,53 @@ def compatible(old, new):
     return errors
 
 
+def retired_contract(release, candidate, record):
+    """Project only the recorded removals out of this immutable release contract."""
+    expected = copy.deepcopy(release)
+    for entry in record['operations']:
+        path, method = entry['path'], entry['method']
+        operation = expected['paths'].get(path, {}).get(method, {})
+        if method not in VERBS or operation.get('operationId') != entry['operationId']:
+            raise ValueError(f'退役记录与基线操作不符：{method.upper()} {path}')
+        if method in candidate['paths'].get(path, {}):
+            raise ValueError(f'已登记退役的操作仍在契约中：{method.upper()} {path}')
+        del expected['paths'][path][method]
+
+    for entry in record['properties']:
+        name, field = entry['schema'], entry['name']
+        schema = expected['components']['schemas'].get(name, {})
+        target = candidate['components']['schemas'].get(name)
+        if field not in schema.get('properties', {}) or target is None:
+            raise ValueError(f'退役记录缺少对应的 schema 或基线字段：{name}.{field}')
+        if field in target.get('properties', {}) or field in target.get('required', []):
+            raise ValueError(f'已登记退役的字段仍在契约中：{name}.{field}')
+        del schema['properties'][field]
+        if field in schema.get('required', []):
+            schema['required'].remove(field)
+    return expected
+
+
+def contract_at(commit):
+    data = subprocess.check_output(['git', 'show', f'{commit}:docs/api/openapi.json'], cwd=ROOT)
+    return json.loads(data)
+
+
+def release_baseline():
+    record = json.loads((ROOT / 'docs/api/v1.0.0-retirements.json').read_text())
+    ref = f"refs/tags/{record['tag']}^{{commit}}"
+    commit = subprocess.check_output(['git', 'rev-parse', '--verify', ref], cwd=ROOT, text=True).strip()
+    if commit != record['commit']:
+        raise ValueError(f"发布标签与退役记录的固定提交不符：{record['tag']}")
+    return contract_at(commit), record
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--baseline")
-    parser.add_argument("--base-ref")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--baseline")
+    source.add_argument("--base-ref")
+    parser.add_argument("--check-retirements", action="store_true",
+                        help="核对 v1.0.0 的逐项退役记录及其余契约，可与 PR 基线一并检查")
     parser.add_argument("--validate", action="store_true")
     args = parser.parse_args()
     new = json.loads((ROOT / "docs/api/openapi.json").read_text())
@@ -183,7 +227,15 @@ def main():
             identifiers.add(operation_id)
     if args.validate:
         print('PASS OpenAPI 本地引用与唯一 operationId')
-        return
+        if not (args.baseline or args.base_ref or args.check_retirements):
+            return
+    release = None
+    errors = []
+    if args.check_retirements:
+        release, record = release_baseline()
+        expected = retired_contract(release, new, record)
+        errors.extend(compatible(expected, new))
+    old = None
     if args.baseline:
         old = json.loads(pathlib.Path(args.baseline).read_text())
     elif args.base_ref:
@@ -191,11 +243,14 @@ def main():
         result = subprocess.run(["git", "show", f"{args.base_ref}:docs/api/openapi.json"], cwd=ROOT, capture_output=True, text=True)
         if result.returncode:
             print("基线没有 OpenAPI 文件（首次引入契约）")
-            return
-        old = json.loads(result.stdout)
-    else:
-        raise SystemExit("需要 --baseline 或 --base-ref")
-    errors = compatible(old, new)
+        else:
+            old = json.loads(result.stdout)
+    elif not args.check_retirements:
+        raise SystemExit("需要 --baseline、--base-ref 或 --check-retirements")
+    # Other PR bases retain the ordinary compatibility check, including APIs
+    # introduced after the release. Only the exact release contract is covered.
+    if old is not None and old != release:
+        errors.extend(compatible(old, new))
     for error in errors:
         print("FAIL " + error, file=sys.stderr)
     if errors:
@@ -204,4 +259,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except ValueError as error:
+        raise SystemExit(str(error)) from error

@@ -10,7 +10,7 @@ Postgres 登记成品清单。公开桶内的 WebP 字节和清单一起纳入�
 首次安装可以稍后配置媒体。Secret 或 CDN Token 留空时，沿用原值。
 
 对公开桶设置 CORS，允许后台的精确 Origin。PUT 发往 S3 endpoint，公开 URL 供读者读取。
-例如本地 `127.0.0.1:4321` 和 `localhost:4321` 需要分别列出。[R2 预签名 URL](https://developers.cloudflare.com/r2/api/s3/presigned-urls/)
+使用本地开发时，以启动器显示的完整 Origin 为准。`127.0.0.1` 和 `localhost` 即使端口相同也属于不同 Origin。[R2 预签名 URL](https://developers.cloudflare.com/r2/api/s3/presigned-urls/)
 
 ```json
 [{
@@ -68,10 +68,11 @@ API 给成品分配 `media/<id>/v2/<档位>.webp`。许可有效 10 分钟。签
 
 ## 从双桶升级
 
-1. 保留现有公开桶、媒体域名和当期私有桶配置。首次切换前，在 API 服务环境设置 `SLORAY_MEDIA_CLIENT_UPLOADS=false`。部署带第 12 条扩展迁移的版本。核对旧封面、旧 URL 及 worker。此版本是启用成品上传后的最低回滚版本。
-2. 确认所有 API、SSR 和 worker 都在兼容版本，且公开桶的 CORS 已配置。移除上述暂停设置并重启服务。检查标准和摄影预设各上传一次。切换时停止签发旧原图上传许可。监控后台上传错误和 `media.delete`、`cdn.purge` 的未处理任务。
-3. 检查旧 `media_uploads` 中尚有效且未登记的许可，以及 outbox 中未处理的 `media.generate` 和旧的 `media.delete`。待已登记旧媒体生成完成、在途旧许可结束后，清除设置中的旧私有原图桶 `s3.bucket` 和环境覆盖 `SLORAY_S3_BUCKET`。保持旧桶私有。归档与退役由维护者安排。已有媒体沿用 `v1` 地址和最高公开档。
-4. 仍配置旧私有原图桶时，`rebuild-media` 可重新投递旧派生任务，`media-gc` 也会扫描旧私有前缀。对当前成品使用备份恢复。回滚二进制保留已应用的数据库迁移。
+1. 在原生 `v1.0.0` 完成过渡。保留现有公开桶、媒体域名和 CORS。旧版的 `SLORAY_MEDIA_CLIENT_UPLOADS=false` 会重新启用旧原图签发，并禁用清单上传，不能用作停写开关。移除此覆盖并确认配置启用成品直传。
+2. 等待旧许可过期或登记，处理待生成媒体及未完成的旧删除任务。核查文章、独立页面区块及修订中的旧地址，把需要保留的公开成品和数据库放入同一恢复计划。清空 `s3.bucket`，移除 `SLORAY_S3_BUCKET`，并运行新版 `sloray media-preflight`。预检只读，不访问对象存储或验证备份，不能代替对象摘要比对。
+3. 用公开域名核对封面、正文、相册和灯箱，再在隔离环境从备份恢复。保留公开 `v1` WebP 的原域名和对象键。物理私有原图桶继续保持私有，由维护者按归档及保留期限处理，不属于应用升级操作。
+
+新版删除 `POST /api/v1/admin/media/presign`、`POST /api/v1/admin/media` 和设置契约的 `s3_bucket`，保留媒体列表 GET。旧上传客户端应改用 `POST /api/v1/admin/media/uploads` 取得各档 PUT 许可，直传后调用 `POST /api/v1/admin/media/uploads/{id}` 登记。需要取消时调用 `DELETE /api/v1/admin/media/uploads/{id}`。已通过清单上传的客户端不需要迁移地址。
 
 R2 的公开开关作用于整个桶。迁移延用已有公开桶，并让旧原图存放在它原来的私有桶。
 [Cloudflare 公开桶说明](https://developers.cloudflare.com/r2/buckets/public-buckets/)

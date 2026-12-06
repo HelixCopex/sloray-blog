@@ -2,6 +2,8 @@
 
 状态：提议，已通过本地隔离流程验证。作为 [ADR-0072](0072-axum-pages-and-direct-static-assets.md) 的独立页迁移子项。
 
+旧读端回退已由 [ADR-0074](0074-axum-only-and-single-media-bucket.md) 取代，沙箱与私有子进程边界不变。
+
 ## 背景
 
 独立页面支持在隔离 iframe 中展示 HTML、CSS 和 TypeScript（[ADR-0066](0066-composable-pages-and-friend-requests.md)）。现有页面和编辑预览使用同一套 TS 转译和沙箱文档拼装。移除 Astro HTTP 服务不应改变 iframe 的权限、页面发布语义或现有 Markdown 成品格式。

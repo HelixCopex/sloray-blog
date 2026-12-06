@@ -9,6 +9,84 @@ use axum::{
 };
 use std::net::{IpAddr, SocketAddr};
 
+fn browser_origin_matches(request: &Request, site_url: Option<&str>) -> bool {
+    let mut sources = request.headers().get_all(header::ORIGIN).iter();
+    let Some(source) = sources.next() else {
+        // Native forms and JSON writes still use their CSRF token independently.
+        return true;
+    };
+    let Some(source) = source
+        .to_str()
+        .ok()
+        .and_then(|value| url::Url::parse(value).ok())
+    else {
+        return false;
+    };
+    if sources.next().is_some()
+        || !matches!(source.scheme(), "http" | "https")
+        || source.path() != "/"
+        || source.query().is_some()
+        || source.fragment().is_some()
+        || !source.username().is_empty()
+        || source.password().is_some()
+    {
+        return false;
+    }
+    if site_url
+        .and_then(|value| url::Url::parse(value).ok())
+        .is_some_and(|site| site.origin() == source.origin())
+    {
+        return true;
+    }
+    let scheme = request
+        .extensions()
+        .get::<ConnectInfo<SocketAddr>>()
+        .filter(|peer| peer.0.ip().is_loopback())
+        .and_then(|_| request.headers().get("x-forwarded-proto"))
+        .and_then(|value| value.to_str().ok())
+        .filter(|value| matches!(*value, "http" | "https"))
+        .unwrap_or("http");
+    request
+        .headers()
+        .get(header::HOST)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<axum::http::uri::Authority>().ok())
+        .and_then(|host| url::Url::parse(&format!("{scheme}://{host}")).ok())
+        .is_some_and(|target| target.origin() == source.origin())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn origin_accepts_direct_and_trusted_tls_but_not_foreign_or_opaque_origins() {
+        let request = |origin| {
+            axum::http::Request::builder()
+                .header(header::HOST, "blog.example:8443")
+                .header(header::ORIGIN, origin)
+                .body(Body::empty())
+                .unwrap()
+        };
+        assert!(browser_origin_matches(
+            &request("http://blog.example:8443"),
+            None
+        ));
+        assert!(!browser_origin_matches(&request("null"), None));
+        assert!(!browser_origin_matches(
+            &request("https://other.example"),
+            Some("https://blog.example")
+        ));
+        let mut tls = request("https://blog.example:8443");
+        tls.headers_mut()
+            .insert("x-forwarded-proto", HeaderValue::from_static("https"));
+        assert!(!browser_origin_matches(&tls, None));
+        tls.extensions_mut()
+            .insert(ConnectInfo("127.0.0.1:1234".parse::<SocketAddr>().unwrap()));
+        assert!(browser_origin_matches(&tls, None));
+    }
+}
+
 #[derive(Clone)]
 pub struct ClientHash(pub Vec<u8>);
 
@@ -66,6 +144,15 @@ pub async fn protect(State(state): State<AppState>, mut request: Request, next: 
         *request.method(),
         Method::GET | Method::HEAD | Method::OPTIONS
     );
+    if writing
+        && (path.starts_with("/admin/") || matches!(path.as_str(), "/login" | "/logout" | "/setup"))
+        && request.headers().contains_key(header::ORIGIN)
+    {
+        let config = state.config().await;
+        if !browser_origin_matches(&request, config.public_site_url.as_deref()) {
+            return AppError::Forbidden.into_response();
+        }
+    }
     if writing
         && [
             "/login",
@@ -139,8 +226,8 @@ pub async fn protect(State(state): State<AppState>, mut request: Request, next: 
     let secure = sloray_auth::cookie_is_secure(state.config().await.public_site_url.as_deref());
     let mut response = next.run(request).await;
     // 自渲染管理页所有 form 都插入相同 token，错误回显页也保留可重试能力。
-    let rescue_settings = state.native_admin_settings.is_none()
-        && matches!(path.as_str(), "/admin/settings" | "/admin/settings/site");
+    let rescue_settings =
+        state.web.is_none() && matches!(path.as_str(), "/admin/settings" | "/admin/settings/site");
     if (path == "/login" || rescue_settings)
         && response
             .headers()

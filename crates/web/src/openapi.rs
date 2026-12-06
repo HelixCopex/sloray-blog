@@ -81,8 +81,6 @@ use utoipa::OpenApi;
         media::complete,
         media::cancel,
         media::public_batch,
-        media::presign,
-        media::register,
         media::get_media,
         media::public_media,
         media::delete,

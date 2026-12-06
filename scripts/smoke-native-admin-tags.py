@@ -6,8 +6,7 @@ from urllib.parse import urlencode
 
 from smoke_support import App, ROOT
 
-shell = str(ROOT / 'web/dist/server/native-shell')
-with App(api_environment={'SLORAY_NATIVE_ADMIN_TAGS_TEMPLATE_DIR': shell}) as app:
+with App(native=True) as app:
     app.start_web()
     author = app.legacy_author_cookie()
     for cookie, expected in ((None, 302), (author, 302)):

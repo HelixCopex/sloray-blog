@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 同一份配置启动 API / Astro，应用迁移后启动 worker；只清理本次创建的进程组。
+# 用 Axum 提供同源页面和 API；应用迁移后启动并同步渲染器。
 set -euo pipefail
 umask 077
 
@@ -24,27 +24,24 @@ fi
 # 在切换工作目录之前解析调用者传入的相对路径；不复制或读取密钥。
 SLORAY_CONFIG_FILE="$(python3 -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$SLORAY_CONFIG_FILE")"
 export SLORAY_CONFIG_FILE
-API_PORT="${SLORAY_DEV_API_PORT:-8080}"
-WEB_PORT="${SLORAY_DEV_WEB_PORT:-4321}"
-port_error="$(python3 - "$API_PORT" "$WEB_PORT" 2>&1 <<'PY'
+WEB_PORT="${SLORAY_DEV_WEB_PORT:-${SLORAY_DEV_API_PORT:-4321}}"
+listen_url="http://127.0.0.1:$WEB_PORT"
+port_error="$(python3 - "$WEB_PORT" 2>&1 <<'PY'
 import socket, sys
 try:
-    ports = [int(value) for value in sys.argv[1:]]
-    if len(set(ports)) != 2 or any(not 1 <= value <= 65535 for value in ports):
+    port = int(sys.argv[1])
+    if not 1 <= port <= 65535:
         raise ValueError
 except ValueError:
-    sys.exit('API / 前端端口必须是不同的 1–65535 整数')
-for name, port in zip(('API', '前端'), ports):
-    with socket.socket() as listener:
-        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        try:
-            listener.bind(('127.0.0.1', port))
-        except OSError:
-            sys.exit(f'{name} 端口 {port} 不可用，请先停止旧开发终端或指定其它端口')
+    sys.exit('Axum 端口必须是 1–65535 整数')
+with socket.socket() as listener:
+    listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        listener.bind(('127.0.0.1', port))
+    except OSError:
+        sys.exit(f'Axum 端口 {port} 不可用，请先停止旧开发终端或指定其它端口')
 PY
 )" || die "$port_error"
-export SLORAY_DEV_WEB_PORT="$WEB_PORT"
-export SLORAY_API_INTERNAL_URLS="http://127.0.0.1:$API_PORT"
 export ASTRO_TELEMETRY_DISABLED=1
 LOG_DIR="$REPO/.dev-cache/dev"
 mkdir -p -- "$LOG_DIR"
@@ -58,11 +55,23 @@ else
   dev_log INFO "正在同步前端锁定依赖"
   pnpm --dir "$REPO/web" install --frozen-lockfile >&2 || die "同步前端依赖失败，请检查 pnpm store 权限后重试" "$?"
 fi
-dev_log INFO "正在构建与生产一致的 Markdown 渲染入口"
-# Keep the developer's deployable dist untouched. Prefix the fixed generated
-# directory with a distinct parent when an isolated smoke test needs a cold build.
-RENDER_DIST="${SLORAY_DEV_CACHE_DIR:-$REPO/.dev-cache}/dev-render-dist"
-SLORAY_DEV_RENDER_ONLY=1 pnpm --dir "$REPO/web" run build --outDir "$RENDER_DIST" >&2 || die "构建 Markdown 渲染入口失败" "$?"
+# Astro moves prerendered assets on the source filesystem. Copy the finished
+# bundle into the chosen cache afterwards, which can be on another filesystem.
+cache_dir="${SLORAY_DEV_CACHE_DIR:-$REPO/.dev-cache}"
+mkdir -p -- "$cache_dir" "$REPO/web/.astro"
+cache_dir="$(realpath -- "$cache_dir")"
+build_dir="$(mktemp -d "$REPO/web/.astro/dev-web.XXXXXXXX")"
+SLORAY_WEB_DIR="$(mktemp -d "$cache_dir/dev-web.XXXXXXXX")"
+clean_bundle() {
+  [[ ${build_dir%/*} != "$REPO/web/.astro" ]] || rm -rf -- "$build_dir"
+  [[ ${SLORAY_WEB_DIR%/*} != "$cache_dir" ]] || rm -rf -- "$SLORAY_WEB_DIR"
+}
+trap clean_bundle EXIT
+export SLORAY_WEB_DIR
+renderer="$SLORAY_WEB_DIR/server/render-worker.mjs"
+dev_log INFO "正在构建 Axum 页面壳、浏览器资源与私有渲染入口"
+pnpm --dir "$REPO/web" run build --outDir "$build_dir" >&2 || die "构建站点产物失败" "$?"
+cp -a -- "$build_dir/." "$SLORAY_WEB_DIR/"
 dev_log INFO "正在构建 Rust 开发二进制"
 cargo build --locked --bin sloray >&2 || die "构建 Rust 开发二进制失败" "$?"
 # 与 cargo 的标准自定义构建目录保持一致。
@@ -96,6 +105,7 @@ cleanup() {
   done
   for pid in "${PIDS[@]}"; do kill -KILL -- "-$pid" 2>/dev/null || true; done
   for pid in "${PIDS[@]}"; do wait "$pid" 2>/dev/null || true; done
+  clean_bundle
 }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -108,10 +118,9 @@ start() {
   NAMES+=("$name")
   dev_log INFO "已启动 $name，日志 $LOG_DIR/$name.log"
 }
-start api "$BINARY" serve --bind "127.0.0.1:$API_PORT"
-start web env -u SLORAY_DATABASE_URL pnpm --dir "$REPO/web" exec astro dev --host 127.0.0.1 --port "$WEB_PORT" --ignore-lock
-dev_log INFO "浏览器 http://127.0.0.1:$WEB_PORT，配置 $SLORAY_CONFIG_FILE"
-dev_log INFO "数据库就绪后自动迁移并启动 worker。Ctrl+C 停止应用；项目数据库可用 pnpm dev:db stop 停止"
+start api "$BINARY" serve --bind "127.0.0.1:$WEB_PORT"
+dev_log INFO "浏览器 $listen_url，配置 $SLORAY_CONFIG_FILE"
+dev_log INFO "数据库就绪后自动迁移并启动 worker。更改页面壳后重新运行 pnpm dev"
 
 migration_started=0
 last_readiness=""
@@ -119,7 +128,7 @@ next_probe=0
 monitor_database() {
   local http_code
   http_code="$(curl -q --noproxy '*' --silent --output /dev/null --write-out '%{http_code}' \
-    --connect-timeout 1 --max-time 2 "$SLORAY_API_INTERNAL_URLS/readyz")" || http_code=000
+    --connect-timeout 1 --max-time 2 "$listen_url/readyz")" || http_code=000
   [[ "$http_code" != "$last_readiness" ]] || return 0
   case "$http_code" in
     200)
@@ -149,12 +158,20 @@ while :; do
     if ! kill -0 "${PIDS[$i]}" 2>/dev/null; then
       status=0
       wait "${PIDS[$i]}" || status=$?
-      if [[ ${NAMES[$i]} == migrate && $status == 0 ]]; then
+      if ((status == 0)); then
+        task=${NAMES[$i]}
         unset 'PIDS[i]' 'NAMES[i]'
-        dev_log INFO "数据库迁移完成"
-        start worker "$BINARY" worker
-        start render-worker "$BINARY" render-worker --entry "$RENDER_DIST/server/render-worker.mjs"
-        dev_log INFO "worker 已持续运行，负责媒体派生、定时发布及 outbox"
+        case "$task" in
+          migrate) start render-prepare "$BINARY" render prepare --entry "$renderer" ;;
+          render-prepare) start render-initial "$BINARY" render-worker --once --entry "$renderer" ;;
+          render-initial) start render-activate "$BINARY" render activate --entry "$renderer" ;;
+          render-activate)
+            start worker "$BINARY" worker
+            start render-worker "$BINARY" render-worker --entry "$renderer"
+            dev_log INFO "worker 已持续运行，Markdown 成品已就绪"
+            ;;
+          *) die "$task 意外退出（状态 0）" ;;
+        esac
         continue
       fi
       if [[ ${NAMES[$i]} == migrate ]]; then

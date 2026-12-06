@@ -1,30 +1,28 @@
 # 架构与实现
 
-Rust（axum + SeaORM）负责数据、鉴权和业务。Astro SSR 负责呈现和浏览器交互。
-目标是在单台 Debian VPS 上原生部署。同时保留横向增加 API 实例的边界。
+Rust（Axum + SeaORM）负责动态页面、API、鉴权和业务。Astro 在构建时生成页面壳和浏览器资产。
+目标是在单台 Debian VPS 上原生部署，同时保留横向增加 Axum 实例的能力。
 硬性约定见 [AGENTS.md](../AGENTS.md)。历史决策见 [ADR](adr/README.md)。
 
 ## 1. 拓扑与权威数据
 
 ```text
-浏览器 ── HTTPS ── Nginx ── /api/*、探针、安装/登录/登出 ── sloray serve × 2
-                     └── 页面（含设置）、静态资源 ── Astro SSR ── 内网 API
-                                                           │
-                                                        Postgres
-                                                           │
-                                              sloray worker --once
-                                                           │
-                                          公开 WebP bucket / CDN 清理
+浏览器 ── HTTPS ── Nginx / OpenResty ── 动态页面与 API ── sloray serve × 2
+                         └── 公开静态资源 ── current / previous     │
+                                                              Postgres
+                                                                  │
+                                           sloray worker --once ── 公开媒体桶 / CDN
+                                           sloray render-worker ── 私有 Node 渲染器
 ```
 
-Nginx 是目标机器唯一的反向代理依赖。两个 API 共用 Postgres 会话、限流和配置，无需粘性会话。Web 是一个 SSR 实例。后台任务由同一个 `sloray` 二进制运行。systemd timer 每次执行 `worker --once`，并重新加载配置。同一 Rust 二进制的常驻 `render-worker` 子命令另行驱动 Node 渲染器，该渲染器随发布包提供。
+两个 Axum 实例共用 Postgres 会话、限流和配置，无需粘性会话。后台任务由同一个 `sloray` 二进制运行。systemd timer 每次执行 `worker --once`，并重新加载配置。常驻 `render-worker` 驱动随发布包提供的 Node Markdown 渲染器。Axum 使用私有 Node 子进程处理嵌入代码和编辑预览。这些 Node 进程均不运行 HTTP 服务。部署边界见 [ADR-0074](adr/0074-axum-only-and-single-media-bucket.md)。
 
 Postgres 保存文章、修订、评论、用户、会话、上传意图、计数权威记录和 outbox。
 浏览器把已处理的 WebP 写入公开桶。API 验证后登记权威清单。公开桶保存权威成品字节，需要单独备份。
 搜索向量、聚合计数和缓存可重建。对象删除和 CDN 清理走 outbox。
 不要把数据库提交和外部写入当成无法回滚的同步双写。
 
-`serve` 不把文件、会话或队列存到本地盘。唯一可写的部署目录是 `shared/`，存放 `config.json` 和 setup token。新图片在上传浏览器的内存中处理。Astro session 显式关闭。SSR 发布包自包含，不依赖构建机的 node_modules。
+`serve` 不把文件、会话或队列存到本地盘。唯一可写的部署目录是 `shared/`，存放 `config.json` 和 setup token。新图片在上传者浏览器的内存中处理。发布包自带私有页面壳和渲染入口，不依赖构建机的 node_modules。
 
 ## 2. 职责与依赖
 
@@ -92,21 +90,21 @@ Rust edition 2024，MSRV **1.94.1**（对象存储 SDK 的最低版本）。Node
 
 ## 5. SSR、导航与缓存
 
-浏览器使用同源 `/api/v1/*`。SSR 使用回环 API 列表。连接失败或返回 502/503/504 时，只读请求切换到其他上游，不重放写请求。开发服务器代理 API 与安装/登录/登出。设置页由 Astro 处理。原生 POST 只写入已选的健康上游一次。本地前端的交互无需额外 Nginx。
+浏览器使用同源 `/api/v1/*`。Nginx 把动态页面和 API 转发到回环地址。连接失败或返回 502/503/504 时，只读请求可切换到其他上游，不重放已发送的写请求。设置页由 Axum 处理。本地开发无需额外 Nginx。
 
-ClientRouter 管理局部导航、历史与焦点。交互绑定到 `astro:page-load`，并用 DOM 标志防止重复监听。后台链接关闭预取，Rust 自渲染页面使用完整导航。文章/页面编辑器的进入与离开共用局部导航及正文聚焦/失焦动画。点击链接、提交搜索与历史前进后退时，先确认未保存内容。取消时保留正文、预览和当前历史位置。刷新和关闭标签继续使用原生未保存检查。浏览器测试验证导航前后 window 状态保持、历史前进后退与换页后的表单绑定。后台设置与其他后台页共用请求内会话、持久 Dock/Tab、表单增强和 Toast。JSON 与原生 SSR 提交共用生成类型和输入模型。安装/救急 HTML 保持独立，字段与边界见[设置绑定](settings.md)。
+ClientRouter 管理局部导航、历史与焦点。交互绑定到 `astro:page-load`，并用 DOM 标志防止重复监听。后台链接关闭预取，安装和登录等独立页面使用完整导航。文章和页面编辑器在进入及离开时使用局部导航和正文聚焦动画。点击链接、提交搜索及历史前进后退前确认未保存内容。取消保留正文、预览和当前历史位置。刷新和关闭标签继续使用浏览器的未保存检查。后台设置与其他后台页共用会话、持久 Dock/Tab、表单增强和 Toast。JSON 与 HTML 表单共用配置保存逻辑。安装和救急 HTML 保持独立，见[设置绑定](settings.md)。
 
-启用[持久化 Markdown 渲染](adr/0068-persisted-markdown.md)后，公开文章、页面和评论从 Postgres 的当前公开快照读取。SSR 先请求成品标识，按每进程 128 MiB 的预算复用热点片段。冷读时，SSR 批量加载已生成的 HTML 和目录。SSR 对媒体占位解析当前可用变体。后台编辑器可以读取最新保存的原文。
+公开文章、页面和评论从 Postgres 的当前公开快照读取，Axum 加载已生成的片段和目录，并对媒体占位解析当前可用变体。后台编辑器可读取最新保存的原文。成品切换与公开快照见[持久化 Markdown 渲染](adr/0068-persisted-markdown.md)。
 
 文章 JSON 与 HTML 是不同表示，分别计算 ETag。HTML ETag 包含最终渲染结果。因此评论、作者名、封面、模板和静态资源变化后，不会继续命中旧 HTML。正文页使用 `public, no-cache` 与 `Vary: Cookie`，必须重新验证。后台、独立页面、探针、错误与其它动态列表使用 `no-store`。Nginx 不配置动态代理缓存。只有真实 `_astro` 静态资源长期缓存。
 
 文章发布/编辑/撤回/删除和评论审核写入 `cdn.purge` outbox。当前动态页面仍要求 CDN 尊重 no-store/no-cache，不能自行设置“Cache Everything”。设置 Cloudflare zone/token 后，worker 按 URL 清理，失败时保留任务并退避。公开 WebP 启用清理时可以用 immutable，未启用清理时用 no-cache。媒体删除先在 API 立即隐藏并移除封面，再异步删除对象和清理 CDN，失败可以重试。
 
-SSR 从 `/api/v1/site` 读取运行时站点地址，用于 canonical、RSS、sitemap 与 JSON-LD。构建期站点地址只作为退路。404 也动态读取站点地址和站点标识，并使用独立的错误视图。
+Axum 从运行时配置读取站点地址，用于 canonical、RSS、sitemap 与 JSON-LD。404 使用独立错误视图，也动态读取站点地址和站点标识。
 
 ## 6. 安全与配置
 
-Cookie 为 HttpOnly、SameSite=Lax，站点使用 HTTPS 时加 Secure。JSON 写请求与 HTML 管理表单都校验 double-submit CSRF，安装依赖一次性 token。登录、评论、浏览、点赞、修改密码和媒体写入分别限流。数据库不可达时失败关闭。只在 loopback 代理连接上信任 X-Real-IP，Nginx 必须覆盖客户端同名头。Astro 也只监听回环，并接收 Nginx 覆盖的转发协议，以正确校验 HTTPS 表单 Origin。Nginx 保留实际 Host，并清除客户端转发的 Host/Port。域名可以在运行时修改，无需重建前端域名白名单。
+Cookie 为 HttpOnly、SameSite=Lax，站点使用 HTTPS 时加 Secure。JSON 写请求与 HTML 管理表单都校验 double-submit CSRF，安装依赖一次性 token。登录、评论、浏览、点赞、修改密码和媒体写入分别限流。数据库不可达时失败关闭。Axum 只从回环代理连接信任代理提供的客户端 IP 与协议。Nginx 必须覆盖客户端同名头，保留实际 Host 并清除客户端转发的 Host/Port。域名可以在运行时修改，无需重建前端域名白名单。
 
 密码计算和成品验证使用阻塞线程。后台浏览器接受 PNG、JPEG 和 WebP 输入，限制为 10 MiB、10000 px 边长和 3200 万像素。服务器登记前验证公开桶中 WebP 的字节、尺寸和校验和。旧私有桶只在兼容期配置。成品公开时机和升级步骤见 [媒体手册](media.md)。
 
@@ -158,7 +156,7 @@ MD3 切页和图片内容属性见 [ADR-0024](adr/0024-material-motion-and-conte
 
 后台持久导航与统一操作通知见 [ADR-0025](adr/0025-persistent-admin-chrome-and-operation-toasts.md)。
 Tab 位于正文动效之外。文章进度轨道透明，独立页面不渲染进度。
-Astro 和 Rust 页面共享原生 Toast。完整导航后的反馈只使用一次性的浏览器消息。
+各页面共享原生 Toast。完整导航后的反馈只使用一次性浏览器消息。
 图片保存优先读取媒体元数据。单张远端图片尺寸失败不阻断保存，并以警告 Toast 提醒补全。
 
 切页绘制按 [ADR-0026](adr/0026-sequential-live-content-motion.md) 使用真实正文。加载成功后先淡出，再由 ClientRouter 替换正文并淡入，使用 MD3 曲线且无缩放。

@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Compare the build-time shell on Axum with an original Astro 404."""
+"""Compare the packaged 404 and browser assets across Axum instances."""
 import argparse
 from html.parser import HTMLParser
 import os
 from pathlib import Path
-import shutil
 import subprocess
 from urllib.parse import urlsplit
 
@@ -55,8 +54,7 @@ dist = parser.parse_args().dist.resolve()
 shell = dist / "server/native-shell/404.html"
 assert shell.is_file()
 assert not (dist / "client/__sloray-native-shell").exists()
-with App(api_environment={"SLORAY_NATIVE_404_TEMPLATE": str(shell)}) as app:
-    shutil.copytree(dist, app.root / "dist")
+with App(native=True, dist=dist) as app:
     app.start_web()
     app.sql("UPDATE site_identity SET site_name='新的 & 站名',favicon_url='/custom.svg' WHERE id=1")
     path = "/missing/这里不存在"
@@ -65,33 +63,28 @@ with App(api_environment={"SLORAY_NATIVE_404_TEMPLATE": str(shell)}) as app:
         assert status == 404 and headers["cache-control"] == "no-store"
         assert headers["content-type"].startswith("text/html")
         assert b"__SLORAY_404_" not in body
-    native, astro = (Document(body) for _, _, body in results)
-    assert native.title == astro.title == ["页面不存在 - 新的 & 站名"]
-    assert native.one("body") == astro.one("body")
+    native, replica = (Document(body) for _, _, body in results)
+    assert native.title == replica.title == ["页面不存在 - 新的 & 站名"]
+    assert native.one("body") == replica.one("body")
     assert "data-bare" in native.one("body")
     for rel in ("icon", "canonical", "alternate"):
-        assert native.one("link", rel=rel) == astro.one("link", rel=rel), rel
+        assert native.one("link", rel=rel) == replica.one("link", rel=rel), rel
     for name in ("description", "astro-view-transitions-enabled", "astro-view-transitions-fallback"):
-        assert native.one("meta", name=name) == astro.one("meta", name=name), name
+        assert native.one("meta", name=name) == replica.one("meta", name=name), name
     for key in ("page-loader", "page-surface"):
         marker = {"data-astro-transition-persist": key}
-        assert native.one("div", **marker) == astro.one("div", **marker), key
-    # Astro inlines small route styles on demand, while the prerender build
-    # can merge them into a hashed stylesheet. Inline theme and transition
-    # styles must match. An extra Astro inline style must exist in that bundle.
+        assert native.one("div", **marker) == replica.one("div", **marker), key
+    # Inline theme/transition styles and hashed assets must match on both read replicas.
     stylesheet = "\n".join((dist / "client" / asset.removeprefix("/")).read_text()
                            for asset in sorted(native.assets()) if asset.endswith(".css"))
     assert stylesheet
-    assert [style for style in astro.styles if style in native.styles] == native.styles
-    for style in astro.styles:
-        if style not in native.styles:
-            assert style.strip() in stylesheet
-    assert {a for a in native.assets() if a.endswith(".js")} == {a for a in astro.assets() if a.endswith(".js")}
+    assert replica.styles == native.styles
+    assert {a for a in native.assets() if a.endswith(".js")} == {a for a in replica.assets() if a.endswith(".js")}
     for asset in native.assets():
         assert (dist / "client" / asset.removeprefix("/")).is_file(), asset
     status, headers, body = app.request("/api/v1/missing")
     assert status == 404 and headers["content-type"].startswith("application/json")
     subprocess.run([os.environ.get("NODE_BIN", "node"), str(ROOT / "web/scripts/native-404-browser.mjs"),
-                    f"http://127.0.0.1:{app.api_port}", f"http://127.0.0.1:{app.web_port}", str(dist / "client")],
+                    f"http://127.0.0.1:{app.api_port}", f"http://127.0.0.1:{app.web_port}"],
                    check=True)
-print("PASS Axum 404 matches Astro site identity, theme CSS, assets and transition markers")
+print("PASS Axum 404 matches the second Axum instance site identity, theme CSS, assets and transition markers")

@@ -70,7 +70,6 @@ impl AdminSettingsShell {
                     ("__SLORAY_SETTINGS_GITHUB_CLIENT_ID__", 1),
                     ("__SLORAY_SETTINGS_S3_ENDPOINT__", 1),
                     ("__SLORAY_SETTINGS_S3_REGION__", 1),
-                    ("__SLORAY_SETTINGS_S3_BUCKET__", 1),
                     ("__SLORAY_SETTINGS_S3_ACCESS_KEY_ID__", 1),
                     ("__SLORAY_SETTINGS_MEDIA_PUBLIC_BUCKET__", 1),
                     ("__SLORAY_SETTINGS_MEDIA_PUBLIC_BASE_URL__", 1),
@@ -371,7 +370,6 @@ impl AdminSettingsShell {
             &escape(&get("github_client_id", &github_id)),
             &escape(&get("s3_endpoint", &opt(&config.s3.endpoint))),
             &escape(&get("s3_region", &opt(&config.s3.region))),
-            &escape(&get("s3_bucket", &opt(&config.s3.bucket))),
             &escape(&get("s3_access_key_id", &opt(&config.s3.access_key_id))),
             &escape(&get(
                 "media_public_bucket",
@@ -424,7 +422,6 @@ const RUNTIME_DRAFT_FIELDS: &[&str] = &[
     "github_client_id",
     "s3_endpoint",
     "s3_region",
-    "s3_bucket",
     "s3_access_key_id",
     "media_public_bucket",
     "media_public_base_url",

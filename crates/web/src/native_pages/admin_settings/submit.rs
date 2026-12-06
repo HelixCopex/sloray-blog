@@ -50,7 +50,6 @@ pub(super) async fn save_runtime(
         db_url: field("db_url").unwrap_or_default(),
         s3_endpoint: field("s3_endpoint").unwrap_or_default(),
         s3_region: field("s3_region").unwrap_or_default(),
-        s3_bucket: field("s3_bucket").unwrap_or_default(),
         s3_access_key_id: field("s3_access_key_id").unwrap_or_default(),
         s3_secret_access_key: field("s3_secret_access_key").unwrap_or_default(),
         media_public_base_url: field("media_public_base_url").unwrap_or_default(),

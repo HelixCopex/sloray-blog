@@ -1,0 +1,12 @@
+{
+  "tag": "v1.0.0",
+  "commit": "975eb44296eb236b91741cc74f5cfc9d2f41cf10",
+  "operations": [
+    { "path": "/api/v1/admin/media", "method": "post", "operationId": "media_register" },
+    { "path": "/api/v1/admin/media/presign", "method": "post", "operationId": "media_presign" }
+  ],
+  "properties": [
+    { "schema": "RuntimeSettings", "name": "s3_bucket" },
+    { "schema": "SettingsUpdate", "name": "s3_bucket" }
+  ]
+}

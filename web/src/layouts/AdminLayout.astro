@@ -1,13 +1,11 @@
 ---
 import Icon from '../components/ui/Icon.astro';
 import BaseLayout from './BaseLayout.astro';
-import type { Session } from '../lib/api';
 import type { ComponentProps } from 'astro/types';
-import { serverSession } from '../lib/server-session';
 interface Props {
   title: string;
   description?: string;
-  fixture?: {
+  fixture: {
     admin: boolean;
     currentPath: string;
     accountName?: string;
@@ -15,13 +13,7 @@ interface Props {
   };
 }
 const { title, description, fixture } = Astro.props;
-let session: Session | undefined;
-if (!fixture) {
-  try { session = await serverSession(Astro); } catch { /* 页面显示具体错误。 */ }
-}
-const admin = fixture?.admin ?? (session?.user?.role === 'admin');
-const current = fixture?.currentPath ?? Astro.url.pathname;
-const accountName = fixture?.accountName ?? session?.user?.display_name;
+const { admin, currentPath: current, accountName } = fixture;
 const links = [
   { href: '/admin/posts', label: '文章', icon: 'edit' },
   ...(admin ? [{ href: '/admin/tags', label: '标签', icon: 'tag' }, { href: '/admin/pages', label: '页面', icon: 'article' }, { href: '/admin/media', label: '媒体', icon: 'image' }] : []),
@@ -32,7 +24,7 @@ const tabPath = current === '/admin/friend-requests' ? '/admin/pages'
   : current === '/admin/messages' ? '/admin/comments' : current;
 const active = links.find(link => tabPath.startsWith(link.href));
 ---
-<BaseLayout title={title} description={description} dockContext={fixture ? { kind: 'admin' } : undefined} template={fixture?.chrome}>
+<BaseLayout title={title} description={description} dockContext={{ kind: 'admin' }} template={fixture.chrome}>
   <div slot="chrome" class="admin-chrome" data-current-tab={active?.href}>
     <div class="admin-bar" transition:persist="admin-tabs" transition:animate="none">
       <nav aria-label="后台导航">

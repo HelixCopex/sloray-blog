@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""用真实 Nginx 验证 native-only 候选：动态只到 API，静态只到白名单文件。"""
+"""用真实 Nginx 验证生产代理模板，所有请求仅访问本地测试夹具。"""
+from collections import Counter
 import contextlib
 import http.client
 import http.server
@@ -15,6 +16,9 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SENTINEL = b"PRIVATE-ARTIFACT-SENTINEL"
+CALLBACK = "/api/v1/comment-auth/github/callback?code=fixture-only&state=fixture-state"
+CURRENT_JS = "/_astro/current-hash.A1b2C3.js"
+PREVIOUS_JS = "/_astro/previous-hash.D4e5F6.js"
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -22,20 +26,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.reply()
 
     def do_POST(self):
-        self.server.posts += 1
         self.reply()
+
+    do_PATCH = do_POST
 
     def do_HEAD(self):
         self.reply()
 
     def reply(self):
-        code = 503 if self.server.fail or (self.command == "POST" and self.server.post_fail) else 200
-        # 原生交接状态必须原样透传，不被当作可重试的 5xx，也不能被静态回退吞掉。
-        if self.path == "/admin/pages/preview" and self.command == "POST":
-            code = 501
+        request_body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        self.server.calls[self.command, self.path] += 1
+        code = self.server.responses.get((self.command, self.path), self.server.status)
         self.send_response(code)
         self.send_header("X-Backend", self.server.name)
+        self.send_header("X-Observed-Path", self.path)
+        self.send_header("X-Observed-Body", request_body.decode("ascii"))
         self.send_header("X-Observed-IP", self.headers.get("X-Real-IP", "missing"))
+        self.send_header("X-Observed-Forwarded-For", self.headers.get("X-Forwarded-For", "missing"))
         self.send_header("X-Observed-Host", self.headers.get("Host", "missing"))
         self.send_header("X-Observed-Proto", self.headers.get("X-Forwarded-Proto", "missing"))
         self.send_header("X-Observed-Forwarded-Host", self.headers.get("X-Forwarded-Host", "missing"))
@@ -67,7 +74,7 @@ def main():
     servers = []
     for name in ("api-a", "api-b"):
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        server.name, server.fail, server.post_fail, server.posts = name, False, True, 0
+        server.name, server.status, server.responses, server.calls = name, 200, {}, Counter()
         threading.Thread(target=server.serve_forever, daemon=True).start()
         servers.append(server)
     try:
@@ -79,7 +86,7 @@ def main():
             previous = site / "releases" / "v-previous"
 
             # current：白名单文件 + 不该经静态路径读到的私有产物。
-            write(current / "web/dist/client/_astro/current-hash.A1b2C3.js", b"current-asset")
+            write(current / ("web/dist/client" + CURRENT_JS), b"current-asset")
             write(current / "web/dist/client/favicon.svg", b"favicon-current")
             write(current / "web/dist/client/licenses/plus-jakarta-sans.txt", b"license-current")
             write(current / "web/dist/client/vendor/fcaptcha/fcaptcha-1.53.0.min.js", b"fcaptcha-current")
@@ -87,20 +94,23 @@ def main():
             write(current / "web/dist/client/licenses/secret.bin", SENTINEL)
             write(current / "web/dist/client/vendor/fcaptcha/other.js", SENTINEL)
             # previous：只在这里存在的旧哈希与 still-ray.svg。
-            write(previous / "web/dist/client/_astro/previous-hash.D4e5F6.js", b"previous-asset")
+            write(previous / ("web/dist/client" + PREVIOUS_JS), b"previous-asset")
+            write(previous / ("web/dist/client" + CURRENT_JS), b"shadowed-asset")
             write(previous / "web/dist/client/still-ray.svg", b"still-ray-previous")
             for release in (current, previous):
-                write(release / "web/dist/server/entry.mjs", SENTINEL)
+                write(release / "web/dist/server/render-worker.mjs", SENTINEL)
+                write(release / "web/dist/server/embed-worker.mjs", SENTINEL)
                 write(release / "web/dist/server/native-shell/404.html", SENTINEL)
             (site / "current").symlink_to(current)
             (site / "previous").symlink_to(previous)
 
             subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-                            "-subj", "/CN=localhost", "-keyout", str(root / "key.pem"),
+                            "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1",
+                            "-keyout", str(root / "key.pem"),
                             "-out", str(root / "cert.pem")], check=True, capture_output=True)
             port, http_port = free_port(), free_port()
-            config = (ROOT / "deploy/nginx/sloray-native.conf").read_text()
-            assert "4321" not in config, "native 候选不能包含旧 Astro 上游"
+            config = (ROOT / "deploy/nginx/sloray.conf").read_text()
+            assert "4321" not in config and ".native-web" not in config, "生产模板不能包含旧 Astro 路由"
             for old, server in zip((8080, 8081), servers):
                 config = config.replace(f"127.0.0.1:{old}", f"127.0.0.1:{server.server_port}")
             config = config.replace("/srv/sloray", str(site))
@@ -109,8 +119,9 @@ def main():
             config = config.replace("listen [::]:80;", "").replace("listen [::]:443 ssl;", "")
             config = config.replace("/etc/letsencrypt/live/blog.example.com/fullchain.pem", str(root / "cert.pem"))
             config = config.replace("/etc/letsencrypt/live/blog.example.com/privkey.pem", str(root / "key.pem"))
+            access_log = root / "logs/access.log"
             top = (f"daemon off; master_process off; pid {root}/nginx.pid; error_log stderr; events {{}} "
-                   f"http {{ access_log off; client_body_temp_path {root}/body; proxy_temp_path {root}/proxy; "
+                   f"http {{ access_log {access_log}; client_body_temp_path {root}/body; proxy_temp_path {root}/proxy; "
                    f"fastcgi_temp_path {root}/fastcgi; scgi_temp_path {root}/scgi; uwsgi_temp_path {root}/uwsgi; "
                    f"{config} }}")
             (root / "nginx.conf").write_text(top)
@@ -118,18 +129,23 @@ def main():
             subprocess.run(args + ["-t"], check=True)
             process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             try:
-                def request(path, method="GET", extra_headers=None):
-                    conn = http.client.HTTPSConnection("127.0.0.1", port,
-                                                      context=ssl._create_unverified_context(), timeout=3)
-                    conn.request(method, path,
-                                 headers={"Host": "blog.example.com:8443", "X-Real-IP": "198.51.100.99",
-                                          "X-Forwarded-Proto": "http", "X-Forwarded-Host": "evil.example",
-                                          "X-Forwarded-Port": "1234"} | (extra_headers or {}))
-                    response = conn.getresponse()
-                    body = response.read()
-                    headers = dict(response.getheaders())
-                    conn.close()
-                    return response.status, headers, body
+                tls = ssl.create_default_context(cafile=str(root / "cert.pem"))
+
+                def request(path, method="GET", extra_headers=None, *, body=None, source=None):
+                    with contextlib.closing(http.client.HTTPSConnection(
+                        "127.0.0.1", port, context=tls, timeout=3,
+                        source_address=(source, 0) if source else None,
+                    )) as conn:
+                        conn.request(method, path, body=body,
+                                     headers={"Host": "blog.example.com:8443", "X-Real-IP": "198.51.100.99",
+                                              "X-Forwarded-For": "198.51.100.99, 127.0.0.1",
+                                              "X-Forwarded-Proto": "http", "X-Forwarded-Host": "untrusted.example",
+                                              "X-Forwarded-Port": "1234"} | (extra_headers or {}))
+                        response = conn.getresponse()
+                        return response.status, dict(response.getheaders()), response.read()
+
+                def deliveries(method, path):
+                    return sum(server.calls[method, path] for server in servers)
 
                 for _ in range(50):
                     try:
@@ -139,6 +155,8 @@ def main():
                         if process.poll() is not None:
                             raise RuntimeError(process.stderr.read().decode())
                         time.sleep(0.05)
+                else:
+                    raise RuntimeError("Nginx 未就绪")
 
                 def security(headers):
                     assert headers["X-Content-Type-Options"] == "nosniff", headers
@@ -157,6 +175,16 @@ def main():
                 result.read()
                 conn.close()
 
+                probe_path = "/__sloray_native"
+                status, headers, body = request(probe_path)
+                assert status == 200 and body == b"native\n", (status, body)
+                assert headers["Cache-Control"] == "no-store", headers
+                assert headers["Content-Type"] == "text/plain", headers
+                status, _, body = request(probe_path, source="127.0.0.2")
+                assert status == 403 and b"native" not in body, (status, body)
+                assert deliveries("GET", probe_path) == 0
+                print("PASS 原生代理探针仅接受指定回环来源，且不转发到 API")
+
                 # 动态全部到 API；没有 web 上游，所以任何落到静态白名单之外的请求都必须有 X-Backend。
                 dynamic = ("/", "/about", "/posts/example", "/tags", "/tags/example", "/search",
                            "/admin/posts", "/admin/themes", "/admin/settings", "/admin/settings/site",
@@ -167,6 +195,7 @@ def main():
                     status, headers, _ = request(path)
                     assert status == 200 and headers["X-Backend"].startswith("api"), (path, status, headers)
                     assert headers["X-Observed-IP"] == "127.0.0.1", headers
+                    assert headers["X-Observed-Forwarded-For"] == "127.0.0.1", headers
                     assert headers["X-Observed-Host"] == "blog.example.com:8443", headers
                     assert headers["X-Observed-Proto"] == "https", headers
                     assert headers["X-Observed-Forwarded-Host"] == "missing", headers
@@ -175,44 +204,70 @@ def main():
                     security(headers)
                 print("PASS 动态请求（含订阅/后台/片段/image-source）只到 API，头覆盖与安全头正确")
 
-                # 501 交接状态原样透传，不重试、不被静态回退吞掉。
-                before = sum(server.posts for server in servers)
-                status, headers, _ = request("/admin/pages/preview", "POST")
-                assert status == 501 and headers["Cache-Control"] == "no-store", (status, headers)
-                assert sum(server.posts for server in servers) == before + 1
-                print("PASS 501 artifact-less 交接原样透传，未重放")
+                for path in ("/rss.xml", "/sitemap.xml", "/missing-page"):
+                    before = deliveries("GET", path)
+                    for server in servers:
+                        server.responses["GET", path] = 404
+                    status, headers, _ = request(path)
+                    assert status == 404 and headers["Cache-Control"] == "no-store", (path, status, headers)
+                    assert deliveries("GET", path) == before + 1, path
+                print("PASS 动态和订阅的 404 保持原状态，不走旧回退")
 
-                # 评论闸门：POST 503 只投递一次，GET 仍可用。
+                # 普通后台表单和 API 写入都必须保留请求语义，不能重放失败的写入。
+                for method, path in (("POST", "/admin/settings?x=1&next=%2Fhome"),
+                                     ("PATCH", "/api/v1/admin/posts/example?x=1")):
+                    for server in servers:
+                        server.responses[method, path] = 503
+                    status, headers, _ = request(path, method, body=b"hello=world",
+                                                 extra_headers={"Content-Type": "application/x-www-form-urlencoded"})
+                    assert status == 503 and headers["Cache-Control"] == "no-store", (status, headers)
+                    assert headers["X-Observed-Path"] == path and headers["X-Observed-Body"] == "hello=world", headers
+                    assert deliveries(method, path) == 1, (method, path)
+                print("PASS 写入转发保留方法、查询串和请求体，上游 503 时不重放")
+
+                # 评论闸门仅暂停写入，撤销后恢复提交。
+                comment = "/api/v1/posts/example/comments"
                 gate = site / ".comment-cutover"
                 gate.touch()
-                before = sum(server.posts for server in servers)
-                assert request("/api/v1/posts/example/comments", "POST")[0] == 503
-                assert sum(server.posts for server in servers) == before
-                assert request("/api/v1/posts/example/comments")[0] == 200
+                assert request(comment, "POST")[0] == 503
+                assert deliveries("POST", comment) == 0
+                assert request(comment)[0] == 200
                 gate.unlink()
-                assert request("/api/v1/posts/example/comments", "POST")[0] == 503
-                assert sum(server.posts for server in servers) == before + 1
-                print("PASS 评论闸门只暂停 POST 且不重放")
+                assert request(comment, "POST")[0] == 200
+                assert deliveries("POST", comment) == 1
+                print("PASS 评论闸门只暂停 POST，解除后恢复投递")
+
+                for server in servers:
+                    server.responses["GET", CALLBACK] = 503
+                status, headers, _ = request(CALLBACK)
+                assert status == 503 and headers["X-Observed-Path"] == CALLBACK, (status, headers)
+                assert deliveries("GET", CALLBACK) == 1
+                log = access_log.read_text()
+                assert "/api/v1/ping" in log and "fixture-only" not in log and "fixture-state" not in log
+                print("PASS OAuth 回调不重试，查询参数不记入访问日志")
 
                 # _astro：存在资源 immutable、304 保留缓存头、HEAD 正常、缺失 404 no-store。
-                status, headers, body = request("/_astro/current-hash.A1b2C3.js")
+                status, headers, body = request(CURRENT_JS)
                 assert status == 200 and body == b"current-asset", (status, body)
                 assert headers["Cache-Control"] == "public, max-age=31536000, immutable", headers
                 assert headers["Content-Type"] == "text/javascript", headers
                 assert "X-Backend" not in headers, headers
                 security(headers)
-                status, cached, body = request("/_astro/current-hash.A1b2C3.js",
-                                               extra_headers={"If-None-Match": headers["ETag"]})
+                status, cached, body = request(CURRENT_JS, extra_headers={"If-None-Match": headers["ETag"]})
                 assert status == 304 and not body, (status, body)
                 assert cached["Cache-Control"] == "public, max-age=31536000, immutable", cached
-                status, headers, _ = request("/_astro/current-hash.A1b2C3.js", "HEAD")
-                assert status == 200 and headers["Cache-Control"] == "public, max-age=31536000, immutable", (status, headers)
-                status, headers, body = request("/_astro/previous-hash.D4e5F6.js")
+                security(cached)
+                status, headers, body = request(CURRENT_JS, "HEAD")
+                assert status == 200 and not body, (status, body)
+                assert headers["Cache-Control"] == "public, max-age=31536000, immutable", headers
+                status, headers, body = request(PREVIOUS_JS)
                 assert status == 200 and body == b"previous-asset", (status, body)
                 assert headers["Cache-Control"] == "public, max-age=31536000, immutable", headers
+                assert "X-Backend" not in headers, headers
+                security(headers)
                 status, headers, body = request("/_astro/missing.deadbeef.js")
                 assert status == 404 and headers["Cache-Control"] == "no-store", (status, headers)
-                assert "immutable" not in headers["Cache-Control"], headers
+                assert "X-Backend" not in headers, headers
                 security(headers)
 
                 # 非哈希白名单：current 命中、previous 回退、缓存不是 immutable。
@@ -237,22 +292,39 @@ def main():
                 security(headers)
                 print("PASS 白名单静态文件只从 current→previous 提供，缓存与安全头正确，缺失 404 no-store")
 
-                # 私有产物与非白名单文件始终不可从静态路径读取。
-                for probe in ("/server/entry.mjs", "/server/native-shell/404.html",
-                              "/native-shell/404.html", "/_astro/../server/native-shell/404.html",
-                              "/_astro/%2e%2e/server/entry.mjs", "/licenses/../server/native-shell/404.html",
-                              "/vendor/fcaptcha/../../server/entry.mjs", "/licenses/secret.bin",
-                              "/vendor/fcaptcha/other.js", "/licenses/../../client/favicon.svg"):
-                    _status, _headers, _body = request(probe)
-                    assert SENTINEL not in _body, (probe, _status, _body)
-                print("PASS 私有 shell/产物与非白名单 client 文件均未从磁盘提供")
+                # 普通路径经过 Axum，发布目录内的私有文件和非白名单 client 文件不直出。
+                for path in ("/server/render-worker.mjs", "/server/embed-worker.mjs",
+                             "/server/native-shell/404.html", "/native-shell/404.html",
+                             "/licenses/secret.bin", "/vendor/fcaptcha/other.js"):
+                    status, headers, body = request(path)
+                    assert status == 200 and headers["X-Backend"].startswith("api-"), (path, status, headers)
+                    assert SENTINEL not in body, path
+                print("PASS 私有页面壳和编译器、非白名单 client 文件均不从磁盘提供")
 
-                # 故障切换仍然只发生在两个 API 之间。
-                servers[0].fail = True
+                # 首次安装没有 previous 链接，当前资源仍可用。
+                (site / "previous").unlink()
+                assert request(CURRENT_JS)[2] == b"current-asset"
+                for path in (PREVIOUS_JS, "/still-ray.svg"):
+                    status, headers, _ = request(path)
+                    assert status == 404 and headers["Cache-Control"] == "no-store", (path, status, headers)
+                    assert "X-Backend" not in headers, headers
+                print("PASS 首次安装没有 previous 时，当前资源仍直出，缺失返回 404 no-store")
+
+                # 确认至少一次请求确实抵达故障实例，健康实例完成响应。
+                servers[0].responses["GET", "/failover-check"] = 503
                 for _ in range(4):
-                    assert request("/api/v1/ping")[0] == 200
-                    assert request("/api/v1/ping", "HEAD")[0] == 200
-                print("PASS API 被动故障切换正常")
+                    status, headers, _ = request("/failover-check")
+                    assert status == 200 and headers["X-Backend"] == "api-b", (status, headers)
+                assert servers[0].calls["GET", "/failover-check"] >= 1
+                assert request("/failover-check", "HEAD")[0] == 200
+                for server in servers:
+                    server.status = 503
+                status, headers, _ = request("/readyz")
+                # 503 可由应用返回，两个上游都被被动摘除时则由 Nginx 返回 502。
+                assert status in (502, 503), (status, headers)
+                assert headers.get("Cache-Control") in (None, "no-store"), headers
+                assert request(CURRENT_JS)[2] == b"current-asset"
+                print("PASS GET 从故障 API 切换到健康 API，两台均故障时就绪失败但静态仍可用")
             finally:
                 process.terminate()
                 with contextlib.suppress(subprocess.TimeoutExpired):

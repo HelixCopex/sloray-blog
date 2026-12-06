@@ -7,9 +7,7 @@ record_activation() {
   # 与 $ROOT/previous 符号链接对应：崩溃恢复时要把它还原到激活前的目标。
   printf '%s\n' "${PREVIOUS_BEFORE:-}" > "$SNAPSHOT/previous-link"
   printf '%s\n' "$DEST" > "$SNAPSHOT/target"
-  if native_web_live; then printf 'native\n' > "$SNAPSHOT/web-mode"; fi
-  if systemctl is-enabled --quiet sloray-web; then touch "$SNAPSHOT/web-enabled"; fi
-  touch "$SNAPSHOT/web-state-recorded"
+  touch "$SNAPSHOT/native-only"
   for name in "${ENABLE_UNITS[@]}"; do
     if ! systemctl is-enabled --quiet "$name"; then
       printf '%s\n' "$name" >> "$SNAPSHOT/disabled"
@@ -32,14 +30,15 @@ finish_activation() {
 }
 
 restore_activation() {
-  local previous target renderer name previous_link="" prior_native=0 legacy_started=0
+  local previous target renderer name previous_link=""
   [[ -d "$JOURNAL" && ! -L "$JOURNAL" ]] || return 1
+  [[ -f "$JOURNAL/native-only" ]] || return 1
   previous="$(cat "$JOURNAL/previous")" || return 1
   target="$(cat "$JOURNAL/target")" || return 1
   renderer="$(cat "$JOURNAL/renderer")" || return 1
-  if [[ -f "$JOURNAL/web-mode" && "$(<"$JOURNAL/web-mode")" == native ]]; then prior_native=1; fi
   [[ -d "$previous" && ! -L "$previous" && "$(dirname "$previous")" == "$RELEASES_DIR" ]] || return 1
   [[ -d "$target" && ! -L "$target" && "$(dirname "$target")" == "$RELEASES_DIR" ]] || return 1
+  release_layout "$previous" >/dev/null || return 1
   if [[ "$(readlink -e "$ROOT/current")" != "$previous" ]]; then
     check_render_reader "$target" "$previous" || return 1
     ln -sfn "$previous" "$ROOT/.current.new" || return 1
@@ -64,30 +63,16 @@ restore_activation() {
     fi
   done
   systemctl daemon-reload || return 1
-  if (( ! prior_native )) && native_web_live; then
-    systemctl restart sloray-web || return 1
-    "$CD_HOOK" legacy-web || return 1
-    switch_web_mode legacy || return 1
-    legacy_started=1
-  fi
   for name in "${API_INSTANCES[@]}"; do
     systemctl restart "$name" || return 1
     "$CD_HOOK" api "${name##*@}" || return 1
   done
-  if (( prior_native )); then
-    switch_web_mode native || return 1
-    systemctl stop sloray-web || return 1
-    systemctl restart sloray-render sloray-worker.timer || return 1
-  elif (( legacy_started )); then
-    systemctl restart sloray-render sloray-worker.timer || return 1
-  else
-    systemctl restart sloray-web sloray-render sloray-worker.timer || return 1
-  fi
+  systemctl restart sloray-render sloray-worker.timer || return 1
   if [[ -f "$JOURNAL/disabled" ]]; then
-    while IFS= read -r name; do systemctl disable "$name" || return 1; done < "$JOURNAL/disabled"
-  fi
-  if [[ -f "$JOURNAL/web-state-recorded" && -f "$JOURNAL/web-enabled" ]]; then
-    systemctl enable sloray-web || return 1
+    while IFS= read -r name; do
+      [[ " ${ENABLE_UNITS[*]} " == *" $name "* && -n "$name" ]] || return 1
+      systemctl disable "$name" || return 1
+    done < "$JOURNAL/disabled"
   fi
   "$CD_HOOK" restore "$previous" "$renderer" || return 1
   rm -f -- "$ROOT/.comment-cutover" || return 1

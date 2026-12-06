@@ -22,7 +22,7 @@ ACTIVATOR = HOME_DIR / "installer/activate-release.sh"
 SITE_CHECK = HOME_DIR / "site-check.sh"
 REPO = "HelixCopex/sloray-blog"
 KEY_ROLES = {"sloray-deploy": "production", "sloray-rehearse": "rehearsal"}
-BASELINE = "2c1370985842ff36fc5c6b831a544a205ea8b491"
+BASELINE = "975eb44296eb236b91741cc74f5cfc9d2f41cf10"
 ACTIVE_UNITS = ["sloray@8080", "sloray@8081", "sloray-web", "sloray-render", "sloray-worker.timer"]
 PENDING = {"queued", "running"}
 REQUEST = re.compile(r"[1-9][0-9]{0,19}-[1-9][0-9]{0,5}")
@@ -161,7 +161,7 @@ def submit(mode, folder, fields):
     if mode == "production":
         require(commit == source, "unexpected-source-commit")
     else:
-        require((commit, version) == (BASELINE, "v0.2.0"), "unexpected-rehearsal-baseline")
+        require((commit, version) == (BASELINE, "v1.0.0"), "unexpected-rehearsal-baseline")
     metadata = dict(zip(("version", "commit", "source", "digest", "proof_digest"), fields[:5], strict=True))
     with lock(folder.parent / ".upload.lock", nonblocking=True):
         check_inflight(mode, folder.parent, folder)
@@ -261,7 +261,8 @@ def deploy(mode, folder):
                 env["SLORAY_CD_ROLLBACK_FILE"] = str(folder / "rolled-back")
                 run(INSTALLER, folder / ARCHIVE, env=env, timeout=1250)
             require(live_commit() == data["commit"], "active-commit-mismatch")
-            set_status(folder, "success", current=data["commit"])
+            evidence = run(SITE_CHECK, "evidence", env=env, stdout=True)
+            set_status(folder, "success", current=data["commit"], evidence=evidence.strip())
         except (Rejected, OSError, subprocess.SubprocessError, ValueError, KeyError) as error:
             print(f"SV1 {stage}: {error}", file=sys.stderr)
             reason = str(error) if isinstance(error, Rejected) else stage

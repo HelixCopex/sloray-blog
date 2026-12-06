@@ -6,9 +6,7 @@ from smoke_support import App, ROOT
 
 server = ROOT / 'web/dist/server'
 worker = server / 'render-worker.mjs'
-with App(api_environment={'SLORAY_NATIVE_WEB_DIR': str(server / 'native-shell'),
-                          'SLORAY_NATIVE_HOME_TEMPLATE_DIR': '/not-used-by-complete-profile',
-                          'SLORAY_EMBED_ENTRY': '/not-used-by-complete-profile'}) as app:
+with App(native=True, auto_render=False) as app:
     status, _, post = app.json('/api/v1/admin/posts', 'POST', {
         'slug': 'native-profile-post', 'title': '整体迁移测试', 'body_md': '**原生文章**',
         'status': 'published', 'tags': ['native-profile-tag'],

@@ -28,7 +28,7 @@ const tagLabels = post?.tags.filter(tag => tag.name !== tag.slug).map(tag => `${
   <PostLicenseFields {post} {postTemplate} />
   <label for="status">保存后状态</label><select id="status" name="status"><option value="draft" selected={!postTemplate && (!post || post.status === 'draft')} data-native-editor-attr={slot('STATUS_DRAFT_ATTR')}>草稿（仅后台可见）</option><option value="published" selected={!postTemplate && post?.status === 'published'} data-native-editor-attr={slot('STATUS_PUBLISHED_ATTR')}>发布（立即公开）</option><option value="scheduled" selected={!postTemplate && post?.status === 'scheduled'} data-native-editor-attr={slot('STATUS_SCHEDULED_ATTR')}>定时发布</option></select>
   <div data-publish-time><label for="published">发布时间（北京时间）</label><input id="published" name="published_at" type="datetime-local" value={slot('PUBLISHED_LOCAL') ?? localDate} /><p class="hint">定时发布必须填写未来时间；立即发布可以留空。</p></div>
-  <CoverPicker id={post?.cover_media_id} canChoose={admin} {postTemplate} />
+  <CoverPicker canChoose={admin} />
   <button type="submit" class="filled editor-action-fallback"><Icon name="save" />保存</button>
   <a class="editor-action-fallback" data-public-link href={slot('PUBLIC_HREF') ?? (post ? `/posts/${encodeURIComponent(post.slug)}` : '#')} hidden={!postTemplate && post?.status !== 'published'} data-native-editor-attr={slot('PUBLIC_HIDDEN_ATTR')} target="_blank" rel="noopener">查看已发布文章</a>
   {postTemplate ? <Fragment set:html={editorHole('delete')} /> : post && <PostEditorDelete />}

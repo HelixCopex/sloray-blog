@@ -29,11 +29,10 @@ const { value, csrf, clearCdn, clearGithub, template } = Astro.props;
     {template ? <Fragment set:html={template.githubClear} /> : value.github_secret_configured && <RuntimeSettingsOption kind="github-clear" checked={clearGithub} />}
   </section>
   <section class="form-card" aria-labelledby="storage-heading">
-    <h2 id="storage-heading">对象存储</h2><p class="hint" id="storage-help">填写公开媒体桶的 S3 凭据。升级期间可填写旧私有原图桶。</p>
+    <h2 id="storage-heading">对象存储</h2><p class="hint" id="storage-help">填写公开媒体桶的 S3 凭据。</p>
     <div class="form-grid">
       <div class="field-full"><label for="s3_endpoint">Endpoint</label><input id="s3_endpoint" name="s3_endpoint" type="url" value={value.s3_endpoint} aria-describedby="storage-help" /></div>
       <div><label for="s3_region">Region</label><input id="s3_region" name="s3_region" value={value.s3_region} /></div>
-      <div><label for="s3_bucket">旧私有原图桶（可选）</label><input id="s3_bucket" name="s3_bucket" value={value.s3_bucket} aria-describedby="storage-help" /></div>
       <div><label for="s3_access_key_id">Access Key ID</label><input id="s3_access_key_id" name="s3_access_key_id" value={value.s3_access_key_id} /></div>
       <div><label for="s3_secret_access_key">Secret Access Key</label><input id="s3_secret_access_key" name="s3_secret_access_key" data-secret type="password" autocomplete="off" placeholder="留空保持当前值" aria-describedby="storage-secret-help" /><p class="hint" id="storage-secret-help">{template?.s3Hint ?? (value.s3_secret_configured ? '已保存密钥，不回显，留空保持当前值。' : '尚未配置密钥。')}</p></div>
     </div>

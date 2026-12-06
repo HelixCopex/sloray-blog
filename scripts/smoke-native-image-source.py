@@ -5,7 +5,7 @@ import json
 from smoke_support import App
 
 
-with App(api_environment={'SLORAY_NATIVE_IMAGE_SOURCE': '1'}) as app:
+with App(native=True) as app:
     app.start_web()
     path = '/admin/image-source'
 
@@ -29,6 +29,6 @@ with App(api_environment={'SLORAY_NATIVE_IMAGE_SOURCE': '1'}) as app:
         (422, 'https://example.net:3000/image.png', app.cookie, app.csrf),
     ]
     for expected, source, cookie, csrf in cases:
-        native, legacy = [post(source, web=web, cookie=cookie, csrf=csrf) for web in (False, True)]
-        assert native[0] == expected and native == legacy, (native, legacy)
+        native, replica = [post(source, web=web, cookie=cookie, csrf=csrf) for web in (False, True)]
+        assert native[0] == expected and native == replica, (native, replica)
 print('PASS native image-source authorization, CSRF, private headers and local-address rejection')

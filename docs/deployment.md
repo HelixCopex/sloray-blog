@@ -1,13 +1,13 @@
 # 部署手册
 
-目标环境是 Debian 12/13。它包含 Nginx、两个 Rust API 实例和一个 Astro SSR 进程。Postgres 保存业务状态，R2 保存媒体。正式 SV1 发布由 Actions 构建，并经 SSH 交付。其它主机可以运行本手册的目标机编译或离线安装步骤。代理选型见 [ADR-0013](adr/0013-nginx-reverse-proxy.md)。
+目标环境是 Debian 12/13。Nginx 或 OpenResty 提供 TLS、公开静态文件和动态请求转发。两个 Axum 实例同时提供页面和 API。Postgres 保存业务状态，公开对象存储桶保存媒体成品。正式 SV1 发布由 Actions 构建，经 SSH 交付。其它主机可在目标机编译或离线安装。拓扑见 [ADR-0074](adr/0074-axum-only-and-single-media-bucket.md)。
 
 本地运行和排错使用 [开发指南](development.md)。本手册中的 sudo、系统服务、防火墙和 `/srv/sloray` 操作只用于准备好的 Debian 目标主机。首次部署按以下顺序完成。每一步确认后，再进入下一步：
 
 | 步骤 | 完成标志 |
 |---|---|
 | 主机初始化与数据库 | 工具版本符合要求。Postgres 的实际端口可连接，应用角色拥有数据库 |
-| 构建并激活首个版本 | API 的 8080/8081 healthz 为 200，Web 4321 可响应 |
+| 构建并激活首个版本 | Axum 两个回环实例的 `/healthz` 均为 200，`/setup` 可访问 |
 | SSH 隧道或已配置的 HTTPS 向导 | 创建管理员并保存配置，两个 API 的 readyz 均为 200 |
 | Nginx 域名与 TLS | nginx -t 成功，HTTPS 下首页、登录与 API 均可用 |
 | worker 与备份 | timer 正常，定时发布/媒体任务可完成。备份和恢复路径已验收 |
@@ -26,7 +26,7 @@ swapon --show
 ufw status
 ```
 
-初始化脚本安装系统包、Postgres、Rust、Node、pnpm、Nginx，并创建 `sloray` 系统用户与数据库。防火墙只开放 22/80/443。API 和 Astro 始终监听回环地址。数据库连接串写入 `/etc/sloray/api.env`（0640 root:sloray），其余配置通过浏览器向导完成。重跑不会改动已有密码或连接串。已有同名角色却没有 api.env 时，脚本拒绝自动接管，需先由运维配置凭据。服务单元固定使用 sloray 用户。部署脚本不会安装第二个反向代理。
+初始化脚本安装系统包、Postgres、Rust、Node、pnpm、Nginx，并创建 `sloray` 系统用户与数据库。防火墙只开放 22/80/443。Axum 生产实例始终监听回环地址。数据库连接串写入 `/etc/sloray/api.env`（0640 root:sloray），其余配置通过浏览器向导完成。重跑不会改动已有密码或连接串。已有同名角色却没有 api.env 时，脚本拒绝自动接管，需先由运维配置凭据。服务单元固定使用 sloray 用户。部署脚本不会安装第二个反向代理。
 
 初始化脚本校验 Rustup 安装器和 pnpm 归档的固定摘要。缺少符合要求的 `/usr/bin/node` 时，脚本在 amd64 和 arm64 上校验 NodeSource 签名密钥，再通过签名的 apt 仓库安装 Node 22。遇到旧版 `nodesource.list` 会保留原配置并停止该步骤，请先由运维核对并迁移配置。其他架构可提前安装符合要求的 `/usr/bin/node` 和 pnpm 12.9.1。如果上游轮换密钥，应先核实新指纹再更新脚本。
 
@@ -58,16 +58,16 @@ sudo -u postgres psql -d sloray -tAc \
 
 ## 3. 首次编译与发布
 
-生产部署使用维护者批准的版本标签。该版本必须已从 `dev` 快进到 `main`。版本递增、最新 `dev` 完整 CI 与一次快进的顺序见 [贡献指南](../CONTRIBUTING.md)。SV1 已安装的站点使用[自动部署](#9-sv1-自动部署)。本节命令用于手工安装。下例中的 `<批准的版本号>` 必须替换为实际已批准的版本，不带 `v`。
+生产部署使用维护者批准的版本标签。该版本必须已从 `dev` 快进到 `main`，并通过同一提交的完整 `main` CI，步骤见 [贡献指南](../CONTRIBUTING.md)。SV1 已安装的站点使用[自动部署](#9-sv1-自动部署)。本节命令用于手工安装。下例中的 `<批准的版本号>` 必须替换为实际已批准的版本，不带 `v`。
 
 ```bash
 sudo git clone --branch main <repo> /srv/sloray/src
 sudo CARGO_JOBS=1 /srv/sloray/src/deploy/scripts/deploy-on-vps.sh 'v<批准的版本号>'
 ```
 
-部署前确认源码是已提交的版本，发布脚本拒绝脏目录。确认 `node --version` ≥22.23.4、`pnpm --version` 为 12.9.1。sudo 的 PATH 可能与登录终端不同。初始化脚本准备的 Rust 位于 `/usr/local/cargo/bin`，发布脚本会显式使用它。前端发布执行 build，systemd 运行 `dist/server/entry.mjs`。发布产物无需 node_modules。Astro 开发模式由 Node 加载依赖，生产 build 才启用完整打包。两个路径均有 CI 冒烟测试。
+部署前确认源码是已提交的版本，发布脚本拒绝脏目录。确认 `node --version` ≥22.23.4、`pnpm --version` 为 12.9.1。sudo 的 PATH 可能与登录终端不同。初始化脚本准备的 Rust 位于 `/usr/local/cargo/bin`，发布脚本会显式使用它。Astro 构建生成页面壳和浏览器资产。发布包需要 Node 运行私有渲染与预览入口，不需要 node_modules 或 Node HTTP 服务。如果服务的 PATH 没有 Node，在与 Axum 共用的 `/etc/sloray/api.env` 设置 `NODE_BIN` 绝对路径，确认 `sloray` 服务用户能执行它。
 
-构建使用 Rust 锁文件与 pnpm 冻结锁文件。`activate-release.sh` 校验产物，拒绝覆盖已存在版本，原子切换 `current`，迁移后逐个重启 API，再重启 Web。首次没有数据库配置时跳过迁移，仅检查 `/healthz`，让安装向导先启动。脚本拒绝覆盖未提交源码，指定 ref 使用 detached checkout。staging 必须直接位于发布根目录，不能为保留目录或符号链接。
+构建使用 Rust 锁文件与 pnpm 冻结锁文件。`activate-release.sh` 校验产物，拒绝覆盖已存在版本，原子切换 `current`，迁移后逐个重启 Axum 实例。首次没有数据库配置时跳过迁移，用 `/healthz` 确认进程存活后开放向导。指定源码 ref 使用 detached checkout。staging 必须直接位于发布根目录，不能为保留目录或符号链接。
 
 ```
 /srv/sloray/
@@ -79,7 +79,6 @@ sudo CARGO_JOBS=1 /srv/sloray/src/deploy/scripts/deploy-on-vps.sh 'v<批准的�
     ├── config.json       # 0600；运行时配置
     └── setup-token       # 0600；部署凭据
 /etc/sloray/api.env        # 可选的运维覆盖，0640 root:sloray
-/etc/sloray/web.env        # 可选，0640 root:sloray
 ```
 
 systemd 单元引用稳定的 `current` 路径。发布失败会恢复 symlink 和旧单元，重新加载 systemd 并启动旧服务。首次发布失败则停止新服务。worker.service/timer 随版本安装。迁移前暂停 timer 与正在运行的 worker，成功或回滚后恢复。正常使用 activate-release.sh，不单独调用 rollout.sh。
@@ -104,9 +103,9 @@ ssh -L 18080:127.0.0.1:8080 <user>@<vps>
 
 填写 token、数据库连接串、管理员、站点地址。数据库/角色必须已经创建，建表由向导完成。有数据库连接串但还没有管理员时，向导仍然可用。S3 可先留空。启用媒体时，在 `/admin/settings` 配置公开桶和域名，并在公开桶配置上传 CORS。已有双桶的站点分阶段升级，参见 [配置与切换步骤](media.md#从双桶升级)。
 
-配置与连接池在验证及成功落盘后一起切换，另一实例每两秒读取共享配置。启动时数据库不可达会重试连接。未配置的 `/healthz` 为 200，`/readyz` 为 503。正常初始化后向导关闭。保留的 token 只在未初始化或数据库不可达时接受。运行 `setup-token --rotate` 可以轮换它，即使 config.json 已损坏也能执行。损坏 JSON 本身会阻止 serve 启动，需先保留副本并修复文件。数据库暂不可达可使用向导恢复。站点 canonical/RSS/sitemap 和 404 的 SSR 值从运行时设置读取，读取失败时使用构建地址。about 等普通页面由后台维护并在运行时渲染。
+配置与连接池在验证及成功落盘后一起切换，另一实例定期读取共享配置。启动时数据库不可达会重试连接。未配置的 `/healthz` 为 200，`/readyz` 为 503。正常初始化后向导关闭。保留的 token 只在未初始化或数据库不可达时接受。运行 `setup-token --rotate` 可以轮换它，即使 config.json 已损坏也能执行。损坏 JSON 本身会阻止 serve 启动，需先保留副本并修复文件。数据库暂不可达可使用向导恢复。站点 canonical、RSS、sitemap 和 404 读取运行时设置。独立页面由后台维护。
 
-环境变量优先于配置文件，因此运维覆盖与页面设置应保持一致。删除过时的 `api.env` 覆盖后重启服务。S3 的扁平变量映射到嵌套配置：`SLORAY_S3_ENDPOINT`、`SLORAY_S3_REGION`、`SLORAY_S3_BUCKET`、`SLORAY_S3_ACCESS_KEY_ID`、`SLORAY_S3_SECRET_ACCESS_KEY`。
+环境变量优先于配置文件，运维覆盖与页面设置应保持一致。删除过时的 `api.env` 覆盖后重启服务。`SLORAY_S3_ENDPOINT`、`SLORAY_S3_REGION`、`SLORAY_S3_ACCESS_KEY_ID`、`SLORAY_S3_SECRET_ACCESS_KEY` 映射到 S3 配置。桶和对外地址使用 `SLORAY_MEDIA_PUBLIC_BUCKET`、`SLORAY_MEDIA_PUBLIC_BASE_URL`。
 
 ## 5. Nginx 与 TLS
 
@@ -123,32 +122,32 @@ curl -f https://blog.example.com/readyz
 
 如果同名 sites-enabled 文件已存在，先确认它指向当前配置再重载，不重复创建链接。从 http 跳转 HTTPS 应保留路径和查询串。完成 TLS 后，运行时站点地址应为实际 `https://<域名>`，并重新登录以使用 Secure Cookie。
 
-API、探针、安装/登录/登出到 Rust。其余页面（包括 `/admin/settings` 及其原生 POST）到 Astro。Nginx 覆盖 `X-Real-IP` 与转发协议，转交实际 `Host`（含端口），并清除客户端的 `X-Forwarded-Host`、`X-Forwarded-Port`。Astro 仅监听回环并接受受信协议，保留 Origin 检查，确保 HTTPS 原生设置表单可保存，且客户端不能伪造转发源。本次设置页分流升级须同步安装新版站点配置，执行 `nginx -t` 和重载。沿用旧配置会继续显示独立 Rust 设置页。媒体域名直接指向 R2/CDN，媒体字节不经 Nginx 或 API。
+动态请求全部到 Axum。Nginx 覆盖 `X-Real-IP` 和转发协议，转交实际 `Host`（含端口），并清除客户端的 `X-Forwarded-Host`、`X-Forwarded-Port`。Axum 从回环连接信任这些头，并校验 HTTPS 表单的 Origin。媒体域名直指对象存储/CDN，媒体字节不经过站点代理或 API。
 
-开源 Nginx 使用被动故障检测。GET/HEAD 在连接失败和 502/503/504 时可以尝试另一个 API。未开启 `non_idempotent`，已经发送的 POST/PATCH 不会自动重放。因此逐个重启降低中断，但不保证所有写请求零失败。Web 是单实例，重启期间存在短暂的请求失败窗口。SSR 直连 API 也必须验证故障切换。
+开源 Nginx 使用被动故障检测。GET/HEAD 在连接失败和 502/503/504 时可以尝试另一个实例。未开启 `non_idempotent`，已经发送的 POST/PATCH 不会自动重放。因此逐个重启降低中断，但不保证所有写请求零失败。
 
-动态页面默认不在 Nginx 层缓存。后台、探针和错误响应使用 `no-store`。更新代理配置后，Nginx 或 OpenResty 从 `current/web/dist/client/_astro` 直出哈希资源，仅在当前版本没有该文件时回退到 `previous` 的同一子树。成功和 `304` 响应设为 `immutable`，两代均不存在时返回真实 `404` 与 `no-store`。RSS 和 sitemap 由 Axum 提供，回滚到没有这些路由的版本时代理回退到 Astro。若启用 CDN 动态缓存，需要配套验证发布、修改、撤回和删除的 purge。应用发布不会覆盖主机上的代理配置和 TLS 证书，启用直出前先部署会维护 `previous` 的发布脚本。设置字段与绑定清单见 [settings.md](settings.md)。
+动态页面默认不在 Nginx 层缓存。后台、探针和错误响应使用 `no-store`。Nginx 或 OpenResty 从公开白名单直出文件，从 `current/web/dist/client/_astro` 读取哈希资源，缺失时回退到 `previous` 的同一子树。成功与 `304` 带 `immutable`，两代均不存在时返回真实 `404` 与 `no-store`。RSS 和 sitemap 由 Axum 提供。若启用 CDN 动态缓存，需要配套验证发布、修改、撤回和删除的 purge。应用发布不会覆盖主机的代理配置和 TLS 证书。设置字段见[设置指南](settings.md)。
 
 ### 评论认证与旧版本升级
 
 1. 在后台「设置」填写浏览器实际使用的公开站点 URL。FCaptcha 由本站 API 验证这个 Origin。站点本地提供脚本，无需额外验证码服务或密钥。
 2. 在后台「设置 → GitHub 评论认证」复制回调地址，打开「创建 GitHub OAuth App」。Homepage URL 填本站对外地址，Authorization callback URL 粘贴刚复制的完整地址。将 GitHub 提供的 Client ID 和 Client Secret 填回后台并保存，再打开文章评论框选择「通过 GitHub 验证邮箱」。后台保存的凭据随共享配置热加载。已有部署在 `/etc/sloray/api.env` 同时配置 `SLORAY_GITHUB_CLIENT_ID` 和 `SLORAY_GITHUB_CLIENT_SECRET` 时，环境变量中的整对凭据优先。切换到后台管理时，移除这两项并重启 API。缺少 OAuth 凭据时访客仍可发言。授权只申请 `user:email`，读者会话持续 15 分钟，访问令牌只用于本次授权查询。[GitHub OAuth 流程](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps)
-3. 现有部署先同步本仓库 Nginx 模板的评论提交和 OAuth 回调规则，测试并 reload。默认发布根为 `/srv/sloray`，自定义根目录须同步修改 Nginx 中的 `.comment-cutover` 路径。首次从旧评论升级时，发布脚本在迁移和服务切换期间生成此标记。此时 Nginx 对评论提交返回 503，读取仍可用。两份 API 与 Web 切换完成或恢复旧版后，发布脚本清除标记。若旧版本或服务恢复失败，评论提交继续返回 503。修复服务后，使用本版发布脚本再次成功激活即可清除保留的标记。回调路径关闭访问日志。
+3. 同步新版代理配置，确保 OAuth 回调不记录查询参数，也不自动重放。早于 `v1.0.0` 的站点先按对应旧版本手册完成评论读端迁移。
 4. 迁移追加列、引用表和旧写入兼容触发器。回滚应用使用旧发布目录，保留已迁移的数据库。升级前因祖先被隐藏的旧回复转入待审，可在审核页逐条处理。
 5. 访客、GitHub 读者和使用自动匹配的站长评论头像由现有 worker 获取。邮箱头像依次使用 `cn.cravatar.com`、数字 QQ 邮箱的 `q1.qlogo.cn`（含跳转目标 `thirdqq.qlogo.cn`）。GitHub 认证评论首先尝试 `avatars.githubusercontent.com`，不可达时继续尝试邮箱头像。第三方请求失败时，读者看到昵称首字。邮件地址、授权票据和 OAuth 密钥均不出现在公开评论接口中。站长在账号页指定头像来源时，由 API 在保存前向所选源站取图。GitHub 用户名查询还需能访问 `github.com`。保存成功后，本站提供缓存的 WebP。
 
 ## 6. 后续发布、回滚与离线安装
 
 ```bash
-sudo CARGO_JOBS=1 /srv/sloray/src/deploy/scripts/deploy-on-vps.sh v0.2.3
-sudo /srv/sloray/src/deploy/scripts/install-release.sh /tmp/sloray-v0.2.3.tar.gz
+sudo CARGO_JOBS=1 /srv/sloray/src/deploy/scripts/deploy-on-vps.sh 'v<批准的版本号>'
+sudo /srv/sloray/src/deploy/scripts/install-release.sh /tmp/sloray-linux-amd64.tar.gz
 ```
 
-`rollout.sh` 通过 transient systemd 服务读取与 API 相同的 EnvironmentFile，执行一次带咨询锁的迁移。它等待 8080 就绪后，才重启 8081。首次安装尚未配置时，脚本检查 API 的 `/healthz`。已配置发布检查 `/readyz`。Web 重启后，脚本等待 SSR 首页 `/` 响应成功，再启动 worker timer。
+`rollout.sh` 通过临时 systemd 单元读取与 Axum 相同的 EnvironmentFile，并执行一次带咨询锁的迁移。它等待 8080 就绪后才重启 8081。首次安装尚未配置时检查 `/healthz`，已配置发布检查 `/readyz`。Worker timer 和私有 Markdown 渲染进程随部署恢复。
 
 迁移纪律：只增加可空列/索引 → 新代码切换 → 下一个稳定版本移除旧结构。不要在同一个发布里删旧列，并依赖 `down` 救场。
 
-`cargo install --path . --root /usr/local` 只安装 Rust 二进制。要有完整站点，仍需构建 Astro、安装 Nginx 配置并准备服务用户和共享目录。`sloray systemd print` 可先检查嵌入模板。`install --no-enable --dir <path>` 可在隔离目录只渲染文件。使用正常 `systemd install` 前须完成主机初始化。
+`cargo install --path . --root /usr/local` 只安装 Rust 二进制。要有完整站点，仍需准备前端构建产物、Nginx 配置、服务用户和共享目录。`sloray systemd print` 可先检查嵌入模板。`install --no-enable --dir <path>` 可在隔离目录只渲染文件。使用正常 `systemd install` 前须完成主机初始化。
 
 ## 7. 备份与恢复
 
@@ -159,7 +158,7 @@ sudo /srv/sloray/src/deploy/scripts/install-release.sh /tmp/sloray-v0.2.3.tar.gz
 ## 8. 验证与排错
 
 ```bash
-systemctl status sloray@8080 sloray@8081 sloray-web sloray-worker.timer nginx
+systemctl status sloray@8080 sloray@8081 sloray-render sloray-worker.timer nginx
 journalctl -u sloray@8080 -f
 sudo nginx -t
 curl -f http://127.0.0.1:8080/healthz
@@ -194,7 +193,7 @@ deploy/scripts/test-activate-release.sh
 deploy/scripts/test-rollout.sh
 python3 deploy/scripts/test-release-package.py
 deploy/scripts/test-backup.sh
-python3 scripts/test-nginx.py
+python3 scripts/test-nginx-native.py
 SLORAY_TEST_DATABASE_URL=postgres://... python3 scripts/smoke-setup.py
 ```
 
@@ -202,11 +201,11 @@ Nginx 测试使用临时 TLS 证书和回环端口，验证真实分流、头覆
 
 上线前还必须在目标 Debian 主机验证初始化、systemd 沙箱、证书续期、中文扩展和实际对象存储权限。隔离测试不会替代这些外部环境验证。
 
-其它真实数据库验证命令及实际输出集中在 [verification.md](verification.md)。CI 运行 setup、内容/SSR、评论/计数、搜索、媒体、逻辑恢复与浏览器测试。数据库使用 PostgreSQL 18，客户端与服务大版本匹配，PITR 另起隔离集群。工作流通过 actionlint 静态检查。部署方式和故障处理见下节。
+其它真实数据库验证命令及实际输出集中在 [verification.md](verification.md)。CI 运行 setup、原生页面、评论/计数、搜索、媒体、逻辑恢复与浏览器测试。数据库使用 PostgreSQL 18，客户端与服务大版本匹配，PITR 另起隔离集群。工作流通过 actionlint 静态检查。部署方式和故障处理见下节。
 
 ## 9. SV1 自动部署
 
-维护者使用贡献指南里的原子推送命令。main CI 完成后，检查 GitHub 的 `Deploy SV1` 运行。它展示版本、完整 SHA、main CI 和本次主机任务号。成功时应同时满足以下条件。GitHub production 部署成功。SV1 的 `/srv/sloray/current/COMMIT` 记录该 SHA。HTTPS 首页与 `/readyz` 均返回 200。
+首次升级到只含原生入口的签名包前，先按[原生 Web 升级与回滚](native-web-cutover.md)更新 SV1 主机代理和接收器，并验证仍在运行的原生 `v1.0.0`。维护者使用贡献指南里的原子推送命令。main CI 完成后，检查 GitHub 的 `Deploy SV1` 运行。它展示版本、完整 SHA、main CI 和主机任务号。另核对 SV1 的 `/srv/sloray/current/COMMIT`、回环原生探针、双实例就绪、渲染器指纹和公网 HTTPS。
 
 ### 接入与密钥轮换
 
@@ -218,10 +217,10 @@ Nginx 测试使用临时 TLS 证书和回环端口，验证真实分流、头覆
 
 - main CI 某作业失败时，修复后续版本或重跑失败门禁。门禁全绿后自动触发部署。成品保留 30 天。若过期，重跑完整 main CI。若相同版本已安装而新构建的摘要不同，优先用原制品恢复，或批准一个新版本。
 - Actions 断开时，安装由 SV1 上的 systemd 继续执行。查看 `journalctl -u sloray-cd-production-<run-id>-<attempt>`。主机中断后的重试会恢复持久化激活记录，再使用同一安装包继续。成功版本的重复请求只检查健康。
-- 需要手工回切时，暂停新的发布，并由 SV1 管理员执行 `/usr/local/libexec/sloray-cd/server.py rollback v<已安装版本>`。回切使用事务日志、读端兼容检查和原有的双 API 滚动重启。成功后从公网检查首页与就绪状态。数据库保留向后兼容的新 schema。定时发布、渲染和 Web 任一健康检查失败时，先查对应 journal。
-- 渲染器指纹变化后，旧代继续提供公开视图。候选准备成功后，每 10 秒进行一次数据库覆盖检查，最多等待约 10 分钟。待公开内容覆盖后执行原子切换。超时时恢复上一应用版本。已完成的候选结果可随同包重试复用。单实例 Astro 重启仍有短暂中断。
+- 需要手工回切时，暂停新的发布，并由 SV1 管理员执行 `/usr/local/libexec/sloray-cd/server.py rollback v<已安装版本>`。最低回滚基线为原生 `v1.0.0`。回切使用事务日志、读端兼容检查和双实例滚动重启。成功后从公网检查首页与就绪状态。数据库保留现有 schema。
+- 渲染器指纹变化后，旧代继续提供公开视图。候选准备成功后，每 10 秒进行一次数据库覆盖检查，最多等待约 10 分钟。待公开内容覆盖后执行原子切换。超时时恢复上一应用版本。已完成的候选结果可随同包重试复用。
 
-首次演练使用 GitHub 的 `Rehearse SV1 deployment` 检出和打包 `v0.2.0`，借专用身份上传。它验证来源、摘要、版本及健康状态，并比较演练前后服务的 InvocationID 与 `current/COMMIT`。当前版本推进后，若需要再次演练，应先同步更新演练工作流和接收端的基线。
+主机 verify-only 演练通过 GitHub 的 `Rehearse SV1 deployment` 在 `dev` 手动触发，通过专用身份验来源、摘要、版本及健康状态，并确认 `InvocationID` 和 `current/COMMIT` 不变。演练基线为原生 `v1.0.0`，推进后再同步工作流和接收端基线。正式 `v1.0.0` 原包的跨版本回切在隔离环境单独验证。
 
 ## 10. 卸载与彻底清理
 
@@ -233,7 +232,7 @@ Nginx 测试使用临时 TLS 证书和回环端口，验证真实分流、头覆
 
    ```bash
    sudo systemctl disable --now \
-     sloray@8080 sloray@8081 sloray-web sloray-worker.timer \
+      sloray@8080 sloray@8081 sloray-worker.timer \
      sloray-worker.service sloray-render.service
    ```
 
@@ -241,7 +240,6 @@ Nginx 测试使用临时 TLS 证书和回环端口，验证真实分流、头覆
 
    ```bash
    sudo rm -f /etc/systemd/system/sloray@.service \
-     /etc/systemd/system/sloray-web.service \
      /etc/systemd/system/sloray-worker.service \
      /etc/systemd/system/sloray-worker.timer \
      /etc/systemd/system/sloray-render.service
@@ -269,7 +267,7 @@ Nginx 测试使用临时 TLS 证书和回环端口，验证真实分流、头覆
    sudo -u postgres psql -v ON_ERROR_STOP=1 -c 'DROP ROLE sloray;'
    ```
 
-6. 清理对象存储与 CDN：删除公开桶与私有桶中的对象，吊销应用使用的 S3 密钥、桶策略和 CDN token，并清理缓存规则。只删 CDN 缓存不会删除对象。
+6. 清理站点专用的公开对象存储与 CDN，吊销不再使用的 S3 密钥和 CDN token。私有原图桶若仍有归档，按独立保留策略处理。只删 CDN 缓存不会删除对象。
 
 7. 清理 GitHub 与发布接收器。在仓库 Settings → Environments 删除 `production` 中不再使用的 `SV1_HOST`、`SV1_DEPLOY_KEY`、`SV1_HOST_KEY`。删除 SV1 上的接收账号、`authorized_keys` 与 sudoers 规则。吊销不再使用的 OAuth App、PAT 和部署密钥。
 
@@ -286,7 +284,7 @@ Nginx 测试使用临时 TLS 证书和回环端口，验证真实分流、头覆
 
 ## Markdown 成品切换
 
-首次安装完成数据库配置，并升级全部 API 和 Astro 后，启动 `sloray-render.service`。渲染 worker 可独立重启。安装向导尚未完成时，常驻进程等待数据库配置。准备与切换命令由部署账号在主机上执行，使用与 API 相同的数据库配置。
+`sloray-render.service` 随发布启动，可独立重启。安装向导尚未完成时，常驻进程等待数据库配置。首次配置后，它自动回填并启用首个渲染版本，不覆盖已经运行或由发布流程准备的其他版本。手工准备与切换命令由部署账号在主机上执行，使用与 Axum 实例相同的数据库配置。
 
 ```bash
 render_admin() {

@@ -27,7 +27,6 @@ ROOT="${SLORAY_ROOT:-/srv/sloray}"
 STAGE="${SLORAY_STAGE:-${ROOT}/.stage}"
 CARGO_JOBS="${CARGO_JOBS:-1}"
 TARGET_REF="${1:-}"
-API_INTERNAL_URL="${SLORAY_API_INTERNAL_URL:-http://127.0.0.1:8080,http://127.0.0.1:8081}"
 
 log() { printf '\n[deploy] %s\n' "$*"; }
 die() { printf '\n[deploy] 错误: %s\n' "$*" >&2; exit 1; }
@@ -81,9 +80,7 @@ CARGO_BUILD_JOBS="$CARGO_JOBS" cargo build --release --locked -p sloray
 log "3/5 构建前端"
 cd "${SRC_DIR}/web"
 pnpm install --frozen-lockfile
-# ⚠️ 这两个变量必须在这里（构建期）设置：Vite 会把它们内联进产物，
-#    运行时再设是无效的。
-SLORAY_API_INTERNAL_URL="$API_INTERNAL_URL" \
+# 构建时仍需前端工具链，部署时只带页面壳、静态文件和私有渲染子进程。
 SLORAY_PUBLIC_SITE_URL="${SLORAY_PUBLIC_SITE_URL:-}" \
   pnpm run build
 
@@ -94,14 +91,13 @@ rm -rf "$STAGE"
 mkdir -p "$STAGE/bin" "$STAGE/web"
 
 install -m 0755 target/release/sloray "$STAGE/bin/"
-# Astro 的 standalone 产物是自包含的（实测没有 node_modules 也能启动），
-# 所以只带 dist，不带依赖目录。
 cp -r web/dist "$STAGE/web/dist"
 rsync -a --exclude=__pycache__ --exclude='*.pyc' deploy/ "$STAGE/deploy/"
 cp -r docs    "$STAGE/docs"
 cp README*.md CONTRIBUTING.md AGENTS.md LICENSE deny.toml "$STAGE/"
 install -D -m 0644 web/public/still-ray.svg "$STAGE/web/public/still-ray.svg"
 echo "$VERSION" > "$STAGE/VERSION"
+git rev-parse HEAD > "$STAGE/COMMIT"
 
 # SHA256SUMS 被 find 明确排除，不会读写同一文件。
 # shellcheck disable=SC2094

@@ -98,7 +98,7 @@ impl ArticleShell {
         .await
         {
             Ok(ArticleSnapshot::Rendered(view)) => view,
-            Ok(ArticleSnapshot::Legacy(_)) => return legacy_reader(),
+            Ok(ArticleSnapshot::Legacy(_)) => return self.unavailable(&chrome, path, headers),
             Err(ArticleLoadError::NotFound) => {
                 return self.missing.respond(state, uri, false).await;
             }
@@ -109,7 +109,9 @@ impl ArticleShell {
         };
         let discussion = match article_discussion::load(&db, &view.post, uri).await {
             article_discussion::DiscussionOutcome::Html(html) => html,
-            article_discussion::DiscussionOutcome::Legacy => return legacy_reader(),
+            article_discussion::DiscussionOutcome::Legacy => {
+                return self.unavailable(&chrome, path, headers);
+            }
         };
         let canonical = chrome.canonical(&path);
         let body = self.body(&view, &chrome, &canonical, &discussion);
@@ -252,13 +254,12 @@ fn matches_etag(headers: &HeaderMap, etag: &str) -> bool {
         })
 }
 
-pub(super) fn legacy_reader() -> Response {
-    // The experimental proxy can retry this exact status on the existing
-    // Astro reader. Never substitute unrendered source or a stale artifact.
+pub(super) fn content_not_ready() -> Response {
+    // Do not substitute unrendered source or a stale artifact while unavailable.
     (
-        StatusCode::NOT_IMPLEMENTED,
+        StatusCode::SERVICE_UNAVAILABLE,
         [(header::CACHE_CONTROL, "no-store")],
-        "当前内容需要使用原页面读端。",
+        "当前内容暂不可用，请稍后重试。",
     )
         .into_response()
 }

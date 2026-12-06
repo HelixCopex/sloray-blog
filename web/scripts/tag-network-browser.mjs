@@ -6,31 +6,10 @@ import { chromium } from 'playwright';
 import { homeFixture } from './home-motion-fixture.mjs';
 import { checkTopicMotion, checkRemountedTopics } from './tag-topic-motion.mjs';
 
-const fixture = await homeFixture();
-const browser = await chromium.launch();
-const names = [
-  '城市漫步', '街头摄影', '建筑', '光影', '街区', '胶片',
-  '阅读', '散文', '书评', '译本', '独立书店', '写作',
-  '咖啡', '手冲', '产地', '风味', '烘焙', '器具',
-];
-fixture.tags = Array.from({ length: 241 }, (_, i) => ({
-  id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
-  slug: `topic-${i + 1}`, name: names[i] || `标签${i + 1}`, post_count: 22 - i % 6,
-}));
-const nodes = fixture.tags.slice(0, 18);
-const groups = [0, 6, 12].map(start => ({ tag_ids: nodes.slice(start, start + 6).map(tag => tag.id) }));
-const edges = [0, 6, 12].flatMap(base => [1, 2, 3, 4, 5].map((offset, i) => ({
-  source: nodes[base].id, target: nodes[base + offset].id,
-  shared_posts: 12 - i * 2, affinity: .84 - i * .15,
-})));
-fixture.network = { nodes, edges, groups, total_tags: fixture.tags.length };
-fixture.theme.layout.home_rows = [
-  { kind: 'widgets', widgets: [{ kind: 'tags' }, { kind: 'countdown', items: [{ title: '新年', date: '2027-01-01' }] }] },
-  { kind: 'posts', title: '文章' },
-];
-fixture.theme.background.image_url = '';
+const fixture = await homeFixture('tags');
+const groupSlugs = [1, 7, 13].map(start => Array.from({ length: 6 }, (_, i) => `topic-${start + i}`));
+let browser;
 const shots = process.env.SLORAY_TAG_SCREENSHOTS;
-if (shots) await mkdir(shots, { recursive: true });
 
 async function checkTargets(topic, width) {
   const rects = await topic.locator('summary, .topic-tags a').evaluateAll(items => items.map(el => {
@@ -111,10 +90,10 @@ async function checkScriptless(width) {
     const widget = page.locator('.tag-network'), topics = widget.locator('details.tag-topic');
     assert.equal(await topics.count(), 3);
     assert.equal(await widget.locator('details[open]').count(), 1);
-    for (const [i, group] of groups.entries()) {
+    for (const [i, group] of groupSlugs.entries()) {
       const topic = topics.nth(i);
       const paths = await topic.locator('.topic-tags a').evaluateAll(items => items.map(a => a.pathname));
-      assert.deepEqual(paths.sort(), group.tag_ids.map(id => '/tags/' + nodes.find(t => t.id === id).slug).sort());
+      assert.deepEqual(paths.sort(), group.map(slug => '/tags/' + slug).sort());
       if (i) {
         await topic.locator('summary').press('Enter');
         assert.ok(await topic.evaluate(el => el.open), 'native keyboard activation did not expand');
@@ -155,42 +134,40 @@ async function checkDirectoryAndStates() {
     console.log('PASS 从首页原生链接遍历 6 页目录，241 个规范地址互不重复');
 
     fixture.theme.layout.home_rows[0].widgets = [{ kind: 'tags' }, { kind: 'tags' }];
-    const previousReads = fixture.networkReads;
+    await fixture.saveTheme();
+    await fixture.control('count-tag-reads');
     await page.goto(fixture.origin);
-    assert.equal(fixture.networkReads - previousReads, 1);
+    assert.equal(await fixture.control('finish-count'), 1);
     const widgets = page.locator('.tag-network');
     await widgets.first().locator('details').nth(1).locator('summary').press('Space');
     assert.equal(await widgets.first().locator('details[open]').count(), 2);
     assert.equal(await widgets.last().locator('details[open]').count(), 1);
     fixture.theme.layout.home_rows[0].widgets.pop();
+    await fixture.saveTheme();
 
     // Long primary groups stay compact on landing while native disclosure keeps every tag reachable.
-    fixture.network.groups = [nodes.slice(0, 9), nodes.slice(9)].map(tags => ({ tag_ids: tags.map(t => t.id) }));
+    await fixture.control('graph', { scenario: 'long-groups' });
     await page.reload();
     assert.equal(await page.locator('details.tag-topic[open]').count(), 0);
     await page.locator('details.tag-topic summary').first().press('Enter');
     assert.equal(await page.locator('.tag-topic[open] .topic-tags a').count(), 9);
-    fixture.network.groups = [groups[0]];
+    await fixture.control('graph', { scenario: 'ungrouped' });
     await page.reload();
     const others = page.locator('.tag-topic').filter({ has: page.locator('summary', { hasText: '其他标签' }) });
     await others.locator('summary').press('Enter');
     assert.equal(await others.locator('.topic-tags a').count(), 12);
-    fixture.network.groups = groups;
-
-    nodes[0].name = 'a'.repeat(160);
-    nodes[1].name = '关'.repeat(53);
     await page.setViewportSize({ width: 320, height: 740 });
     await page.goto(fixture.origin);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await checkTargets(page.locator('.tag-topic').first(), 320);
-    fixture.network = { nodes: [nodes[0]], edges: [], groups: [], total_tags: 1 };
+    await fixture.control('graph', { scenario: 'single' });
     await page.reload();
     assert.equal(await page.locator('.tag-network .topic-tags a').count(), 1);
     assert.equal(await page.locator('.tag-network .topic-tags a').getAttribute('href'), '/tags/topic-1');
-    fixture.network = { nodes: [], edges: [], groups: [], total_tags: 0 };
+    await fixture.control('graph', { scenario: 'empty' });
     await page.reload();
     await page.getByText('还没有公开标签。').waitFor();
-    fixture.tagsUnavailable = true;
+    await fixture.control('fail-tags');
     await page.reload();
     await page.getByRole('link', { name: '浏览标签目录' }).waitFor();
     console.log('PASS 小组件复用既有读取且展开独立，长标签、孤立、空与服务暂不可用');
@@ -198,11 +175,23 @@ async function checkDirectoryAndStates() {
 }
 
 try {
+  fixture.theme.layout.home_rows = [
+    { kind: 'widgets', widgets: [{ kind: 'tags' }, { kind: 'countdown', items: [{ title: '新年', date: '2027-01-01' }] }] },
+    { kind: 'posts', title: '文章' },
+  ];
+  fixture.theme.background.image_url = '';
+  await fixture.saveTheme();
+  const graph = await fixture.control('graph', { scenario: 'topics' });
+  assert.equal(graph.total_tags, 241);
+  const slug = new Map(graph.nodes.map(node => [node.id, node.slug]));
+  assert.deepEqual(graph.groups.map(group => group.tag_ids.map(id => slug.get(id)).sort()),
+    groupSlugs.map(group => group.toSorted()));
+  if (shots) await mkdir(shots, { recursive: true });
+  browser = await chromium.launch();
   await checkInteractive(1440, false, 'light');
   await checkInteractive(390, true, 'dark');
   for (const width of [320, 390, 768, 1440]) await checkScriptless(width);
   await checkDirectoryAndStates();
 } finally {
-  await browser.close();
-  fixture.close();
+  try { await browser?.close(); } finally { await fixture.close(); }
 }

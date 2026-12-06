@@ -2,6 +2,7 @@
 //! Neither operation executes user-authored code.
 use std::{
     collections::BTreeMap,
+    net::SocketAddr,
     path::{Path, PathBuf},
     process::Stdio,
     sync::Arc,
@@ -27,6 +28,7 @@ const CALL_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub(crate) struct Compiler {
     entry: PathBuf,
+    media_origin: Option<String>,
     worker: Mutex<Option<Worker>>,
 }
 
@@ -35,37 +37,28 @@ pub(super) enum Document {
     Invalid(Option<String>),
 }
 
-/// Startup-only registry. Shells using the same release entrypoint share one
-/// lazy child process instead of each starting a separate Node runtime.
-#[derive(Default)]
-pub(crate) struct Compilers(BTreeMap<PathBuf, Arc<Compiler>>);
-
-impl Compilers {
-    pub(crate) fn for_shell(&mut self, dir: &Path) -> Option<Arc<Compiler>> {
-        let entry = if std::env::var_os("SLORAY_NATIVE_WEB_DIR").is_some() {
-            // The complete profile only uses artifacts from this release.
-            dir.join("../embed-worker.mjs")
-        } else {
-            std::env::var_os("SLORAY_EMBED_ENTRY")
-                .map_or_else(|| dir.join("../embed-worker.mjs"), PathBuf::from)
-        };
-        self.for_entry(&entry)
-    }
-
-    fn for_entry(&mut self, entry: &Path) -> Option<Arc<Compiler>> {
+impl Compiler {
+    /// Every Axum page shares this one lazy child and the same release entry.
+    pub(crate) fn load(entry: &Path, listener: SocketAddr) -> Option<Arc<Self>> {
         let entry = entry.canonicalize().ok()?;
         entry.is_file().then(|| {
-            Arc::clone(self.0.entry(entry.clone()).or_insert_with(|| {
-                Arc::new(Compiler {
-                    entry,
-                    worker: Mutex::new(None),
-                })
-            }))
+            let mut address = listener;
+            if listener.ip().is_unspecified() {
+                address.set_ip(match listener {
+                    SocketAddr::V4(_) => std::net::Ipv4Addr::LOCALHOST.into(),
+                    SocketAddr::V6(_) => std::net::Ipv6Addr::LOCALHOST.into(),
+                });
+            }
+            Arc::new(Self {
+                entry,
+                media_origin: address
+                    .ip()
+                    .is_loopback()
+                    .then(|| format!("http://{address}")),
+                worker: Mutex::new(None),
+            })
         })
     }
-}
-
-impl Compiler {
     pub(super) async fn document(&self, html: &str, css: &str, ts: &str) -> Result<Document> {
         ensure!(
             html.len()
@@ -144,9 +137,12 @@ impl Compiler {
         // broken frame the child is killed and cannot answer the next request.
         let mut worker = match guard.take() {
             Some(worker) => worker,
-            None => timeout(START_TIMEOUT, Worker::start(&self.entry))
-                .await
-                .context("embed compiler startup timeout")??,
+            None => timeout(
+                START_TIMEOUT,
+                Worker::start(&self.entry, self.media_origin.as_deref()),
+            )
+            .await
+            .context("embed compiler startup timeout")??,
         };
         let reply = timeout(CALL_TIMEOUT, worker.request(input))
             .await
@@ -280,13 +276,17 @@ struct Worker {
 }
 
 impl Worker {
-    async fn start(entry: &Path) -> Result<Self> {
+    async fn start(entry: &Path, media_origin: Option<&str>) -> Result<Self> {
         let node = std::env::var_os("NODE_BIN").unwrap_or_else(|| "node".into());
         let mut child = Command::new(node)
             .arg(entry)
             .arg("--worker")
             .env_clear()
             .env("NODE_ENV", "production")
+            .env(
+                "SLORAY_PREVIEW_MEDIA_ORIGIN",
+                media_origin.unwrap_or_default(),
+            )
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -344,18 +344,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn one_lazy_worker_per_entry_in_the_same_profile() {
+    fn compiler_startup_is_lazy_and_preview_origin_is_loopback() {
         let entry = std::env::current_exe().unwrap();
-        let alias = entry
-            .parent()
-            .unwrap()
-            .join(".")
-            .join(entry.file_name().unwrap());
-        let mut compilers = Compilers::default();
-        let a = compilers.for_entry(&entry).unwrap();
-        let b = compilers.for_entry(&alias).unwrap();
-        assert!(Arc::ptr_eq(&a, &b));
-        assert!(a.worker.try_lock().unwrap().is_none());
+        let local = Compiler::load(&entry, "0.0.0.0:4321".parse().unwrap()).unwrap();
+        assert_eq!(local.media_origin.as_deref(), Some("http://127.0.0.1:4321"));
+        assert!(local.worker.try_lock().unwrap().is_none());
+        let remote = Compiler::load(&entry, "192.0.2.10:4321".parse().unwrap()).unwrap();
+        assert!(remote.media_origin.is_none());
     }
 
     #[tokio::test]

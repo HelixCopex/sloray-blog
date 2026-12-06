@@ -37,8 +37,8 @@ def stop(process):
             process.wait()
 
 
-def check_response(method, path, status, marker=None):
-    with contextlib.closing(http.client.HTTPConnection("127.0.0.1", 49180, timeout=5)) as connection:
+def check_response(method, path, status, marker=None, port=49180):
+    with contextlib.closing(http.client.HTTPConnection("127.0.0.1", port, timeout=5)) as connection:
         connection.request(method, path)
         response = connection.getresponse()
         body = response.read()
@@ -67,31 +67,34 @@ def smoke_runtime(release):
     ).splitlines()
     assert json.loads(ready)["renderer_version"] == (server / "render-worker.version").read_text().strip()
     assert "已生成" in "".join(json.loads(result)["manifest"]["blocks"][0]["parts"])
+    embed = subprocess.check_output(
+        ["node", server / "embed-worker.mjs", "--worker"],
+        input=json.dumps({"html": "<p>preview</p>", "css": "", "ts": ""}) + "\n",
+        cwd=release, text=True, timeout=30,
+    ).splitlines()
+    assert json.loads(embed[0]) == {"ready": True, "protocol": 1}
+    assert "<p>preview</p>" in json.loads(embed[1])["srcdoc"]
 
     with contextlib.ExitStack() as cleanup:
         config = Path(cleanup.enter_context(tempfile.TemporaryDirectory())) / "not-initialized.json"
         env = {key: value for key, value in os.environ.items() if not key.startswith("SLORAY_")}
-        env["SLORAY_BIND_ADDR"] = "127.0.0.1:49180"
         profile = release / "deploy/web-profile"
-        native = profile.is_file()
-        if native:
+        if profile.is_file():
+            assert (release / "VERSION").read_text().strip() == "v1.0.0"
+            assert (release / "COMMIT").read_text().strip() == "975eb44296eb236b91741cc74f5cfc9d2f41cf10"
             assert profile.read_text().strip() == "native-v1"
             env["SLORAY_NATIVE_WEB_DIR"] = str(server / "native-shell")
-        # The uninitialized API logs a temporary setup token. It is not test evidence.
-        process = subprocess.Popen([binary, "--config", config, "serve"], env=env, cwd=release,
-                                   stdout=subprocess.DEVNULL)
-        cleanup.callback(stop, process)
-        check_http(process, "http://127.0.0.1:49180/healthz")
-        if not native:
-            # The shared builder also packages the older CD rehearsal baseline.
-            web = subprocess.Popen(["node", server / "entry.mjs"], cwd=release, env=env | {
-                "HOST": "127.0.0.1", "PORT": "49181", "NODE_ENV": "production",
-                "SLORAY_API_INTERNAL_URLS": "http://127.0.0.1:49180",
-            })
-            cleanup.callback(stop, web)
-            check_http(web, "http://127.0.0.1:49181/")
-            print("PASS legacy archive starts its own Astro Web entrypoint")
-            return
+        else:
+            assert not (server / "entry.mjs").exists()
+            assert not (release / "deploy/systemd/sloray-web.service.in").exists()
+        # Keep the uninitialized CLI's temporary setup token out of the test log.
+        for port in (49180, 49181):
+            address = f"127.0.0.1:{port}"
+            process = subprocess.Popen([binary, "--config", config, "serve", "--bind", address],
+                                       env=env, cwd=release, stdout=subprocess.DEVNULL)
+            cleanup.callback(stop, process)
+            check_http(process, f"http://{address}/healthz")
+            check_response("GET", "/", 200, b"home-masthead", port=port)
         check_response("GET", "/", 200, b"home-masthead")
         check_response("GET", "/readyz", 503)
         assert check_response("GET", "/admin/posts/new", 302).getheader("Location") == "/login"
@@ -101,7 +104,7 @@ def smoke_runtime(release):
         check_response("POST", "/admin/image-source", 401)
         check_response("GET", "/native-shell/home.html", 404)
         check_response("GET", "/web/dist/server/entry.mjs", 404)
-        print("PASS archive starts Axum native web and the Markdown worker without Astro HTTP")
+        print("PASS archive starts both Axum instances and private Markdown and embed workers without Astro HTTP")
 
 
 if __name__ == "__main__":

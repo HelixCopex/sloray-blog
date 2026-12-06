@@ -39,7 +39,7 @@ Environment=SLORAY_CONFIG_FILE=@SLORAY_SHARED@/config.json
 # 端口通过 ExecStart 的 --bind 参数指定；EnvironmentFile 总会覆盖 Environment。
 Environment=SLORAY_BIND_ADDR=127.0.0.1:%i
 
-ExecStart=@SLORAY_BIN@ serve --bind 127.0.0.1:%i
+ExecStart=/usr/bin/env SLORAY_WEB_DIR=@WEB_DIR@ @SLORAY_BIN@ serve --bind 127.0.0.1:%i
 
 # 崩溃自愈。注意：探针不健康**不**触发重启（由代理的被动失败检测处理），
 # 只有进程真的退出才重启，避免"数据库抖动 → 无限重启"。

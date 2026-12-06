@@ -4,12 +4,7 @@ import re
 
 from smoke_support import App, ROOT
 
-shell = str(ROOT / 'web/dist/server/native-shell')
-with App(api_environment={
-    'SLORAY_NATIVE_ADMIN_PAGES_TEMPLATE_DIR': shell,
-    'SLORAY_NATIVE_ADMIN_MESSAGES_TEMPLATE_DIR': shell,
-    'SLORAY_NATIVE_ADMIN_COMMENTS_TEMPLATE_DIR': shell,
-}) as app:
+with App(native=True) as app:
     app.start_web()
     historical_author = app.legacy_author_cookie()
     for route in ('/admin/pages', '/admin/messages', '/admin/comments', '/admin/comments?view=rules'):

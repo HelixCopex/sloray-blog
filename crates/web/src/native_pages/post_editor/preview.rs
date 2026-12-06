@@ -80,7 +80,7 @@ impl PostEditorShell {
         let measure_diagrams =
             payload.get("measure_diagrams").and_then(Value::as_bool) == Some(true);
         let Some(compiler) = &self.compiler else {
-            return error(StatusCode::NOT_IMPLEMENTED, UNAVAILABLE);
+            return error(StatusCode::SERVICE_UNAVAILABLE, UNAVAILABLE);
         };
         match compiler
             .render_preview(markdown, source_positions, measure_diagrams, true)

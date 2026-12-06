@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 // Build-only routes emit private HTML from the real Astro layout. Axum fills
@@ -451,7 +451,7 @@ const adminSettingsParts = new Map([
   ['settings-help', []],
   ['settings-recovery', []],
   ['settings-runtime', [
-    ...settingsFields('CSRF SITE_URL GITHUB_CALLBACK_URL GITHUB_CLIENT_ID S3_ENDPOINT S3_REGION S3_BUCKET S3_ACCESS_KEY_ID MEDIA_PUBLIC_BUCKET MEDIA_PUBLIC_BASE_URL CLOUDFLARE_ZONE_ID', 'html-attribute'),
+    ...settingsFields('CSRF SITE_URL GITHUB_CALLBACK_URL GITHUB_CLIENT_ID S3_ENDPOINT S3_REGION S3_ACCESS_KEY_ID MEDIA_PUBLIC_BUCKET MEDIA_PUBLIC_BASE_URL CLOUDFLARE_ZONE_ID', 'html-attribute'),
     ...settingsFields('DATABASE_URL_MASKED GITHUB_SECRET_HELP S3_SECRET_HELP CDN_TOKEN_HELP', 'html-text'),
     [` ${clearCdnSlot}`, 'optional-attribute', 1],
     ...['settings-copy-callback', 'settings-github-override', 'settings-github-clear'].map(name => [`<!--sl:slot:${name}-->`, 'html-fragment', 1]),
@@ -583,9 +583,7 @@ export function nativeShell() {
     hooks: {
       'astro:config:setup': ({ command, injectRoute }) => {
         // Build only: never expose the compiler route in dev or preview.
-        // Local Astro already renders pages. Its worker-only build can be
-        // outside web/, where prerender cannot resolve web's dependencies.
-        if (command !== 'build' || process.env.SLORAY_DEV_RENDER_ONLY === '1') return;
+        if (command !== 'build') return;
         for (const page of Object.keys(PAGES)) {
           injectRoute({ pattern: `/__sloray-native-shell/${page}`, entrypoint: `./src/native-shell/${page}.astro`, prerender: true });
         }
@@ -608,10 +606,15 @@ export function nativeShell() {
         }
         const artifacts = pages.flatMap(([render, html]) => Object.entries(render(html)));
         for (const [path, content] of artifacts) {
-          const target = new URL(`../server/native-shell/${path}`, dir);
+          const target = new URL(`server/native-shell/${path}`, dir);
           await mkdir(new URL('.', target), { recursive: true });
           await writeFile(target, content, 'utf8');
           logger.info(`wrote ${fileURLToPath(target)}`);
+        }
+        const names = await readdir(dir);
+        await mkdir(new URL('client/', dir));
+        for (const name of names) {
+          if (name !== 'server') await rename(new URL(name, dir), new URL(`client/${name}`, dir));
         }
       },
     },

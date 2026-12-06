@@ -2555,3 +2555,20 @@ git diff --check
 ```
 
 结果：fmt 与 clippy（含 `--locked`）通过。`sloray-content` 17 项单元测试通过。单文件 500 行上限、内部 crate 版本一致与离线 `cargo deny`（advisories / bans / licenses / sources）全部通过。90 个 Markdown 文档链接与锚点通过。OpenAPI 校验与对 `main` 的向后兼容检查通过。`astro check` 0 errors / 0 warnings，`web` 50 项前端单元测试与构建通过。真实数据库迁移（26 条迁移、40 张表、down all → up、fresh）、主题契约（含 `pages`/`subscribe` 拒绝）、首页动效与标签网络（含 320–1440px 无脚本和 axe A/AA 零发现）、访客留言端到端审核流以及友链页申请区 MD3 动效（350ms 展开 / 200ms 收起 / 中断反向 / 减少动效与光暗 axe A/AA 零发现）全部通过。本次未在本地执行全量 Lighthouse 审计，推送至 `dev` 后由远程 CI 继续验证。
+
+## 原生 Web 和单桶收尾（2026-12-06）
+
+生产核验为只读。北京时间 00:50–10:29 的 SV1 源站访问记录共 1,243 条，无 5xx。两个 Axum 实例的首页和就绪探针均返回 200，旧 4321 端口无监听。SV1 为 Debian 13 amd64，由 OpenResty 提供 HTTPS，服务使用环境文件固定的 Node 26.13.1，而非 `/usr/bin/node`。当前与上一代各抽查一个哈希资源，响应字节与对应发布包一致。生产有两个公开独立页，暂无公开文章，因此文章和编辑器的回归使用隔离数据。25 个在用 WebP 下载到内存逐档比较，字节数和 SHA-256 均与数据库清单相符。该核查不证明生产备份已做过恢复演练。[v1.0.0 main CI](https://github.com/HelixCopex/sloray-blog/actions/runs/47538041078) · [v1.0.0 生产 CD](https://github.com/HelixCopex/sloray-blog/actions/runs/47539171576)
+
+本地候选验证使用隔离 PostgreSQL 18.7 和 Nginx 1.30.8。正式旧包和候选隔离签名包的格式、运行及往返切换得到以下输出：
+
+```text
+PASS 已验证 v1.0.0 正式回滚包的 SHA-256 和构建来源
+PASS Chromium loads signed-package static assets and uses Axum live preview through HTTPS
+PASS archive starts both Axum instances and private Markdown and embed workers without Astro HTTP
+PASS v1.0.0 → rehearsal-candidate-fixture → v1.0.0, two real Axum instances and TLS proxy without Astro HTTP
+PASS fresh Axum setup automatically publishes Markdown, without undoing operator disable
+PASS 数据库与公开成品隔离恢复：原键/MIME，v1 独立摘要、v2 清单摘要，管理员与匿名读取
+```
+
+OpenAPI 对照 `v1.0.0` 核对获准退役的两个 POST 和两处设置字段，其他兼容检查保持通过。真实 Nginx 回归覆盖两代静态资源、OAuth 回调日志、转发头、无写入重放和双实例故障切换。ShellCheck 0.11.0、actionlint 与依赖门禁均通过。审计夹具核对了真实 404、旧设置路径的 303 与草稿预览，没有生成 Lighthouse 评分。没有部署候选到 SV1，也没有运行候选的远程正式发布 CI。

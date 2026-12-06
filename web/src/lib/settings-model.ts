@@ -7,7 +7,7 @@ export type SiteIdentity = components['schemas']['SiteIdentity'];
 export type SettingsSection = 'runtime' | 'site';
 export const settingsConflictMessage = '设置保存冲突。请记下需要保留的更改，稍后刷新页面，核对最新设置后再保存。';
 
-const publicFields = ['site_url', 's3_endpoint', 's3_region', 's3_bucket', 's3_access_key_id', 'media_public_base_url', 'media_public_bucket', 'cloudflare_zone_id'] as const;
+const publicFields = ['site_url', 's3_endpoint', 's3_region', 's3_access_key_id', 'media_public_base_url', 'media_public_bucket', 'cloudflare_zone_id'] as const;
 const secretFields = ['db_url', 's3_secret_access_key', 'cloudflare_api_token', 'github_client_secret'] as const;
 const value = (data: FormData, name: string) => String(data.get(name) ?? '');
 

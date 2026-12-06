@@ -1,6 +1,6 @@
 [package]
 name = "sloray-media"
-description = "预签名直传、对象验证、媒体派生与 outbox 投递"
+description = "公开媒体直传、WebP 成品验证与 outbox 投递"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

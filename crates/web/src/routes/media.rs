@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/api/v1/admin/media", get(list).post(register))
+        .route("/api/v1/admin/media", get(list))
         .route("/api/v1/admin/media/library", get(library))
         .route(
             "/api/v1/admin/media/cleanup",
@@ -22,7 +22,6 @@ pub fn router() -> Router<AppState> {
             "/api/v1/admin/media/uploads/{id}",
             axum::routing::post(complete).delete(cancel),
         )
-        .route("/api/v1/admin/media/presign", axum::routing::post(presign))
         .route("/api/v1/admin/media/{id}", get(get_media).delete(delete))
         .route("/api/v1/media", get(public_batch))
         .route("/api/v1/media/{id}", get(public_media))
@@ -127,29 +126,6 @@ pub async fn list(State(state): State<AppState>, headers: HeaderMap) -> Result<J
     admin(&state, &headers, false).await?;
     Ok(Json(
         uploads::list(&state.db().await?, &state.config().await).await?,
-    ))
-}
-#[utoipa::path(operation_id="media_presign", post,path="/api/v1/admin/media/presign",request_body=PresignInput,responses((status=200,body=Presigned),(status=403),(status=422)))]
-pub async fn presign(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Json(input): Json<PresignInput>,
-) -> Result<Json<Presigned>> {
-    let id = admin(&state, &headers, true).await?;
-    Ok(Json(
-        uploads::presign(&state.db().await?, &state.config().await, id, input).await?,
-    ))
-}
-#[utoipa::path(operation_id="media_register", post,path="/api/v1/admin/media",request_body=RegisterInput,responses((status=201,body=Media),(status=403),(status=422)))]
-pub async fn register(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Json(input): Json<RegisterInput>,
-) -> Result<(StatusCode, Json<Media>)> {
-    let id = admin(&state, &headers, true).await?;
-    Ok((
-        StatusCode::CREATED,
-        Json(uploads::register(&state.db().await?, &state.config().await, id, input).await?),
     ))
 }
 #[utoipa::path(operation_id="media_get_media", get,path="/api/v1/admin/media/{id}",params(("id"=Uuid,Path)),responses((status=200,body=Media),(status=403),(status=404)))]
