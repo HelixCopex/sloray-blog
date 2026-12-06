@@ -80,3 +80,57 @@ async fn selects_only_verified_addresses_after_code_exchange() {
     assert!(Mailbox::guest("address with spaces@qq.com").is_none());
     assert!(Mailbox::guest("alias@qq.com").unwrap().qq_number.is_none());
 }
+
+#[test]
+fn return_target_accepts_the_guestbook_and_article_pages() {
+    let callback = Url::parse("https://blog.invalid/api/v1/comment-auth/github/callback").unwrap();
+    for (return_to, expected) in [
+        ("/", "https://blog.invalid/"),
+        (
+            "/posts/point-cloud-algorithms",
+            "https://blog.invalid/posts/point-cloud-algorithms",
+        ),
+        (
+            "/posts/hello?thread=abc",
+            "https://blog.invalid/posts/hello?thread=abc",
+        ),
+        ("/about", "https://blog.invalid/about"),
+        ("/tags/标签", "https://blog.invalid/tags/%E6%A0%87%E7%AD%BE"),
+        ("/about/", "https://blog.invalid/about/"),
+        ("/posts/hello/", "https://blog.invalid/posts/hello/"),
+    ] {
+        assert_eq!(
+            Github::return_target(&callback, return_to)
+                .unwrap()
+                .as_str(),
+            expected,
+            "return_to {return_to}"
+        );
+    }
+}
+
+#[test]
+fn return_target_rejects_other_origins_reserved_paths_and_fragments() {
+    let callback = Url::parse("https://blog.invalid/api/v1/comment-auth/github/callback").unwrap();
+    for return_to in [
+        "",
+        "https://evil.invalid/posts/hello",
+        "//evil.invalid/posts/hello",
+        "/api/v1/admin/comments",
+        "/admin/comments",
+        "/login",
+        "/setup",
+        "/_astro/app.js",
+        "/favicon.svg",
+        "/posts/hello#comment-auth-incomplete",
+        "/posts//hello",
+    ] {
+        assert!(
+            Github::return_target(&callback, return_to).is_err(),
+            "accepted {return_to}"
+        );
+    }
+    assert!(
+        Github::return_target(&callback, &format!("/posts/{}", "a".repeat(MAX_RETURN_TO))).is_err()
+    );
+}

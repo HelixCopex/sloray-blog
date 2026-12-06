@@ -10,6 +10,9 @@ use url::Url;
 pub const READER_COOKIE: &str = "sloray_reader";
 pub const FLOW_COOKIE: &str = "sloray_comment_flow";
 pub const GITHUB_CALLBACK_PATH: &str = "/api/v1/comment-auth/github/callback";
+/// Upper bound for a post-verification return target. Anything longer is not a
+/// page this site serves.
+const MAX_RETURN_TO: usize = 2048;
 pub struct Github {
     client_id: String,
     secret: String,
@@ -50,6 +53,36 @@ pub struct Authorization {
 
 fn stmt(sql: &str, values: Vec<sea_orm::Value>) -> Statement {
     Statement::from_sql_and_values(DbBackend::Postgres, sql, values)
+}
+
+/// Browser pages that may be restored after the GitHub round trip.
+///
+/// The guestbook lives at `/`, article discussions live under `/posts/<slug>`,
+/// and standalone pages are served from the root. Reserved prefixes and asset
+/// paths are rejected so a crafted link cannot bounce the reader into the admin
+/// UI or a JSON API response right after they authorize the OAuth app.
+fn is_site_page(path: &str) -> bool {
+    if path == "/" {
+        return true;
+    }
+    // Astro serves the same page with or without a trailing slash, so accept
+    // `/about/` just like `/about`.
+    let path = path.strip_suffix('/').unwrap_or(path);
+    let Some(rest) = path.strip_prefix('/') else {
+        return false;
+    };
+    let segments: Vec<&str> = rest.split('/').collect();
+    let Some(first) = segments.first() else {
+        return false;
+    };
+    !first.is_empty()
+        && !first.starts_with('_')
+        && !first.contains('.')
+        && segments.iter().all(|segment| !segment.is_empty())
+        && !matches!(
+            *first,
+            "api" | "admin" | "login" | "logout" | "setup" | "healthz" | "readyz"
+        )
 }
 
 /// Identifiers needed to resolve an avatar without persisting the full address on a comment.
@@ -135,11 +168,7 @@ impl Github {
 
     pub async fn begin(&self, db: &DatabaseConnection, return_to: &str) -> Result<Authorization> {
         let callback = Url::parse(&self.callback)?;
-        let return_url = callback.join(return_to)?;
-        ensure!(
-            return_url.origin() == callback.origin() && return_url.path().starts_with("/posts/"),
-            "invalid return path"
-        );
+        let return_url = Self::return_target(&callback, return_to)?;
         let state = crate::generate_token();
         let verifier = crate::generate_token();
         db.execute_raw(stmt(
@@ -167,6 +196,32 @@ impl Github {
             url: url.into(),
             binding: format!("{state}.{verifier}"),
         })
+    }
+
+    /// Resolve the browser-supplied `return_to` into an absolute URL on this site.
+    ///
+    /// The value comes from the page the reader was on, so it is always a
+    /// same-origin browser path: `/` for the home guestbook, `/posts/<slug>` for
+    /// an article discussion. Anything else — another origin, an API or admin
+    /// endpoint, a fragment — is rejected instead of silently redirecting the
+    /// reader somewhere unexpected after the GitHub round trip.
+    fn return_target(callback: &Url, return_to: &str) -> Result<Url> {
+        ensure!(
+            !return_to.is_empty() && return_to.len() <= MAX_RETURN_TO,
+            "invalid return path"
+        );
+        ensure!(
+            return_to.starts_with('/') && !return_to.starts_with("//"),
+            "invalid return path"
+        );
+        let target = callback.join(return_to)?;
+        ensure!(
+            target.origin() == callback.origin()
+                && target.fragment().is_none()
+                && is_site_page(target.path()),
+            "invalid return path"
+        );
+        Ok(target)
     }
 
     pub async fn complete(
