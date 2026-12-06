@@ -9,7 +9,7 @@ import socket
 import subprocess
 import time
 import urllib.request
-from smoke_support import App, ROOT, port, migration_count
+from smoke_support import App, ROOT, port, migration_count, schema_table_count
 from media_fixtures import upload_photo
 
 spec = importlib.util.spec_from_file_location("fake_objects", ROOT / "scripts/fake-objects.py")
@@ -59,7 +59,7 @@ with module.Objects() as objects, App() as app:
     app.wait(lambda: app.request("/about", web=True)[0] == 200)
     assert app.request("/readyz", web=True)[0] == 200
     assert app.sql("SELECT count(*) FROM seaql_migrations") == str(migration_count())
-    assert app.sql("SELECT count(*) FROM pg_tables WHERE schemaname='public'") == "40"
+    assert app.sql("SELECT count(*) FROM pg_tables WHERE schemaname='public'") == str(schema_table_count())
     assert app.request("/posts/launch-upgrade", web=True)[0] == 200
     assert app.json(f"/api/v1/admin/posts/{post['id']}")[2]["body_md"] == "**保留正文**"
     status, _, state = app.json("/api/v1/theme", cookie=False)
@@ -85,7 +85,7 @@ with module.Objects() as objects, App() as app:
     assert app.request(fragment, web=True)[0] == 403
     status, _, html = app.request(fragment, web=True, cookie=app.cookie)
     assert status == 200 and "开发启动主题" in html.decode()
-    print(f"PASS 自动升级四迁移旧库到 {migration_count()} 条迁移/40 表、保留原有文章、页面与主题 API/SSR/片段可用")
+    print(f"PASS 自动升级四迁移旧库到 {migration_count()} 条迁移/{schema_table_count()} 表、保留原有文章、页面与主题 API/SSR/片段可用")
     media = upload_photo(app)
     with urllib.request.urlopen(media["variants"][0]["url"]) as response:
         image = response.read()

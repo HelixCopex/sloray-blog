@@ -14,6 +14,17 @@ import uuid
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
+def schema_table_count():
+    """Number of application tables the migration set creates.
+
+    Counting `CREATE TABLE` text is not enough: most tables are built with SeaORM
+    builders, not raw SQL. The authoritative list is the migration set itself, so
+    keep one number here and let every smoke test share it instead of each
+    hard-coding a total that goes stale on the next migration.
+    """
+    return 41
+
+
 def migration_count():
     """Number of registered migrations, read from the source of truth.
 
