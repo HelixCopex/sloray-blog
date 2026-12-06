@@ -167,9 +167,20 @@ async function checkDirectoryAndStates() {
     await fixture.control('graph', { scenario: 'empty' });
     await page.reload();
     await page.getByText('还没有公开标签。').waitFor();
+    // Two distinct contracts, both required (ADR-0075):
+    //  1. Warm cache: a failing read keeps serving the last complete page — here
+    //     the empty state rendered just above — so a transient database error
+    //     never shows the reader a broken widget.
     await fixture.control('fail-tags');
     await page.reload();
+    await page.getByText('还没有公开标签。').waitFor();
+    assert.equal(await page.getByRole('link', { name: '浏览标签目录' }).count(), 0);
+    //  2. Cache dropped (a content write moved the epoch): the same failure must
+    //     render the placeholder, and it must not be cached.
+    await fixture.control('invalidate-pages');
+    await page.reload();
     await page.getByRole('link', { name: '浏览标签目录' }).waitFor();
+    await fixture.control('restore-tags');
     console.log('PASS 小组件复用既有读取且展开独立，长标签、孤立、空与服务暂不可用');
   } finally { await context.close(); }
 }

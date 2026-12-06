@@ -54,8 +54,8 @@ impl HomeShell {
         // read afterwards — share one set of bytes keyed by the public content
         // epoch, so the six database round trips happen once per write.
         if !page_response::anonymous(headers) {
-            let (html, csrf) = self.render(state, uri, headers, true).await;
-            return page_response::private(html, csrf.as_deref(), headers);
+            let (rendered, csrf) = self.render(state, uri, headers, true).await;
+            return page_response::private(rendered.html, csrf.as_deref(), headers);
         }
         let key = page_response::key("/", uri.query());
         page_response::respond(state, headers, key, async {
@@ -73,7 +73,7 @@ impl HomeShell {
         uri: &Uri,
         headers: &HeaderMap,
         signed_in: bool,
-    ) -> (String, Option<String>) {
+    ) -> (page_response::Rendered, Option<String>) {
         let query = params(uri);
         let cursor = query
             .iter()
@@ -93,6 +93,11 @@ impl HomeShell {
         );
         let rows = home_rows::rows(&chrome.theme);
         let has_hero = rows.iter().any(|row| row.kind == "hero");
+        // A failed sub-read renders a placeholder instead of its data. Such a page
+        // must not be stored for the whole epoch: the epoch only moves on content
+        // writes, so a transient database error would be served until the next
+        // publish. Treat a missing article listing or tag network as degraded.
+        let complete = listing.is_some() && network.is_some();
         let mut body = String::from(r#"<ol class="home-stream" role="list">"#);
         for (index, row) in rows.iter().enumerate() {
             body.push_str(r#"<li class="home-row">"#);
@@ -149,7 +154,12 @@ impl HomeShell {
         // anonymous bytes must stay identical for every reader so they can be
         // shared between requests.
         let csrf = signed_in.then(|| crate::routes::session::csrf_token(headers));
-        (html, csrf)
+        let rendered = if complete {
+            page_response::Rendered::complete(html)
+        } else {
+            page_response::Rendered::degraded(html)
+        };
+        (rendered, csrf)
     }
 
     pub(crate) async fn fragment(&self, state: &AppState, uri: &Uri) -> Response {

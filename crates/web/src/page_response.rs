@@ -54,6 +54,32 @@ fn if_none_match(headers: &HeaderMap, etag: &str) -> bool {
         })
 }
 
+/// A rendered page plus whether its bytes may be stored for the whole epoch.
+///
+/// A page that rendered *degraded* — a sub-read failed and a placeholder was shown
+/// instead — must not be cached: the epoch only moves on content writes, so a
+/// transient database error would otherwise be served until someone next publishes.
+pub(crate) struct Rendered {
+    pub(crate) html: String,
+    pub(crate) complete: bool,
+}
+
+impl Rendered {
+    pub(crate) fn complete(html: String) -> Self {
+        Self {
+            html,
+            complete: true,
+        }
+    }
+
+    pub(crate) fn degraded(html: String) -> Self {
+        Self {
+            html,
+            complete: false,
+        }
+    }
+}
+
 /// A response that must never be shared: session-aware HTML and error states.
 pub(crate) fn private(html: String, cookie: Option<&str>, headers: &HeaderMap) -> Response {
     let mut response = Html(html).into_response();
@@ -179,7 +205,7 @@ pub(crate) async fn respond<F>(
     render: F,
 ) -> Response
 where
-    F: Future<Output = String>,
+    F: Future<Output = Rendered>,
 {
     let epoch = state.content_epoch().await;
     if let Some(epoch) = epoch
@@ -187,7 +213,16 @@ where
     {
         return finish(&page.body, page.gzip.as_ref(), headers);
     }
-    let rendered = render.await;
+    let Rendered { html, complete } = render.await;
+    if !complete {
+        // Retry next request instead of pinning a partial page for the whole epoch.
+        let mut response = finish(&html, None, headers);
+        response
+            .headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        return response;
+    }
+    let rendered = html;
     let Some(epoch) = epoch else {
         return finish(&rendered, None, headers);
     };

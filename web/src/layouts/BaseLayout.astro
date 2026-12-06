@@ -75,6 +75,14 @@ const pageTitle = template?.title ??
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {/* Cascade layer order, declared in the document itself.
+        `global.css` starts with `@layer material, layout, components;`, but Astro
+        drops that statement when it inlines stylesheets, leaving the order to be
+        decided by first appearance — which puts `material` after `layout` and lets
+        `material.css`'s `a { color: var(--accent) }` override the tag colours.
+        Declaring the order here is independent of how the stylesheet is delivered,
+        so inlined and external builds compute identical colours. */}
+    <style is:inline>@layer material, layout, components;</style>
     <script is:inline>
       if (
         "PointerEvent" in window &&

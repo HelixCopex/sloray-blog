@@ -143,6 +143,10 @@ def main(origin, suite):
                 app.sql(f'CREATE OR REPLACE VIEW public_post_tags AS SELECT * FROM ({view}) source WHERE (SELECT 1/0)=1')
             elif op == 'restore-tags':
                 app.sql('CREATE OR REPLACE VIEW public_post_tags AS ' + view)
+            elif op == 'invalidate-pages':
+                # Model a content write: any write to a watched table moves the
+                # public content epoch, which drops every cached page (ADR-0075).
+                app.sql("UPDATE site_identity SET site_name = site_name")
             elif op == 'count-tag-reads' and suite == 'tags':
                 # A materialized, volatile anchor advances once per view execution,
                 # not per indexed row or per rendered widget.

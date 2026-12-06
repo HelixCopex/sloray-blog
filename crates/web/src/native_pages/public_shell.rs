@@ -231,7 +231,9 @@ impl PublicShell {
         let key = page_response::key(uri.path(), uri.query());
         page_response::respond(state, headers, key, async {
             let chrome = PublicChrome::load_public(state, headers, false).await;
-            self.render(&page, &chrome, None)
+            // These pages render from a single read; a failure surfaces as a
+            // non-OK status and is handled before reaching the cache.
+            page_response::Rendered::complete(self.render(&page, &chrome, None))
         })
         .await
     }
