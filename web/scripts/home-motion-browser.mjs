@@ -179,8 +179,12 @@ async function checkRefresh(page, fixture) {
   const list = widget.locator('a[href="/tags/design"]');
   await list.waitFor();
   const verifyLists = () => page.waitForFunction(() => {
-    const lists = [...document.querySelectorAll('.home-stream [data-widget-loaded] > :is(.tag-network, .countdown-widget, .guestbook)')];
-    return lists.length === 3 && lists.every(el => window.listDurations.get(el) === '0.15s');
+    const loaded = '.home-stream [data-widget-loaded] > ';
+    const lists = [...document.querySelectorAll(loaded + ':is(.tag-network, .countdown-widget)')];
+    const guestbook = document.querySelector(loaded + '.guestbook');
+    return lists.length === 2 && lists.every(el => window.listDurations.get(el) === '0.15s')
+      && guestbook && getComputedStyle(guestbook).opacity === '1'
+      && getComputedStyle(guestbook).animationName === 'none' && !window.listDurations.has(guestbook);
   });
   await verifyLists();
   await page.waitForFunction(() => !document.querySelector('[data-widget-placeholder]'));
