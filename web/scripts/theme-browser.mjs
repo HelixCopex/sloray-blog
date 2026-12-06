@@ -147,6 +147,12 @@ export async function testThemes(page, context, origin, audit) {
   await page.goto(origin);
   await page.getByRole('region',{name:'我的组件域'}).getByText('静静阅读，慢慢书写。',{exact:true}).waitFor();
   await page.getByRole('region',{name:'我的组件域'}).getByText('博客周年纪念',{exact:true}).waitFor();
+  const guestbooks = page.locator('.home-stream [data-widget-loaded] > .guestbook');
+  await guestbooks.nth(1).waitFor();
+  assert.deepEqual(await guestbooks.evaluateAll(nodes => nodes.map(node => {
+    const style = getComputedStyle(node);
+    return [style.opacity, style.animationName];
+  })), [['1', 'none'], ['1', 'none']], 'guestbook controls must not fade to low contrast on entry');
   await audit();
   const widget = page.getByRole('region',{name:'我的组件域'}).locator('widget-card').first();
   await widget.getByRole('button').click(); await page.locator('.toast[data-kind=success]').getByText('已更新',{exact:true}).waitFor();

@@ -103,6 +103,7 @@ with objects_module.Objects() as objects, App() as app:
         env['SLORAY_TEST_SEARCH'] = os.environ.get('SLORAY_TEST_SEARCH', '')
         env['SLORAY_TEST_MEDIA'] = os.environ.get('SLORAY_TEST_MEDIA', '')
         env['SLORAY_TEST_ACCOUNT'] = os.environ.get('SLORAY_TEST_ACCOUNT', '')
+        env['SLORAY_TEST_THEMES'] = os.environ.get('SLORAY_TEST_THEMES', '')
         if os.environ.get('SLORAY_TEST_DISCUSSION') == 'only':
             app.sql("""INSERT INTO comments(id,post_id,guest_name,body_md,body_format,status)
                  SELECT gen_random_uuid(),p.id,'测试读者','**引用测试** ![替代文本](https://image.invalid/test) <img src=x> [链接](javascript:alert)','markdown_v1','approved'

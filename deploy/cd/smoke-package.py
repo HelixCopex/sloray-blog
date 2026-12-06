@@ -14,17 +14,40 @@ import urllib.error
 import urllib.request
 
 
-def check_http(process, url):
-    for _ in range(50):
+def process_port(process):
+    """Find the owned listening socket even on v1.0.0, which logs the requested port (0)."""
+    proc = Path('/proc') / str(process.pid)
+    fds = set()
+    for fd in (proc / 'fd').iterdir():
+        try:
+            target = os.readlink(fd)
+        except FileNotFoundError:
+            continue
+        if target.startswith('socket:['):
+            fds.add(target[8:-1])
+    for line in (proc / 'net/tcp').read_text().splitlines()[1:]:
+        fields = line.split()
+        address, state, inode = fields[1], fields[3], fields[9]
+        ip, port = address.split(':')
+        if ip == '0100007F' and state == '0A' and inode in fds:
+            return int(port, 16)
+    return None
+
+
+def check_http(process):
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    for _ in range(100):
         if process.poll() is not None:
             break
         try:
-            with urllib.request.urlopen(url, timeout=1) as response:
-                if response.status == 200:
-                    return
+            if port := process_port(process):
+                with opener.open(f'http://127.0.0.1:{port}/healthz', timeout=1) as response:
+                    if response.status == 200:
+                        return port
         except (OSError, urllib.error.URLError):
-            time.sleep(0.2)
-    raise RuntimeError(f"production entrypoint did not answer {url}")
+            pass
+        time.sleep(0.1)
+    raise RuntimeError(f'production entrypoint did not answer /healthz (exit={process.poll()})')
 
 
 def stop(process):
@@ -37,7 +60,7 @@ def stop(process):
             process.wait()
 
 
-def check_response(method, path, status, marker=None, port=49180):
+def check_response(method, path, status, marker=None, *, port):
     with contextlib.closing(http.client.HTTPConnection("127.0.0.1", port, timeout=5)) as connection:
         connection.request(method, path)
         response = connection.getresponse()
@@ -88,22 +111,23 @@ def smoke_runtime(release):
             assert not (server / "entry.mjs").exists()
             assert not (release / "deploy/systemd/sloray-web.service.in").exists()
         # Keep the uninitialized CLI's temporary setup token out of the test log.
-        for port in (49180, 49181):
-            address = f"127.0.0.1:{port}"
-            process = subprocess.Popen([binary, "--config", config, "serve", "--bind", address],
+        ports = []
+        for _ in range(2):
+            process = subprocess.Popen([binary, "--config", config, "serve", "--bind", "127.0.0.1:0"],
                                        env=env, cwd=release, stdout=subprocess.DEVNULL)
             cleanup.callback(stop, process)
-            check_http(process, f"http://{address}/healthz")
+            port = check_http(process)
+            ports.append(port)
             check_response("GET", "/", 200, b"home-masthead", port=port)
-        check_response("GET", "/", 200, b"home-masthead")
-        check_response("GET", "/readyz", 503)
-        assert check_response("GET", "/admin/posts/new", 302).getheader("Location") == "/login"
-        check_response("GET", "/admin/pages/new", 302)
-        check_response("POST", "/admin/pages/preview", 302)
-        check_response("POST", "/admin/preview", 401)
-        check_response("POST", "/admin/image-source", 401)
-        check_response("GET", "/native-shell/home.html", 404)
-        check_response("GET", "/web/dist/server/entry.mjs", 404)
+        assert ports[0] != ports[1]
+        for method, path, status in (
+            ('GET', '/readyz', 503), ('GET', '/admin/pages/new', 302),
+            ('POST', '/admin/pages/preview', 302), ('POST', '/admin/preview', 401),
+            ('POST', '/admin/image-source', 401), ('GET', '/native-shell/home.html', 404),
+            ('GET', '/web/dist/server/entry.mjs', 404),
+        ):
+            check_response(method, path, status, port=ports[0])
+        assert check_response('GET', '/admin/posts/new', 302, port=ports[0]).getheader('Location') == '/login'
         print("PASS archive starts both Axum instances and private Markdown and embed workers without Astro HTTP")
 
 

@@ -485,7 +485,8 @@
     .guestbook-compose > summary::before { transition: opacity var(--md-duration-short-3) var(--md-easing-standard); }
   }
   @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
-    .home-stream [data-widget-loaded] > :is(.tag-network, .countdown-widget, .guestbook) {
+    /* Keep interactive guestbook controls and text at full contrast while loading. */
+    .home-stream [data-widget-loaded] > :is(.tag-network, .countdown-widget) {
       animation: home-list-in var(--md-duration-short-3) var(--md-easing-standard);
     }
   }
