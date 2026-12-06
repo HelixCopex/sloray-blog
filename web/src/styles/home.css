@@ -509,10 +509,6 @@
   @supports (backdrop-filter: blur(16px)) {
     body[data-background="image"] :is(.home-widget,.post-card,.hero) { background: color-mix(in srgb, var(--surface-high) 94%, transparent); backdrop-filter: blur(var(--panel-blur, 24px)) saturate(1.15); }
   }
-  body[data-background="image"] main { border-radius: var(--shape-extra-large); }
-  body[data-background="image"] #page-surface { background: color-mix(in srgb, var(--surface) 95%, transparent); }
-  body[data-background="image"] .brand { background: color-mix(in srgb, var(--surface) 95%, transparent); border-radius: var(--shape-extra-large); padding: .25rem; }
-  @media (min-width: 1000px) { body[data-background="image"] main { margin-block: 2rem; } }
   @keyframes widget-spin { to { rotate: 360deg; } }
   @media (prefers-reduced-motion: reduce) { .home-widget[aria-busy="true"] .icon { animation: none; } }
   @media (forced-colors: active) {

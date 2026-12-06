@@ -20,6 +20,13 @@ main:where(:has(~ footer.site)) { margin-block-end: 1.5rem; }
 main:has(>#page-surface) { position: relative; }
 #page-surface { position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; }
 #page-content { display: flow-root; min-width: 0; }
+/* Site-wide wallpaper treatment (ADR: wallpaper rules apply on every page, not
+   only the home feed; they used to ride along in home.css and were lost when
+   that file moved to the home shell). */
+body[data-background="image"] main { border-radius: var(--shape-extra-large); }
+body[data-background="image"] #page-surface { background: color-mix(in srgb, var(--surface) 95%, transparent); }
+body[data-background="image"] .brand { background: color-mix(in srgb, var(--surface) 95%, transparent); border-radius: var(--shape-extra-large); padding: .25rem; }
+@media (min-width: 1000px) { body[data-background="image"] main { margin-block: 2rem; } }
 main:has(.admin-shell) { max-width: 1280px; }
 footer.site { width: min(calc(100% - 3rem), var(--content-width)); margin-inline: auto; margin-block-end: 2rem; padding: 1.25rem 1.5rem; text-align: center; color: var(--fg-muted); border: 0; border-radius: var(--shape-extra-large); background: var(--surface-low); font-size: .875rem; overflow-wrap: anywhere; }
 .footer-content { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 .375rem; }
