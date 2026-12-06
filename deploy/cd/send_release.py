@@ -37,6 +37,24 @@ def ssh_auth_failure(stderr):
     return next((reason for text, reason in reasons.items() if text in stderr), None)
 
 
+def ssh_transport_failure(stderr):
+    """Reasons SSH itself could not reach or authenticate to the host.
+
+    Without this, an unrecognised exit-255 message fell through to the JSON
+    parse, became `unreachable`, and was retried as if the host were flaky —
+    turning a permanent configuration error into a slow, misdiagnosed timeout.
+    """
+    reasons = {
+        "Connection refused": "SV1 拒绝连接",
+        "Connection timed out": "连接 SV1 超时",
+        "Connection closed by": "SV1 关闭了连接",
+        "Too many authentication failures": "SV1 认证失败次数过多",
+        "Network is unreachable": "到 SV1 的网络不可达",
+        "Could not resolve hostname": "无法解析 SV1 主机名",
+    }
+    return next((reason for text, reason in reasons.items() if text in stderr), None)
+
+
 def fingerprint(path):
     with path.open("rb") as data:
         return hashlib.file_digest(data, "sha256").hexdigest()
@@ -87,16 +105,21 @@ def delivery(mode, directory):
                     [*ssh, command], stdin=stream if stream is not None else subprocess.DEVNULL,
                     capture_output=True, text=True, timeout=150 if stream is not None else 25,
                 )
-                if response.returncode == 255 and (reason := ssh_auth_failure(response.stderr)):
-                    raise DeliveryError(reason)
+                if response.returncode == 255:
+                    reason = ssh_auth_failure(response.stderr) or ssh_transport_failure(response.stderr)
+                    raise DeliveryError(reason or f"SSH 到 SV1 失败：{response.stderr.strip()[:200]}")
                 result = json.loads(response.stdout)
                 if result["state"] == "rejected":
                     if result["reason"] in {"another-upload-in-progress", "another-task-in-progress"}:
                         return {"state": "uploaded"}
                     raise DeliveryError(result["reason"])
                 return result
-            except (subprocess.TimeoutExpired, ValueError, KeyError):
+            except subprocess.TimeoutExpired:
                 return {"state": "unreachable"}
+            except (ValueError, KeyError) as error:
+                # A malformed response is a protocol regression, not host flakiness.
+                # Retrying it as `unreachable` hid the real fault behind a timeout.
+                raise DeliveryError(f"SV1 返回了无法解析的响应：{error}") from error
 
         for retry in range(3):
             status = call(f"status {request_id}")

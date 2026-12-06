@@ -20,6 +20,8 @@ class FakeGitHub:
     repo = 101
     attempt = 2
     duplicate = False
+    expired = False
+    failing_check = None
 
     def run(self, branch, event):
         return {
@@ -45,11 +47,14 @@ class FakeGitHub:
             expected = gate.CHECKS | {gate.PACKAGE, gate.SEAL}
             return {"jobs": [
                 {"name": name, "conclusion": (
-                    self.main_check if name == gate.SEAL else "success"
+                    self.main_check if name == gate.SEAL
+                    else self.failing_check if name == self.failing_check
+                    else "success"
                 )} for name in expected
             ]}
         if path.endswith("/artifacts"):
-            artifact = {"id": 10 if "package" in params["name"] else 11, "name": params["name"], "expired": False}
+            artifact = {"id": 10 if "package" in params["name"] else 11,
+                        "name": params["name"], "expired": self.expired}
             return {"artifacts": [artifact] * (2 if self.duplicate else 1)}
         raise AssertionError(path)
 
@@ -67,12 +72,31 @@ class PolicyTests(unittest.TestCase):
         for field, value in (
             ("main_check", "failure"), ("conclusion", "cancelled"),
             ("tag_commit", "d" * 40), ("head", "d" * 40), ("attempt", 3),
-            ("repo", 999), ("duplicate", True),
+            ("repo", 999), ("duplicate", True), ("expired", True),
         ):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 api = FakeGitHub()
                 setattr(api, field, value)
                 self.release(api)
+
+    def test_every_required_check_must_pass(self):
+        """Each gate check is enforced, not just the seal job.
+
+        The fake used to fail only SEAL, so a regression that stopped verifying
+        e.g. migrations or the Rust job would have gone unnoticed.
+        """
+        for name in sorted(gate.CHECKS | {gate.PACKAGE}):
+            with self.subTest(check=name), self.assertRaises(ValueError):
+                api = FakeGitHub()
+                api.failing_check = name
+                self.release(api)
+
+    def test_seal_mode_verifies_the_checks_itself(self):
+        """Seal must not rely on its `needs:` list to imply the checks passed."""
+        api = FakeGitHub()
+        api.failing_check = "迁移（Postgres 18 上 up / down / up）"
+        with self.assertRaises(ValueError):
+            gate.release(api, "seal", api.repo, api.commit, 2, 2, "v0.3.0")
 
 
 class SenderTests(unittest.TestCase):

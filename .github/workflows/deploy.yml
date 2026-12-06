@@ -20,7 +20,11 @@ jobs:
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # Must exceed send_release.py's own bounded wait (3×150s submit + status
+    # calls + 1250s poll ≈ 31.6 min) plus checkout, gate, artifact download and
+    # the OpenSSH build, so the client's timeout fires and reports a clear
+    # diagnosis instead of the job being cancelled mid-deploy.
+    timeout-minutes: 45
     environment:
       name: production
       url: https://blog.sloray.com/

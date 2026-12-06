@@ -54,7 +54,10 @@ jobs:
   rehearse:
     needs: rehearsal-package
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # Same bounded client wait as production (≈31.6 min worst case); at 10
+    # minutes the job was always cancelled before send_release.py could report
+    # its own "等待 SV1 超时" diagnosis.
+    timeout-minutes: 45
     environment: cd-rehearsal
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

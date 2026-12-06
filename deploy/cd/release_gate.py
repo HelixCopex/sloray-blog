@@ -93,9 +93,20 @@ def release(api, mode, repo_id, sha, run_id, attempt, version):
     run = api.get(f"/actions/runs/{run_id}")
     require(matches(run, repo_id, workflow, "main", sha), "发布工作流的仓库、事件或提交不匹配")
     require(run["run_attempt"] == attempt, "此工作流已发起更新的执行")
+    # Both modes verify the jobs themselves. Seal previously trusted its own
+    # `needs:` list to imply they had passed, so adding a check to CHECKS without
+    # adding it to `needs` would have signed an unverified package.
+    #
+    # Seal runs *inside* the workflow it validates, so the run is still in
+    # progress and `SEAL` itself has no conclusion yet: it checks only the jobs
+    # that must already be green. Deploy runs after the whole workflow finished
+    # and therefore also requires the run itself to be completed and successful.
     if mode == "deploy":
-        require(run["status"] == "completed" and run["conclusion"] == "success"
-                and checked(api, run_id, CHECKS | {PACKAGE, SEAL}), "main 的完整 CI 尚未成功")
+        require(run["status"] == "completed" and run["conclusion"] == "success",
+                "main 的完整 CI 尚未成功")
+        require(checked(api, run_id, CHECKS | {PACKAGE, SEAL}), "main 的完整 CI 尚未成功")
+    else:
+        require(checked(api, run_id, CHECKS | {PACKAGE}), "main 的完整 CI 尚未成功")
     result = {"version": version, "commit": sha}
     result["archive_id"] = artifact(api, run_id, f"sloray-package-{sha}")
     if mode == "deploy":
