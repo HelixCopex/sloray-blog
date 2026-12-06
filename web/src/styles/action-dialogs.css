@@ -19,7 +19,11 @@
 .action-dialog form, .comment-fields { display: grid; gap: 1rem; }
 .comment-step { position: relative; min-width: 0; }
 .comment-guest { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: .25rem .75rem; }
-.comment-guest .identity-action { grid-column: 1 / -1; justify-self: start; margin-inline-start: -.75rem; }
+/* A bordered pill reads as the one action that changes identity, not as a stray link. */
+.comment-guest .identity-action {
+  grid-column: 1 / -1; justify-self: start; margin-block-start: .25rem;
+  color: var(--primary); border-color: var(--outline);
+}
 .composer-byline { gap: .375rem; min-width: 0; font-size: .875rem; line-height: 1.25rem; }
 .composer-byline strong { overflow-wrap: anywhere; }
 .composer-byline small { font-size: .75rem; color: var(--on-surface-variant); }

@@ -41,7 +41,7 @@ const items = (page?.items ?? []).map(item => {
             <div class="guestbook-identity" data-gb-guest>
               <label>昵称<input name="guest_name" type="text" required maxlength="80" autocomplete="nickname" placeholder="怎么称呼你" /></label>
               <label>邮箱（不公开）<input name="guest_email" type="email" required maxlength="254" autocomplete="email" placeholder="name@example.com" /></label>
-              <button type="button" class="text guestbook-oauth" data-gb-github hidden>通过 GitHub 验证邮箱</button>
+              <button type="button" class="text guestbook-oauth" data-gb-github hidden><Icon name="github" />通过 GitHub 验证邮箱</button>
             </div>
             <div class="guestbook-identity" data-gb-reader hidden>
               <div class="guestbook-byline">

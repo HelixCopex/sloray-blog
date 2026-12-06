@@ -291,7 +291,8 @@
   .guestbook-count[data-over="true"] { color: var(--error); }
   .guestbook-byline { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-height: 48px; }
   .guestbook-byline small { color: var(--fg-muted); font-size: .8125rem; }
-  .guestbook-oauth { justify-self: start; padding-inline: .25rem; }
+  /* A bordered pill reads as the one action that changes identity, not as a stray link. */
+  .guestbook-oauth { justify-self: start; color: var(--primary); border-color: var(--outline); }
   .guestbook-verification { display: grid; gap: .75rem; padding: .875rem 1rem; border-radius: var(--shape-large); background: var(--surface-container); }
   .guestbook-verification > p { margin: 0; font-size: .875rem; color: var(--on-surface-variant); }
   .guestbook-verification-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
