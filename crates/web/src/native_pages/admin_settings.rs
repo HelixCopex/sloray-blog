@@ -164,6 +164,14 @@ impl AdminSettingsShell {
                 );
             }
         };
+        // A save or its following navigation can land on different instances.
+        // Refresh after authentication so the rendered form reflects the shared
+        // file immediately, without waiting for the background polling tick.
+        if method == Method::GET
+            && let Err(error) = state.refresh().await
+        {
+            tracing::debug!(%error, "settings configuration refresh did not complete");
+        }
         let chrome = PublicChrome::load_admin(state, user.id).await;
         let csrf = session::csrf_token(headers);
         let mut error: Option<(StatusCode, String)> = None;

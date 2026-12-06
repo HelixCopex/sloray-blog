@@ -149,7 +149,12 @@ export async function testSettingsDesign(page, origin, audit) {
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), callback);
   await form.locator('#github_client_id').fill('browser-fixture');
   await form.locator('#github_client_secret').fill('browser-only-secret');
-  await form.getByRole('button', {name:'保存',exact:true}).click();
+  const [saved] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/admin/settings'
+      && response.request().method() === 'PUT'),
+    form.getByRole('button', {name:'保存',exact:true}).click(),
+  ]);
+  assert.equal(saved.status(), 200);
   await form.getByText('移除后台保存的 GitHub OAuth 凭据').waitFor();
   assert.equal(await form.locator('#github_client_secret').inputValue(), '');
   assert.equal(await form.locator('#github_client_id').inputValue(), 'browser-fixture');
