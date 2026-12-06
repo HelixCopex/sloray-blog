@@ -15,7 +15,7 @@ with App() as app:
     down_to(0)
     assert app.sql("SELECT count(*) FROM pg_tables WHERE schemaname='public'")=='1'
     cli('up')
-    assert app.sql("SELECT count(*) FROM pg_tables WHERE schemaname='public'")=='40'
+    assert app.sql("SELECT count(*) FROM pg_tables WHERE schemaname='public'")=='41'
     assert app.sql("SELECT column_default FROM information_schema.columns WHERE table_name='pages' AND column_name='dock_icon'") == "'article'::text"
     assert app.sql("SELECT count(*) FROM information_schema.columns WHERE column_name IN ('editor_note','mobile_dock')") == '4'
     # Existing data before retention, with identical timestamps in each article.
@@ -115,4 +115,4 @@ with App() as app:
     print('PASS 多账号旧库按管理员创建时间和 ID 绑定站长，保留历史账号与文章署名')
     cli('fresh')
     assert cli('status').count('Applied')==migration_count()
-    print(f'PASS {migration_count()} 条迁移 Applied；旧修订裁剪、媒体清单与页面索引迁移、down all → up、回到第八版 → up、fresh，40 张表重建成功')
+    print(f'PASS {migration_count()} 条迁移 Applied；旧修订裁剪、媒体清单与页面索引迁移、down all → up、回到第八版 → up、fresh，41 张表重建成功')

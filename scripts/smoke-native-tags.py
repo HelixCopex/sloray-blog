@@ -37,7 +37,10 @@ with App(native=True) as app:
         output = [app.request(path, cookie=cookie, web=web) for web in (False, True)]
         docs = []
         for status, headers, body in output:
-            assert status == expected and headers["cache-control"] == "no-store", (path, status)
+            # Successful public pages revalidate (`public, no-cache`) so a repeat
+            # visit costs one conditional request; error states are never cached.
+            policy = ("private, no-store" if cookie else "public, no-cache") if expected == 200 else "no-store"
+            assert status == expected and headers["cache-control"] == policy, (path, status, headers["cache-control"])
             assert "cookie" in headers["vary"].lower(), headers["vary"]
             assert b"__SLORAY_" not in body and b"<!--sl:slot:" not in body
             assert bool(headers.get("set-cookie")) == bool(cookie)

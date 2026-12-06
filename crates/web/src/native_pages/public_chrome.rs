@@ -41,6 +41,25 @@ impl PublicChrome {
         chrome
     }
 
+    /// Public page chrome for a caller that already knows whether a session may
+    /// be consulted.
+    ///
+    /// `signed_in == false` is the cacheable case: it performs no session read
+    /// at all, so the rendered bytes depend only on public content. Callers must
+    /// only pass `false` when the request carries no session cookie.
+    pub(super) async fn load_public(
+        state: &AppState,
+        headers: &HeaderMap,
+        signed_in: bool,
+    ) -> Self {
+        if signed_in {
+            return Self::load(state, headers).await;
+        }
+        let mut chrome = Self::load_context(state).await;
+        chrome.session = None;
+        chrome
+    }
+
     pub(super) async fn load_authenticated(state: &AppState, user: Uuid, is_admin: bool) -> Self {
         let mut chrome = Self::load_context(state).await;
         chrome.session = Some(Some((user, is_admin)));

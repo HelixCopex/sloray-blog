@@ -41,7 +41,8 @@ with App(native=True) as app:
         for web in (False, True):
             status, headers, html = app.request(path, web=web)
             assert status == expected, (path, status)
-            assert headers["cache-control"] == "no-store" and "cookie" in headers["vary"].lower()
+            policy = "public, no-cache" if expected == 200 else "no-store"
+            assert headers["cache-control"] == policy and "cookie" in headers["vary"].lower(), headers["cache-control"]
             content = html.decode()
             assert text in content
             assert 'rel="canonical" href="http://localhost:4321/search"' in content

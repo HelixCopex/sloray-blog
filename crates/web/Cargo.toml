@@ -15,6 +15,7 @@ path = "src/lib.rs"
 base64.workspace = true
 url.workspace = true
 hex.workspace = true
+flate2.workspace = true
 sloray-config.workspace = true
 sloray-store.workspace = true
 sloray-auth.workspace = true

@@ -92,6 +92,7 @@ impl TagDetailShell {
         self.layout
             .respond(
                 state,
+                uri,
                 headers,
                 PageView {
                     title,

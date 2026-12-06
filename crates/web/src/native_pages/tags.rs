@@ -116,6 +116,7 @@ impl TagsShell {
         self.0
             .respond(
                 state,
+                uri,
                 headers,
                 PageView {
                     title: "全部标签".into(),

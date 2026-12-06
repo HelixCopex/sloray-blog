@@ -64,12 +64,16 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
     // 在把 config 移进 AppState 之前先取出来，日志里要用。
     let configured = config.is_configured();
 
+    let database_url = config.database_url.clone();
     let mut state = AppState::new(config, db);
     let listener = TcpListener::bind(bind_addr)
         .await
         .map_err(|e| anyhow::anyhow!("无法监听 {bind_addr}：{e}"))?;
     let bind_addr = listener.local_addr()?;
     state.web = crate::native_start::load(bind_addr).context("加载 Axum 站点构建产物失败")?;
+    // One notification listener per instance keeps cached pages exact without a
+    // per-request epoch read. Without a database it idles until setup finishes.
+    state.watch_epochs(database_url).await;
     let refresh_state = state.clone();
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(Duration::from_secs(2));

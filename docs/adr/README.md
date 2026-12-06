@@ -81,6 +81,7 @@
 | [0072](0072-axum-pages-and-direct-static-assets.md) | Axum 接管动态页面，OpenResty 直出静态资源 | 双模式部署由 ADR-0074 取代 |
 | [0073](0073-embed-compiler-without-astro-http.md) | 嵌入代码使用私有 TypeScript 转译子进程 | 旧读端回退由 ADR-0074 取代 |
 | [0074](0074-axum-only-and-single-media-bucket.md) | 只部署 Axum Web，退役私有原图桶 | 已接受 |
+| [0075](0075-content-epoch-page-cache.md) | 公开页面按内容纪元缓存，重复访问走条件请求 | 部分取代 ADR-0014 / ADR-0003 的动态页缓存策略 |
 
 配套文档：[deployment.md](../deployment.md)（部署手册）、
 [search.md](../search.md)（检索设计）、[media.md](../media.md)（媒体设计）。

@@ -21,7 +21,7 @@ use super::{
     template::Template,
     theme,
 };
-use crate::{html::escape, routes::content, state::AppState};
+use crate::{html::escape, page_response, routes::content, state::AppState};
 
 pub(crate) struct HomeShell {
     document: PublicShell,
@@ -49,6 +49,31 @@ impl HomeShell {
         uri: &Uri,
         headers: &HeaderMap,
     ) -> Response {
+        // A visitor carrying a session gets the session-aware page (admin
+        // navigation, edit affordances). Anonymous visitors — and every repeat
+        // read afterwards — share one set of bytes keyed by the public content
+        // epoch, so the six database round trips happen once per write.
+        if !page_response::anonymous(headers) {
+            let (html, csrf) = self.render(state, uri, headers, true).await;
+            return page_response::private(html, csrf.as_deref(), headers);
+        }
+        let key = page_response::key("/", uri.query());
+        page_response::respond(state, headers, key, async {
+            self.render(state, uri, headers, false).await.0
+        })
+        .await
+    }
+
+    /// Render the complete home document. `signed_in` decides whether the
+    /// session-dependent parts (admin navigation, CSRF cookie) are included;
+    /// only the anonymous rendering may be cached or shared.
+    async fn render(
+        &self,
+        state: &AppState,
+        uri: &Uri,
+        headers: &HeaderMap,
+        signed_in: bool,
+    ) -> (String, Option<String>) {
         let query = params(uri);
         let cursor = query
             .iter()
@@ -61,7 +86,7 @@ impl HomeShell {
             .map(|(_, value)| value.as_str());
         let db = state.db_optional().await;
         let (chrome, listing, author, network) = tokio::join!(
-            PublicChrome::load(state, headers),
+            PublicChrome::load_public(state, headers, signed_in),
             post_page(state, db.as_ref(), cursor),
             async { profile::public_owner(db.as_ref()?).await.ok().flatten() },
             async { tag_network::network(db.as_ref()?).await.ok() },
@@ -119,12 +144,12 @@ impl HomeShell {
             status: StatusCode::OK,
             dock_kind: "home",
         };
-        chrome.response(
-            page.status,
-            self.document.render_home(&page, &chrome, &masthead),
-            "no-store",
-            headers,
-        )
+        let html = self.document.render_home(&page, &chrome, &masthead);
+        // The CSRF cookie is only issued to a session-bearing visitor; the
+        // anonymous bytes must stay identical for every reader so they can be
+        // shared between requests.
+        let csrf = signed_in.then(|| crate::routes::session::csrf_token(headers));
+        (html, csrf)
     }
 
     pub(crate) async fn fragment(&self, state: &AppState, uri: &Uri) -> Response {

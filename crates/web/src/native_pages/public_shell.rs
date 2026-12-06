@@ -2,7 +2,7 @@
 pub(super) use super::public_chrome::PublicChrome;
 use super::public_footer::footer;
 use super::{template::Template, theme};
-use crate::{html, state::AppState};
+use crate::{html, page_response, state::AppState};
 use axum::{
     http::{HeaderMap, StatusCode},
     response::Response,
@@ -203,15 +203,37 @@ impl PublicShell {
         })
     }
 
+    /// Serve a public read-only page.
+    ///
+    /// Anonymous visitors share one cached rendering per URL and content epoch;
+    /// a session-bearing visitor always gets a freshly rendered, private
+    /// response because the navigation and edit affordances depend on them.
     pub(super) async fn respond(
         &self,
         state: &AppState,
+        uri: &axum::http::Uri,
         headers: &HeaderMap,
         page: PageView,
     ) -> Response {
-        let chrome = PublicChrome::load(state, headers).await;
-        let body = self.render(&page, &chrome, None);
-        chrome.response(page.status, body, "no-store", headers)
+        let status = page.status;
+        if !page_response::anonymous(headers) {
+            let chrome = PublicChrome::load(state, headers).await;
+            let body = self.render(&page, &chrome, None);
+            return chrome.response(status, body, "private, no-store", headers);
+        }
+        if status != StatusCode::OK {
+            // Error and partial states stay uncached: they must recover as soon
+            // as the underlying read succeeds again.
+            let chrome = PublicChrome::load_public(state, headers, false).await;
+            let body = self.render(&page, &chrome, None);
+            return chrome.response(status, body, "no-store", headers);
+        }
+        let key = page_response::key(uri.path(), uri.query());
+        page_response::respond(state, headers, key, async {
+            let chrome = PublicChrome::load_public(state, headers, false).await;
+            self.render(&page, &chrome, None)
+        })
+        .await
     }
 
     pub(super) fn render(

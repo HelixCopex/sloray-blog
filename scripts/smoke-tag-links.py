@@ -110,7 +110,7 @@ with App(native=True) as app:
         current_page = "/tags/photo?cursor=" + first_page["next_cursor"]
         status, headers, html = app.request(current_page, web=web)
         assert status == 200 and f'rel="canonical" href="http://localhost:4321{current_page}"' in html.decode()
-        assert headers["cache-control"] == "no-store" and b'href="/posts/first"' in html and b'href="/posts/second"' not in html
+        assert headers["cache-control"] == "public, no-cache" and b'href="/posts/first"' in html and b'href="/posts/second"' not in html
         for path in ("/tags/隐藏", "/tags/not-found"):
             status, headers, html = app.request(path, web=web)
             assert status == 404 and headers["cache-control"] == "no-store"

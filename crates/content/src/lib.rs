@@ -4,6 +4,7 @@
 pub mod activity_dto;
 pub mod comments;
 pub mod dto;
+pub mod epoch;
 pub mod friend_requests;
 pub mod guestbook;
 pub mod moderation;

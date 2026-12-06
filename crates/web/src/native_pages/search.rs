@@ -68,6 +68,7 @@ impl SearchShell {
         self.0
             .respond(
                 state,
+                uri,
                 headers,
                 PageView {
                     title,
