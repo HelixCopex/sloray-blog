@@ -22,7 +22,7 @@ use std::{
     time::Duration,
 };
 
-use sea_orm::sqlx::{PgPool, postgres::PgListener};
+use sea_orm::sqlx::{pool::PoolOptions as PgPoolOptions, postgres::PgListener};
 use sloray_content::epoch;
 use tokio::sync::watch;
 
@@ -125,7 +125,15 @@ impl EpochTracker {
             generation.changed().await?;
             return Err(anyhow::anyhow!("数据库地址尚未配置"));
         };
-        let pool = PgPool::connect(&url).await?;
+        // Exactly one connection: a `PgListener` holds its connection for the whole
+        // session, so a default pool would reserve a second idle connection per
+        // instance for nothing and eat into the server's connection budget.
+        let pool = PgPoolOptions::new()
+            .min_connections(1)
+            .max_connections(1)
+            .acquire_timeout(Duration::from_secs(5))
+            .connect(&url)
+            .await?;
         let mut listener = PgListener::connect_with(&pool).await?;
         listener.listen("sloray_content").await?;
         // Seed from the database so the first cached page is keyed correctly;
