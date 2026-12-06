@@ -2,6 +2,9 @@
 #![forbid(unsafe_code)]
 
 pub mod activity_dto;
+pub mod comment_markdown;
+#[cfg(test)]
+mod comment_markdown_golden;
 pub mod comments;
 pub mod dto;
 pub mod epoch;
