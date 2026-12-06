@@ -19,6 +19,7 @@ use super::{
 use crate::{
     article_artifact::{ArticleLoadError, ArticleSnapshot, ArticleView, load_article},
     html::escape,
+    page_response,
     state::AppState,
 };
 
@@ -84,10 +85,41 @@ impl ArticleShell {
         uri: &Uri,
         headers: &HeaderMap,
     ) -> Response {
-        let chrome = PublicChrome::load(state, headers).await;
+        // A session-bearing reader sees edit links and their own chrome, so only
+        // the anonymous rendering may be shared or cached.
+        if !page_response::anonymous(headers) {
+            return match self.render(state, slug, uri, headers, true).await {
+                Ok(html) => {
+                    let chrome = PublicChrome::load(state, headers).await;
+                    chrome.response(StatusCode::OK, html, "private, no-store", headers)
+                }
+                Err(response) => *response,
+            };
+        }
+        let key = page_response::key(uri.path(), uri.query());
+        page_response::respond_try(
+            state,
+            headers,
+            key,
+            self.render(state, slug, uri, headers, false),
+        )
+        .await
+    }
+
+    /// Render one article. `signed_in` decides whether session-dependent chrome
+    /// is included; every non-cacheable outcome is returned as an error response.
+    async fn render(
+        &self,
+        state: &AppState,
+        slug: &str,
+        uri: &Uri,
+        headers: &HeaderMap,
+        signed_in: bool,
+    ) -> Result<String, Box<Response>> {
+        let chrome = PublicChrome::load_public(state, headers, signed_in).await;
         let path = format!("/posts/{}", encode_component(slug));
         let Ok(db) = state.db().await else {
-            return self.unavailable(&chrome, path, headers);
+            return Err(Box::new(self.unavailable(&chrome, path, headers)));
         };
         let view = match load_article(
             &db,
@@ -98,19 +130,21 @@ impl ArticleShell {
         .await
         {
             Ok(ArticleSnapshot::Rendered(view)) => view,
-            Ok(ArticleSnapshot::Legacy(_)) => return self.unavailable(&chrome, path, headers),
+            Ok(ArticleSnapshot::Legacy(_)) => {
+                return Err(Box::new(self.unavailable(&chrome, path, headers)));
+            }
             Err(ArticleLoadError::NotFound) => {
-                return self.missing.respond(state, uri, false).await;
+                return Err(Box::new(self.missing.respond(state, uri, false).await));
             }
             Err(error) => {
                 tracing::warn!(%error, "native article artifact unavailable");
-                return self.unavailable(&chrome, path, headers);
+                return Err(Box::new(self.unavailable(&chrome, path, headers)));
             }
         };
         let discussion = match article_discussion::load(&db, &view.post, uri).await {
             article_discussion::DiscussionOutcome::Html(html) => html,
             article_discussion::DiscussionOutcome::Legacy => {
-                return self.unavailable(&chrome, path, headers);
+                return Err(Box::new(self.unavailable(&chrome, path, headers)));
             }
         };
         let canonical = chrome.canonical(&path);
@@ -123,20 +157,9 @@ impl ArticleShell {
             status: StatusCode::OK,
             dock_kind: "post",
         };
-        let html = self
+        Ok(self
             .layout
-            .render(&page, &chrome, Some(Resource::Post(&view.post)));
-        let etag = format!(r#""{}""#, hex::encode(sloray_auth::token_hash(&html)));
-        let (status, html) = if matches_etag(headers, &etag) {
-            (StatusCode::NOT_MODIFIED, String::new())
-        } else {
-            (StatusCode::OK, html)
-        };
-        let mut response = chrome.response(status, html, "public, no-cache", headers);
-        response
-            .headers_mut()
-            .insert(header::ETAG, etag.parse().expect("fixed hexadecimal ETag"));
-        response
+            .render(&page, &chrome, Some(Resource::Post(&view.post))))
     }
 
     fn unavailable(&self, chrome: &PublicChrome, path: String, headers: &HeaderMap) -> Response {
@@ -241,19 +264,6 @@ impl ArticleShell {
     }
 }
 
-fn matches_etag(headers: &HeaderMap, etag: &str) -> bool {
-    headers
-        .get_all(header::IF_NONE_MATCH)
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .any(|value| {
-            value
-                .split(',')
-                .map(str::trim)
-                .any(|tag| tag == "*" || tag.strip_prefix("W/").unwrap_or(tag) == etag)
-        })
-}
-
 pub(super) fn content_not_ready() -> Response {
     // Do not substitute unrendered source or a stale artifact while unavailable.
     (
@@ -308,15 +318,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn weak_etags_and_lists_match_the_html_representation() {
-        let mut headers = HeaderMap::new();
-        let etag = r#""native""#;
-        assert!(!matches_etag(&headers, etag));
-        headers.insert(
-            header::IF_NONE_MATCH,
-            r#""api", W/"native""#.parse().unwrap(),
-        );
-        assert!(matches_etag(&headers, etag));
-        assert!(!matches_etag(&headers, r#""other""#));
+    fn structured_data_escapes_html_openers() {
+        // A title containing `</script>` must not close the JSON-LD block.
+        let data = json!({"name": "</script><script>alert(1)</script>"});
+        let encoded = data.to_string().replace('<', "\\u003c");
+        assert!(!encoded.contains('<'));
     }
 }

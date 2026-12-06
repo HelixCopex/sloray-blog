@@ -131,6 +131,42 @@ pub(crate) fn finish(body: &str, gzip: Option<&Arc<[u8]>>, headers: &HeaderMap) 
     response
 }
 
+/// Like [`respond`], but the render may decline to produce a cacheable page.
+///
+/// `render` returns `Err(response)` for states that must not be cached — a
+/// withdrawn post, an unrenderable artifact, a legacy fallback. Those responses
+/// pass through untouched, so they keep their own status and `Cache-Control`.
+pub(crate) async fn respond_try<F>(
+    state: &AppState,
+    headers: &HeaderMap,
+    key: String,
+    render: F,
+) -> Response
+where
+    F: Future<Output = Result<String, Box<Response>>>,
+{
+    let epoch = state.content_epoch().await;
+    if let Some(epoch) = epoch
+        && let Lookup::Hit(page) = state.pages.get(&key, epoch)
+    {
+        return finish(&page.body, page.gzip.as_ref(), headers);
+    }
+    let rendered = match render.await {
+        Ok(rendered) => rendered,
+        Err(response) => return *response,
+    };
+    let Some(epoch) = epoch else {
+        return finish(&rendered, None, headers);
+    };
+    match state
+        .pages
+        .store(key, epoch, std::sync::Arc::from(rendered.as_str()))
+    {
+        Some(page) => finish(&page.body, page.gzip.as_ref(), headers),
+        None => finish(&rendered, None, headers),
+    }
+}
+
 /// Answer a public, anonymous HTML request from the shared cache.
 ///
 /// `render` runs only on a miss and returns the complete document. It is never
