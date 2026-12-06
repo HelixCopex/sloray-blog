@@ -209,7 +209,7 @@ Nginx 测试使用临时 TLS 证书和回环端口，验证真实分流、头覆
 
 ### 接入与密钥轮换
 
-- `production` 环境只允许 `main`，`cd-rehearsal` 环境只允许 `dev`。两个环境各配置 `SV1_HOST`、独立的 `SV1_DEPLOY_KEY` 密钥和变量 `SV1_HOST_KEY`。当前 SV1 使用 P-384。通过已确认可信的管理 SSH 连接读取启用的主机公钥，将 `ecdsa-sha2-nistp384 <base64 公钥>`（不含注释）填入 `SV1_HOST_KEY`。Actions 严格核对公钥，不从网络扫描建立信任，并使用校验过的 OpenSSH 客户端执行后量子混合密钥交换。
+- `production` 环境只允许 `main`，`cd-rehearsal` 环境只允许 `dev`。两个环境各配置 `SV1_HOST`、独立的 `SV1_DEPLOY_KEY` 密钥和变量 `SV1_HOST_KEY`。当前 SV1 的主机公钥以及部署、演练账号各自的登录公钥均使用 P-384。通过已确认可信的管理 SSH 连接读取启用的主机公钥，将 `ecdsa-sha2-nistp384 <base64 公钥>`（不含注释）填入两个环境的 `SV1_HOST_KEY`。不要把主机公钥当作登录公钥，也不要在两个环境共享登录密钥。Actions 严格核对主机公钥，不从网络扫描建立信任，并使用校验过的 OpenSSH 客户端执行后量子混合密钥交换。
 - 用 root 通过现有管理通道上传审核后的部署脚本、两份专用公钥和官方 `gh_2.92.0_linux_amd64.tar.gz`。在对应检出目录运行 `deploy/cd/bootstrap-sv1.sh <deploy.pub> <rehearsal.pub> <gh.tar.gz>`。脚本校验 CLI 下载、固定强制命令、安装仅限该接收器的 sudo 规则，并读一次站点健康状态。它使用当前的 OpenResty、TLS 和 Node 配置。版本脚本或验证工具变更时，通过管理通道更新接收器。
 - 轮换时为对应环境生成新的专用 P-384 密钥（`ssh-keygen -t ecdsa -b 384`）。先由 root 在相应的 `/var/lib/sloray-cd-ssh/<账号>/.ssh/authorized_keys` 增加带相同 `restrict,command` 的新公钥，再更新 GitHub 环境密钥。验证新身份的 `status <run-id>-<attempt>` 后撤掉旧公钥。管理 SSH、数据库、R2 和站长密钥留在原有位置。
 
