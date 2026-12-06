@@ -14,6 +14,16 @@ import uuid
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
+def migration_count():
+    """Number of registered migrations, read from the source of truth.
+
+    Hard-coding this made every new migration fail unrelated smoke tests, so
+    derive it from `MigrationTrait` registrations in the migration crate.
+    """
+    lib = (ROOT / "crates/migration/src/lib.rs").read_text(encoding="utf-8")
+    return lib.count("Box::new(m20")
+
+
 def port():
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
