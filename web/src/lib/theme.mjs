@@ -3,6 +3,7 @@ import { commentWebsite } from './comment-website.ts';
 import { countdownEntries } from './countdown.mjs';
 import { timelineEntries } from './post-dates.mjs';
 import tokens from './theme-tokens.json' with { type: 'json' };
+import { socialMarks } from './social-marks.mjs';
 
 export const defaultTheme = {
   schema_version: 1, name: 'Material', description: '默认 Material 3 主题',
@@ -48,7 +49,9 @@ export function footerUrl(value) {
 export function socialLinks(theme) {
   return (theme.social_links ?? []).flatMap(link => {
     const href = footerUrl(link.url);
-    return href && socialLabel(link.platform) ? [{ platform: link.platform, label: socialLabel(link.platform), href }] : [];
+    const label = socialLabel(link.platform);
+    const mark = socialMarks[link.platform];
+    return href && label && mark ? [{ platform: link.platform, label, href, mark }] : [];
   });
 }
 export function socialLabel(platform) {
@@ -67,12 +70,14 @@ export function footerContent(theme, siteName) {
 export function previewHtml(theme, styles, appearance = 'light', icons = '', origin = '') {
   const esc = escapeHtml, l = theme.layout, rows = homeRows(theme), hasHero = rows.some(row => row.kind === 'hero');
   const footer = footerContent(theme, '静缐数据库');
+  const socialDefs = socialLinks(theme)
+    .map(link => `<symbol id="mi-social-${esc(link.platform)}" viewBox="0 0 24 24">${link.mark}</symbol>`).join('');
   const socialItems = socialLinks(theme).map(link =>
     `<a class="footer-social" href="${esc(link.href)}" target="_blank" rel="noopener noreferrer me" aria-label="${esc(link.label)}" title="${esc(link.label)}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#mi-social-${esc(link.platform)}"/></svg></a>`).join('');
   const footerBody = (footer.text ? `<span>${esc(footer.text)}</span>` : '')
     + footer.links.map(link => `<a href="${esc(link.href)}" target="_blank" rel="noreferrer">${esc(link.label)}</a>`).join('');
   const footerItems = socialItems
-    ? `<div class="footer-bar"><div class="footer-social-links">${socialItems}</div><div class="footer-main">${footerBody}</div></div>`
+    ? `<div class="footer-bar"><svg class="icon-sprite" aria-hidden="true"><defs>${socialDefs}</defs></svg><div class="footer-social-links">${socialItems}</div><div class="footer-main">${footerBody}</div></div>`
     : footerBody;
   const imageSources = [];
   try {

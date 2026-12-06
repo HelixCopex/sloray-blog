@@ -5,7 +5,7 @@ export function cssForStyle(css: string): string;
 export function themeCss(theme: ThemePackage): string;
 export function footerUrl(value: string): string | undefined;
 export function footerContent(theme: ThemePackage, siteName: string): { text: string; links: { label: string; href: string }[] };
-export function socialLinks(theme: ThemePackage): { platform: string; label: string; href: string }[];
+export function socialLinks(theme: ThemePackage): { platform: string; label: string; href: string; mark: string }[];
 export function socialLabel(platform: string): string | undefined;
 export function escapeHtml(value: unknown): string;
 export function previewHtml(theme: ThemePackage, styles: string, appearance?: string, icons?: string, origin?: string): string;

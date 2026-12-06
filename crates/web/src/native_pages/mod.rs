@@ -29,6 +29,7 @@ mod public_chrome;
 mod public_footer;
 mod public_shell;
 mod search;
+mod social_marks;
 mod standalone;
 mod standalone_body;
 mod tag_detail;

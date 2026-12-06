@@ -41,8 +41,12 @@ pub(super) fn footer(theme: &ThemePackage, site_name: &str) -> String {
 }
 
 /// Social icons sit at the very start of the footer, before the text and links.
+///
+/// Only the marks this page actually uses are inlined, so pages without social
+/// links (and pages with two of them) do not carry the other twelve brands.
 fn social_icons(theme: &ThemePackage) -> String {
     let mut out = String::new();
+    let mut defs = String::new();
     for link in theme.social_links.iter().flatten() {
         let Some(url) = sloray_content::site_link(&link.url) else {
             continue;
@@ -50,6 +54,14 @@ fn social_icons(theme: &ThemePackage) -> String {
         let Some(label) = social_label(&link.platform) else {
             continue;
         };
+        let Some(mark) = super::social_marks::mark(&link.platform) else {
+            continue;
+        };
+        let _ = write!(
+            defs,
+            r#"<symbol id="mi-social-{}" viewBox="0 0 24 24">{mark}</symbol>"#,
+            html::escape(&link.platform)
+        );
         let _ = write!(
             out,
             r##"<a class="footer-social" href="{}" target="_blank" rel="noopener noreferrer me" aria-label="{}" title="{}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#mi-social-{}"></use></svg></a>"##,
@@ -62,7 +74,9 @@ fn social_icons(theme: &ThemePackage) -> String {
     if out.is_empty() {
         out
     } else {
-        format!(r#"<div class="footer-social-links">{out}</div>"#)
+        format!(
+            r#"<svg class="icon-sprite" aria-hidden="true"><defs>{defs}</defs></svg><div class="footer-social-links">{out}</div>"#
+        )
     }
 }
 
@@ -118,13 +132,15 @@ mod tests {
         }]);
         let html = footer(&package, "站点");
         // Icons lead the bar; text and links follow inside the centered group.
-        assert!(html.starts_with(r#"<div class="footer-bar"><div class="footer-social-links">"#));
+        assert!(html.starts_with(r#"<div class="footer-bar"><svg class="icon-sprite""#));
         assert!(html.find("footer-social-links") < html.find("footer-main"));
         assert!(html.find("页脚文字") < html.find(r#"href="/about""#));
         assert!(html.contains(r#"aria-label="GitHub""#));
         assert!(html.contains(r#"href="/rss.xml" target="_blank" rel="noopener noreferrer me""#));
         // Brand marks are inert graphics; the anchor carries the accessible name.
         assert!(html.contains(r#"<svg class="icon" viewBox="0 0 24 24" aria-hidden="true""#));
+        // Only the marks this footer uses are inlined, not all fourteen brands.
+        assert_eq!(html.matches("<symbol ").count(), 2);
     }
 
     #[test]

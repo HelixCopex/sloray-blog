@@ -194,6 +194,13 @@ const pageTitle = template?.title ??
         <div class="footer-content">
           {template ? <Fragment set:html={template.footer} /> : social.length > 0 ? (
             <div class="footer-bar">
+              <svg class="icon-sprite" aria-hidden="true">
+                <defs>
+                  {social.map((link) => (
+                    <symbol id={`mi-social-${link.platform}`} viewBox="0 0 24 24" set:html={link.mark} />
+                  ))}
+                </defs>
+              </svg>
               <div class="footer-social-links">
                 {social.map((link) => (
                   <a

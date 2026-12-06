@@ -2649,3 +2649,62 @@ PASS 27 条迁移 Applied；旧修订裁剪、媒体清单与页面索引迁移�
 同时修正了 `web/scripts/browser-test.mjs` 的一处审计假阳性：目录计数器的退场克隆 `.toc-current-ghost` 是 `aria-hidden` 的瞬时元素，只在约 200ms 的动画期间存在，axe 采样到淡出中的低对比帧会误报。现在与既有 Toast 处理方式一致，先等动画结束再移除该克隆后采样。该失败在改动前即可复现，与本次功能无关。
 
 本轮未执行全量 Lighthouse 审计，也未部署候选到 SV1。
+
+## v1.1.2 Lighthouse 复测与移动端首屏（2026-12-06）
+
+按要求在最终生产构建上重跑整站 Lighthouse（13.6.0、隔离数据库、真实登录、冷缓存、默认限速），
+并对上一轮的两处改动做 A/B 对照。
+
+第一轮结果暴露了一个由上一轮引入的回归：把引擎预取放在页面加载阶段，会让 3 MB 的
+Mermaid 引擎进入首屏带宽竞争。文章页 `total-byte-weight` 中 2996 KiB 全部是该引擎，
+手机性能从 85 掉到 84。修复方式是把预取移到 `load` 之后的 `requestIdleCallback`，
+预取不再与封面图和阻塞样式争抢带宽；同时把 14 个品牌标志从每页内联的 sprite 中拆出，
+改为只内联页面实际用到的符号（无社交链接的页面 0 个，两个链接的页面 2 个而非 14 个，
+省 10.8 KiB）。
+
+同一台机器、同一时刻、同一 fixture 的对照（手机、文章页）：
+
+| 构建 | performance | LCP | 阻塞 CSS |
+|---|---|---|---|
+| v1.1.1 基线（独立 worktree，`9473746`） | 85 | 4056ms | 117 KiB / 4 个请求 |
+| 当前（含本轮改动） | 87 | 3832ms | 118 KiB / 4 个请求 |
+
+8 份报告的最终结果：
+
+| 页面 | 手机：性能 / 无障碍 / 最佳实践 / SEO | 桌面：性能 / 无障碍 / 最佳实践 / SEO |
+|---|---|---|
+| 首页 | 91 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 公开文章 | **87 / 100 / 100 / 100** | 99 / 100 / 100 / 100 |
+| 媒体库 | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| 主题工作台 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+
+手机文章页 87 分未达 90 门槛。该分数不是本轮引入：v1.1.1 基线在同一环境下同样只有 85 分，
+`docs/verification.md` 记录的 99 分来自 2026-11-16 的另一环境。根因是 118 KiB 的渲染阻塞
+CSS：Lighthouse 以 `throttlingMethod: simulate` 按 1.6 Mbps 重算每个请求，4 个 `VeryHigh`
+优先级的样式请求被串行放大成约 2.4 秒，而实测 LCP 只有 221ms。可回收的未使用 CSS 仅 13.9 KiB，
+不足以补上差距；真正有效的是按页面拆分首屏样式，属于架构改动，已单独立项，不在 v1.1.2 内。
+
+本轮实际执行：
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+CARGO_HOME=$PWD/.dev-cache/cargo ./scripts/check-architecture.sh
+cargo run --locked --bin sloray -- openapi
+cd web && pnpm run check && pnpm run build
+SLORAY_TEST_DATABASE_URL="$(cat .dev-cache/test-db-url.txt)" \
+  python3 scripts/lighthouse.py --profiles mobile desktop --pages home article media themes
+```
+
+fmt 无差异，clippy 退出 0，工作区测试全部通过（`sloray-web` 129、`sloray-content` 19），
+`cargo deny` 全部通过，`openapi` 与已提交文件一致，`astro check` 为 0 errors / 0 warnings。
+浏览器回归 90 项全部通过，主题与社交链接 smoke 通过。
+
+同时确认服务端预渲染 Mermaid 在当前部署形态下不可行：生产发布包只包含 Node 与 pnpm
+（`deploy/cd/package-release.sh`），而 Mermaid 的 Dagre 布局依赖真实 SVG 文字度量。
+jsdom 直接运行报 `getBBox is not a function`；补齐 `getBBox`/`getComputedTextLength`
+polyfill 后虽能出图，但纯 Node 没有字体度量，算出的 `viewBox` 宽度达到 37803 这类明显错误的值。
+要采用该方案需先为服务器引入浏览器引擎，属于部署拓扑变更，须另写 ADR。
+
+原始报告保存在 `.dev-cache/lh-cmp/`、`.dev-cache/lh-idle/` 与基线 worktree 的 `/tmp/lh-base2/`。
