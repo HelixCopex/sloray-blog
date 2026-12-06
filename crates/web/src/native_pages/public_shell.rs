@@ -1,5 +1,6 @@
 //! Shared build-time shell for public pages with request-time navigation.
 pub(super) use super::public_chrome::PublicChrome;
+use super::public_footer::footer;
 use super::{template::Template, theme};
 use crate::{html, state::AppState};
 use axum::{
@@ -9,7 +10,6 @@ use axum::{
 use sloray_content::{
     dto::Post,
     page_dto::{Page, PageSummary},
-    theme_dto::ThemePackage,
 };
 use std::{fmt::Write, path::Path};
 
@@ -419,35 +419,6 @@ impl PublicShell {
             links.push_str(&self.admin);
         }
         links
-    }
-}
-
-fn footer(theme: &ThemePackage, site_name: &str) -> String {
-    let mut links = String::new();
-    for link in theme
-        .footer_links
-        .iter()
-        .flatten()
-        .filter(|link| !link.label.trim().is_empty())
-    {
-        if let Some(url) = sloray_content::site_link(&link.url) {
-            let _ = write!(
-                links,
-                r#"<a href="{}">{}</a>"#,
-                html::escape(&url),
-                html::escape(&link.label)
-            );
-        }
-    }
-    if theme.layout.footer.is_empty() && !links.is_empty() {
-        links
-    } else {
-        let text = if theme.layout.footer.is_empty() {
-            site_name
-        } else {
-            &theme.layout.footer
-        };
-        format!("<span>{}</span>{links}", html::escape(text))
     }
 }
 

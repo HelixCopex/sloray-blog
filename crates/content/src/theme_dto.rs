@@ -22,6 +22,9 @@ pub struct ThemePackage {
     /// 页脚文字后按顺序显示。更新时省略保留已有链接，空数组清除链接。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub footer_links: Option<Vec<FooterLink>>,
+    /// 页脚最左侧的社交媒体图标。点击图标直接跳转。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub social_links: Option<Vec<SocialLink>>,
     /// Mobile Dock buttons kept visible, keyed by page type.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub mobile_dock: BTreeMap<String, Vec<String>>,
@@ -60,6 +63,32 @@ pub struct FooterLink {
     pub label: String,
     pub url: String,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SocialLink {
+    /// 图标与可访问名称使用的平台标识，见 `SOCIAL_PLATFORMS`。
+    pub platform: String,
+    pub url: String,
+}
+
+/// Platforms the footer can render. Order is the picker order in the theme editor.
+pub const SOCIAL_PLATFORMS: [&str; 14] = [
+    "github",
+    "x",
+    "mastodon",
+    "bluesky",
+    "bilibili",
+    "zhihu",
+    "juejin",
+    "douban",
+    "youtube",
+    "telegram",
+    "instagram",
+    "facebook",
+    "tiktok",
+    "rss",
+];
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -112,6 +141,7 @@ impl Default for ThemePackage {
             },
             css: String::new(),
             footer_links: None,
+            social_links: None,
             mobile_dock: BTreeMap::new(),
             background: None,
         }

@@ -26,6 +26,8 @@
 
 页脚会随主题预览、保存、启用和导出。旧主题的 `layout.footer` 文字会继续显示。主题包的可选字段 `footer_links` 保存有序数组，例如 `[{"label":"关于","url":"/about"},{"label":"RSS","url":"/rss.xml"}]`。更新已有主题时，省略该字段会保留已有链接，传入空数组会清空链接。
 
+在「社交媒体图标」区域填写主页地址，图标会显示在页脚最左侧，点击直接跳转。可选平台为 GitHub、X、Mastodon、Bluesky、哔哩哔哩、知乎、掘金、豆瓣、YouTube、Telegram、Instagram、Facebook、TikTok 与 RSS；每个平台最多一个，重复平台会从下拉框中禁用。图标使用品牌标志，点击目标在新标签页打开并带 `rel="noopener noreferrer me"`，可访问名称由平台名提供。主题包的可选字段 `social_links` 保存数组，例如 `[{"platform":"github","url":"https://github.com/you"},{"platform":"rss","url":"/rss.xml"}]`。更新已有主题时省略该字段会保留已有图标，传入空数组会清空。
+
 「手机 Dock」可为首页、文章正文、独立页面、搜索、后台和两类编辑页分别选择直接显示的按钮。
 主页、已发布的独立页面链接、保存和发布均可单独勾选。手机固定项较多时可横向滑动，
 剩余按钮可从展开菜单访问，桌面上则统一显示在主 Dock 下方的连线胶囊里。

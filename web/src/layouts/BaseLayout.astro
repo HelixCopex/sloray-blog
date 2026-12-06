@@ -9,6 +9,7 @@ import {
   cssForStyle,
   safeImageUrl,
   footerContent,
+  socialLinks,
 } from "../lib/theme.mjs";
 import Nav from "../components/Nav.astro";
 import "../styles/latin-font.css";
@@ -61,6 +62,7 @@ const canonical = template?.canonical ?? new URL(
 const siteName = Astro.locals.siteIdentity?.site_name ?? "静缐数据库";
 const favicon = Astro.locals.siteIdentity?.favicon_url ?? "/favicon.svg";
 const footer = footerContent(theme, siteName);
+const social = socialLinks(theme);
 const pageTitle = template?.title ??
   (Astro.url.pathname === "/" ? siteName : `${title} - ${siteName}`);
 ---
@@ -190,12 +192,39 @@ const pageTitle = template?.title ??
     {!bare && dockContext.kind !== "admin" && (
       <footer class="site">
         <div class="footer-content">
-          {template ? <Fragment set:html={template.footer} /> : <>
-            {footer.text && <span>{footer.text}</span>}
-            {footer.links.map((link) => (
-              <a href={link.href}>{link.label}</a>
-            ))}
-          </>}
+          {template ? <Fragment set:html={template.footer} /> : social.length > 0 ? (
+            <div class="footer-bar">
+              <div class="footer-social-links">
+                {social.map((link) => (
+                  <a
+                    class="footer-social"
+                    href={link.href}
+                    target="_blank"
+                    rel="noopener noreferrer me"
+                    aria-label={link.label}
+                    title={link.label}
+                  >
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <use href={`#mi-social-${link.platform}`} />
+                    </svg>
+                  </a>
+                ))}
+              </div>
+              <div class="footer-main">
+                {footer.text && <span>{footer.text}</span>}
+                {footer.links.map((link) => (
+                  <a href={link.href}>{link.label}</a>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <>
+              {footer.text && <span>{footer.text}</span>}
+              {footer.links.map((link) => (
+                <a href={link.href}>{link.label}</a>
+              ))}
+            </>
+          )}
         </div>
       </footer>
     )}

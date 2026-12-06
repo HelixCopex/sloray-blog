@@ -45,6 +45,17 @@ export function footerUrl(value) {
       && new TextEncoder().encode(value).length <= 2048) return value;
   return commentWebsite(value);
 }
+export function socialLinks(theme) {
+  return (theme.social_links ?? []).flatMap(link => {
+    const href = footerUrl(link.url);
+    return href && socialLabel(link.platform) ? [{ platform: link.platform, label: socialLabel(link.platform), href }] : [];
+  });
+}
+export function socialLabel(platform) {
+  return { github: 'GitHub', x: 'X', mastodon: 'Mastodon', bluesky: 'Bluesky', bilibili: '哔哩哔哩', zhihu: '知乎',
+    juejin: '掘金', douban: '豆瓣', youtube: 'YouTube', telegram: 'Telegram', instagram: 'Instagram',
+    facebook: 'Facebook', tiktok: 'TikTok', rss: 'RSS' }[platform];
+}
 export function footerContent(theme, siteName) {
   const links = (theme.footer_links ?? []).flatMap(link => {
     const href = footerUrl(link.url);
@@ -56,8 +67,13 @@ export function footerContent(theme, siteName) {
 export function previewHtml(theme, styles, appearance = 'light', icons = '', origin = '') {
   const esc = escapeHtml, l = theme.layout, rows = homeRows(theme), hasHero = rows.some(row => row.kind === 'hero');
   const footer = footerContent(theme, '静缐数据库');
-  const footerItems = (footer.text ? `<span>${esc(footer.text)}</span>` : '')
+  const socialItems = socialLinks(theme).map(link =>
+    `<a class="footer-social" href="${esc(link.href)}" target="_blank" rel="noopener noreferrer me" aria-label="${esc(link.label)}" title="${esc(link.label)}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#mi-social-${esc(link.platform)}"/></svg></a>`).join('');
+  const footerBody = (footer.text ? `<span>${esc(footer.text)}</span>` : '')
     + footer.links.map(link => `<a href="${esc(link.href)}" target="_blank" rel="noreferrer">${esc(link.label)}</a>`).join('');
+  const footerItems = socialItems
+    ? `<div class="footer-bar"><div class="footer-social-links">${socialItems}</div><div class="footer-main">${footerBody}</div></div>`
+    : footerBody;
   const imageSources = [];
   try {
     if (origin) imageSources.push(new URL('/still-ray.svg', origin).href);

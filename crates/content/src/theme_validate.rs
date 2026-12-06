@@ -47,6 +47,21 @@ pub fn validate(package: &ThemePackage) -> Result<()> {
             "页脚最多 16 个链接，名称限 1–80 字，地址须为本站路径或完整 HTTP(S) 地址".into(),
         ));
     }
+    if let Some(links) = &package.social_links {
+        let mut seen = std::collections::HashSet::new();
+        if links.len() > SOCIAL_PLATFORMS.len()
+            || links.iter().any(|link| {
+                !SOCIAL_PLATFORMS.contains(&link.platform.as_str())
+                    || !seen.insert(link.platform.as_str())
+                    || !crate::public_url::valid_site_link(&link.url)
+            })
+        {
+            return Err(Error::Validation(
+                "页脚社交链接须为受支持的平台，每个平台最多一次，地址须为本站路径或完整 HTTP(S) 地址"
+                    .into(),
+            ));
+        }
+    }
     validate_rows(&layout.home_rows)?;
     validate_dock(&package.mobile_dock)?;
     validate_background(package.background.as_ref())?;
@@ -327,5 +342,60 @@ mod tests {
 
         package.layout.home_rows[0].kind = "hero".into();
         assert!(validate(&package).is_err());
+    }
+
+    fn link(platform: &str, url: &str) -> SocialLink {
+        SocialLink {
+            platform: platform.into(),
+            url: url.into(),
+        }
+    }
+
+    fn package_with(links: Vec<SocialLink>) -> ThemePackage {
+        ThemePackage {
+            social_links: Some(links),
+            ..ThemePackage::default()
+        }
+    }
+
+    #[test]
+    fn social_links_accept_supported_platforms_once_each() {
+        assert!(
+            validate(&package_with(vec![
+                link("github", "https://github.com/helix"),
+                link("rss", "/rss.xml"),
+            ]))
+            .is_ok()
+        );
+
+        // Every declared platform must be accepted, or the editor offers a dead option.
+        for platform in SOCIAL_PLATFORMS {
+            let package = package_with(vec![link(platform, "https://example.com/me")]);
+            assert!(validate(&package).is_ok(), "{platform} should be accepted");
+        }
+    }
+
+    #[test]
+    fn social_links_reject_unknown_duplicate_and_unsafe_targets() {
+        let with = |links: Vec<SocialLink>| validate(&package_with(links));
+        assert!(with(vec![link("myspace", "https://example.com")]).is_err());
+        assert!(
+            with(vec![
+                link("github", "https://github.com/a"),
+                link("github", "https://github.com/b"),
+            ])
+            .is_err()
+        );
+        for unsafe_url in [
+            "javascript:alert(1)",
+            "data:text/html,x",
+            "//evil.test/a",
+            "https://",
+        ] {
+            assert!(
+                with(vec![link("github", unsafe_url)]).is_err(),
+                "{unsafe_url} should be rejected"
+            );
+        }
     }
 }

@@ -53,6 +53,10 @@ async function audit() {
       node.dispatchEvent(new PointerEvent('pointerenter'));
     }
   });
+  // The TOC counter's outgoing label is a transient, aria-hidden clone that fades
+  // out over ~200ms. Sample the settled counter instead of that mid-fade frame.
+  await page.evaluate(() => Promise.all([...document.querySelectorAll('.toc-current-ghost')].flatMap(node => node.getAnimations().map(animation => animation.finished.catch(() => {})))));
+  await page.evaluate(() => document.querySelectorAll('.toc-current-ghost').forEach(node => node.remove()));
   await page.evaluate(axeSource);
   const result = await page.evaluate(async () => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a','wcag2aa','wcag21aa'] } }));
   await page.evaluate(() => {

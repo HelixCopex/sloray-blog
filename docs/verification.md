@@ -2608,3 +2608,44 @@ PASS 评论先审后发、访客单次核销、同邮箱绿勾隔离、引用撤
 `smoke-native-admin-queues.py` 本轮新增：垃圾分页出现 `data-delete`，待审核与已通过分页没有；删除缺少 CSRF 返回 403；未标记垃圾时返回 409；删除成功后记录消失，再次删除返回 404。`smoke-settings.py` 新增：`return_to=/`、`/posts/test`、`/about` 均返回 303，`/admin/comments`、`/api/v1/admin/messages`、跨站与协议相对地址返回 400，授权回调只回到已保存的同源页面。
 
 本轮未执行全量 Lighthouse 审计，也未部署候选到 SV1。
+
+## v1.1.2 Mermaid 引擎预取、验证按钮与页脚社交图标（2026-12-06）
+
+线上实例 `sv1` 的 `/posts/test` 复现了「图渲染过分慢」。用 Playwright 采样资源时序，问题不在绘制而在取字节：
+
+```text
+mermaid-engine.<hash>.js   start 589ms   dur 126ms
+mermaid.tiny.<hash>.js     start 1887ms  dur 5665ms   transfer 760394   decoded 3067636
+```
+
+引擎只在图表进入 1000px 预加载范围时才开始下载，压缩后仍约 730 kB。模拟 3G（750 kbps、150ms 延迟）并降速 CPU 4 倍，从滚动到第一张图到 `data-state=ready` 需要 9719ms；不降速的桌面环境同样要等 2.9–5.7 秒传输。修复后引擎在页面加载阶段就开始取字节（`start` 由 3046ms 提前到 193ms），同一场景降到 1110ms，Slow 4G 由 4843ms 降到 809ms。首屏最大内容绘制在 prefetch 开/关下分别为 800ms 与 724ms，差异在测量噪声内。
+
+本轮实际执行：
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+CARGO_HOME=$PWD/.dev-cache/cargo ./scripts/check-architecture.sh
+cargo run --locked --bin sloray -- openapi
+cd web && pnpm run api:generate && pnpm run check && pnpm run build
+```
+
+fmt 无差异，clippy 退出 0，工作区单元测试全部通过（`sloray-web` 129 项、`sloray-content` 19 项），`cargo deny` 输出 `advisories ok, bans ok, licenses ok, sources ok`，行数与依赖方向检查通过，`astro check` 为 0 errors / 0 warnings，构建产出 39 个页面。
+
+真实数据库与浏览器回归：
+
+```text
+PASS 首页局部导航/历史往返/刷新后的 Mermaid 模糊聚焦、旧图占位稳定、320/768/1280px 自适应图宽与前两级标题字重
+PASS Mermaid 桌面滚轮/手机真实触摸穿透页面、左下角鼠标/触摸拖拽、滚轮/方向键平移、取消捕获、历史重连、主题重绘与 axe
+PASS 主题页脚支持多个顺序链接，旧主题包更新保留链接，清空草稿与线上快照独立
+PASS 主题包校验、鉴权/CSRF、并发启用冲突、发布快照、SSR 布局、样式注入隔离、片段鉴权、恢复与删除
+PASS 主题群岛加载、CSS/布局预览、导入导出、启用快照、恢复删除、外观持久化及 360/768/1440px axe/布局审计
+PASS 27 条迁移 Applied；旧修订裁剪、媒体清单与页面索引迁移、down all → up、回到第八版 → up、fresh，40 张表重建成功
+```
+
+本轮新增覆盖：`smoke-themes.py` 断言社交图标渲染在页脚文字与链接之前、图标顺序与 `rel="noopener noreferrer me"`、以及未知平台/重复平台/`javascript:`/协议相对地址/多余字段被拒绝；`theme_validate` 新增两条单元测试，逐一确认 14 个平台可用并拒绝未知、重复与不安全地址；`public_footer` 新增三条渲染测试；`smoke-migrations.py` 的迁移计数更新为 27。浏览器侧确认主题编辑器会禁用已用平台、预览实时出现图标，且 `.footer-social` 的跳转地址与图标引用正确。
+
+同时修正了 `web/scripts/browser-test.mjs` 的一处审计假阳性：目录计数器的退场克隆 `.toc-current-ghost` 是 `aria-hidden` 的瞬时元素，只在约 200ms 的动画期间存在，axe 采样到淡出中的低对比帧会误报。现在与既有 Toast 处理方式一致，先等动画结束再移除该克隆后采样。该失败在改动前即可复现，与本次功能无关。
+
+本轮未执行全量 Lighthouse 审计，也未部署候选到 SV1。

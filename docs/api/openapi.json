@@ -14284,6 +14284,23 @@
           }
         }
       },
+      "SocialLink": {
+        "type": "object",
+        "required": [
+          "platform",
+          "url"
+        ],
+        "properties": {
+          "platform": {
+            "type": "string",
+            "description": "图标与可访问名称使用的平台标识，见 `SOCIAL_PLATFORMS`。"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "Stats": {
         "type": "object",
         "required": [
@@ -14660,6 +14677,16 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "social_links": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SocialLink"
+            },
+            "description": "页脚最左侧的社交媒体图标。点击图标直接跳转。"
           }
         },
         "additionalProperties": false

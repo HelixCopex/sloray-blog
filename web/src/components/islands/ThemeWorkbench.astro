@@ -256,6 +256,42 @@ const extraDockOptions = dockPagesSlot
             <Icon name="add" />
             添加页脚链接
           </button>
+          <label for="theme-social-platform">社交媒体图标</label>
+          <p class="hint" id="social-guide">
+            图标位于页脚最左侧，点击直接打开对应平台。每个平台最多一个。
+          </p>
+          <div data-social-links></div>
+          <template data-social-link-template>
+            <fieldset class="social-link-editor">
+              <legend></legend>
+              <label>
+                平台
+                <select data-social-platform required></select>
+              </label>
+              <label>
+                主页地址
+                <input
+                  data-social-url
+                  type="text"
+                  inputmode="url"
+                  maxlength="2048"
+                  required
+                  placeholder="https://example.com/@you"
+                  autocapitalize="none"
+                  spellcheck="false"
+                />
+              </label>
+              <div class="actions">
+                <button type="button" class="text danger" data-social-remove>
+                  移除图标
+                </button>
+              </div>
+            </fieldset>
+          </template>
+          <button type="button" class="tonal" data-social-add>
+            <Icon name="add" />
+            添加社交媒体图标
+          </button>
         </fieldset>
         <fieldset>
           <legend>手机 Dock</legend>

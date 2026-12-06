@@ -26,6 +26,7 @@ mod page_preview;
 mod post_card;
 mod post_editor;
 mod public_chrome;
+mod public_footer;
 mod public_shell;
 mod search;
 mod standalone;

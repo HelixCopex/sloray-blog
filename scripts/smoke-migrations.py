@@ -11,7 +11,7 @@ with App() as app:
     def down_to(version):
         cli('down', str(cli('status').count('Applied') - version))
     status=cli('status')
-    assert status.count('Applied')==26,status
+    assert status.count('Applied')==27,status
     down_to(0)
     assert app.sql("SELECT count(*) FROM pg_tables WHERE schemaname='public'")=='1'
     cli('up')
@@ -114,5 +114,5 @@ with App() as app:
     assert app.sql("SELECT count(*)>0 FROM posts JOIN users ON users.id=posts.author_id WHERE users.email='migration@example.com'") == 't'
     print('PASS 多账号旧库按管理员创建时间和 ID 绑定站长，保留历史账号与文章署名')
     cli('fresh')
-    assert cli('status').count('Applied')==26
-    print('PASS 26 条迁移 Applied；旧修订裁剪、媒体清单与页面索引迁移、down all → up、回到第八版 → up、fresh，40 张表重建成功')
+    assert cli('status').count('Applied')==27
+    print('PASS 27 条迁移 Applied；旧修订裁剪、媒体清单与页面索引迁移、down all → up、回到第八版 → up、fresh，40 张表重建成功')

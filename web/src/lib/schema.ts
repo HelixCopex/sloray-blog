@@ -1634,6 +1634,11 @@ export interface components {
             /** Format: int32 */
             version: number;
         };
+        SocialLink: {
+            /** @description 图标与可访问名称使用的平台标识，见 `SOCIAL_PLATFORMS`。 */
+            platform: string;
+            url: string;
+        };
         Stats: {
             /** Format: int64 */
             like_count: number;
@@ -1741,6 +1746,8 @@ export interface components {
             palette: string;
             /** Format: int32 */
             schema_version: number;
+            /** @description 页脚最左侧的社交媒体图标。点击图标直接跳转。 */
+            social_links?: components["schemas"]["SocialLink"][] | null;
         };
         ThemeState: {
             /** Format: uuid */
