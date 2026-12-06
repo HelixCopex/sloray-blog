@@ -74,10 +74,11 @@ with App(native=True, dist=dist) as app:
     for key in ("page-loader", "page-surface"):
         marker = {"data-astro-transition-persist": key}
         assert native.one("div", **marker) == replica.one("div", **marker), key
-    # Inline theme/transition styles and hashed assets must match on both read replicas.
-    stylesheet = "\n".join((dist / "client" / asset.removeprefix("/")).read_text()
-                           for asset in sorted(native.assets()) if asset.endswith(".css"))
-    assert stylesheet
+    # Stylesheets are inlined into the document, so the styles themselves are the
+    # contract: both readers must emit the same CSS and no render-blocking
+    # `<link rel=stylesheet>` may reappear (ADR-0075, KI-0005).
+    assert native.styles, "内联样式为空"
+    assert not [a for a in native.assets() if a.endswith(".css")], "不应再有外链样式"
     assert replica.styles == native.styles
     assert {a for a in native.assets() if a.endswith(".js")} == {a for a in replica.assets() if a.endswith(".js")}
     for asset in native.assets():
