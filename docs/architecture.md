@@ -96,7 +96,9 @@ ClientRouter 管理局部导航、历史与焦点。交互绑定到 `astro:page-
 
 公开文章、页面和评论从 Postgres 的当前公开快照读取，Axum 加载已生成的片段和目录，并对媒体占位解析当前可用变体。后台编辑器可读取最新保存的原文。成品切换与公开快照见[持久化 Markdown 渲染](adr/0068-persisted-markdown.md)。
 
-文章 JSON 与 HTML 是不同表示，分别计算 ETag。HTML ETag 包含最终渲染结果。因此评论、作者名、封面、模板和静态资源变化后，不会继续命中旧 HTML。正文页使用 `public, no-cache` 与 `Vary: Cookie`，必须重新验证。后台、独立页面、探针、错误与其它动态列表使用 `no-store`。Nginx 不配置动态代理缓存。只有真实 `_astro` 静态资源长期缓存。
+文章 JSON 与 HTML 是不同表示，分别计算 ETag。HTML ETag 包含最终渲染结果。因此评论、作者名、封面、模板和静态资源变化后，不会继续命中旧 HTML。正文页使用 `public, no-cache` 与 `Vary: Cookie`，必须重新验证。
+
+公开读取型页面（首页、文章、独立页面、标签目录与详情、搜索）对**匿名请求**返回 `public, no-cache`、覆盖最终字节的强 `ETag` 与 `Vary: Cookie, Accept-Encoding`，`If-None-Match` 命中返回 `304`。它们由进程内缓存直接供给，缓存键是 `content_epoch`（见 [ADR-0075](adr/0075-content-epoch-page-cache.md)）：任何影响公开 HTML 的写入都会让纪元加一，各实例经 `LISTEN/NOTIFY` 立刻作废全部条目。带会话 Cookie 的请求不入共享缓存，返回 `private, no-store`，因此管理员导航与编辑入口不会发给别人。后台、探针、错误与降级状态使用 `no-store`。Nginx 不配置动态代理缓存；共享缓存若启用，靠 `no-cache` 强制回源验证，不需要 purge 也不会发过期页面。只有真实 `_astro` 静态资源长期缓存。
 
 文章发布/编辑/撤回/删除和评论审核写入 `cdn.purge` outbox。当前动态页面仍要求 CDN 尊重 no-store/no-cache，不能自行设置“Cache Everything”。设置 Cloudflare zone/token 后，worker 按 URL 清理，失败时保留任务并退避。公开 WebP 启用清理时可以用 immutable，未启用清理时用 no-cache。媒体删除先在 API 立即隐藏并移除封面，再异步删除对象和清理 CDN，失败可以重试。
 

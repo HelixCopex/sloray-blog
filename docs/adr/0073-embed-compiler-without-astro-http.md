@@ -1,6 +1,7 @@
 # ADR-0073 — 嵌入代码不依赖 Astro HTTP 服务
 
 状态：提议，已通过本地隔离流程验证。作为 [ADR-0072](0072-axum-pages-and-direct-static-assets.md) 的独立页迁移子项。
+其中「保留私有 Node 转译子进程」的部分由 [ADR-0076](0076-rust-renderer-to-remove-node.md) 取代（迁移完成后移除）。
 
 旧读端回退已由 [ADR-0074](0074-axum-only-and-single-media-bucket.md) 取代，沙箱与私有子进程边界不变。
 

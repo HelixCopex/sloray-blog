@@ -126,7 +126,7 @@ curl -f https://blog.example.com/readyz
 
 开源 Nginx 使用被动故障检测。GET/HEAD 在连接失败和 502/503/504 时可以尝试另一个实例。未开启 `non_idempotent`，已经发送的 POST/PATCH 不会自动重放。因此逐个重启降低中断，但不保证所有写请求零失败。
 
-动态页面默认不在 Nginx 层缓存。后台、探针和错误响应使用 `no-store`。Nginx 或 OpenResty 从公开白名单直出文件，从 `current/web/dist/client/_astro` 读取哈希资源，缺失时回退到 `previous` 的同一子树。成功与 `304` 带 `immutable`，两代均不存在时返回真实 `404` 与 `no-store`。RSS 和 sitemap 由 Axum 提供。若启用 CDN 动态缓存，需要配套验证发布、修改、撤回和删除的 purge。应用发布不会覆盖主机的代理配置和 TLS 证书。设置字段见[设置指南](settings.md)。
+动态页面默认不在 Nginx 层缓存。公开读取型页面对匿名请求返回 `public, no-cache` 与强 `ETag`，重复访问是 `304`；进程内缓存以 `content_epoch` 为键，写入即失效（[ADR-0075](adr/0075-content-epoch-page-cache.md)）。后台、探针、错误与降级响应使用 `no-store`。Nginx 或 OpenResty 从公开白名单直出文件，从 `current/web/dist/client/_astro` 读取哈希资源，缺失时回退到 `previous` 的同一子树。成功与 `304` 带 `immutable`，两代均不存在时返回真实 `404` 与 `no-store`。RSS 和 sitemap 由 Axum 提供。若启用 CDN 动态缓存，需要配套验证发布、修改、撤回和删除的 purge。应用发布不会覆盖主机的代理配置和 TLS 证书。设置字段见[设置指南](settings.md)。
 
 ### 评论认证与旧版本升级
 

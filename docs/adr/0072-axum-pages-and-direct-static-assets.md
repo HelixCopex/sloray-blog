@@ -3,6 +3,7 @@
 状态：提议，分阶段验证。迁移完成前，现有 Astro SSR 路径继续受支持。
 
 双模式部署已由 [ADR-0074](0074-axum-only-and-single-media-bucket.md) 取代。
+运行时保留私有 Node 渲染与转译子进程的部分由 [ADR-0076](0076-rust-renderer-to-remove-node.md) 取代（迁移完成后移除）。
 
 ## 背景
 
