@@ -113,7 +113,10 @@ class MermaidDiagram extends HTMLElement {
 
 if (!customElements.get('mermaid-diagram')) {
   customElements.define('mermaid-diagram', MermaidDiagram);
-  // Diagrams usually sit below the fold, so start the ~730 kB engine download
-  // while the reader is still on the first screen instead of when one scrolls in.
-  prefetchMermaidEngine();
+  // Only start the engine download when the document actually contains a
+  // diagram. The bundle is ~3 MB uncompressed, and most articles have none;
+  // fetching it on every article was the single largest byte cost on the page.
+  // When a diagram is present it usually sits below the fold, so fetch while the
+  // reader is still on the first screen instead of when one scrolls in.
+  if (document.querySelector('mermaid-diagram')) prefetchMermaidEngine();
 }

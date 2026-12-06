@@ -132,8 +132,10 @@ const pageTitle = template?.title ??
       }
     </script>
     <ClientRouter fallback="swap" />
-    <style is:inline set:html={template?.baseCss ?? themeCss({ ...theme, css: "" })} />
-    <style is:inline set:html={cssForStyle(theme.css ?? "")} />
+    {/* Marked explicitly: with inlined stylesheets the page CSS also contains
+        the theme tokens, so content sniffing can no longer identify these two. */}
+    <style is:inline data-sloray="base" set:html={template?.baseCss ?? themeCss({ ...theme, css: "" })} />
+    <style is:inline data-sloray="custom" set:html={cssForStyle(theme.css ?? "")} />
   </head>
 
   <body

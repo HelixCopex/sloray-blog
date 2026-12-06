@@ -113,20 +113,18 @@ export function toSlots(html) {
     'body data-post-style',
   );
 
-  // BaseLayout emits exactly two inline <style> blocks: theme tokens then the
-  // admin custom CSS (empty for the default theme).
+  // BaseLayout marks its two runtime-filled <style> blocks with data-sloray.
+  // Content sniffing is not usable any more: when stylesheets are inlined the
+  // page CSS also declares the theme tokens, so more than one block matches.
   let base = 0;
   let custom = 0;
-  out = out.replace(/<style>([\s\S]*?)<\/style>/g, (match, css) => {
-    if (css.includes('--primary:') && css.includes('--content-width:')) {
+  out = out.replace(/<style data-sloray="(base|custom)">([\s\S]*?)<\/style>/g, (match, kind) => {
+    if (kind === 'base') {
       base += 1;
       return `<style>${SLOTS.baseCss}</style>`;
     }
-    if (css.trim() === '') {
-      custom += 1;
-      return `<style>${SLOTS.customCss}</style>`;
-    }
-    return match;
+    custom += 1;
+    return `<style>${SLOTS.customCss}</style>`;
   });
   if (base !== 1) throw new Error(`native-shell: expected one base theme <style>, found ${base}`);
   if (custom !== 1) throw new Error(`native-shell: expected one custom <style>, found ${custom}`);
