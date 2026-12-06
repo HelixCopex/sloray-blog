@@ -72,7 +72,10 @@ with App(native=True) as app:
     _, html = compare('/admin/posts' + pager, 200)
     assert f'/admin/posts/{posts[0]["id"]}'.encode() in html
     _, failed = compare('/admin/posts?cursor=broken', 503)
-    assert '服务暂时不可用'.encode() in failed and b'content-list' not in failed
+    # Stylesheets are inlined, so the raw bytes contain CSS selectors such as
+    # `.content-list`. Assert on the DOM instead of a substring of the document.
+    assert '服务暂时不可用'.encode() in failed
+    assert not Page(failed).find('ul', **{'class': 'content-list'}), '失败状态不应渲染列表'
     token = app.cookie.split(';', 1)[0].split('=', 1)[1]
     for web in (False, True):
         status, headers, body = app.request('/admin/media', cookie=app.cookie, web=web)
