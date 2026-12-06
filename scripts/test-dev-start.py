@@ -41,9 +41,15 @@ def alive(pid):
 MOCK = '''#!/usr/bin/env python3
 import http.server, json, os, pathlib, subprocess, sys, time
 root = pathlib.Path(os.environ['DEV_TEST_ROOT'])
-mode = 'install' if 'install' in sys.argv else ('build' if 'build' in sys.argv else ('web' if '--port' in sys.argv else sys.argv[1]))
-(root / (mode + '.json')).write_text(json.dumps({
-    'pid': os.getpid(), 'config': os.environ['SLORAY_CONFIG_FILE'], 'args': sys.argv[1:]}))
+mode = 'install' if 'install' in sys.argv else ('build' if 'build' in sys.argv else sys.argv[1])
+if mode == 'render': mode = 'render-' + sys.argv[2]
+if mode == 'render-worker' and '--once' in sys.argv: mode = 'render-initial'
+state = root / (mode + '.json')
+pending = state.with_suffix('.tmp')
+pending.write_text(json.dumps({
+    'pid': os.getpid(), 'config': os.environ['SLORAY_CONFIG_FILE'], 'args': sys.argv[1:],
+    'bundle': os.environ.get('SLORAY_WEB_DIR')}))
+pending.replace(state)
 if mode == 'build': sys.exit(0)
 if mode == 'install':
     if os.environ.get('DEV_TEST_FAIL_INSTALL'): sys.exit(8)
@@ -58,16 +64,24 @@ if mode == 'migrate':
     if os.environ.get('DEV_TEST_FAIL_MIGRATION'): sys.exit(9)
     (root / 'migrated').touch()
     sys.exit(0)
-if mode in ('worker','render-worker'): assert (root / 'migrated').exists(), '迁移成功前不能启动 worker'
+for step, previous, marker in (
+    ('render-prepare', 'migrated', 'prepared'),
+    ('render-initial', 'prepared', 'rendered'),
+    ('render-activate', 'rendered', 'activated'),
+):
+    if mode == step:
+        assert (root / previous).exists(), '渲染初始化顺序错误'
+        if os.environ.get('DEV_TEST_FAIL_RENDER') == step: sys.exit(6)
+        (root / marker).touch()
+        sys.exit(0)
+if mode in ('worker','render-worker'): assert (root / 'activated').exists(), '启用渲染后才能启动 worker'
 if mode == 'worker' and os.environ.get('DEV_TEST_FAIL_WORKER'):
     sys.exit(7)
 if mode in ('worker', 'render-worker', 'grandchild', 'migration-child'):
     while True: time.sleep(1)
-if mode == 'serve':
-    subprocess.Popen([sys.executable, __file__, 'grandchild'])
-    port = int(sys.argv[-1].split(':')[-1])
-else:
-    port = int(sys.argv[sys.argv.index('--port') + 1])
+assert mode == 'serve', mode
+subprocess.Popen([sys.executable, __file__, 'grandchild'])
+port = int(sys.argv[-1].split(':')[-1])
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         code = 200
@@ -118,9 +132,12 @@ cp "$DEV_TEST_ROOT/tools/mock" "$DEV_TEST_ROOT/target/debug/sloray"
     legacy.write_text('{"database_url":"postgres://external.example/test","secret":"must-not-be-printed"}')
     env = {key: value for key, value in os.environ.items()
            if not key.startswith("SLORAY_") and key != "CARGO_TARGET_DIR"}
+    web_port, old_port = port(), port()
+    while old_port == web_port:
+        old_port = port()
     env |= {"PATH": f"{fixture / 'tools'}:{env['PATH']}",
-            "DEV_TEST_ROOT": str(fixture), "SLORAY_DEV_API_PORT": str(port()),
-            "SLORAY_DEV_WEB_PORT": str(port())}
+            "DEV_TEST_ROOT": str(fixture), "SLORAY_DEV_API_PORT": str(old_port),
+            "SLORAY_DEV_WEB_PORT": str(web_port)}
 
     def database_mode(config, **overrides):
         return subprocess.check_output(['node', fixture / 'scripts/dev-database.cjs', config, fixture / 'pg'],
@@ -148,14 +165,18 @@ cp "$DEV_TEST_ROOT/tools/mock" "$DEV_TEST_ROOT/target/debug/sloray"
                                 stdout=output, stderr=output)
 
     def verify_cleanup():
-        for name in ("serve", "web", "worker", "render-worker", "grandchild", "migrate", "migration-child"):
+        for name in services:
             if (fixture / f"{name}.json").exists():
                 wait(lambda: not alive(record(name)["pid"]))
+        if (fixture / "serve.json").exists():
+            assert not Path(record("serve")["bundle"]).exists(), "退出后必须回收私有构建产物"
 
+    services = ("serve", "worker", "render-worker", "grandchild", "migrate", "migration-child",
+                "render-prepare", "render-initial", "render-activate")
     def clear():
-        for name in ("install", "build", "serve", "web", "worker", "render-worker", "grandchild", "migrate", "migration-child"):
+        for name in ("install", "build", *services):
             (fixture / f"{name}.json").unlink(missing_ok=True)
-        for name in ("migrated", "finish-migration"):
+        for name in ("migrated", "finish-migration", "prepared", "rendered", "activated"):
             (fixture / name).unlink(missing_ok=True)
 
     def stop(process):
@@ -177,8 +198,10 @@ cp "$DEV_TEST_ROOT/tools/mock" "$DEV_TEST_ROOT/target/debug/sloray"
 
         process = run({"DEV_TEST_BLOCK_MIGRATION": "1"})
         try:
-            wait(lambda: (fixture / "serve.json").exists() and (fixture / "web.json").exists()
-                 and (fixture / "grandchild.json").exists())
+            wait(lambda: (fixture / "serve.json").exists() and (fixture / "grandchild.json").exists())
+            assert record("serve")["args"] == ["serve", "--bind", f"127.0.0.1:{env['SLORAY_DEV_WEB_PORT']}"]
+            with socket.socket() as old_listener:
+                old_listener.bind(("127.0.0.1", int(env["SLORAY_DEV_API_PORT"])))
             wait(lambda: "HTTP 503" in logs())
             assert not (fixture / "worker.json").exists(), "未就绪不能启动 worker"
             assert not (fixture / "migrate.json").exists(), "数据库不可用时不尝试迁移"
@@ -209,8 +232,10 @@ cp "$DEV_TEST_ROOT/tools/mock" "$DEV_TEST_ROOT/target/debug/sloray"
             assert logs().count("已启动 migrate，") == 1
             assert record("worker")["pid"] == worker_pid
             print("PASS 重定向阻止迁移，运行期数据库掉线及恢复只记录状态变化，恢复后复用 worker")
-            for name in ("install", "serve", "migrate", "worker"):
+            for name in ("install", "serve", "migrate", "worker", "render-prepare", "render-initial", "render-activate"):
                 assert record(name)["config"] == str(legacy)
+            for name in ("render-prepare", "render-initial", "render-activate", "render-worker"):
+                assert record(name)["args"][-1] == str(Path(record("serve")["bundle"]) / "server/render-worker.mjs")
             process.send_signal(signal.SIGINT)
             assert process.wait(timeout=12) == 130
             verify_cleanup()
@@ -247,7 +272,18 @@ cp "$DEV_TEST_ROOT/tools/mock" "$DEV_TEST_ROOT/target/debug/sloray"
             verify_cleanup()
             output.flush()
             assert "数据库迁移失败（状态 9）" in (fixture / "output.log").read_text()
-            print("PASS 迁移失败阻止 worker，停止 API/Astro 并提示迁移日志")
+            print("PASS 迁移失败阻止 worker，停止 Axum 并提示迁移日志")
+        finally:
+            stop(process)
+
+        clear()
+        process = run({"DEV_TEST_FAIL_RENDER": "render-initial"})
+        try:
+            assert process.wait(timeout=15) != 0
+            assert not (fixture / "render-activate.json").exists() and not (fixture / "worker.json").exists()
+            verify_cleanup()
+            assert "render-initial 意外退出（状态 6）" in logs()
+            print("PASS 首轮渲染失败阻止启用成品和 worker，并回收 Axum 与构建产物")
         finally:
             stop(process)
 
@@ -266,7 +302,7 @@ cp "$DEV_TEST_ROOT/tools/mock" "$DEV_TEST_ROOT/target/debug/sloray"
         clear()
         process = run({"DEV_TEST_FAIL_INSTALL": "1"})
         assert process.wait(timeout=5) != 0
-        assert not (fixture / "serve.json").exists() and not (fixture / "web.json").exists()
+        assert not (fixture / "serve.json").exists() and not (fixture / "build.json").exists()
         print("PASS 锁定依赖安装失败时不启动任何业务服务")
 
         # 没有配置的新环境仍能使用安装向导，不执行无连接串的迁移。
@@ -275,7 +311,7 @@ cp "$DEV_TEST_ROOT/tools/mock" "$DEV_TEST_ROOT/target/debug/sloray"
         (fixture / "ready").unlink()
         process = run()
         try:
-            wait(lambda: (fixture / "grandchild.json").exists() and (fixture / "web.json").exists())
+            wait(lambda: (fixture / "grandchild.json").exists())
             time.sleep(1.5)
             assert response_status("/setup") == 200
             assert (fixture / "local-db-started").exists(), "首次启动应自动启动项目库"
@@ -291,7 +327,7 @@ cp "$DEV_TEST_ROOT/tools/mock" "$DEV_TEST_ROOT/target/debug/sloray"
         # 拒绝占用端口，既有服务仍可使用；不尝试杀掉其它开发终端。
         with socket.socket() as existing:
             existing.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            existing.bind(("127.0.0.1", int(env["SLORAY_DEV_API_PORT"])))
+            existing.bind(("127.0.0.1", int(env["SLORAY_DEV_WEB_PORT"])))
             existing.listen()
             assert run().wait(timeout=5) != 0
             existing.getsockname()
