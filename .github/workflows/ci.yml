@@ -411,6 +411,8 @@ jobs:
         run: python3 deploy/scripts/test-release-package.py
       - name: 正式发布门禁与 SSH 接收协议
         run: python3 deploy/cd/test_cd.py
+      - name: SV1 原生代理准备
+        run: python3 deploy/cd/test_prepare_sv1.py
       - name: 验证 SV1 SSH 客户端能在 Actions 构建
         run: bash deploy/cd/setup-ssh-client.sh
       - name: 发布切换与回滚

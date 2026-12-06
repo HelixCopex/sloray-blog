@@ -19,7 +19,7 @@ SLORAY_ROLLBACK_ARCHIVE="$archive" \
 
 1. 先确认 `v1.0.0` 的两台 Axum 均就绪，当前 Markdown 指纹和覆盖检查通过，并确认回滚包、本机前后两版目录和可恢复的配置备份。在相同拓扑的隔离环境验证候选接收器、代理和签名包。另按[媒体升级](media.md#从双桶升级)完成只读预检和对象备份检查。
 2. 保持正在运行的原生 `v1.0.0` 不变，采用新版 `deploy/nginx/sloray.conf` 的应用分流。SV1 的 OpenResty 由面板管理。只更新站点的应用和 upstream 片段，保留已有 TLS、ACME、HTTP/3、日志和错误页。先运行 `nginx -t`，再 reload。用回环 HTTPS 确认管理探针 `/__sloray_native` 返回 `native`，公网不能使用此探针。验证首页、就绪、登录跳转、两代哈希资源和缺失文件 404。
-3. 通过管理通道安装审核过的新接收器，检查它能识别当前 `v1.0.0` 并完成主机验收。通过专用演练身份运行 verify-only 演练，确认 `current/COMMIT` 和服务 InvocationID 均不改变。此时可以移除过渡模式标记及禁用的旧 Web 单元。真正激活纯原生包必须等维护者发布、同一提交的完整 `main` CI 成功，再由正式 CD 交付。
+3. 在 SV1 上，通过现有 root 管理通道上传已审核检出中的 `deploy/cd` 和 `deploy/scripts`。运行 `python3 -I deploy/cd/prepare-sv1.py --check` 核对当前基线、部署锁和面板片段，再用 `--apply` 备份配置并更新代理和现有接收器。该脚本只替换面板应用分流及接收器代码，不换 SSH 登录密钥、sudo 规则或 GitHub CLI。失败时恢复原文件并按需重新加载代理。脚本输出 root 专用备份目录。先确认 GitHub `cd-rehearsal` 使用与生产相同的已验证 P-384 主机公钥，再通过专用演练身份运行 verify-only，确认 `current/COMMIT` 和服务 InvocationID 均不改变。过渡标记和禁用的旧 Web 单元可保留到正式升级。真正激活纯原生包必须等维护者发布、同一提交的完整 `main` CI 成功，再由正式 CD 交付。
 
 ## 故障处理
 
