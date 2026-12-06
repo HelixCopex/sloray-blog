@@ -1,6 +1,6 @@
 //! Flat timelines, independent moderation and ordered references.
 use crate::{Actor, Error, Result, activity_dto::*, pagination, query};
-use sea_orm::{DatabaseConnection, DatabaseTransaction, FromQueryResult};
+use sea_orm::{DatabaseConnection, DatabaseTransaction, FromQueryResult, TransactionTrait};
 use uuid::Uuid;
 
 const PUBLIC_POST_ID: &str = "SELECT id FROM render_public_posts WHERE slug=$1";
@@ -348,5 +348,44 @@ pub async fn moderate(
         }
         return Err(Error::NotFound);
     }
+    Ok(())
+}
+
+/// Permanently removes a comment that is already marked as spam.
+///
+/// Deleting is limited to the spam tab on purpose: the other tabs keep the
+/// reversible status transitions, so a mis-click cannot erase a legitimate
+/// discussion. Quote rows and rendered artifacts are removed by their foreign
+/// keys and the render trigger, so no derived data outlives the row.
+pub async fn delete(db: &DatabaseConnection, actor: Actor, id: Uuid) -> Result<()> {
+    let txn = db.begin().await?;
+    // Legacy replies still reference their parent through `parent_id`, and that
+    // column cascades. Detach them first so removing one spam comment never
+    // takes an unrelated discussion with it.
+    let removed = query::exec(
+        &txn,
+        "WITH detached AS (UPDATE comments SET parent_id=NULL WHERE parent_id=$1)
+         DELETE FROM comments c USING posts p WHERE c.id=$1 AND p.id=c.post_id
+         AND p.deleted_at IS NULL AND ($2 OR p.author_id=$3) AND c.status='spam'",
+        vec![id.into(), actor.admin.into(), actor.id.into()],
+    )
+    .await?;
+    if removed == 0 {
+        txn.rollback().await?;
+        let visible = query::one::<Id, _>(
+            db,
+            "SELECT c.id FROM comments c JOIN posts p ON p.id=c.post_id
+             WHERE c.id=$1 AND p.deleted_at IS NULL AND ($2 OR p.author_id=$3)",
+            vec![id.into(), actor.admin.into(), actor.id.into()],
+        )
+        .await?
+        .is_some();
+        return Err(if visible {
+            Error::Conflict
+        } else {
+            Error::NotFound
+        });
+    }
+    txn.commit().await?;
     Ok(())
 }

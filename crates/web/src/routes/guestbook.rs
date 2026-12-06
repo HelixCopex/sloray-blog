@@ -25,7 +25,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/messages", get(list).post(create))
         .route("/api/v1/admin/messages", get(queue))
-        .route("/api/v1/admin/messages/{id}", put(moderate))
+        .route("/api/v1/admin/messages/{id}", put(moderate).delete(delete))
 }
 
 #[derive(Deserialize)]
@@ -160,5 +160,23 @@ pub async fn moderate(
 ) -> Result<StatusCode> {
     let actor = actor(&state, &headers, true).await?;
     guestbook::moderate(&state.db().await?, actor, id, input).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Permanently deletes a guestbook message that is already marked as spam.
+#[utoipa::path(
+    operation_id = "guestbook_delete",
+    delete,
+    path = "/api/v1/admin/messages/{id}",
+    params(("id" = Uuid, Path)),
+    responses((status = 204), (status = 401), (status = 403), (status = 404), (status = 409))
+)]
+pub async fn delete(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    headers: HeaderMap,
+) -> Result<StatusCode> {
+    let actor = actor(&state, &headers, true).await?;
+    guestbook::delete(&state.db().await?, actor, id).await?;
     Ok(StatusCode::NO_CONTENT)
 }

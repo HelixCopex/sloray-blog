@@ -124,3 +124,17 @@ fn current_state_controls_tabs_actions_and_empty_labels() {
     assert!(unavailable.contains(r#"href="?status=approved" aria-current="page""#));
     assert!(unavailable.ends_with(r#"<p role="alert">评论暂时不可用。</p>"#));
 }
+
+#[test]
+fn only_the_spam_tab_offers_permanent_deletion() {
+    let page = page("plain");
+    for state in ["pending", "approved"] {
+        let html = render(Some(&page), state, false, &BTreeMap::new());
+        assert!(!html.contains("data-delete"), "{state} offered deletion");
+    }
+    let html = render(Some(&page), "spam", false, &BTreeMap::new());
+    assert!(html.contains(r#"data-delete>"#));
+    assert!(html.contains("<use href=\"#mi-delete\"></use>"));
+    assert!(html.contains("删除</button>"));
+    assert!(!html.contains(r#"data-status="spam""#));
+}

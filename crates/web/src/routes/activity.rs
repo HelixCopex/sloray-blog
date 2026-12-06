@@ -31,7 +31,10 @@ pub fn router() -> Router<AppState> {
             "/api/v1/admin/comments/policy",
             get(read_policy).put(save_policy),
         )
-        .route("/api/v1/admin/comments/{id}", axum::routing::put(moderate))
+        .route(
+            "/api/v1/admin/comments/{id}",
+            axum::routing::put(moderate).delete(delete),
+        )
 }
 
 #[derive(Deserialize)]
@@ -287,6 +290,18 @@ pub async fn moderate(
         return Ok(state.response(StatusCode::NO_CONTENT, ()));
     }
     Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+/// Permanently deletes a comment that is already marked as spam.
+#[utoipa::path(delete,operation_id="activity_delete",path="/api/v1/admin/comments/{id}",params(("id"=Uuid,Path)),responses((status=204),(status=401),(status=403),(status=404),(status=409)))]
+pub async fn delete(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    headers: HeaderMap,
+) -> Result<StatusCode> {
+    let actor = actor(&state, &headers, true).await?;
+    comments::delete(&state.db().await?, actor, id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(operation_id="activity_get_stats", get,path="/api/v1/posts/{id}/stats",params(("id"=Uuid,Path)),responses((status=200,body=Stats),(status=404)))]

@@ -343,6 +343,13 @@ fn render_item(
             r#"<button type="button" class="text danger" data-status="spam">标记垃圾</button>"#,
         );
     }
+    // Permanent deletion is offered only inside the spam tab, so a misplaced
+    // click in the pending or approved lists stays reversible.
+    if current.id == "spam" {
+        out.push_str(r#"<button type="button" class="text danger" data-delete>"#);
+        out.push_str(&icon("delete"));
+        out.push_str("删除</button>");
+    }
     out.push_str("</div></footer></li>");
 }
 

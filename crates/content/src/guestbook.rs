@@ -281,6 +281,38 @@ pub async fn moderate(
     Ok(())
 }
 
+/// Permanently removes a guestbook message that is already marked as spam.
+///
+/// The spam tab is the only place the UI offers this, so an accidental click in
+/// the pending or approved list still has a reversible action instead of a
+/// destructive one.
+pub async fn delete(db: &DatabaseConnection, actor: Actor, id: Uuid) -> Result<()> {
+    administrator(actor)?;
+    let n = query::exec(
+        db,
+        "DELETE FROM guestbook_messages WHERE id=$1 AND status='spam'",
+        vec![id.into()],
+    )
+    .await?;
+    if n == 0 {
+        return Err(
+            if query::one::<Id, _>(
+                db,
+                "SELECT id FROM guestbook_messages WHERE id=$1",
+                vec![id.into()],
+            )
+            .await?
+            .is_some()
+            {
+                Error::Conflict
+            } else {
+                Error::NotFound
+            },
+        );
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

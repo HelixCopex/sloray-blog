@@ -201,3 +201,25 @@ fn timestamp_and_reason_helpers() {
     assert_eq!(reason_label("auto_approved"), "符合规则，自动放行");
     assert_eq!(reason_label("unknown_reason"), "已记录审核决定");
 }
+
+#[test]
+fn only_the_spam_tab_offers_permanent_deletion() {
+    for state in ["pending", "approved"] {
+        let item = message(15, None, false, None, "x");
+        let html = list_body(
+            &page(vec![item], None, Vec::new()),
+            current_state(Some(state)),
+            None,
+        );
+        assert!(!html.contains("data-delete"), "{state} offered deletion");
+    }
+    let item = message(15, None, false, None, "x");
+    let html = list_body(
+        &page(vec![item], None, Vec::new()),
+        current_state(Some("spam")),
+        None,
+    );
+    assert!(html.contains(r#"data-delete>"#));
+    assert!(html.contains("<use href=\"#mi-delete\"></use>"));
+    assert!(html.contains("删除</button>"));
+}
