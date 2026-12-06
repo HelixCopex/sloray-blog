@@ -414,7 +414,7 @@ async function testImmersiveEditor(page, origin) {
     const surface = page.locator('.markdown-editor');
     await page.waitForFunction(() => document.querySelector('.markdown-editor').getAnimations().some(animation => animation.id === 'editor-immersive'));
     const expanding = await sampleImmersive(surface);
-    assert.ok(expanding.from < expanding.midway && expanding.midway < expanding.to, JSON.stringify(expanding));
+    assert.ok(expanding.from < expanding.midway && expanding.midway < expanding.to, `${kind}: ${JSON.stringify(expanding)}`);
     assert.match(expanding.easing, /^linear\(/);
     assert.equal(expanding.icon, '#mi-fullscreen_exit');
     await surface.locator('[data-editor-columns]').waitFor();

@@ -1,3 +1,4 @@
+@layer material, layout, components;
 @layer components {
   .page-back, .page-list-actions, .page-form-section h2, .composition-heading h2, .block-heading h3,
   .friend-fields legend, .page-row-actions, .page-revisions summary {

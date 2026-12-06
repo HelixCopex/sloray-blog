@@ -1,7 +1,7 @@
 @layer layout {
   html[data-site-scrollport]:not([data-overlay-scrollbars]) { scrollbar-gutter: stable; }
   html:has(#media-picker:modal) { overflow: hidden; }
-  [data-scrollbar-host] { position: relative; }
+  [data-scrollbar-host]:not([data-immersive], [data-immersive-moving]) { position: relative; }
   .overlay-scrollbar { display: none; }
   @media (forced-colors: active) {
     html[data-site-scrollport] { scrollbar-gutter: stable; }
