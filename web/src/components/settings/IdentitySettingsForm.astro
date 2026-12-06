@@ -5,7 +5,7 @@ import type { SiteIdentity } from '../../lib/settings-model';
 interface Props { identity: Omit<SiteIdentity, 'version'> & { version: number | string }; csrf: string }
 const { identity, csrf } = Astro.props;
 ---
-<form class="identity-form" data-settings-form="site" method="post" action="/admin/settings">
+<form class="identity-form" data-settings-form="site" method="post" enctype="application/x-www-form-urlencoded" action="/admin/settings">
   <input type="hidden" name="csrf_token" value={csrf} /><input type="hidden" name="_section" value="site" /><input type="hidden" name="version" value={identity.version} />
   <section class="form-card" aria-labelledby="identity-heading">
     <h2 id="identity-heading">站点标识</h2><p class="hint" id="identity-help">名称用于导航、页面标题和 RSS。站点标识单独保存。</p>

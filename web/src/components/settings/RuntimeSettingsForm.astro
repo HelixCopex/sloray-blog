@@ -9,7 +9,7 @@ interface Props {
 }
 const { value, csrf, clearCdn, clearGithub, template } = Astro.props;
 ---
-<form class="settings-form" data-settings-form="runtime" method="post" action="/admin/settings">
+<form class="settings-form" data-settings-form="runtime" method="post" enctype="application/x-www-form-urlencoded" action="/admin/settings">
   <input type="hidden" name="csrf_token" value={csrf} /><input type="hidden" name="_section" value="runtime" />
   <section class="form-card" aria-labelledby="site-address-heading">
     <h2 id="site-address-heading">站点地址</h2><p class="hint" id="site-address-help">用于文章、RSS、站点地图和 GitHub 评论认证。保存后会更新下方回调地址。</p>

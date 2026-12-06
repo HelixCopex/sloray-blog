@@ -54,7 +54,13 @@ export async function testTagSearch(browser, origin, axeSource) {
     await page.getByRole('textbox', { name: '水听器的链接名', exact: true }).fill('hydrophone');
     const save = page.getByRole('button', { name: '保存水听器的链接名' });
     await checkPressFeedback(page, save);
-    await save.click();
+    const [submitted] = await Promise.all([
+      page.waitForResponse(response => new URL(response.url()).pathname === '/admin/tags'
+        && response.request().method() === 'POST'),
+      save.click(),
+    ]);
+    assert.match(submitted.request().headers()['content-type'] ?? '', /^application\/x-www-form-urlencoded\b/);
+    assert.equal(submitted.status(), 303);
     await page.waitForURL(url => url.pathname === '/admin/tags' && url.searchParams.has('saved'));
     assert.equal(await page.getByRole('textbox', { name: '水听器的链接名', exact: true }).inputValue(), 'hydrophone');
   } finally {

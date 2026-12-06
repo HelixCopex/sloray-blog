@@ -419,7 +419,7 @@ fn render_tag(body: &mut String, tag: &Tag, csrf: &str, escaped_action: &str, sl
     );
     let _ = write!(
         body,
-        r#"<form method="post" class="tag-edit" data-admin-tags action="{escaped_action}"><input type="hidden" name="id" data-admin-tags value="{}" /><input type="hidden" name="previous_slug" data-admin-tags value="{}" /><input type="hidden" name="csrf_token" data-admin-tags value="{}" /><input aria-label="{name}的链接名" name="slug" data-admin-tags value="{}" required maxlength="160" autocomplete="off" spellcheck="false" /><button class="tonal" data-admin-tags type="submit" aria-label="保存{name}的链接名">保存</button></form></li>"#,
+        r#"<form method="post" enctype="application/x-www-form-urlencoded" class="tag-edit" data-admin-tags action="{escaped_action}"><input type="hidden" name="id" data-admin-tags value="{}" /><input type="hidden" name="previous_slug" data-admin-tags value="{}" /><input type="hidden" name="csrf_token" data-admin-tags value="{}" /><input aria-label="{name}的链接名" name="slug" data-admin-tags value="{}" required maxlength="160" autocomplete="off" spellcheck="false" /><button class="tonal" data-admin-tags type="submit" aria-label="保存{name}的链接名">保存</button></form></li>"#,
         tag.id,
         escape(&tag.slug),
         escape(csrf),

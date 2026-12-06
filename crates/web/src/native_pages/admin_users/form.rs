@@ -86,7 +86,7 @@ fn render_avatar_section(
             .unwrap_or_else(|| source_str(avatar.source));
         let _ = write!(
             body,
-            r#"<form method="post" action="/admin/users" id="account-avatar" aria-labelledby="avatar-heading"><input type="hidden" name="csrf_token" value="{}" /><input type="hidden" name="section" value="avatar" /><fieldset class="avatar-options"><legend>评论头像来源</legend>"#,
+            r#"<form method="post" enctype="application/x-www-form-urlencoded" action="/admin/users" id="account-avatar" aria-labelledby="avatar-heading"><input type="hidden" name="csrf_token" value="{}" /><input type="hidden" name="section" value="avatar" /><fieldset class="avatar-options"><legend>评论头像来源</legend>"#,
             escape(csrf)
         );
         for option in &OPTIONS {
@@ -161,7 +161,7 @@ fn render_password_section(
 ) {
     let _ = write!(
         body,
-        r#"<section class="account-panel" aria-labelledby="password-heading"><h2 id="password-heading">修改密码</h2><p class="account-help">修改后，所有已登录设备都需要使用新密码重新登录。</p><form method="post" action="/admin/users" id="account-password" aria-labelledby="password-heading"><input type="hidden" name="csrf_token" value="{}" /><input type="hidden" name="section" value="password" /><input type="text" autocomplete="username" value="{}" hidden /><label for="current-password">当前密码</label><input id="current-password" type="password" name="current_password" autocomplete="current-password" required maxlength="1024" /><label for="new-password">新密码</label><input id="new-password" type="password" name="new_password" autocomplete="new-password" required minlength="8" maxlength="1024" aria-describedby="password-length" /><p class="hint" id="password-length">至少 8 个字符。</p><label for="confirm-password">确认新密码</label><input id="confirm-password" type="password" name="confirm_password" autocomplete="new-password" required maxlength="1024" /><label class="show-passwords" hidden><input type="checkbox" data-show-passwords />显示密码</label><button type="submit" class="filled">更新密码</button></form></section>"#,
+        r#"<section class="account-panel" aria-labelledby="password-heading"><h2 id="password-heading">修改密码</h2><p class="account-help">修改后，所有已登录设备都需要使用新密码重新登录。</p><form method="post" enctype="application/x-www-form-urlencoded" action="/admin/users" id="account-password" aria-labelledby="password-heading"><input type="hidden" name="csrf_token" value="{}" /><input type="hidden" name="section" value="password" /><input type="text" autocomplete="username" value="{}" hidden /><label for="current-password">当前密码</label><input id="current-password" type="password" name="current_password" autocomplete="current-password" required maxlength="1024" /><label for="new-password">新密码</label><input id="new-password" type="password" name="new_password" autocomplete="new-password" required minlength="8" maxlength="1024" aria-describedby="password-length" /><p class="hint" id="password-length">至少 8 个字符。</p><label for="confirm-password">确认新密码</label><input id="confirm-password" type="password" name="confirm_password" autocomplete="new-password" required maxlength="1024" /><label class="show-passwords" hidden><input type="checkbox" data-show-passwords />显示密码</label><button type="submit" class="filled">更新密码</button></form></section>"#,
         escape(csrf),
         escape(&user.email)
     );

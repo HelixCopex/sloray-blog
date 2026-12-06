@@ -142,7 +142,7 @@ fn render_item(
         let groups = item.groups.items();
         let _ = write!(
             body,
-            r#"<form data-admin-friend-requests method="post" action="{}">"#,
+            r#"<form data-admin-friend-requests method="post" enctype="application/x-www-form-urlencoded" action="{}">"#,
             escape(action)
         );
         let _ = write!(
