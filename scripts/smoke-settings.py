@@ -115,6 +115,22 @@ with App(native=True) as app:
     assert response['runtime']['github_secret_configured']
     assert response['runtime']['github_client_id'] == 'settings-fixture'
     assert oauth_query(app)['redirect_uri'] == [callback]
+    # 首页留言和文章评论都能发起授权；其他地址不能成为授权后的落点。
+    for return_to, expected in (('/', '/'), ('/posts/test', '/posts/test'), ('/about', '/about')):
+        status, headers, _ = app.request(f'/api/v1/comment-auth/github?return_to={return_to}')
+        assert status == 303, (return_to, status)
+        assert 'github.com/login/oauth/authorize' in headers['location']
+    for return_to in ('/admin/comments', '/api/v1/admin/messages', 'https://evil.example/posts/x', '//evil.example/posts/x'):
+        assert app.request(f'/api/v1/comment-auth/github?return_to={return_to}')[0] == 400, return_to
+    # The stored flow target is the resolved same-origin page, not the raw input.
+    status, headers, _ = app.request('/api/v1/comment-auth/github?return_to=/')
+    assert status == 303
+    flow = headers['set-cookie'].split(';', 1)[0]
+    state = urllib.parse.parse_qs(urllib.parse.urlsplit(headers['location']).query)['state'][0]
+    assert app.sql(f"SELECT return_to FROM comment_oauth_flows WHERE state_hash=sha256('{state}'::bytea)") == 'http://localhost:4321/'
+    # The callback only redirects back to the stored page and clears the flow cookie.
+    status, headers, _ = app.request(f'/api/v1/comment-auth/github/callback?state={state}&code=', cookie=flow)
+    assert status == 303 and headers['location'] == 'http://localhost:4321/#comment-auth-incomplete', headers
     replica.wait(lambda: replica.json(session, cookie=False)[2]['github_available'])
     assert oauth_query(replica)['client_id'] == ['settings-fixture']
     blank = configured | {'s3_secret_access_key': '', 'cloudflare_api_token': '', 'github_client_secret':''}

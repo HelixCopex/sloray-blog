@@ -2572,3 +2572,39 @@ PASS 数据库与公开成品隔离恢复：原键/MIME，v1 独立摘要、v2 �
 ```
 
 OpenAPI 对照 `v1.0.0` 核对获准退役的两个 POST 和两处设置字段，其他兼容检查保持通过。真实 Nginx 回归覆盖两代静态资源、OAuth 回调日志、转发头、无写入重放和双实例故障切换。ShellCheck 0.11.0、actionlint 与依赖门禁均通过。审计夹具核对了真实 404、旧设置路径的 303 与草稿预览，没有生成 Lighthouse 评分。没有部署候选到 SV1，也没有运行候选的远程正式发布 CI。
+
+## v1.1.2 OAuth 返回地址与垃圾内容删除（2026-12-06）
+
+线上实例 `sv1` 的 `sloray@8080` 日志复现了首页授权失败：
+
+```text
+{"level":"DEBUG","fields":{"message":"request rejected","error":"无法开始邮箱验证","code":"bad_request"},"target":"sloray_web::error","span":{"method":"GET","path":"/api/v1/comment-auth/github"}}
+```
+
+同期访问日志中 `GET /api/v1/comment-auth/github?return_to=%2F` 返回 400，而 `return_to=/posts/...` 返回 303。原因是授权起点只接受 `/posts/` 前缀。修复后首页留言、文章评论与独立页面都能发起授权，其他来源、`/api`、`/admin`、登录安装路径和带片段地址继续被拒绝。
+
+本轮实际执行：
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+CARGO_HOME=$PWD/.dev-cache/cargo cargo deny --workspace --all-features --locked check advisories bans licenses sources
+./scripts/check-architecture.sh
+cargo run --locked --bin sloray -- openapi
+cd web && pnpm run api:check && pnpm run check && pnpm run build && pnpm run test
+```
+
+fmt 无差异，clippy 退出 0，`cargo deny` 输出 `advisories ok, bans ok, licenses ok, sources ok`。单文件行数、依赖方向与内部 crate 版本检查通过。`astro check` 为 0 errors / 0 warnings，前端 48 项单元测试通过，构建产出 39 个页面。`scripts/check-api.py --base-ref origin/dev` 通过。
+
+真实数据库与 HTTP 回归使用隔离 PostgreSQL 18.7 和本地 `web/dist`：
+
+```text
+PASS native admin pages, guestbook and comment queues preserve visibility, preview, role checks and CSRF
+PASS OAuth 回调地址与授权 URL 一致、双实例热加载、密钥保留/轮换/移除、表单错误不回显
+PASS 站长直接发布、历史角色快照、账号昵称和邮箱、头像任务及失效会话
+PASS 评论先审后发、访客单次核销、同邮箱绿勾隔离、引用撤审、CSRF 和共享限流
+```
+
+`smoke-native-admin-queues.py` 本轮新增：垃圾分页出现 `data-delete`，待审核与已通过分页没有；删除缺少 CSRF 返回 403；未标记垃圾时返回 409；删除成功后记录消失，再次删除返回 404。`smoke-settings.py` 新增：`return_to=/`、`/posts/test`、`/about` 均返回 303，`/admin/comments`、`/api/v1/admin/messages`、跨站与协议相对地址返回 400，授权回调只回到已保存的同源页面。
+
+本轮未执行全量 Lighthouse 审计，也未部署候选到 SV1。

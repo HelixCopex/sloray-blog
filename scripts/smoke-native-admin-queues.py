@@ -80,4 +80,34 @@ with App(native=True) as app:
     assert app.json(endpoint, 'PUT', {'status': 'approved', 'expected_status': 'pending'})[0] == 204
     assert '待审预览' not in page('/admin/comments', False)
     assert '<strong>待审预览</strong>' in page('/admin/comments?status=approved', False)
+
+    # 垃圾留言/垃圾评论的删除入口只在垃圾分页出现，且服务端只允许删除该状态。
+    for noun, path, noun_label in (('留言', '/admin/messages', '留言'), ('评论', '/admin/comments', '评论')):
+        assert 'data-delete' not in page(f'{path}?status=pending', False), noun
+        assert 'data-delete' not in page(f'{path}?status=approved', False), noun
+    spam_message = app.json('/api/v1/messages', 'POST', {'body': '垃圾留言内容', 'as_site_account': True})[2]
+    message_endpoint = f'/api/v1/admin/messages/{spam_message["id"]}'
+    assert app.json(message_endpoint, 'PUT', {'status': 'spam'})[0] == 204
+    assert 'data-delete' in page('/admin/messages?status=spam', False)
+    # 删除需要 CSRF，且未标记为垃圾时拒绝。
+    assert app.request(message_endpoint, 'DELETE', cookie=app.cookie)[0] == 403
+    assert app.json(message_endpoint)[0] == 405  # 只接受 PUT/DELETE，没有读取单条的路由
+    assert app.json(endpoint, 'DELETE')[0] == 409
+    assert app.json(message_endpoint, 'DELETE')[0] == 204
+    assert 'data-id="%s"' % spam_message['id'] not in page('/admin/messages?status=spam', False)
+    assert app.json(message_endpoint, 'DELETE')[0] == 404
+
+    assert app.json(endpoint, 'PUT', {'status': 'spam', 'expected_status': 'approved'})[0] == 204
+    assert 'data-delete' in page('/admin/comments?status=spam', False)
+    # 旧数据仍可能用 parent_id 表示回复；删除垃圾父级时不能级联带走正常回复。
+    status, _, reply = app.json('/api/v1/posts/review-target/comments', 'POST', {
+        'body_md': '保留的回复', 'as_site_account': True,
+    })
+    assert status == 201
+    app.sql(f"UPDATE comments SET parent_id='{comment['id']}' WHERE id='{reply['id']}'")
+    assert app.json(endpoint, 'DELETE')[0] == 204
+    assert 'data-id="%s"' % comment['id'] not in page('/admin/comments?status=spam', False)
+    assert app.json(endpoint, 'DELETE')[0] == 404
+    assert app.sql(f"SELECT parent_id IS NULL FROM comments WHERE id='{reply['id']}'") == 't'
+    assert '保留的回复' in page('/admin/comments?status=approved', False)
 print('PASS native admin pages, guestbook and comment queues preserve visibility, preview, role checks and CSRF')
