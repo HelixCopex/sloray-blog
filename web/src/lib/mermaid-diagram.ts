@@ -1,4 +1,4 @@
-import { createMermaidEngine, mermaidColors, type MermaidResult } from './mermaid-engine';
+import { createMermaidEngine, mermaidColors, prefetchMermaidEngine, type MermaidResult } from './mermaid-engine';
 import { bindMermaidPan } from './mermaid-pan';
 import { queueMermaidPreload } from './mermaid-preload';
 
@@ -111,4 +111,9 @@ class MermaidDiagram extends HTMLElement {
   }
 }
 
-if (!customElements.get('mermaid-diagram')) customElements.define('mermaid-diagram', MermaidDiagram);
+if (!customElements.get('mermaid-diagram')) {
+  customElements.define('mermaid-diagram', MermaidDiagram);
+  // Diagrams usually sit below the fold, so start the ~730 kB engine download
+  // while the reader is still on the first screen instead of when one scrolls in.
+  prefetchMermaidEngine();
+}
