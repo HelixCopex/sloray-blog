@@ -2708,3 +2708,30 @@ polyfill 后虽能出图，但纯 Node 没有字体度量，算出的 `viewBox` 
 要采用该方案需先为服务器引入浏览器引擎，属于部署拓扑变更，须另写 ADR。
 
 原始报告保存在 `.dev-cache/lh-cmp/`、`.dev-cache/lh-idle/` 与基线 worktree 的 `/tmp/lh-base2/`。
+
+## v1.1.3 版本递增（2026-12-06）
+
+`v1.1.2` 的注解标签在推送后被仓库的 “Sloray immutable release tags” 规则锁定（禁止 update
+与 deletion），无法指向修复后的提交 `210f02c`。`deploy/cd/release_gate.py` 的
+`verify_ref` 要求标签必须指向 `main` 的发布提交，因此 `main` 的完整 CI 在
+“验证并签署发布包”作业失败并输出 `版本标签未指向发布提交`，`Deploy SV1` 被跳过。
+按 [AGENTS.md](../AGENTS.md) 第 1.5 节，不得为发布关闭或降低该保护，因此本版以新版本号
+发布修复，而不是改写已推送的标签。
+
+版本变更范围：`Cargo.toml` 的 workspace 版本与九个内部 path 依赖、`Cargo.lock` 的
+workspace 包版本、`docs/api/openapi.json` 的 `info.version`。`web/src/lib/schema.ts`
+重新生成后无差异，接口契约与 v1.1.2 完全一致。不新增迁移。
+
+实际执行：
+
+```bash
+cargo build --locked --bin sloray
+cargo run --locked --bin sloray -- openapi
+cd web && pnpm run api:generate && pnpm run check && pnpm run build
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+CARGO_HOME=$PWD/.dev-cache/cargo ./scripts/check-architecture.sh
+```
+
+`openapi.json` 仅 `info.version` 变化；`api:check` 通过；`astro check` 为 0 errors / 0 warnings。
