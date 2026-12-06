@@ -1,4 +1,4 @@
-import { createMermaidEngine, mermaidColors, prefetchMermaidEngine, type MermaidResult } from './mermaid-engine';
+import { createMermaidEngine, mermaidColors, type MermaidResult } from './mermaid-engine';
 import { bindMermaidPan } from './mermaid-pan';
 import { queueMermaidPreload } from './mermaid-preload';
 
@@ -113,10 +113,9 @@ class MermaidDiagram extends HTMLElement {
 
 if (!customElements.get('mermaid-diagram')) {
   customElements.define('mermaid-diagram', MermaidDiagram);
-  // Only start the engine download when the document actually contains a
-  // diagram. The bundle is ~3 MB uncompressed, and most articles have none;
-  // fetching it on every article was the single largest byte cost on the page.
-  // When a diagram is present it usually sits below the fold, so fetch while the
-  // reader is still on the first screen instead of when one scrolls in.
-  if (document.querySelector('mermaid-diagram')) prefetchMermaidEngine();
+  // Deliberately no prefetch here. The engine is ~3 MB uncompressed; starting it
+  // during initial load starves the LCP image on a slow link and cost every
+  // article page several Lighthouse points. Each diagram already observes a
+  // 1000px margin and warms the engine from there, which still hides the
+  // download behind the text the reader is on without competing with first paint.
 }

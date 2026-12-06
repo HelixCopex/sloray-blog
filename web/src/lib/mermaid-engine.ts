@@ -13,18 +13,6 @@ function loadLibrary() {
   }).catch(error => { library = undefined; throw error; });
 }
 
-/**
- * Start the engine download before a diagram reaches the viewport.
- *
- * The bundle is ~730 kB compressed, so on a slow link the reader can stare at
- * the blurred placeholder for many seconds if the request only starts at the
- * intersection callback. Fetching during initial reading hides the transfer
- * behind time the reader spends on the text, and later diagrams reuse it.
- */
-export function prefetchMermaidEngine() {
-  if (document.querySelector('mermaid-diagram')) void loadLibrary().catch(() => {});
-}
-
 function frameDocument() {
   const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
   // Author text enters separately by postMessage; only application scripts receive a nonce.
