@@ -2735,3 +2735,60 @@ CARGO_HOME=$PWD/.dev-cache/cargo ./scripts/check-architecture.sh
 ```
 
 `openapi.json` 仅 `info.version` 变化；`api:check` 通过；`astro check` 为 0 errors / 0 warnings。
+
+## v1.1.4 内容纪元缓存、Rust 评论渲染与 CD 审计（2026-12-07）
+
+版本变更范围与 v1.1.3 相同：`Cargo.toml` 的 workspace 版本与九个内部 path 依赖、
+`Cargo.lock` 的 workspace 包版本、`docs/api/openapi.json` 的 `info.version`。
+重新生成的 `openapi.json` 与提交内容逐字节一致，接口契约与 v1.1.3 相同。
+
+新增一条 expand-only 迁移 `m20261207_000028_content_epoch`：建 `content_epoch` 表、
+`sloray_content_epoch_bump()` 函数与 20 张表的语句级触发器，`down` 反向删除。
+迁移在 Postgres 18 上通过 up / down / up 与 fresh 重建（41 张表）。
+
+性能与可访问性实测（release 二进制、独立数据库、同一 fixture）：
+
+| 场景 | 改动前 | 改动后 |
+|---|---|---|
+| 首页并发 1 冷启动 | 819 rps / p50 1.088 ms / 6 SQL | 3,985 rps / p50 0.198 ms |
+| 首页并发 4 冷启动 | — | 10,727 rps |
+| 首页并发 4 命中重验证 | — | 12,606 rps / 0 字节 |
+| 文章页 | — | 9,528 rps / p50 0.094 ms |
+
+Lighthouse 手机端（同 fixture，前 → 后）：文章 84→90、图库 85→89、图片灯箱 85→92、
+评论步进 84→86、首页 91→94；桌面端四项满分。A/B 验证：把 `inlineStylesheets`
+改回 `'never'` 后文章页从 93 掉到 85。
+
+CI 在本版暴露出四个真实缺陷，均已修复并有回归测试：
+
+1. `smoke-dev-start.py` 与 `smoke-migrations.py` 各自硬编码 public 表数量，
+   新增迁移后前者失败。改为共享 `smoke_support.schema_table_count()`。
+2. 内联样式后 `@layer material, layout, components;` 被构建设备丢弃，层序改为
+   首次出现决定，`material.css` 的 `a { color: var(--accent) }` 盖掉标签配色，
+   axe 报告 `color-contrast` 4.45 < 4.5。层序改由文档自身的 `<style>` 声明。
+3. 降级渲染被按纪元缓存，瞬时数据库错误被固定到下次内容写入。渲染器改为报告
+   结果完整性，残缺结果 `no-store` 并重试。
+4. 全站壁纸规则随 `home.css` 迁入首页壳层后从其余页面丢失，文章页
+   `#page-surface` 背景变透明。规则移回 `global.css`。
+
+CD 审计（`deploy/cd/`）另修复四项：seal 模式改为自行校验 CI 作业而不依赖
+`needs:`；`test_cd.py` 覆盖每个必需检查项与过期制品；`deploy.yml` 与
+`cd-rehearsal.yml` 的上限提到 45 分钟以覆盖客户端约 31.6 分钟的等待上限；
+`send_release.py` 不再把无法解析的响应和未识别的 SSH 传输错误当作 `unreachable` 重试。
+
+实际执行：
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+CARGO_HOME=$PWD/.dev-cache/cargo ./scripts/check-architecture.sh
+cd web && pnpm run check && pnpm run build
+python3 -m unittest discover -s deploy/cd -p 'test_*.py'
+bash deploy/scripts/test-activate-release.sh
+bash deploy/scripts/test-rollout.sh
+bash deploy/scripts/test-backup.sh
+```
+
+完整浏览器回归 90 项通过；`tag-network-browser.mjs` 8 项通过（含 axe A/AA 零发现）；
+`smoke-browser.py`、`smoke-native-*`、`smoke-migrations.py`、`smoke-dev-start.py` 均通过。
