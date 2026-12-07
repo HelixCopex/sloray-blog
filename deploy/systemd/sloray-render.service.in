@@ -10,7 +10,7 @@ Group=sloray
 WorkingDirectory=@SLORAY_SHARED@
 EnvironmentFile=-/etc/sloray/api.env
 Environment=SLORAY_CONFIG_FILE=@SLORAY_SHARED@/config.json
-ExecStart=@SLORAY_BIN@ render-worker --bootstrap --entry @WEB_WORKDIR@/render-worker.mjs
+ExecStart=@SLORAY_BIN@ render-worker --bootstrap
 Nice=5
 CPUWeight=25
 Restart=on-failure

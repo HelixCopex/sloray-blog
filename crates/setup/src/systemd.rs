@@ -12,7 +12,7 @@
 //!
 //! * `@SLORAY_BIN@` —— 二进制自身的路径（用 `current_exe` 取，不靠猜）
 //! * `@SLORAY_SHARED@` —— 运行时配置目录（同时是唯一可写目录）
-//! * `@WEB_DIR@` / `@WEB_WORKDIR@` —— Web 构建与私有渲染子进程目录
+//! * `@WEB_DIR@` —— Web 构建目录（`@WEB_WORKDIR@` 仅旧模板还会用到）
 //!
 //! 用占位符而不是在 Rust 与 shell 里各写一份单元，是为了**只有一份事实来源**：
 //! `deploy/scripts/activate-release.sh` 渲染的是同一批模板。
@@ -145,7 +145,9 @@ mod tests {
             Path::new("/srv/sloray/shared"),
             Path::new(DEFAULT_WEB_DIR),
         );
-        assert!(rendered.contains("render-worker --bootstrap --entry /srv/sloray/current/web/dist/server/render-worker.mjs"));
+        assert!(rendered.contains("render-worker --bootstrap"));
+        assert!(!rendered.contains("--entry"));
+        assert!(!rendered.contains("@WEB_WORKDIR@"));
         assert_fully_rendered(&rendered).unwrap();
     }
 

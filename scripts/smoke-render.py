@@ -8,11 +8,13 @@ import os
 import subprocess
 from smoke_support import App, ROOT
 
+# A node-free bundle has no Node worker; the flag is then omitted entirely.
 entry = ROOT / "web/dist/server/render-worker.mjs"
+entry_args = ["--entry", str(entry)] if entry.is_file() else []
 
 with App(native=True, auto_render=False) as app:
     def cli(*args, check=True):
-        run = subprocess.run([str(app.binary), *args, "--entry", str(entry)], env=app.env,
+        run = subprocess.run([str(app.binary), *args, *entry_args], env=app.env,
                              capture_output=True, text=True)
         if check:
             assert run.returncode == 0, run.stderr

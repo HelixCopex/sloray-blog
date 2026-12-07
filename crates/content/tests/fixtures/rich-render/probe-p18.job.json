@@ -1,0 +1,1 @@
+{"kind": "post", "source": {"body_md": "![big](https://x.example/big.png){width=8000 height=6000}\n\n![big2](https://x.example/big2.png){width=8000 height=6000 thumbnail=https://x.example/t.png}\n"}}

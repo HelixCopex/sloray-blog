@@ -165,11 +165,15 @@ def file_hash(path):
 
 def run(args, result):
     entry = ROOT / "web/dist/server/render-worker.mjs"
-    sample = (ROOT / "docs/markdown-sample.md").read_text()
+    # A node-free bundle has no Node worker; the flag is then omitted entirely.
+    entry_args = ["--entry", str(entry)] if entry.is_file() else []
+    sample = (ROOT / "tests/fixtures/markdown-sample-zh.md").read_text()
     big = sample * 12
     result.update({"method": "HTTP/1.1 loopback, new connection per anonymous GET, closed-loop; success=200; nearest-rank",
                    "node": subprocess.check_output([os.environ.get("NODE_BIN", "node"), "-v"], text=True).strip(),
-                   "system": platform.platform(), "cpu_count": os.cpu_count(), "renderer": entry.with_name("render-worker.version").read_text().strip(),
+                   "system": platform.platform(), "cpu_count": os.cpu_count(),
+                   "renderer": subprocess.check_output(
+                       [str(args.binary), "render-worker", "--print-version"], text=True).strip(),
                    "binary_sha256": file_hash(args.binary),
                    "sample_sha256": hashlib.sha256(sample.encode()).hexdigest(), "article_bytes": len(sample.encode()),
                    "long_draft_bytes_approx": len(big.encode()), "rounds": args.rounds, "requests_per_case": args.requests,
@@ -179,7 +183,7 @@ def run(args, result):
         with app:
             result["database"] = app.name
             result["pg"] = app.sql("SHOW server_version")
-            cli = lambda *cmd: subprocess.run([str(app.binary), *cmd, "--entry", str(entry)], env=app.env, check=True,
+            cli = lambda *cmd: subprocess.run([str(app.binary), *cmd, *entry_args], env=app.env, check=True,
                                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300)
             # The setup service starts without a config; restart it like an installed instance
             # so both probes use the configured JSON subscriber and instrumented PostgreSQL pool.
@@ -209,7 +213,7 @@ def run(args, result):
                 checked(app, posts, "POST", post(f"bench-tail-{i}", f"{sample}\n\nTail {i}."), 201)
             drafts = [checked(app, posts, "POST", post(f"bench-draft-{i}", "Draft", "draft"), 201) for i in range(3)]
             cli("render", "prepare")
-            worker = app.spawn([str(app.binary), "render-worker", "--entry", str(entry)], app.env)
+            worker = app.spawn([str(app.binary), "render-worker", *entry_args], app.env)
             def empty():
                 return app.sql("SELECT count(*) FROM render_jobs") == "0"
             wait_for(empty, 300, "initial backfill", (worker,))

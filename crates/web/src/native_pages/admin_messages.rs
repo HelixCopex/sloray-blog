@@ -279,9 +279,17 @@ fn render_item(
     out.push_str(r#"<header><span class="comment-identity">"#);
     let _ = write!(
         out,
-        r#"<span class="comment-avatar" aria-hidden="true">{}</span>"#,
-        escape(&first)
+        r#"<span class="comment-avatar"><span aria-hidden="true">{}</span>"#,
+        escape(&first),
     );
+    if item.has_avatar {
+        let _ = write!(
+            out,
+            r#"<img width="40" height="40" loading="lazy" decoding="async" src="/api/v1/messages/{}/avatar" alt="">"#,
+            item.id,
+        );
+    }
+    out.push_str("</span>");
     out.push_str(r#"<span class="comment-byline"><strong>"#);
     out.push_str(&escape(&item.author_name));
     out.push_str("</strong>");

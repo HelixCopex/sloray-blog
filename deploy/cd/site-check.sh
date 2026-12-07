@@ -90,7 +90,9 @@ case "$operation" in
         [[ "$3" =~ ^[a-f0-9]{64}$ ]]
         for stamp in "$ROOT"/releases/*/web/dist/server/render-worker.version; do
           if [[ -f "$stamp" && "$(cat "$stamp")" == "$3" ]]; then
-            activate_renderer "$2" "$(dirname "$stamp")/render-worker.mjs"
+            worker="$(dirname "$stamp")/render-worker.mjs"
+            [[ -s "$worker" ]] || worker=""
+            activate_renderer "$2" "$worker"
             exit
           fi
         done

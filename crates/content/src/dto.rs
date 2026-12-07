@@ -106,7 +106,7 @@ pub struct WritePost {
     pub lang: String,
     #[serde(default)]
     pub tags: Vec<String>,
-    /// 更新必须提供当前版本；新建时不需要。
+    /// Supply the current version for updates. Omit it when creating a post.
     pub version: Option<i32>,
 }
 fn default_lang() -> String {

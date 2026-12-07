@@ -32,13 +32,12 @@ pub(super) struct StandaloneBody {
 }
 
 pub(super) async fn compile_embeds(
-    compiler: Option<&Compiler>,
+    compiler: &Compiler,
     design: &PageDesign,
 ) -> anyhow::Result<BTreeMap<usize, Document>> {
     let mut documents = BTreeMap::new();
     for (index, block) in design.blocks.iter().enumerate() {
         if let PageBlock::Embed { html, css, ts, .. } = block {
-            let compiler = compiler.ok_or_else(|| anyhow::anyhow!("missing embed compiler"))?;
             documents.insert(index, compiler.document(html, css, ts).await?);
         }
     }

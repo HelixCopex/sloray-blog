@@ -112,21 +112,18 @@ impl TagsShell {
         uri: &Uri,
         headers: &HeaderMap,
     ) -> Response {
-        let tags = TagsPage::load(state, uri.query()).await;
         self.0
-            .respond(
-                state,
-                uri,
-                headers,
-                PageView {
+            .respond(state, uri, headers, async {
+                let tags = TagsPage::load(state, uri.query()).await;
+                Ok(PageView {
                     title: "全部标签".into(),
                     description: Some("按标签浏览已发布的文章。".into()),
                     canonical_path: tags.canonical_path(),
                     body: tags.content(),
                     status: tags.status,
                     dock_kind: "other",
-                },
-            )
+                })
+            })
             .await
     }
 }

@@ -21,7 +21,7 @@ pub fn router() -> Router<AppState> {
 }
 
 #[utoipa::path(operation_id="friend_requests_submit", post, path="/api/v1/pages/{slug}/friend-requests",
-    params(("slug" = String, Path)), request_body=FriendLink, responses((status=201, description="申请已进入待审队列")))]
+    params(("slug" = String, Path)), request_body=FriendLink, responses((status=201, description="The server queued the request for review.")))]
 pub async fn submit(
     State(state): State<AppState>,
     Path(slug): Path<String>,
@@ -54,7 +54,7 @@ pub async fn queue(
 }
 
 #[utoipa::path(operation_id="friend_requests_review", put, path="/api/v1/admin/friend-requests/{id}",
-    params(("id" = Uuid, Path)), request_body=ReviewRequest, responses((status=204, description="审核已保存")))]
+    params(("id" = Uuid, Path)), request_body=ReviewRequest, responses((status=204, description="The server saved the moderation decision.")))]
 pub async fn review(
     State(state): State<AppState>,
     headers: HeaderMap,

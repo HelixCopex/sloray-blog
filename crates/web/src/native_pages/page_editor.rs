@@ -34,14 +34,11 @@ pub(crate) struct PageEditorShell {
     edit_heading: String,
     error_heading: String,
     dock_delete: String,
-    compiler: Option<std::sync::Arc<Compiler>>,
+    compiler: std::sync::Arc<Compiler>,
 }
 
 impl PageEditorShell {
-    pub(crate) fn load(
-        dir: &Path,
-        compiler: Option<std::sync::Arc<Compiler>>,
-    ) -> anyhow::Result<Self> {
+    pub(crate) fn load(dir: &Path, compiler: std::sync::Arc<Compiler>) -> anyhow::Result<Self> {
         let read = |file| std::fs::read_to_string(dir.join("partials").join(file));
         Ok(Self {
             allowed: PublicShell::load_admin(dir, "admin-page-editor.html", BODY)?,
@@ -124,7 +121,7 @@ impl PageEditorShell {
         } else {
             ""
         };
-        let preview = match self.preview(source).await {
+        let preview = match self.preview(state, source).await {
             Ok(preview) => preview,
             Err(error) => {
                 tracing::warn!(%error, "page editor preview unavailable");
@@ -163,7 +160,7 @@ impl PageEditorShell {
         )
     }
 
-    async fn preview(&self, markdown: &str) -> anyhow::Result<EditorPreview> {
+    async fn preview(&self, state: &AppState, markdown: &str) -> anyhow::Result<EditorPreview> {
         if markdown.is_empty() {
             return Ok(EditorPreview {
                 html: String::new(),
@@ -172,11 +169,7 @@ impl PageEditorShell {
                 diagrams: None,
             });
         }
-        self.compiler
-            .as_ref()
-            .ok_or_else(|| anyhow::anyhow!("preview renderer missing"))?
-            .editor_preview(markdown)
-            .await
+        self.compiler.editor_preview(state, markdown).await
     }
 
     fn error_view(&self, canonical_path: String, status: StatusCode) -> PageView {

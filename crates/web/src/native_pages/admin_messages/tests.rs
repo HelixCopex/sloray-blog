@@ -18,6 +18,7 @@ fn message(
         site_role: role.map(str::to_owned),
         author_name: "访客A".into(),
         email_verified: verified,
+        has_avatar: false,
         personal_website_url: website.map(str::to_owned),
         body: body.into(),
         status: "pending".into(),
@@ -90,7 +91,9 @@ fn list_contract_and_row_markup_match_messages_astro() {
         r#"<li class="review-surface review-item" data-id="00000000-0000-0000-0000-00000000000a">"#
     ));
     // First character of the trimmed name, role badge and role label.
-    assert!(html.contains(r#"<span class="comment-avatar" aria-hidden="true">访</span>"#));
+    assert!(
+        html.contains(r#"<span class="comment-avatar"><span aria-hidden="true">访</span></span>"#)
+    );
     assert!(html.contains(r#"<strong>访客A</strong>"#));
     assert!(html.contains(r#"<span class="email-proof site-proof" aria-hidden="true">"#));
     assert!(html.contains("<small>站长</small>"));

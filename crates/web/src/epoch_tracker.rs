@@ -73,6 +73,20 @@ impl EpochTracker {
         Some(epoch)
     }
 
+    /// Record an epoch read after a successful write by *this* process.
+    ///
+    /// `NOTIFY` is delivered asynchronously: the write transaction can commit
+    /// and the HTTP handler return before the listener task drains the
+    /// notification. Without this, the very next read on the same instance can
+    /// still see the old epoch and serve pre-write cached HTML. Promoting the
+    /// value we just read from Postgres is safe while the listener is live:
+    /// every later write still produces a notification with a higher epoch.
+    pub(crate) fn observe(&self, epoch: i64) {
+        if epoch > 0 && self.live.load(Ordering::Acquire) {
+            self.local.fetch_max(epoch, Ordering::AcqRel);
+        }
+    }
+
     /// Point the listener at a new database and forget every local value.
     ///
     /// Called by `AppState::refresh` whenever the configured URL changes. The
@@ -80,13 +94,13 @@ impl EpochTracker {
     /// reconnects to the new URL; until it has re-seeded, `current` falls back
     /// to a direct read against the caller's (new) database handle.
     pub(crate) async fn reconfigure(&self, url: Option<String>) {
-        *self.url.write().await = url;
-        self.live.store(false, Ordering::Release);
-        self.local.store(UNKNOWN, Ordering::Release);
-        // `send(self.borrow()…)` would hold a read guard across `send`, which
-        // needs the write lock — a self-deadlock that hangs the caller forever.
-        self.generation
-            .send_modify(|generation| *generation = generation.wrapping_add(1));
+        let mut current_url = self.url.write().await;
+        *current_url = url;
+        self.generation.send_modify(|generation| {
+            *generation = generation.wrapping_add(1);
+            self.live.store(false, Ordering::Release);
+            self.local.store(UNKNOWN, Ordering::Release);
+        });
     }
 
     /// Spawn the reconnect loop. One task per process, started at boot; it also
@@ -96,13 +110,14 @@ impl EpochTracker {
         let mut generation = self.generation.subscribe();
         tokio::spawn(async move {
             loop {
-                if Self::listen(&tracker, &mut generation).await.is_ok() {
-                    return;
-                }
+                let reconfigured = Self::listen(&tracker, &mut generation).await.is_ok();
                 // Dropping to unknown makes every request read the epoch from
                 // Postgres until the listener is back.
                 tracker.live.store(false, Ordering::Release);
                 tracker.local.store(UNKNOWN, Ordering::Release);
+                if reconfigured {
+                    continue;
+                }
                 tokio::select! {
                     _ = tokio::time::sleep(RECONNECT_DELAY) => {}
                     _ = generation.changed() => {}
@@ -116,14 +131,14 @@ impl EpochTracker {
         tracker: &Arc<Self>,
         generation: &mut watch::Receiver<u64>,
     ) -> Result<(), anyhow::Error> {
-        let url = {
+        let (url, version) = {
             let guard = tracker.url.read().await;
-            guard.clone()
+            (guard.clone(), *generation.borrow_and_update())
         };
         let Some(url) = url else {
             // No database yet (setup mode). Wait for the next generation bump.
             generation.changed().await?;
-            return Err(anyhow::anyhow!("数据库地址尚未配置"));
+            return Ok(());
         };
         // Exactly one connection: a `PgListener` holds its connection for the whole
         // session, so a default pool would reserve a second idle connection per
@@ -135,20 +150,29 @@ impl EpochTracker {
             .connect(&url)
             .await?;
         let mut listener = PgListener::connect_with(&pool).await?;
+        listener.eager_reconnect(false);
         listener.listen("sloray_content").await?;
         // Seed from the database so the first cached page is keyed correctly;
         // any write between this read and the first notification bumps the epoch
         // again and produces a notification we will receive.
         let seeded: i64 = sea_orm::sqlx::query_scalar("SELECT epoch FROM content_epoch")
-            .fetch_one(&pool)
+            .fetch_one(&mut listener)
             .await?;
-        tracker.local.store(seeded, Ordering::Release);
-        tracker.live.store(true, Ordering::Release);
+        {
+            let active = generation.borrow();
+            if *active != version {
+                return Ok(());
+            }
+            tracker.local.store(seeded, Ordering::Release);
+            tracker.live.store(true, Ordering::Release);
+        }
         tracing::debug!(epoch = seeded, "内容纪元监听已就绪");
         loop {
             tokio::select! {
-                notification = listener.recv() => {
-                    let notification = notification?;
+                notification = listener.try_recv() => {
+                    let notification = notification?.ok_or_else(|| anyhow::anyhow!("epoch listener disconnected"))?;
+                    let active = generation.borrow();
+                    if *active != version { return Ok(()); }
                     match notification.payload().trim().parse::<i64>() {
                         Ok(epoch) if epoch > 0 => {
                             tracker.local.fetch_max(epoch, Ordering::AcqRel);
@@ -156,8 +180,7 @@ impl EpochTracker {
                         _ => {
                             // An unparseable payload still means "something changed";
                             // fall back to a direct read for the next request.
-                            tracker.live.store(false, Ordering::Release);
-                            tracker.local.store(UNKNOWN, Ordering::Release);
+                            anyhow::bail!("invalid epoch notification");
                         }
                     }
                 }

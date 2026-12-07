@@ -311,11 +311,12 @@
   }
   .guestbook-item-head { display: flex; align-items: center; flex-wrap: wrap; gap: .375rem .625rem; min-inline-size: 0; }
   .guestbook-avatar {
-    display: inline-grid; place-items: center; flex: none;
+    display: inline-grid; place-items: center; flex: none; position: relative; overflow: clip;
     inline-size: 2rem; block-size: 2rem; border-radius: var(--shape-full);
     background: var(--secondary-container); color: var(--on-secondary-container);
     font-size: .875rem; font-weight: 600; line-height: 1;
   }
+  .guestbook-avatar img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; border-radius: inherit; }
   .guestbook-avatar[data-role] { background: var(--primary-container); color: var(--on-primary-container); }
   .guestbook-author-group { display: inline-flex; align-items: center; gap: .25rem; min-inline-size: 0; overflow-wrap: anywhere; }
   .guestbook-author { font-size: .9375rem; font-weight: 600; color: var(--fg); text-decoration: none; }

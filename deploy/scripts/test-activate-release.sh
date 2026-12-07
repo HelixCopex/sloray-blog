@@ -67,7 +67,7 @@ chmod +x "$WORK/site-hook"
 ACTIVATE="$SCRIPT_DIR/activate-release.sh"
 
 make_release() {
-  local dir="$WORK/release-$1" dist
+  local dir="$WORK/release-$1" dist nodefree="${3:-0}"
   dist="$dir/web/dist"
   mkdir -p "$dir/bin" "$dist/server/native-shell" "$dist/client/_astro" "$dir/deploy/scripts" "$dir/deploy/systemd"
   printf '#!/bin/sh\nexit 0\n' > "$dir/bin/sloray"
@@ -79,6 +79,10 @@ make_release() {
   printf 'export {};\n' > "$dist/server/embed-worker.mjs"
   printf '%064d\n' 1 > "$dist/server/render-worker.version"
   printf '1\n' > "$dist/server/render-reader.format"
+  if [[ "$nodefree" == 1 ]]; then
+    rm -f "$dist/server/render-worker.mjs" "$dist/server/embed-worker.mjs"
+    printf 'rust-v1\n' > "$dir/deploy/render-profile"
+  fi
   printf '%s\n' "${2:-$1}" > "$dir/VERSION"
   printf '%040d\n' 2 > "$dir/COMMIT"
   printf '%s\n' "$dir"
@@ -123,7 +127,8 @@ points_to current fresh
 [[ ! -L "$SLORAY_ROOT/previous" && ! -f "$SLORAY_UNIT_DIR/sloray-web.service" ]]
 grep -F "SLORAY_WEB_DIR=$SLORAY_ROOT/current/web/dist" "$SLORAY_UNIT_DIR/sloray@.service" >/dev/null
 grep -F "EnvironmentFile=-$SLORAY_ENV_FILE" "$SLORAY_UNIT_DIR/sloray@.service" >/dev/null
-grep -F "render-worker --bootstrap --entry $SLORAY_ROOT/current/web/dist/server/render-worker.mjs" "$SLORAY_UNIT_DIR/sloray-render.service" >/dev/null
+grep -F "render-worker --bootstrap" "$SLORAY_UNIT_DIR/sloray-render.service" >/dev/null
+if grep -F -- '--entry' "$SLORAY_UNIT_DIR/sloray-render.service" >/dev/null; then exit 1; fi
 echo 'PASS blocked media preflight does not reserve version; fresh installation uses only native units'
 
 blocked_reader="$(make_release blocked-reader)"
@@ -195,3 +200,12 @@ points_to previous v1.1.0
 [[ ! -e "$SLORAY_ROOT/.activation" ]]
 if grep -Eq 'systemctl (start|restart|enable) .*sloray-web|:4321/' "$SYSTEMCTL_LOG"; then exit 1; fi
 echo 'PASS interrupted activation recovers links, units and exposed assets without any Astro HTTP operation'
+
+nodefree="$(make_release v1.2.0 v1.2.0 1)"
+seal_fixture "$nodefree"
+run_cd "$nodefree"
+points_to current v1.2.0
+[[ "$(release_layout "$SLORAY_ROOT/current")" == native ]]
+release_node_free "$SLORAY_ROOT/current"
+[[ ! -e "$SLORAY_ROOT/current/web/dist/server/chunks" ]]
+echo 'PASS node-free native release activates from a package without Node workers'

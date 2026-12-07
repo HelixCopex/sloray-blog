@@ -149,7 +149,7 @@ def seed_media(app, objects):
 
 def seed(app, objects, theme_file=None):
     gallery_first, gallery_second, cover_id = seed_media(app, objects)
-    sample = (ROOT / "docs/markdown-sample.md").read_text()
+    sample = (ROOT / "tests/fixtures/markdown-sample-zh.md").read_text()
     payload = {"slug": "lighthouse-sample", "title": "河岸观测手记",
                "summary": "傍晚沿河步行，记录桥下夜鹭停留的位置和水面光线。\n第二天回到同一处，对照照片与现场笔记。\n文末附上两次观测的时间和天气。",
                "body_md": sample, "status": "published", "tags": ["观测", "自然笔记"], "cover_media_id": cover_id}
@@ -291,8 +291,10 @@ def main():
     args.output = args.output.resolve()
     args.output.mkdir(parents=True, exist_ok=True)
     dist = args.dist.resolve()
+    # A node-free bundle has no Node worker; `--entry` is then omitted entirely.
     renderer = dist / "server/render-worker.mjs"
-    assert renderer.is_file() and (dist / "server/native-shell/home.html").is_file(), "先运行 pnpm --dir web run build"
+    entry_args = ["--entry", str(renderer)] if renderer.is_file() else []
+    assert (dist / "server/native-shell/home.html").is_file(), "先运行 pnpm --dir web run build"
     chrome = subprocess.check_output([os.environ.get("NODE_BIN", "node"), "--input-type=module", "-e",
         "import { chromium } from 'playwright'; process.stdout.write(chromium.executablePath())"],
         cwd=ROOT / "web", text=True).strip()
@@ -300,7 +302,7 @@ def main():
     with objects_module.Objects() as objects, App() as app:
         pages = seed(app, objects, args.theme)
         for cmd in (('render', 'prepare'), ('render-worker', '--once'), ('render', 'activate')):
-            subprocess.run([str(app.binary), *cmd, "--entry", str(renderer)], env=app.env, check=True)
+            subprocess.run([str(app.binary), *cmd, *entry_args], env=app.env, check=True)
         if args.pages:
             assert set(args.pages) <= {item[0] for item in pages}, "未知页面名称"
             pages = [item for item in pages if item[0] in args.pages]

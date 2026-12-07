@@ -88,7 +88,7 @@ pub struct WriteComment {
     pub thread_id: Option<Uuid>,
     #[serde(default)]
     pub quote_ids: Vec<Uuid>,
-    /// 蜜罐，正常访客必须留空。
+    /// Honeypot field. Clients must leave it empty.
     #[serde(default)]
     pub website: String,
 }

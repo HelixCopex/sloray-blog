@@ -37,6 +37,19 @@ impl AppState {
         self.epochs.current(db.as_ref()).await
     }
 
+    /// Pull the epoch after a successful write so an immediate read on this
+    /// instance cannot reuse bytes rendered before that write. Only the local
+    /// mirror is promoted; the listener remains the authority afterwards.
+    pub(crate) async fn sync_content_epoch(&self) {
+        let snapshot = self.snapshot.read().await;
+        let Some(db) = &snapshot.db else {
+            return;
+        };
+        if let Ok(Some(epoch)) = sloray_content::epoch::read(db).await {
+            self.epochs.observe(epoch);
+        }
+    }
+
     /// Point the epoch listener at `database_url` and start it. Called at boot
     /// and again whenever the configured database changes.
     pub(crate) async fn watch_epochs(&self, database_url: Option<String>) {
@@ -87,13 +100,16 @@ impl AppState {
     }
 
     pub async fn set_db(&self, db: Option<DatabaseConnection>) {
-        self.snapshot.write().await.db = db;
+        let mut snapshot = self.snapshot.write().await;
+        snapshot.db = db;
+        self.pages.clear();
     }
 
     pub async fn save_config(&self, config: Config) -> anyhow::Result<()> {
         let mut snapshot = self.snapshot.write().await;
         config.save()?;
         snapshot.config = config;
+        self.pages.clear();
         Ok(())
     }
 
@@ -103,20 +119,15 @@ impl AppState {
         db: Option<DatabaseConnection>,
     ) -> anyhow::Result<()> {
         let database_url = config.database_url.clone();
-        let moved = {
-            let mut snapshot = self.snapshot.write().await;
-            let moved = snapshot.config.database_url != database_url;
-            config.save()?;
-            snapshot.config = config;
-            snapshot.db = db;
-            moved
-        };
-        // Canonical URLs and the theme base are baked into cached bytes; a
-        // configuration change must never leave them behind.
-        self.pages.clear();
+        let mut snapshot = self.snapshot.write().await;
+        let moved = snapshot.config.database_url != database_url;
+        config.save()?;
         if moved {
             self.epochs.reconfigure(database_url).await;
         }
+        snapshot.config = config;
+        snapshot.db = db;
+        self.pages.clear();
         Ok(())
     }
 
@@ -137,18 +148,16 @@ impl AppState {
             self.db_optional().await
         };
         let database_url = config.database_url.clone();
-        {
-            let mut snapshot = self.snapshot.write().await;
-            // 等待新连接期间可能刚好完成设置写入；不以过时结果覆盖它。
-            if snapshot.config == previous {
-                snapshot.config = config;
-                snapshot.db = db;
+        let mut snapshot = self.snapshot.write().await;
+        if snapshot.config == previous {
+            if database_moved {
+                self.epochs.reconfigure(database_url).await;
             }
-        }
-        // 缓存键是新库的纪元，旧库的监听值对它毫无意义：换库必须重连并清空。
-        if database_moved {
-            self.pages.clear();
-            self.epochs.reconfigure(database_url).await;
+            if snapshot.config != config || needs_connection {
+                self.pages.clear();
+            }
+            snapshot.config = config;
+            snapshot.db = db;
         }
         Ok(())
     }

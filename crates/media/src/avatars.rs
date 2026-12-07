@@ -52,6 +52,24 @@ pub async fn public<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<Option<Vec<u
     Ok(avatar.and_then(|row| row.avatar_bytes))
 }
 
+/// The same lookup for a published guestbook message.
+pub async fn public_guestbook<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<Option<Vec<u8>>> {
+    #[derive(FromQueryResult)]
+    struct Avatar {
+        avatar_bytes: Option<Vec<u8>>,
+    }
+    let avatar = query::one::<Avatar, _>(
+        db,
+        "SELECT CASE WHEN a.avatar_source <> 'auto' THEN a.avatar_webp ELSE g.avatar_bytes END AS avatar_bytes
+         FROM guestbook_messages g
+         LEFT JOIN site_account a ON g.user_id=a.user_id AND g.site_role IS NOT NULL
+         WHERE g.id=$1 AND g.status='approved'",
+        vec![id.into()],
+    )
+    .await?;
+    Ok(avatar.and_then(|row| row.avatar_bytes))
+}
+
 fn thumbnail(bytes: Vec<u8>) -> Option<Vec<u8>> {
     let mut reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
@@ -87,6 +105,38 @@ pub(super) async fn fetch<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<()> {
             "UPDATE comments SET avatar_bytes=$2 WHERE id=$1 AND status='approved' AND avatar_bytes IS NULL",
             vec![id.into(), avatar.into()],
         ).await?;
+    }
+    Ok(())
+}
+
+/// Fetch provider bytes for an approved guestbook message.
+///
+/// A site account that picked an explicit image never reaches the provider:
+/// the public query serves `site_account.avatar_webp` directly. Rows created
+/// before this migration only have a provider identifier when one was stored
+/// (GitHub) or when the recovery in the migration matched the original hash.
+pub(super) async fn fetch_guestbook<C: ConnectionTrait>(db: &C, id: Uuid) -> Result<()> {
+    let row = query::one::<Sources, _>(
+        db,
+        "SELECT g.github_id,g.qq_number,g.cravatar_hash FROM guestbook_messages g
+         WHERE g.id=$1 AND g.status='approved' AND g.avatar_bytes IS NULL
+         AND NOT EXISTS (SELECT 1 FROM site_account a WHERE a.user_id=g.user_id
+                         AND g.site_role IS NOT NULL AND a.avatar_source<>'auto')",
+        vec![id.into()],
+    )
+    .await?;
+    let Some(row) = row else {
+        return Ok(());
+    };
+    let client = provider_client()?;
+    if let Some(avatar) = first_thumbnail(&client, row.urls()).await? {
+        query::exec(
+            db,
+            "UPDATE guestbook_messages SET avatar_bytes=$2
+             WHERE id=$1 AND status='approved' AND avatar_bytes IS NULL",
+            vec![id.into(), avatar.into()],
+        )
+        .await?;
     }
     Ok(())
 }

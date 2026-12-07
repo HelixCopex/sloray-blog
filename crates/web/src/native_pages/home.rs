@@ -55,9 +55,12 @@ impl HomeShell {
         // epoch, so the six database round trips happen once per write.
         if !page_response::anonymous(headers) {
             let (rendered, csrf) = self.render(state, uri, headers, true).await;
-            return page_response::private(rendered.html, csrf.as_deref(), headers);
+            return page_response::private(rendered.html, csrf.as_deref());
         }
-        let key = page_response::key("/", uri.query());
+        // Countdown dates are computed in Shanghai. At midnight, use a fresh
+        // document even if no content write has advanced the epoch.
+        let day = (chrono::Utc::now() + chrono::Duration::hours(8)).date_naive();
+        let key = page_response::key(&format!("home:{day}"), uri.query());
         page_response::respond(state, headers, key, async {
             self.render(state, uri, headers, false).await.0
         })
@@ -88,7 +91,7 @@ impl HomeShell {
         let (chrome, listing, author, network) = tokio::join!(
             PublicChrome::load_public(state, headers, signed_in),
             post_page(state, db.as_ref(), cursor),
-            async { profile::public_owner(db.as_ref()?).await.ok().flatten() },
+            async { profile::public_owner(db.as_ref()?).await.ok() },
             async { tag_network::network(db.as_ref()?).await.ok() },
         );
         let rows = home_rows::rows(&chrome.theme);
@@ -97,7 +100,8 @@ impl HomeShell {
         // must not be stored for the whole epoch: the epoch only moves on content
         // writes, so a transient database error would be served until the next
         // publish. Treat a missing article listing or tag network as degraded.
-        let complete = listing.is_some() && network.is_some();
+        let complete =
+            chrome.complete && author.is_some() && listing.is_some() && network.is_some();
         let mut body = String::from(r#"<ol class="home-stream" role="list">"#);
         for (index, row) in rows.iter().enumerate() {
             body.push_str(r#"<li class="home-row">"#);
@@ -140,7 +144,11 @@ impl HomeShell {
             body.push_str("</li>");
         }
         body.push_str("</ol>");
-        let masthead = masthead(author.as_ref(), &chrome.theme, &chrome.site.site_name);
+        let masthead = masthead(
+            author.flatten().as_ref(),
+            &chrome.theme,
+            &chrome.site.site_name,
+        );
         let page = PageView {
             title: chrome.site.site_name.clone(),
             description: None,
@@ -153,7 +161,12 @@ impl HomeShell {
         // The CSRF cookie is only issued to a session-bearing visitor; the
         // anonymous bytes must stay identical for every reader so they can be
         // shared between requests.
-        let csrf = signed_in.then(|| crate::routes::session::csrf_token(headers));
+        let csrf = signed_in.then(|| {
+            crate::routes::session::csrf_cookie(
+                &crate::routes::session::csrf_token(headers),
+                sloray_auth::cookie_is_secure(chrome.config.public_site_url.as_deref()),
+            )
+        });
         let rendered = if complete {
             page_response::Rendered::complete(html)
         } else {
@@ -162,33 +175,64 @@ impl HomeShell {
         (rendered, csrf)
     }
 
-    pub(crate) async fn fragment(&self, state: &AppState, uri: &Uri) -> Response {
-        let query = params(uri);
-        let index = |wanted: &str| {
-            query
-                .iter()
-                .find(|(key, _)| key == wanted)
-                .map(|(_, v)| v.as_str())
-                .filter(|v| !v.is_empty() && v.len() <= 2 && v.bytes().all(|b| b.is_ascii_digit()))
-                .and_then(|v| v.parse::<usize>().ok())
-        };
-        let db = state.db_optional().await;
-        let theme = match &db {
-            Some(db) => themes::state(db)
-                .await
-                .ok()
-                .map(|item| item.package)
-                .unwrap_or_default(),
-            None => ThemePackage::default(),
-        };
-        let rows = home_rows::rows(&theme);
-        let row = index("row").and_then(|index| rows.get(index));
-        let found = row.and_then(|row| {
-            index("widget")
-                .and_then(|index| row.widgets.get(index))
-                .map(|widget| (row, widget))
-        });
-        let (status, body) = if let Some((row, widget)) = found {
+    pub(crate) async fn fragment(
+        &self,
+        state: &AppState,
+        uri: &Uri,
+        headers: &HeaderMap,
+    ) -> Response {
+        let key = page_response::key("/fragments/widgets", uri.query());
+        page_response::respond_try(state, headers, key, async {
+            let query = params(uri);
+            let index = |wanted: &str| {
+                query
+                    .iter()
+                    .find(|(key, _)| key == wanted)
+                    .map(|(_, v)| v.as_str())
+                    .filter(|v| {
+                        !v.is_empty() && v.len() <= 2 && v.bytes().all(|b| b.is_ascii_digit())
+                    })
+                    .and_then(|v| v.parse::<usize>().ok())
+            };
+            let db = state.db_optional().await;
+            let theme = match &db {
+                Some(db) => themes::state(db).await.ok().map(|item| item.package),
+                None => None,
+            };
+            let theme_complete = theme.is_some();
+            let theme = theme.unwrap_or_default();
+            let rows = home_rows::rows(&theme);
+            let row = index("row").and_then(|index| rows.get(index));
+            let found = row.and_then(|row| {
+                index("widget")
+                    .and_then(|index| row.widgets.get(index))
+                    .map(|widget| (row, widget))
+            });
+            let Some((row, widget)) = found else {
+                return Err(Box::new(
+                    (
+                        StatusCode::NOT_FOUND,
+                        [(header::CACHE_CONTROL, "no-store")],
+                        Html("<p>小组件配置已变化，请刷新首页。</p>"),
+                    )
+                        .into_response(),
+                ));
+            };
+            let subheading = !row.title.is_empty();
+            // The countdown prints a day difference derived from the wall clock, not
+            // from the content epoch, so it cannot share a cache entry across a
+            // midnight boundary. Every other widget is a pure function of the DB.
+            if widget.kind == "countdown" {
+                let body = self.widget_body(widget, false, None, None);
+                return Err(Box::new(
+                    (
+                        StatusCode::OK,
+                        [(header::CACHE_CONTROL, "no-store")],
+                        Html(widget_heading(widget, subheading) + &body),
+                    )
+                        .into_response(),
+                ));
+            }
             let network = if widget.kind == "tags" {
                 match &db {
                     Some(db) => tag_network::network(db).await.ok(),
@@ -205,26 +249,22 @@ impl HomeShell {
             } else {
                 None
             };
+            let complete = match widget.kind.as_str() {
+                "tags" => network.is_some(),
+                "messages" => messages.is_some(),
+                _ => true,
+            };
             let body = self.widget_body(widget, false, network.as_ref(), messages.as_ref());
-            (
-                StatusCode::OK,
-                widget_heading(widget, !row.title.is_empty()) + &body,
-            )
-        } else {
-            (
-                StatusCode::NOT_FOUND,
-                "<p>小组件配置已变化，请刷新首页。</p>".into(),
-            )
-        };
-        (
-            status,
-            [
-                (header::CACHE_CONTROL, "no-store"),
-                (header::VARY, "Cookie"),
-            ],
-            Html(body),
-        )
-            .into_response()
+            let html = widget_heading(widget, subheading) + &body;
+            if complete && theme_complete && page_response::anonymous(headers) {
+                Ok(html)
+            } else {
+                Err(Box::new(
+                    ([(header::CACHE_CONTROL, "no-store")], Html(html)).into_response(),
+                ))
+            }
+        })
+        .await
     }
 
     fn card(

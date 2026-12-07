@@ -25,9 +25,11 @@ pub fn external_site_link(raw: &str) -> Option<String> {
     public_url::parse(raw)
 }
 mod query;
+pub mod render;
 pub mod render_public;
 pub mod render_queue;
 pub mod revisions;
+pub mod rich_render;
 pub mod search;
 pub mod search_index;
 pub mod site;

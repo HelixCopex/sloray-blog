@@ -23,7 +23,7 @@ use sloray_setup::{self as setup, systemd};
 
 mod cli;
 mod render;
-mod render_process;
+mod render_versions;
 use cli::{Cli, Command, MigrateAction, SystemdAction};
 
 fn main() -> ExitCode {
@@ -66,6 +66,33 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
         return setup_token_command(&setup::token_path(&path), rotate);
     }
 
+    // The build-time parity gate and packaging run these without a config or
+    // database. Handle them before `Config::load` so a broken deployment can
+    // still report its renderer fingerprint.
+    if let Command::RenderWorker {
+        worker,
+        print_version,
+        print_reader_format,
+        preview_worker,
+        ..
+    } = &cli.command
+    {
+        if *print_version {
+            println!("{}", render::fingerprint());
+            return Ok(());
+        }
+        if *print_reader_format {
+            println!("{}", render::READER_FORMAT);
+            return Ok(());
+        }
+        if *worker {
+            return render::worker_mode();
+        }
+        if *preview_worker {
+            return sloray_web::preview_worker::run().await;
+        }
+    }
+
     let mut config = Config::load(
         cli.config
             .clone()
@@ -81,6 +108,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
             once,
             bootstrap,
             entry,
+            ..
         } => render::serve(config, cli.config, &entry, once, bootstrap).await,
         Command::Render { action, entry } => render::control(&config, &entry, action).await,
         Command::Openapi => unreachable!("上面已提前处理"),
@@ -265,8 +293,6 @@ fn systemd_command(action: &SystemdAction) -> anyhow::Result<()> {
                 && (!shared.is_dir()
                     || !web_dir.join("client/_astro").is_dir()
                     || !web_dir.join("server/native-shell/home.html").is_file()
-                    || !web_dir.join("server/render-worker.mjs").is_file()
-                    || !web_dir.join("server/embed-worker.mjs").is_file()
                     || !std::process::Command::new("id")
                         .args(["-u", "sloray"])
                         .output()?

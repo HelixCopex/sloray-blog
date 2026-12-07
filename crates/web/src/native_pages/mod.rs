@@ -210,7 +210,10 @@ impl NotFoundShell {
     }
 }
 
-pub(crate) use embed::Compiler;
+pub(crate) use embed::{
+    Compiler, Document,
+    document::{COMPILER_LICENSE, COMPILER_NOTICES},
+};
 
 #[cfg(test)]
 mod tests {

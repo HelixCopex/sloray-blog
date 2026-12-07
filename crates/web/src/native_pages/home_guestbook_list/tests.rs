@@ -12,6 +12,7 @@ fn message(id: u128, name: &str) -> GuestbookMessage {
         site_role: None,
         author_name: name.into(),
         email_verified: false,
+        has_avatar: false,
         personal_website_url: None,
         body: "你好，路过留个脚印。".into(),
         status: "approved".into(),
@@ -96,6 +97,17 @@ fn verified_reader_without_role_gets_email_badge() {
     assert!(!html.contains("site-proof"));
     // No personal site: the name is a plain strong element.
     assert!(html.contains(r#"<strong class="guestbook-author">读者</strong>"#));
+}
+
+#[test]
+fn an_available_avatar_is_an_image_over_the_initial_fallback() {
+    let mut item = message(6, "小林");
+    item.has_avatar = true;
+    let html = render(GuestbookListState::Loaded(&page(vec![item])));
+    let id = Uuid::from_u128(6);
+    assert!(html.contains(&format!(
+        r#"<span class="guestbook-avatar" aria-hidden="true">小<img width="32" height="32" loading="lazy" decoding="async" src="/api/v1/messages/{id}/avatar" alt=""></span>"#
+    )));
 }
 
 #[test]

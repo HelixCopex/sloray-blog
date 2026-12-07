@@ -21,7 +21,7 @@ pub struct Media {
     pub created_at: DateTime<Utc>,
 }
 
-/// 建议值仅提供给管理员。正文保存作者实际选用的字段。
+/// Photo metadata suggestions for administrators. The article stores the fields the author selects.
 #[derive(Clone, Default, Deserialize, Serialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PhotoInfo {
@@ -65,7 +65,7 @@ pub struct Rendition {
 
 #[derive(Deserialize, Serialize, ToSchema)]
 pub struct UploadManifest {
-    /// 浏览器为一次上传生成的重试标识。
+    /// Browser-generated identifier for retrying the same upload.
     pub id: Uuid,
     pub width: i32,
     pub height: i32,

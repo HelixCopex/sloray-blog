@@ -79,14 +79,14 @@ fn manifest_keys(ticket: &Ticket) -> Result<Vec<String>> {
 /// 公开桶中超过宽限期、且不被任何媒体记录或上传许可引用的对象。
 const CLEANUP_GRACE_HOURS: i64 = 24;
 
-/// 清理结果同时用于预览和实际删除；预览时 `removed` 是待删除数量。
+/// Bucket cleanup results. In a preview, `removed` counts the objects that the operation would delete.
 #[derive(Debug, Default, Serialize, ToSchema)]
 pub struct BucketCleanup {
-    /// 本次列举的对象总数。
+    /// Total number of objects listed in this operation.
     pub scanned: u64,
-    /// 仍被媒体记录引用，或尚未超过宽限期的对象。
+    /// Objects that a media record still references or whose grace period has yet to expire.
     pub retained: u64,
-    /// 预览时为待删除数量，执行时为已删除数量。
+    /// Number of objects that a preview would delete or that a completed operation deleted.
     pub removed: u64,
 }
 

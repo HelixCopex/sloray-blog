@@ -13,7 +13,7 @@ with App() as app:
     assert status == 201
     assert app.json('/api/v1/admin/posts', 'POST', {
         'slug': 'markdown-sample', 'title': '河岸观测手记', 'status': 'published',
-        'body_md': (ROOT / 'docs/markdown-sample.md').read_text(),
+        'body_md': (ROOT / 'tests/fixtures/markdown-sample-zh.md').read_text(),
     })[0] == 201
     process = app.start_web()
     env = app.env

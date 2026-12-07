@@ -40,7 +40,7 @@ with App() as app:
     assert 'data-icon="palette"' in html and 'reading-summary' in html and 'reader-bar' not in html
     assert status == 200 and '<h2 id="联系方式">联系方式</h2>' in html and '<strong>邮件</strong>' in html
     assert '<script>alert(1)</script>' not in html and 'href="javascript:' not in html
-    assert headers['cache-control'] == 'no-store'
+    assert headers['cache-control'] == 'public, no-cache'
     assert '<loc>http://localhost:4321/contact</loc>' in app.request('/sitemap.xml',web=True)[2].decode()
     assert 'href="/contact"' in app.request('/',web=True)[2].decode()
     preview = {'body_md':page['body_md']}

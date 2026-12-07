@@ -15,6 +15,7 @@ mod native_pages;
 mod native_start;
 mod page_cache;
 mod page_response;
+pub mod preview_worker;
 pub mod routes;
 pub mod server;
 pub mod state;

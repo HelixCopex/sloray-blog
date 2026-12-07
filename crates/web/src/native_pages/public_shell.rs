@@ -213,28 +213,29 @@ impl PublicShell {
         state: &AppState,
         uri: &axum::http::Uri,
         headers: &HeaderMap,
-        page: PageView,
+        load: impl std::future::Future<Output = Result<PageView, Box<Response>>>,
     ) -> Response {
-        let status = page.status;
-        if !page_response::anonymous(headers) {
-            let chrome = PublicChrome::load(state, headers).await;
-            let body = self.render(&page, &chrome, None);
-            return chrome.response(status, body, "private, no-store", headers);
-        }
-        if status != StatusCode::OK {
-            // Error and partial states stay uncached: they must recover as soon
-            // as the underlying read succeeds again.
-            let chrome = PublicChrome::load_public(state, headers, false).await;
-            let body = self.render(&page, &chrome, None);
-            return chrome.response(status, body, "no-store", headers);
-        }
-        let key = page_response::key(uri.path(), uri.query());
-        page_response::respond(state, headers, key, async {
-            let chrome = PublicChrome::load_public(state, headers, false).await;
-            // These pages render from a single read; a failure surfaces as a
-            // non-OK status and is handled before reaching the cache.
-            page_response::Rendered::complete(self.render(&page, &chrome, None))
-        })
+        let signed_in = !page_response::anonymous(headers);
+        let render = async {
+            let page = load.await?;
+            let chrome = PublicChrome::load_public(state, headers, signed_in).await;
+            let html = self.render(&page, &chrome, None);
+            if signed_in || page.status != StatusCode::OK || !chrome.complete {
+                let cache = if signed_in {
+                    "private, no-store"
+                } else {
+                    "no-store"
+                };
+                return Err(Box::new(chrome.response(page.status, html, cache, headers)));
+            }
+            Ok(html)
+        };
+        page_response::respond_try(
+            state,
+            headers,
+            page_response::key(uri.path(), uri.query()),
+            render,
+        )
         .await
     }
 

@@ -2,7 +2,6 @@
 use crate::native_pages::*;
 use anyhow::{Context, ensure};
 use std::{
-    net::SocketAddr,
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -33,7 +32,7 @@ pub(crate) struct WebBundle {
 }
 
 impl WebBundle {
-    fn load(root: &Path, listener: SocketAddr) -> anyhow::Result<Self> {
+    fn load(root: &Path) -> anyhow::Result<Self> {
         let root = root
             .canonicalize()
             .with_context(|| format!("无法打开站点构建目录 {}", root.display()))?;
@@ -43,17 +42,20 @@ impl WebBundle {
             "站点缺少客户端构建资源"
         );
         let server = root.join("server");
-        for name in [
-            "render-worker.mjs",
-            "render-worker.version",
-            "render-reader.format",
-            "embed-worker.mjs",
+        for name in ["render-worker.version", "render-reader.format"] {
+            ensure!(server.join(name).is_file(), "站点缺少渲染版本标记 {name}");
+        }
+        for license in [
+            COMPILER_LICENSE.trim_start_matches('/'),
+            COMPILER_NOTICES.trim_start_matches('/'),
         ] {
-            ensure!(server.join(name).is_file(), "站点缺少私有渲染产物 {name}");
+            ensure!(
+                client.join(license).is_file(),
+                "站点缺少 TypeScript 许可文件 {license}"
+            );
         }
         let dir = server.join("native-shell");
-        let compiler = Compiler::load(&server.join("embed-worker.mjs"), listener)
-            .context("站点缺少私有预览编译器入口")?;
+        let compiler = Arc::new(Compiler::new());
         Ok(Self {
             client,
             not_found: NotFoundShell::parse(&std::fs::read_to_string(dir.join("404.html"))?)?,
@@ -61,7 +63,7 @@ impl WebBundle {
             tag_detail: TagDetailShell::load(&dir)?,
             search: SearchShell::load(&dir)?,
             article: ArticleShell::load(&dir)?,
-            standalone: StandaloneShell::load(&dir, Some(compiler.clone()))?,
+            standalone: StandaloneShell::load(&dir, compiler.clone())?,
             theme_workbench: ThemeWorkbench::load(&dir)?,
             home: HomeShell::load(&dir)?,
             admin_posts: AdminPostsShell::load(&dir)?,
@@ -69,19 +71,19 @@ impl WebBundle {
             admin_media: AdminMediaShell::load(&dir)?,
             admin_pages: AdminPagesShell::load(&dir)?,
             admin_messages: AdminMessagesShell::load(&dir)?,
-            admin_comments: AdminCommentsShell::load(&dir, Some(compiler.clone()))?,
+            admin_comments: AdminCommentsShell::load(&dir, compiler.clone())?,
             admin_tags: AdminTagsShell::load(&dir)?,
             admin_friend_requests: AdminFriendRequestsShell::load(&dir)?,
             admin_users: AdminUsersShell::load(&dir)?,
             admin_settings: AdminSettingsShell::load(&dir)?,
-            post_editor: PostEditorShell::load(&dir, Some(compiler.clone()))?,
-            page_editor: PageEditorShell::load(&dir, Some(compiler.clone()))?,
-            page_preview: PagePreviewShell::load(&dir, Some(compiler))?,
+            post_editor: PostEditorShell::load(&dir, compiler.clone())?,
+            page_editor: PageEditorShell::load(&dir, compiler.clone())?,
+            page_preview: PagePreviewShell::load(&dir, compiler)?,
         })
     }
 }
 
-pub(crate) fn load(listener: SocketAddr) -> anyhow::Result<Option<Arc<WebBundle>>> {
+pub(crate) fn load() -> anyhow::Result<Option<Arc<WebBundle>>> {
     let root = if let Some(path) = std::env::var_os("SLORAY_WEB_DIR") {
         Some(PathBuf::from(path))
     } else {
@@ -93,7 +95,7 @@ pub(crate) fn load(listener: SocketAddr) -> anyhow::Result<Option<Arc<WebBundle>
             .filter(|root| root.exists())
     };
     root.as_deref()
-        .map(|root| WebBundle::load(root, listener))
+        .map(WebBundle::load)
         .transpose()
         .map(|site| site.map(Arc::new))
 }

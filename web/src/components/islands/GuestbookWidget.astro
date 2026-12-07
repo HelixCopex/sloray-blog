@@ -101,7 +101,9 @@ const items = (page?.items ?? []).map(item => {
         {items.map(item => (
           <li class="guestbook-item">
             <div class="guestbook-item-head">
-              <span class="guestbook-avatar" data-role={item.site_role || undefined} aria-hidden="true">{item.initial}</span>
+              <span class="guestbook-avatar" data-role={item.site_role || undefined} aria-hidden="true">{item.initial}{item.has_avatar && (
+                <img width="32" height="32" loading="lazy" decoding="async" src={`/api/v1/messages/${item.id}/avatar`} alt="" />
+              )}</span>
               <span class="guestbook-author-group">
                 {item.website ? (
                   <a class="guestbook-author" href={item.website} target="_blank" rel="noopener noreferrer ugc">{item.author_name}</a>

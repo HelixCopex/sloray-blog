@@ -31,6 +31,14 @@ version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"
 [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
 export RUSTUP_TOOLCHAIN=1.98.1 CARGO_BUILD_JOBS=2 ASTRO_TELEMETRY_DISABLED=1
 cargo build --release --locked --package sloray
+# A native renderer answers --print-version without a database or config file.
+# Only then can the Astro build skip the Node reference workers; an older
+# binary still needs them, so decide before the frontend build starts.
+native_renderer=0
+if ./target/release/sloray render-worker --print-version >/dev/null 2>&1; then
+  native_renderer=1
+  export SLORAY_REFERENCE_ARTIFACTS=0
+fi
 (
   cd web
   pnpm install --frozen-lockfile
@@ -43,6 +51,20 @@ install -m 0755 target/release/sloray "$stage/bin/sloray"
 cp -r web/dist "$stage/web/"
 cp -r deploy docs README*.md CONTRIBUTING.md AGENTS.md LICENSE deny.toml "$stage/"
 install -D -m 0644 web/public/still-ray.svg "$stage/web/public/still-ray.svg"
+# shellcheck source=deploy/scripts/finalize-release.sh
+source "$stage/deploy/scripts/finalize-release.sh"
+finalize_release "$stage"
+if (( native_renderer )); then
+  [[ -s "$stage/deploy/render-profile" ]]
+  [[ ! -e "$stage/web/dist/server/chunks" ]]
+  if compgen -G "$stage/web/dist/server/*.mjs" >/dev/null; then
+    printf '原生发布包仍含 Node 渲染产物\n' >&2
+    exit 1
+  fi
+  [[ ! -e "$stage/deploy/systemd/sloray-web.service.in" ]]
+else
+  [[ ! -e "$stage/deploy/render-profile" ]]
+fi
 find "$stage" -type d -name __pycache__ -prune -exec rm -rf -- {} +
 printf 'v%s\n' "$version" > "$stage/VERSION"
 printf '%s\n' "$commit" > "$stage/COMMIT"

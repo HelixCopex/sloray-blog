@@ -27,58 +27,56 @@ impl SearchShell {
         uri: &Uri,
         headers: &HeaderMap,
     ) -> Response {
-        let mut q = None;
-        let mut cursor = None;
-        for (key, value) in url::form_urlencoded::parse(uri.query().unwrap_or_default().as_bytes())
-        {
-            match key.as_ref() {
-                "q" if q.is_none() => q = Some(value),
-                "cursor" if cursor.is_none() => cursor = Some(value),
-                _ => {}
-            }
-        }
-        let q = q.as_deref().unwrap_or_default().trim();
-        let cursor = cursor.as_deref().filter(|value| !value.is_empty());
-        let result = async {
-            if q.is_empty() {
-                return Ok(None);
-            }
-            let db = state.db().await?;
-            Ok::<_, AppError>(Some(
-                PostgresSearch { db: &db }.search(q, cursor, 20).await?,
-            ))
-        }
-        .await;
-        let title = if q.is_empty() {
-            "全站搜索".into()
-        } else {
-            format!("“{q}”的搜索结果")
-        };
-        let (status, body) = match &result {
-            Ok(page) => (StatusCode::OK, body(q, page.as_ref(), None)),
-            Err(error @ AppError::Validation(_)) => (
-                StatusCode::UNPROCESSABLE_ENTITY,
-                body(q, None, Some((&error.to_string(), cursor.is_some()))),
-            ),
-            Err(_) => (
-                StatusCode::SERVICE_UNAVAILABLE,
-                body(q, None, Some(("搜索暂时不可用，请稍后重试。", false))),
-            ),
-        };
         self.0
-            .respond(
-                state,
-                uri,
-                headers,
-                PageView {
+            .respond(state, uri, headers, async {
+                let mut q = None;
+                let mut cursor = None;
+                for (key, value) in
+                    url::form_urlencoded::parse(uri.query().unwrap_or_default().as_bytes())
+                {
+                    match key.as_ref() {
+                        "q" if q.is_none() => q = Some(value),
+                        "cursor" if cursor.is_none() => cursor = Some(value),
+                        _ => {}
+                    }
+                }
+                let q = q.as_deref().unwrap_or_default().trim();
+                let cursor = cursor.as_deref().filter(|value| !value.is_empty());
+                let result = async {
+                    if q.is_empty() {
+                        return Ok(None);
+                    }
+                    let db = state.db().await?;
+                    Ok::<_, AppError>(Some(
+                        PostgresSearch { db: &db }.search(q, cursor, 20).await?,
+                    ))
+                }
+                .await;
+                let title = if q.is_empty() {
+                    "全站搜索".into()
+                } else {
+                    format!("“{q}”的搜索结果")
+                };
+                let (status, body) = match &result {
+                    Ok(page) => (StatusCode::OK, body(q, page.as_ref(), None)),
+                    Err(error @ AppError::Validation(_)) => (
+                        StatusCode::UNPROCESSABLE_ENTITY,
+                        body(q, None, Some((&error.to_string(), cursor.is_some()))),
+                    ),
+                    Err(_) => (
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        body(q, None, Some(("搜索暂时不可用，请稍后重试。", false))),
+                    ),
+                };
+                Ok(PageView {
                     title,
                     description: None,
                     canonical_path: "/search".into(),
                     body,
                     status,
                     dock_kind: "search",
-                },
-            )
+                })
+            })
             .await
     }
 }

@@ -19,6 +19,7 @@ use utoipa::OpenApi;
         friend_requests::queue,
         friend_requests::review,
         guestbook::list,
+        guestbook::avatar,
         guestbook::create,
         guestbook::queue,
         guestbook::moderate,
@@ -129,7 +130,7 @@ pub fn document() -> utoipa::openapi::OpenApi {
                     .or_insert_with(|| serde_json::json!([]))
                     .as_array_mut()
                     .expect("parameters");
-                parameters.push(serde_json::json!({"in":"header","name":"X-CSRF-Token","required":true,"schema":{"type":"string"},"description":"从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie"}));
+                parameters.push(serde_json::json!({"in":"header","name":"X-CSRF-Token","required":true,"schema":{"type":"string"},"description":"Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response."}));
             }
             if method == "get"
                 && matches!(
@@ -147,7 +148,7 @@ pub fn document() -> utoipa::openapi::OpenApi {
                 parameters.as_array_mut().expect("parameters").push(serde_json::json!({
                     "in":"header", "name":"X-Sloray-Render-Manifest", "required":false,
                     "schema":{"type":"string","enum":["1"]},
-                    "description":"已生成的正文返回 render_key 和空原文，仅供按成品读取的客户端使用"
+                    "description":"For clients that read rendered artifacts. When the rendered body is available, the response includes render_key and an empty source string."
                 }));
             }
             if matches!(method.as_str(), "post" | "put")
@@ -165,7 +166,7 @@ pub fn document() -> utoipa::openapi::OpenApi {
                     if code.starts_with('2') {
                         response["headers"]["X-Sloray-Render-State"] = serde_json::json!({
                             "schema":{"type":"string","enum":["pending","ready"]},
-                            "description":"原文已保存。pending 表示成品生成中。待审核的评论可不返回此头。"
+                            "description":"The server has saved the source. A pending value indicates that rendering is in progress. The server can omit this header for comments awaiting moderation."
                         });
                     }
                 }
@@ -173,7 +174,7 @@ pub fn document() -> utoipa::openapi::OpenApi {
             for status in [
                 "400", "401", "403", "404", "409", "413", "415", "422", "429", "500", "503",
             ] {
-                operation["responses"][status] = serde_json::json!({"description":"统一错误信封","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErrorBody"}}}});
+                operation["responses"][status] = serde_json::json!({"description":"Standard API error response.","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErrorBody"}}}});
             }
         }
     }

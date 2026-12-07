@@ -39,14 +39,11 @@ pub(crate) struct PagePreviewShell {
     layout: PublicShell,
     unavailable: PublicShell,
     body: StandaloneBody,
-    compiler: Option<std::sync::Arc<Compiler>>,
+    compiler: std::sync::Arc<Compiler>,
 }
 
 impl PagePreviewShell {
-    pub(crate) fn load(
-        dir: &Path,
-        compiler: Option<std::sync::Arc<Compiler>>,
-    ) -> anyhow::Result<Self> {
+    pub(crate) fn load(dir: &Path, compiler: std::sync::Arc<Compiler>) -> anyhow::Result<Self> {
         Ok(Self {
             layout: PublicShell::load(dir, "page-preview.html", BODY_SLOT)?,
             unavailable: PublicShell::load(dir, "page-preview-unavailable.html", BODY_SLOT)?,
@@ -156,14 +153,7 @@ impl PagePreviewShell {
                 };
             }
         };
-        let Some(compiler) = &self.compiler else {
-            return self.problem(
-                &chrome,
-                &headers,
-                StatusCode::SERVICE_UNAVAILABLE,
-                UNAVAILABLE,
-            );
-        };
+        let compiler = &self.compiler;
         let markdown = design
             .blocks
             .iter()
@@ -184,8 +174,8 @@ impl PagePreviewShell {
             })
             .collect();
         let rendered = tokio::time::timeout(Duration::from_secs(15), async {
-            let rendered = compiler.page_preview(markdown).await?;
-            let embeds = compile_embeds(Some(compiler), &design).await?;
+            let rendered = compiler.page_preview(state, markdown).await?;
+            let embeds = compile_embeds(compiler, &design).await?;
             Ok::<_, anyhow::Error>((rendered, embeds))
         })
         .await;

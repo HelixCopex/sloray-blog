@@ -13,6 +13,7 @@ use url::Url;
 use uuid::Uuid;
 
 pub(super) struct PublicChrome {
+    pub(super) complete: bool,
     pub(super) config: Config,
     pub(super) theme: ThemePackage,
     pub(super) site: SiteIdentity,
@@ -85,6 +86,7 @@ impl PublicChrome {
 
     pub(super) async fn load_admin_redirect(state: &AppState) -> Self {
         Self {
+            complete: false,
             config: state.config().await,
             theme: ThemePackage::default(),
             site: SiteIdentity::default(),
@@ -95,21 +97,28 @@ impl PublicChrome {
 
     async fn load_context(state: &AppState) -> Self {
         let config = state.config().await;
-        let (theme, site, pages) = if let Some(db) = state.db_optional().await {
+        let (complete, theme, site, pages) = if let Some(db) = state.db_optional().await {
             let (theme, site, pages) = tokio::join!(
                 sloray_content::themes::state(&db),
                 sloray_content::site::get(&db),
                 feeds::list_pages(&db)
             );
             (
+                theme.is_ok() && site.is_ok() && pages.is_ok(),
                 theme.ok().map(|t| t.package).unwrap_or_default(),
                 site.unwrap_or_default(),
                 pages.unwrap_or_default(),
             )
         } else {
-            (ThemePackage::default(), SiteIdentity::default(), Vec::new())
+            (
+                false,
+                ThemePackage::default(),
+                SiteIdentity::default(),
+                Vec::new(),
+            )
         };
         Self {
+            complete,
             config,
             theme,
             site,

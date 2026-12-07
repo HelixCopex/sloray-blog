@@ -186,7 +186,7 @@ async function checkHorizontalScrollbars(page, prose) {
 export async function testRichMarkdown(page, origin, audit) {
   await testMarkdownNavigation(page.context().browser(), origin);
   await testMermaidPan(page.context().browser(), origin);
-  // This is the article from docs/markdown-sample.md, served from a temporary database.
+  // This is the frozen article from tests/fixtures/markdown-sample-zh.md.
   const sampleUrl = origin + '/posts/markdown-sample';
   await page.goto(sampleUrl);
   const prose = page.locator('.reading-page .prose');

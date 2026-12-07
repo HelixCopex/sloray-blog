@@ -1,35 +1,152 @@
+//! Native render worker: claim persisted jobs, compile artifacts in-process.
+//!
+//! ADR-0076 removes the private Node child process. The queue, leases and
+//! cutover semantics are unchanged; only the way an artifact is produced
+//! changed. This module also exposes the one-shot stdin/stdout protocol the
+//! build-time parity gate and release tooling use.
+
 use std::{
-    collections::BTreeMap,
+    io::{BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
     time::Duration,
 };
 
 use anyhow::{Context, Result, bail, ensure};
 use sea_orm::{DatabaseConnection, sqlx::postgres::PgListener};
+use serde::Deserialize;
+use serde_json::{Value, json};
 use sloray_config::Config;
-use sloray_content::render_queue as queue;
+use sloray_content::{render as native, render_queue as queue};
 use tokio::time::{sleep, timeout};
 
-use crate::{
-    cli::RenderAction,
-    render_process::{Renderer, valid_version},
-};
+use crate::cli::RenderAction;
+use crate::render_versions::Children;
+
+const FRAME_LIMIT: usize = 32 * 1024 * 1024;
+const RENDER_TIMEOUT: Duration = Duration::from_secs(45);
+/// One render at a time. A timed-out `spawn_blocking` task cannot be cancelled;
+/// holding this permit until the closure exits keeps timed-out work from
+/// accumulating unbounded OS threads.
+static RENDER_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
 
 async fn connect(config: &Config) -> Result<DatabaseConnection> {
     let url = config.database_url.as_deref().context("请先配置数据库")?;
     Ok(sloray_store::connect_database(url, config).await?)
 }
 
+/// Retained for CLI compatibility. The value is accepted but ignored: the
+/// native renderer is part of this binary and has no external entry point.
 pub(crate) fn default_entry() -> PathBuf {
-    let local = PathBuf::from("web/dist/server/render-worker.mjs");
-    if local.is_file() {
-        local
-    } else {
-        Path::new(sloray_setup::systemd::DEFAULT_WEB_DIR).join("server/render-worker.mjs")
+    PathBuf::from("web/dist/server/render-worker.mjs")
+}
+
+pub(crate) const fn fingerprint() -> &'static str {
+    native::fingerprint()
+}
+
+pub(crate) const READER_FORMAT: &str = "1";
+
+/// One-shot, database-free `render-worker --worker` mode. It speaks exactly the
+/// same newline-delimited protocol as the old Node bundle so the differential
+/// gate can run both implementations over one job stream.
+pub fn worker_mode() -> Result<()> {
+    let stdout = std::io::stdout();
+    let mut output = stdout.lock();
+    let version = fingerprint();
+    writeln!(
+        output,
+        "{}",
+        serde_json::to_string(&json!({"ready": true, "renderer_version": version}))?
+    )?;
+    output.flush()?;
+
+    let mut input = BufReader::new(std::io::stdin().lock());
+    let mut frame = Vec::new();
+    loop {
+        let Some(fits) = read_frame(&mut input, &mut frame)? else {
+            return Ok(());
+        };
+        let reply = if !fits {
+            error_frame()
+        } else {
+            let parsed = std::str::from_utf8(&frame)
+                .ok()
+                .and_then(|line| serde_json::from_str::<WireRequest>(line).ok());
+            match parsed {
+                Some(request) => match native::compile_document(
+                    &request.kind,
+                    &request.source,
+                    request.previous.as_ref(),
+                    version,
+                ) {
+                    Ok(artifact) => {
+                        let frame = json!({
+                            "manifest": artifact.manifest,
+                            "media_ids": artifact.media_ids,
+                        });
+                        serde_json::to_string(&frame)
+                            .ok()
+                            .filter(|frame| frame.len() < FRAME_LIMIT)
+                            .unwrap_or_else(error_frame)
+                    }
+                    Err(_) => error_frame(),
+                },
+                None => error_frame(),
+            }
+        };
+        output.write_all(reply.as_bytes())?;
+        output.write_all(b"\n")?;
+        output.flush()?;
     }
 }
 
-pub async fn control(config: &Config, entry: &Path, action: RenderAction) -> Result<()> {
+/// Read one newline-delimited frame with a hard allocation bound. Returns
+/// `None` on EOF and `Some(false)` for an oversized frame (its tail is drained
+/// so the next frame stays aligned).
+fn read_frame(input: &mut impl BufRead, frame: &mut Vec<u8>) -> std::io::Result<Option<bool>> {
+    frame.clear();
+    {
+        let mut limited = input.by_ref().take(FRAME_LIMIT as u64 + 1);
+        limited.read_until(b'\n', frame)?;
+    }
+    if frame.last() == Some(&b'\n') {
+        // The Node worker rejects a line whose byte length reaches the limit;
+        // the newline itself is not part of the line.
+        return Ok(Some(frame.len() - 1 < FRAME_LIMIT));
+    }
+    if frame.len() > FRAME_LIMIT {
+        drain_line(input)?;
+        return Ok(Some(false));
+    }
+    if frame.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(true))
+}
+
+fn drain_line(input: &mut impl BufRead) -> std::io::Result<()> {
+    let mut chunk = [0u8; 8192];
+    loop {
+        let read = input.read(&mut chunk)?;
+        if read == 0 || chunk[..read].contains(&b'\n') {
+            return Ok(());
+        }
+    }
+}
+
+fn error_frame() -> String {
+    "{\"error\":\"render_failed\"}".to_owned()
+}
+
+#[derive(Deserialize)]
+struct WireRequest {
+    kind: String,
+    source: Value,
+    #[serde(default)]
+    previous: Option<Value>,
+}
+
+pub async fn control(config: &Config, _entry: &Path, action: RenderAction) -> Result<()> {
     if config.database_url.is_none()
         && matches!(
             action,
@@ -57,14 +174,14 @@ pub async fn control(config: &Config, entry: &Path, action: RenderAction) -> Res
         println!("已停用活动渲染版本，保留渲染成品");
         return Ok(());
     }
-    let version = Renderer::start(entry).await?.version;
+    let version = fingerprint();
     match action {
         RenderAction::Prepare => {
-            let count = queue::prepare(&db, &version).await?;
+            let count = queue::prepare(&db, version).await?;
             println!("已为 {version} 登记 {count} 项渲染任务");
         }
         RenderAction::Status => {
-            let state = queue::status(&db, &version).await?;
+            let state = queue::status(&db, version).await?;
             println!(
                 "renderer={version} active={} candidate={} previous={} ready={} remaining={} retrying={}",
                 state.active_version.as_deref().unwrap_or("-"),
@@ -77,14 +194,14 @@ pub async fn control(config: &Config, entry: &Path, action: RenderAction) -> Res
         }
         RenderAction::Activate => {
             ensure!(
-                queue::activate(&db, &version).await?,
+                queue::activate(&db, version).await?,
                 "候选版本尚未完整就绪；请检查 render status"
             );
             println!("已启用渲染版本 {version}");
         }
         RenderAction::CheckCoverage => {
             ensure!(
-                queue::active_coverage(&db, &version).await?,
+                queue::active_coverage(&db, version).await?,
                 "活动渲染器的公开成品尚未完整就绪"
             );
             println!("活动渲染器的公开成品已就绪：{version}");
@@ -94,33 +211,6 @@ pub async fn control(config: &Config, entry: &Path, action: RenderAction) -> Res
         }
     }
     Ok(())
-}
-
-/// In a release layout the active public renderer can differ from the newly
-/// staged bundle. Only trust entrypoints under the read-only release directory.
-fn available_entries(entry: &Path, version: &str) -> Result<BTreeMap<String, PathBuf>> {
-    let current = entry.canonicalize().context("渲染器入口不存在")?;
-    let mut entries = BTreeMap::new();
-    if let Some(releases) = current.ancestors().nth(5)
-        && releases.file_name().is_some_and(|name| name == "releases")
-    {
-        for release in std::fs::read_dir(releases)? {
-            let release = release?;
-            if !release.file_type()?.is_dir() {
-                continue;
-            }
-            let dir = release.path().join("web/dist/server");
-            let worker = dir.join("render-worker.mjs");
-            if let Ok(hash) = std::fs::read_to_string(dir.join("render-worker.version"))
-                && valid_version(hash.trim())
-                && worker.is_file()
-            {
-                entries.insert(hash.trim().to_owned(), worker);
-            }
-        }
-    }
-    entries.insert(version.to_owned(), current);
-    Ok(entries)
 }
 
 pub async fn serve(
@@ -161,13 +251,13 @@ async fn serve_until_stopped(
         config = Config::load(path.clone())?;
     }
     let db = connect(&config).await?;
-    let initial = Renderer::start(entry).await?;
-    let initial_version = initial.version.clone();
-    let mut first = bootstrap && queue::prepare_first(&db, &initial_version).await?;
-    let mut entries = available_entries(entry, &initial_version)?;
-    let mut renderer = Some(initial);
-    let versions = entries.keys().cloned().collect::<Vec<_>>();
-    // A dedicated listener connection avoids starving configurations with a one-connection query pool.
+    let version = fingerprint();
+    let mut first = bootstrap && queue::prepare_first(&db, version).await?;
+    // `render_enqueue` also creates jobs for the previous renderer version, so
+    // this worker drives retained releases to keep rollback covered.
+    let mut children = Children::discover(version, entry);
+    // A dedicated listener connection avoids starving configurations with a
+    // one-connection query pool.
     let mut listener = if once {
         None
     } else {
@@ -176,57 +266,17 @@ async fn serve_until_stopped(
         listener.listen("sloray_render").await?;
         Some(listener)
     };
-    let mut burst = 0;
     loop {
-        // Share the CPU fairly across an upgrade while keeping Shiki and the
-        // renderer warm for a short batch. Only one Node process handles work.
-        let preferred = if burst < 16 {
-            renderer.as_ref().map(|child| child.version.as_str())
-        } else {
-            burst = 0;
-            None
-        };
-        if let Some(job) = queue::claim(&db, &versions, preferred).await? {
-            burst += 1;
-            let complete = async {
-                if renderer
-                    .as_ref()
-                    .is_none_or(|child| child.version != job.renderer_version)
-                {
-                    renderer.take();
-                    if entries
-                        .get(&job.renderer_version)
-                        .is_none_or(|path| !path.is_file())
-                    {
-                        entries = available_entries(entry, &initial_version)?;
-                    }
-                    let bundle = entries
-                        .get(&job.renderer_version)
-                        .context("找不到该版本的渲染发布包")?;
-                    let next = Renderer::start(bundle).await?;
-                    ensure!(
-                        next.version == job.renderer_version,
-                        "渲染器指纹与发布包不匹配"
-                    );
-                    renderer = Some(next);
-                }
-                renderer
-                    .as_mut()
-                    .context("缺少渲染子进程")?
-                    .render(&job)
-                    .await
-            }
-            .await;
-            match complete {
+        let versions = children.versions();
+        if let Some(job) = queue::claim(&db, &versions, Some(version)).await? {
+            match compile(&job, version, &mut children).await {
                 Ok(artifact) => {
                     let published = queue::finish(&db, &job, artifact).await?;
-                    tracing::info!(kind=job.kind, id=%job.document_id, published, "渲染任务完成");
+                    tracing::info!(kind = job.kind, id = %job.document_id, published, "渲染任务完成");
                 }
                 Err(error) => {
-                    // A timeout can leave a late frame on stdout. Discard this process before retry.
-                    renderer.take();
                     queue::failed(&db, &job).await?;
-                    tracing::warn!(kind=job.kind, id=%job.document_id, %error, "渲染任务将重试");
+                    tracing::warn!(kind = job.kind, id = %job.document_id, %error, "渲染任务将重试");
                     if once {
                         bail!("渲染任务失败，已记录重试");
                     }
@@ -235,7 +285,7 @@ async fn serve_until_stopped(
             continue;
         }
         if first {
-            first = !queue::activate_first(&db, &initial_version).await?;
+            first = !queue::activate_first(&db, version).await?;
         }
         let Some(listener) = &mut listener else {
             return Ok(());
@@ -246,4 +296,45 @@ async fn serve_until_stopped(
             sleep(Duration::from_millis(250)).await;
         }
     }
+}
+
+async fn compile(
+    job: &queue::Job,
+    version: &str,
+    children: &mut Children,
+) -> Result<queue::Artifact> {
+    if job.renderer_version != version {
+        match children.render(job).await {
+            Ok(artifact) => return Ok(artifact),
+            Err(error) => {
+                tracing::warn!(
+                    version = %job.renderer_version,
+                    %error,
+                    "无法使用保留版本渲染；该版本不再由本进程领取"
+                );
+                children.abandon(&job.renderer_version);
+                return Err(error);
+            }
+        }
+    }
+    let kind = job.kind.clone();
+    let source = job.source.clone();
+    let previous = job.previous.clone();
+    let version = version.to_owned();
+    let permit = timeout(RENDER_TIMEOUT, RENDER_SLOTS.acquire())
+        .await
+        .context("等待渲染线程超时")?
+        .context("渲染信号量已关闭")?;
+    let rendered = timeout(
+        RENDER_TIMEOUT,
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            native::compile_document(&kind, &source, previous.as_ref(), &version)
+        }),
+    )
+    .await
+    .context("渲染任务超时")?
+    .context("渲染线程异常退出")?
+    .map_err(|error| anyhow::anyhow!("{error}"))?;
+    Ok(rendered)
 }

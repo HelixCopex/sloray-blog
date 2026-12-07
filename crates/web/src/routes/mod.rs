@@ -52,6 +52,7 @@ use crate::{AppError, state::AppState};
 /// * `/admin/settings` —— Axum 设置页，无构建产物时使用自包含救急表单。
 /// * `/api/v1/*` —— 对外 JSON API。
 pub fn build(state: AppState) -> Router {
+    let header_state = state.clone();
     let router = if state.web.is_some() {
         native_routes()
     } else {
@@ -105,7 +106,10 @@ pub fn build(state: AppState) -> Router {
             protection::protect,
         ))
         .with_state(state)
-        .layer(middleware::from_fn(response_headers))
+        .layer(middleware::from_fn_with_state(
+            header_state,
+            response_headers,
+        ))
         .layer(
             ServiceBuilder::new()
                 // 请求 ID 必须在 TraceLayer 之前注入，否则日志里没有它。
@@ -162,10 +166,24 @@ fn native_routes() -> Router<AppState> {
         .merge(crate::static_assets::router())
 }
 
-async fn response_headers(request: Request, next: Next) -> Response {
+async fn response_headers(State(state): State<AppState>, request: Request, next: Next) -> Response {
     use axum::http::{HeaderValue, header};
-    let api = request.uri().path().starts_with("/api/");
+    let path = request.uri().path();
+    let api = path.starts_with("/api/");
+    let method = request.method().clone();
+    let write = matches!(
+        method,
+        Method::POST | Method::PUT | Method::PATCH | Method::DELETE
+    ) && (path.starts_with("/api/v1/admin/")
+        || path == "/api/v1/messages"
+        || path.ends_with("/comments"));
     let mut response = next.run(request).await;
+    if write && response.status().is_success() {
+        // The handler's transaction is committed by now. Refresh the local
+        // epoch before the response leaves so the client's immediate follow-up
+        // read cannot reuse HTML rendered before this write.
+        state.sync_content_epoch().await;
+    }
     // Json / Query / Path 等 extractor 与方法拒绝也遵守统一信封；不回显解析内部细节。
     if api
         && response.status().is_client_error()
@@ -320,11 +338,11 @@ async fn native_home(State(state): State<AppState>, uri: Uri, headers: HeaderMap
     web.home.respond(&state, &uri, &headers).await
 }
 
-async fn native_widget(State(state): State<AppState>, uri: Uri) -> Response {
+async fn native_widget(State(state): State<AppState>, uri: Uri, headers: HeaderMap) -> Response {
     let Some(web) = &state.web else {
         return AppError::NotFound.into_response();
     };
-    web.home.fragment(&state, &uri).await
+    web.home.fragment(&state, &uri, &headers).await
 }
 
 async fn native_admin_posts(

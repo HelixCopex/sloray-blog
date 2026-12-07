@@ -65,7 +65,7 @@ impl From<SettingsUpdate> for sloray_setup::settings::Changes {
     }
 }
 
-/// 显式读取 DTO：凭据仅提供已配置标志，数据库地址仅提供脱敏值。
+/// Runtime settings with a masked database address and flags that indicate which credentials are configured.
 #[derive(Serialize, ToSchema)]
 pub struct RuntimeSettings {
     site_url: String,

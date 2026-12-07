@@ -703,6 +703,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/messages/{id}/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The image for a published guestbook message.
+         * @description The bytes are immutable per row *value* but not per row: an owner can switch
+         *     the site account back to an automatic provider, and a message can be
+         *     moderated away. So the validator is strong (a SHA-256 of the exact bytes),
+         *     the freshness window is short, and nothing is `immutable`.
+         */
+        get: operations["guestbook_avatar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/pages": {
         parameters: {
             query?: never;
@@ -1004,12 +1027,12 @@ export interface components {
         ActivateTheme: {
             /**
              * Format: uuid
-             * @description null 恢复内置主题；version 为 ThemeState 的版本。
+             * @description Set the theme to null to restore the built-in theme. Supply the current ThemeState version.
              */
             theme_id?: string | null;
             /**
              * Format: int32
-             * @description 启用时必须与已预览的主题库版本相同；恢复默认为 null。
+             * @description To activate a theme, supply the library version you previewed. Use null when restoring defaults.
              */
             theme_version?: number | null;
             /** Format: int32 */
@@ -1032,21 +1055,21 @@ export interface components {
         };
         /** @enum {string} */
         AvatarSource: "auto" | "initials" | "github" | "cravatar" | "qq";
-        /** @description 清理结果同时用于预览和实际删除；预览时 `removed` 是待删除数量。 */
+        /** @description Bucket cleanup results. In a preview, `removed` counts the objects that the operation would delete. */
         BucketCleanup: {
             /**
              * Format: int64
-             * @description 预览时为待删除数量，执行时为已删除数量。
+             * @description Number of objects that a preview would delete or that a completed operation deleted.
              */
             removed: number;
             /**
              * Format: int64
-             * @description 仍被媒体记录引用，或尚未超过宽限期的对象。
+             * @description Objects that a media record still references or whose grace period has yet to expire.
              */
             retained: number;
             /**
              * Format: int64
-             * @description 本次列举的对象总数。
+             * @description Total number of objects listed in this operation.
              */
             scanned: number;
         };
@@ -1124,7 +1147,7 @@ export interface components {
         /** @description Use the envelope when an older server must reject the submission rather than drop its website. */
         CommentSubmission: components["schemas"]["WriteComment"] | components["schemas"]["CommentEnvelope"];
         CountdownItem: {
-            /** @description 公历目标日期（YYYY-MM-DD，按 Asia/Shanghai 解释）。 */
+            /** @description Target date in YYYY-MM-DD format in the Asia/Shanghai time zone. */
             date: string;
             title: string;
         };
@@ -1185,13 +1208,18 @@ export interface components {
             body: string;
             /** Format: date-time */
             created_at: string;
-            /** @description 提交时邮箱已通过 GitHub 验证。 */
+            /** @description Whether GitHub had verified the email address at submission time. */
             email_verified: boolean;
+            /**
+             * @description An avatar image can be served for this message. Historical rows that
+             *     only kept a SHA-256 of the email stay `false`; the UI keeps the initials.
+             */
+            has_avatar: boolean;
             /** Format: uuid */
             id: string;
-            /** @description 访客或读者选填的个人网站地址。 */
+            /** @description Optional personal website URL for a guest or reader. */
             personal_website_url?: string | null;
-            /** @description 提交时的本站账号角色；访客或 GitHub 读者为 null。 */
+            /** @description Site account role at submission time. Guests and GitHub readers have a null role. */
             site_role?: string | null;
             status: string;
         };
@@ -1217,7 +1245,7 @@ export interface components {
             widgets?: components["schemas"]["HomeWidget"][];
         };
         HomeWidget: {
-            /** @description 倒计时事件列表；仅 `countdown` 小组件可用，留空默认倒数下一公历新年。 */
+            /** @description Events for the `countdown` widget. An empty list counts down to the next Gregorian New Year. */
             items?: components["schemas"]["CountdownItem"][];
             kind: string;
             text?: string;
@@ -1357,7 +1385,7 @@ export interface components {
         };
         /** @enum {string} */
         PageWidth: "reading" | "wide";
-        /** @description 建议值仅提供给管理员。正文保存作者实际选用的字段。 */
+        /** @description Photo metadata suggestions for administrators. The article stores the fields the author selects. */
         PhotoInfo: {
             aperture?: string | null;
             camera?: string | null;
@@ -1525,7 +1553,7 @@ export interface components {
             items: components["schemas"]["Revision"][];
             next_cursor?: string | null;
         };
-        /** @description 显式读取 DTO：凭据仅提供已配置标志，数据库地址仅提供脱敏值。 */
+        /** @description Runtime settings with a masked database address and flags that indicate which credentials are configured. */
         RuntimeSettings: {
             cdn_token_configured: boolean;
             cloudflare_zone_id: string;
@@ -1635,7 +1663,7 @@ export interface components {
             version: number;
         };
         SocialLink: {
-            /** @description 图标与可访问名称使用的平台标识，见 `SOCIAL_PLATFORMS`。 */
+            /** @description Platform identifier for the icon and its accessible name. See `SOCIAL_PLATFORMS`. */
             platform: string;
             url: string;
         };
@@ -1706,11 +1734,11 @@ export interface components {
         ThemeBackground: {
             /** Format: int32 */
             blur: number;
-            /** @description 空字符串使用纯色；其他值仅允许同源绝对路径或 HTTPS 图片。 */
+            /** @description Use an empty string for a solid background, a same-origin absolute path, or an HTTPS image URL. */
             image_url: string;
             /**
              * Format: int32
-             * @description 主题表面颜色遮罩的百分比，0–100。
+             * @description Opacity of the theme surface color overlay, from 0 to 100 percent.
              */
             overlay: number;
             /** Format: int32 */
@@ -1723,7 +1751,7 @@ export interface components {
             hero_description: string;
             hero_title: string;
             home_blocks: string[];
-            /** @description 为空时继续解释旧版 home_blocks，保持已发布主题兼容。 */
+            /** @description If empty, the renderer uses home_blocks from the published theme. */
             home_rows?: components["schemas"]["HomeRow"][];
             navigation: string;
             posts: string;
@@ -1735,7 +1763,7 @@ export interface components {
             css?: string;
             description?: string;
             font: string;
-            /** @description 页脚文字后按顺序显示。更新时省略保留已有链接，空数组清除链接。 */
+            /** @description Links appear in order after the footer text. Omit this field on update to keep existing links. Send an empty array to clear them. */
             footer_links?: components["schemas"]["FooterLink"][] | null;
             layout: components["schemas"]["ThemeLayout"];
             /** @description Mobile Dock buttons kept visible, keyed by page type. */
@@ -1746,7 +1774,7 @@ export interface components {
             palette: string;
             /** Format: int32 */
             schema_version: number;
-            /** @description 页脚最左侧的社交媒体图标。点击图标直接跳转。 */
+            /** @description Social links appear at the left of the footer. Each icon opens its linked site. */
             social_links?: components["schemas"]["SocialLink"][] | null;
         };
         ThemeState: {
@@ -1772,7 +1800,7 @@ export interface components {
             height: number;
             /**
              * Format: uuid
-             * @description 浏览器为一次上传生成的重试标识。
+             * @description Browser-generated identifier for retrying the same upload.
              */
             id: string;
             photo_info?: components["schemas"]["PhotoInfo"] | null;
@@ -1826,22 +1854,22 @@ export interface components {
             thread_id?: string | null;
             /** @description Must match a GitHub-verified address in the current reader session. */
             verified_email?: string | null;
-            /** @description 蜜罐，正常访客必须留空。 */
+            /** @description Honeypot field. Clients must leave it empty. */
             website?: string;
         };
         WriteGuestbookMessage: {
-            /** @description 本站登录失效时拒绝回退为访客。 */
+            /** @description Reject the submission if the site account session has expired. */
             as_site_account?: boolean;
             body: string;
             captcha_token?: string | null;
             guest_email?: string | null;
-            /** @description 访客必填昵称；已登录账号或 GitHub 读者使用对应名称。 */
+            /** @description Guest nickname. Signed-in site accounts and GitHub readers use the name from their account. */
             guest_name?: string;
-            /** @description 选填的公开 HTTP(S) 个人网站；本站账号发言时忽略。 */
+            /** @description Optional public HTTP or HTTPS website. The server ignores this field for site accounts. */
             personal_website_url?: string | null;
-            /** @description 与当前读者会话匹配的已验证 GitHub 邮箱。 */
+            /** @description GitHub-verified email address that matches the current reader session. */
             verified_email?: string | null;
-            /** @description 蜜罐，正常访客必须留空。 */
+            /** @description Honeypot field. Clients must leave it empty. */
             website?: string;
         };
         WritePage: {
@@ -1889,7 +1917,7 @@ export interface components {
             title: string;
             /**
              * Format: int32
-             * @description 更新必须提供当前版本；新建时不需要。
+             * @description Supply the current version for updates. Omit it when creating a post.
              */
             version?: number | null;
         };
@@ -1924,7 +1952,7 @@ export interface operations {
                     "application/json": components["schemas"]["AccountAvatar"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -1933,7 +1961,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -1942,7 +1970,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1951,7 +1979,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -1960,7 +1988,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1969,7 +1997,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -1978,7 +2006,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -1987,7 +2015,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1996,7 +2024,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2005,7 +2033,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -2014,7 +2042,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -2029,7 +2057,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path?: never;
@@ -2049,7 +2077,7 @@ export interface operations {
                     "application/json": components["schemas"]["AccountAvatar"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -2058,7 +2086,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -2067,7 +2095,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2076,7 +2104,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2085,7 +2113,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2094,7 +2122,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -2103,7 +2131,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -2112,7 +2140,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2121,7 +2149,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2130,7 +2158,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -2139,7 +2167,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -2167,7 +2195,7 @@ export interface operations {
                     "image/webp": unknown;
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -2176,7 +2204,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -2185,7 +2213,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2194,7 +2222,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2203,7 +2231,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2212,7 +2240,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -2221,7 +2249,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -2230,7 +2258,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2239,7 +2267,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2248,7 +2276,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -2257,7 +2285,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -2272,7 +2300,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path?: never;
@@ -2290,7 +2318,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -2299,7 +2327,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -2308,7 +2336,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2317,7 +2345,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2326,7 +2354,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2335,7 +2363,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -2344,7 +2372,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -2353,7 +2381,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2362,7 +2390,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2371,7 +2399,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -2380,7 +2408,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -2412,7 +2440,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReviewPage"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -2421,7 +2449,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -2430,7 +2458,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2439,7 +2467,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2448,7 +2476,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2457,7 +2485,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -2466,7 +2494,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -2475,7 +2503,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2484,7 +2512,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2493,7 +2521,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -2502,7 +2530,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -2530,7 +2558,7 @@ export interface operations {
                     "application/json": components["schemas"]["ModerationPolicy"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -2539,7 +2567,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -2548,7 +2576,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2557,7 +2585,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2566,7 +2594,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2575,7 +2603,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -2584,7 +2612,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -2593,7 +2621,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2602,7 +2630,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2611,7 +2639,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -2620,7 +2648,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -2635,7 +2663,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path?: never;
@@ -2655,7 +2683,7 @@ export interface operations {
                     "application/json": components["schemas"]["ModerationPolicy"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -2664,7 +2692,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -2673,7 +2701,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2682,7 +2710,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2691,7 +2719,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2700,7 +2728,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -2709,7 +2737,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -2718,7 +2746,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2727,7 +2755,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2736,7 +2764,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -2745,7 +2773,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -2760,7 +2788,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path: {
@@ -2776,13 +2804,13 @@ export interface operations {
         responses: {
             204: {
                 headers: {
-                    /** @description 原文已保存。pending 表示成品生成中。待审核的评论可不返回此头。 */
+                    /** @description The server has saved the source. A pending value indicates that rendering is in progress. The server can omit this header for comments awaiting moderation. */
                     "X-Sloray-Render-State"?: "pending" | "ready";
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -2791,7 +2819,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -2800,7 +2828,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2809,7 +2837,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2818,7 +2846,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2827,7 +2855,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -2836,7 +2864,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -2845,7 +2873,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2854,7 +2882,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2863,7 +2891,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -2872,7 +2900,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -2887,7 +2915,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path: {
@@ -2903,7 +2931,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -2912,7 +2940,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -2921,7 +2949,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2930,7 +2958,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2939,7 +2967,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2948,7 +2976,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -2957,7 +2985,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -2966,7 +2994,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2975,7 +3003,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -2984,7 +3012,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -2993,7 +3021,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -3024,7 +3052,7 @@ export interface operations {
                     "application/json": components["schemas"]["FriendRequestList"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -3033,7 +3061,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -3042,7 +3070,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3051,7 +3079,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -3060,7 +3088,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3069,7 +3097,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -3078,7 +3106,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -3087,7 +3115,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3096,7 +3124,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -3105,7 +3133,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -3114,7 +3142,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -3129,7 +3157,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path: {
@@ -3143,14 +3171,14 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 审核已保存 */
+            /** @description The server saved the moderation decision. */
             204: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -3159,7 +3187,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -3168,7 +3196,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3177,7 +3205,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -3186,7 +3214,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3195,7 +3223,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -3204,7 +3232,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -3213,7 +3241,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3222,7 +3250,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -3231,7 +3259,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -3240,7 +3268,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -3268,7 +3296,7 @@ export interface operations {
                     "application/json": components["schemas"]["Media"][];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -3277,7 +3305,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -3286,7 +3314,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3295,7 +3323,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -3304,7 +3332,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3313,7 +3341,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -3322,7 +3350,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -3331,7 +3359,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3340,7 +3368,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -3349,7 +3377,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -3358,7 +3386,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -3386,7 +3414,7 @@ export interface operations {
                     "application/json": components["schemas"]["BucketCleanup"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -3395,7 +3423,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -3404,7 +3432,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3413,7 +3441,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -3422,7 +3450,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3431,7 +3459,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -3440,7 +3468,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -3449,7 +3477,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3458,7 +3486,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -3467,7 +3495,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -3476,7 +3504,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -3491,7 +3519,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path?: never;
@@ -3507,7 +3535,7 @@ export interface operations {
                     "application/json": components["schemas"]["BucketCleanup"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -3516,7 +3544,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -3525,7 +3553,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3534,7 +3562,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -3543,7 +3571,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3552,7 +3580,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -3561,7 +3589,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -3570,7 +3598,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3579,7 +3607,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -3588,7 +3616,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -3597,7 +3625,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -3627,7 +3655,7 @@ export interface operations {
                     "application/json": components["schemas"]["LibraryPage"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -3636,7 +3664,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -3645,7 +3673,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3654,7 +3682,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -3663,7 +3691,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3672,7 +3700,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -3681,7 +3709,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -3690,7 +3718,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3699,7 +3727,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -3708,7 +3736,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -3717,7 +3745,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -3732,7 +3760,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path?: never;
@@ -3752,7 +3780,7 @@ export interface operations {
                     "application/json": components["schemas"]["UploadPermit"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -3761,7 +3789,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -3770,7 +3798,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3779,7 +3807,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -3788,7 +3816,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3797,7 +3825,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -3806,7 +3834,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -3815,7 +3843,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3824,7 +3852,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -3833,7 +3861,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -3842,7 +3870,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -3857,7 +3885,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path: {
@@ -3875,7 +3903,7 @@ export interface operations {
                     "application/json": components["schemas"]["LibraryItem"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -3884,7 +3912,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -3893,7 +3921,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3902,7 +3930,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -3911,7 +3939,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3920,7 +3948,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -3929,7 +3957,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -3938,7 +3966,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3947,7 +3975,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -3956,7 +3984,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -3965,7 +3993,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -3980,7 +4008,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path: {
@@ -3996,7 +4024,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -4005,7 +4033,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -4014,7 +4042,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4023,7 +4051,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4032,7 +4060,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4041,7 +4069,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -4050,7 +4078,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -4059,7 +4087,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4068,7 +4096,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -4077,7 +4105,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -4086,7 +4114,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -4116,7 +4144,7 @@ export interface operations {
                     "application/json": components["schemas"]["Media"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -4125,7 +4153,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -4134,7 +4162,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4143,7 +4171,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4152,7 +4180,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4161,7 +4189,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -4170,7 +4198,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -4179,7 +4207,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4188,7 +4216,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -4197,7 +4225,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -4206,7 +4234,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -4221,7 +4249,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path: {
@@ -4237,7 +4265,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -4246,7 +4274,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -4255,7 +4283,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4264,7 +4292,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4273,7 +4301,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4282,7 +4310,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -4291,7 +4319,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -4300,7 +4328,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4309,7 +4337,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -4318,7 +4346,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -4327,7 +4355,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -4359,7 +4387,7 @@ export interface operations {
                     "application/json": components["schemas"]["GuestbookReviewPage"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -4368,7 +4396,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -4377,7 +4405,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4386,7 +4414,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4395,7 +4423,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4404,7 +4432,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -4413,7 +4441,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -4422,7 +4450,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4431,7 +4459,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -4440,7 +4468,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -4449,7 +4477,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -4464,7 +4492,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path: {
@@ -4484,7 +4512,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -4493,7 +4521,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -4502,7 +4530,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4511,7 +4539,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4520,7 +4548,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4529,7 +4557,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -4538,7 +4566,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -4547,7 +4575,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4556,7 +4584,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -4565,7 +4593,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -4574,7 +4602,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -4589,7 +4617,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path: {
@@ -4605,7 +4633,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -4614,7 +4642,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -4623,7 +4651,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4632,7 +4660,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4641,7 +4669,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4650,7 +4678,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -4659,7 +4687,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -4668,7 +4696,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4677,7 +4705,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -4686,7 +4714,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -4695,7 +4723,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -4726,7 +4754,7 @@ export interface operations {
                     "application/json": components["schemas"]["PageList"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -4735,7 +4763,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -4744,7 +4772,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4753,7 +4781,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4762,7 +4790,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4771,7 +4799,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -4780,7 +4808,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -4789,7 +4817,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4798,7 +4826,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -4807,7 +4835,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -4816,7 +4844,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -4831,7 +4859,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path?: never;
@@ -4845,7 +4873,7 @@ export interface operations {
         responses: {
             201: {
                 headers: {
-                    /** @description 原文已保存。pending 表示成品生成中。待审核的评论可不返回此头。 */
+                    /** @description The server has saved the source. A pending value indicates that rendering is in progress. The server can omit this header for comments awaiting moderation. */
                     "X-Sloray-Render-State"?: "pending" | "ready";
                     [name: string]: unknown;
                 };
@@ -4853,7 +4881,7 @@ export interface operations {
                     "application/json": components["schemas"]["Page"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -4862,7 +4890,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -4871,7 +4899,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4880,7 +4908,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -4889,7 +4917,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -4898,7 +4926,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -4907,7 +4935,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -4916,7 +4944,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4925,7 +4953,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -4934,7 +4962,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -4943,7 +4971,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -4958,7 +4986,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path?: never;
@@ -4978,7 +5006,7 @@ export interface operations {
                     "application/json": components["schemas"]["PageDesign"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -4987,7 +5015,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -4996,7 +5024,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5005,7 +5033,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5014,7 +5042,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5023,7 +5051,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -5032,7 +5060,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -5041,7 +5069,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5050,7 +5078,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -5059,7 +5087,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -5068,7 +5096,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5098,7 +5126,7 @@ export interface operations {
                     "application/json": components["schemas"]["Page"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -5107,7 +5135,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5116,7 +5144,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5125,7 +5153,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5134,7 +5162,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5143,7 +5171,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -5152,7 +5180,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -5161,7 +5189,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5170,7 +5198,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -5179,7 +5207,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -5188,7 +5216,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5203,7 +5231,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path: {
@@ -5219,7 +5247,7 @@ export interface operations {
         responses: {
             200: {
                 headers: {
-                    /** @description 原文已保存。pending 表示成品生成中。待审核的评论可不返回此头。 */
+                    /** @description The server has saved the source. A pending value indicates that rendering is in progress. The server can omit this header for comments awaiting moderation. */
                     "X-Sloray-Render-State"?: "pending" | "ready";
                     [name: string]: unknown;
                 };
@@ -5227,7 +5255,7 @@ export interface operations {
                     "application/json": components["schemas"]["Page"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -5236,7 +5264,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5245,7 +5273,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5254,7 +5282,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5263,7 +5291,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5272,7 +5300,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -5281,7 +5309,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -5290,7 +5318,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5299,7 +5327,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -5308,7 +5336,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -5317,7 +5345,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5332,7 +5360,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path: {
@@ -5352,7 +5380,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -5361,7 +5389,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5370,7 +5398,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5379,7 +5407,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5388,7 +5416,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5397,7 +5425,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -5406,7 +5434,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -5415,7 +5443,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5424,7 +5452,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -5433,7 +5461,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -5442,7 +5470,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5472,7 +5500,7 @@ export interface operations {
                     "application/json": components["schemas"]["PageRevisions"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -5481,7 +5509,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5490,7 +5518,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5499,7 +5527,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5508,7 +5536,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5517,7 +5545,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -5526,7 +5554,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -5535,7 +5563,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5544,7 +5572,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -5553,7 +5581,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -5562,7 +5590,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5593,7 +5621,7 @@ export interface operations {
                     "application/json": components["schemas"]["PostPage"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -5602,7 +5630,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5611,7 +5639,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5620,7 +5648,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5629,7 +5657,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5638,7 +5666,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -5647,7 +5675,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -5656,7 +5684,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5665,7 +5693,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -5674,7 +5702,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -5683,7 +5711,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5698,7 +5726,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path?: never;
@@ -5712,7 +5740,7 @@ export interface operations {
         responses: {
             201: {
                 headers: {
-                    /** @description 原文已保存。pending 表示成品生成中。待审核的评论可不返回此头。 */
+                    /** @description The server has saved the source. A pending value indicates that rendering is in progress. The server can omit this header for comments awaiting moderation. */
                     "X-Sloray-Render-State"?: "pending" | "ready";
                     [name: string]: unknown;
                 };
@@ -5720,7 +5748,7 @@ export interface operations {
                     "application/json": components["schemas"]["Post"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -5729,7 +5757,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5738,7 +5766,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5747,7 +5775,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5756,7 +5784,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5765,7 +5793,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -5774,7 +5802,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -5783,7 +5811,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5792,7 +5820,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -5801,7 +5829,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -5810,7 +5838,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5840,7 +5868,7 @@ export interface operations {
                     "application/json": components["schemas"]["Post"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -5849,7 +5877,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5858,7 +5886,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5867,7 +5895,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5876,7 +5904,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5885,7 +5913,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -5894,7 +5922,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -5903,7 +5931,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5912,7 +5940,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -5921,7 +5949,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -5930,7 +5958,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5945,7 +5973,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path: {
@@ -5961,7 +5989,7 @@ export interface operations {
         responses: {
             200: {
                 headers: {
-                    /** @description 原文已保存。pending 表示成品生成中。待审核的评论可不返回此头。 */
+                    /** @description The server has saved the source. A pending value indicates that rendering is in progress. The server can omit this header for comments awaiting moderation. */
                     "X-Sloray-Render-State"?: "pending" | "ready";
                     [name: string]: unknown;
                 };
@@ -5969,7 +5997,7 @@ export interface operations {
                     "application/json": components["schemas"]["Post"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -5978,7 +6006,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5987,7 +6015,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5996,7 +6024,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6005,7 +6033,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6014,7 +6042,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -6023,7 +6051,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -6032,7 +6060,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6041,7 +6069,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6050,7 +6078,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -6059,7 +6087,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6074,7 +6102,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path: {
@@ -6094,7 +6122,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6103,7 +6131,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6112,7 +6140,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6121,7 +6149,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6130,7 +6158,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6139,7 +6167,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -6148,7 +6176,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -6157,7 +6185,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6166,7 +6194,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6175,7 +6203,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -6184,7 +6212,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6217,7 +6245,7 @@ export interface operations {
                     "application/json": components["schemas"]["RevisionPage"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6226,7 +6254,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6235,7 +6263,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6244,7 +6272,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6253,7 +6281,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6262,7 +6290,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -6271,7 +6299,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -6280,7 +6308,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6289,7 +6317,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6298,7 +6326,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -6307,7 +6335,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6335,7 +6363,7 @@ export interface operations {
                     "application/json": components["schemas"]["SettingsState"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6344,7 +6372,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6353,7 +6381,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6362,7 +6390,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6371,7 +6399,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6380,7 +6408,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -6389,7 +6417,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -6398,7 +6426,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6407,7 +6435,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6416,7 +6444,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -6425,7 +6453,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6440,7 +6468,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path?: never;
@@ -6460,7 +6488,7 @@ export interface operations {
                     "application/json": components["schemas"]["SettingsState"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6469,7 +6497,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6478,7 +6506,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6487,7 +6515,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6496,7 +6524,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6505,7 +6533,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -6514,7 +6542,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -6523,7 +6551,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6532,7 +6560,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6541,7 +6569,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -6550,7 +6578,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6565,7 +6593,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path?: never;
@@ -6585,7 +6613,7 @@ export interface operations {
                     "application/json": components["schemas"]["SiteIdentity"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6594,7 +6622,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6603,7 +6631,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6612,7 +6640,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6621,7 +6649,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6630,7 +6658,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -6639,7 +6667,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -6648,7 +6676,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6657,7 +6685,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6666,7 +6694,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -6675,7 +6703,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6706,7 +6734,7 @@ export interface operations {
                     "application/json": components["schemas"]["AdminTagPage"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6715,7 +6743,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6724,7 +6752,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6733,7 +6761,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6742,7 +6770,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6751,7 +6779,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -6760,7 +6788,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -6769,7 +6797,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6778,7 +6806,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6787,7 +6815,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -6796,7 +6824,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6811,7 +6839,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path: {
@@ -6833,7 +6861,7 @@ export interface operations {
                     "application/json": components["schemas"]["Tag"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6842,7 +6870,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6851,7 +6879,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6860,7 +6888,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6869,7 +6897,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6878,7 +6906,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -6887,7 +6915,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -6896,7 +6924,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6905,7 +6933,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6914,7 +6942,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -6923,7 +6951,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6951,7 +6979,7 @@ export interface operations {
                     "application/json": components["schemas"]["Theme"][];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6960,7 +6988,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6969,7 +6997,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6978,7 +7006,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6987,7 +7015,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6996,7 +7024,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -7005,7 +7033,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -7014,7 +7042,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -7023,7 +7051,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -7032,7 +7060,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -7041,7 +7069,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -7056,7 +7084,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path?: never;
@@ -7076,7 +7104,7 @@ export interface operations {
                     "application/json": components["schemas"]["Theme"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7085,7 +7113,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -7094,7 +7122,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7103,7 +7131,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7112,7 +7140,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7121,7 +7149,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -7130,7 +7158,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -7139,7 +7167,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -7148,7 +7176,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -7157,7 +7185,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -7166,7 +7194,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -7181,7 +7209,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path?: never;
@@ -7201,7 +7229,7 @@ export interface operations {
                     "application/json": components["schemas"]["ThemeState"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7210,7 +7238,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -7219,7 +7247,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7228,7 +7256,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7237,7 +7265,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7246,7 +7274,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -7255,7 +7283,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -7264,7 +7292,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -7273,7 +7301,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -7282,7 +7310,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -7291,7 +7319,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -7306,7 +7334,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path: {
@@ -7328,7 +7356,7 @@ export interface operations {
                     "application/json": components["schemas"]["Theme"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7337,7 +7365,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -7346,7 +7374,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7355,7 +7383,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7364,7 +7392,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7373,7 +7401,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -7382,7 +7410,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -7391,7 +7419,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -7400,7 +7428,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -7409,7 +7437,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -7418,7 +7446,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -7433,7 +7461,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path: {
@@ -7453,7 +7481,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7462,7 +7490,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -7471,7 +7499,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7480,7 +7508,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7489,7 +7517,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7498,7 +7526,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -7507,7 +7535,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -7516,7 +7544,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -7525,7 +7553,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -7534,7 +7562,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -7543,7 +7571,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -7571,7 +7599,7 @@ export interface operations {
                     "application/json": components["schemas"]["User"][];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7580,7 +7608,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -7589,7 +7617,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7598,7 +7626,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7607,7 +7635,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7616,7 +7644,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -7625,7 +7653,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -7634,7 +7662,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -7643,7 +7671,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -7652,7 +7680,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -7661,7 +7689,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -7676,7 +7704,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path?: never;
@@ -7697,7 +7725,7 @@ export interface operations {
                     "application/json": components["schemas"]["User"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7706,7 +7734,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -7715,7 +7743,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7724,7 +7752,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7733,7 +7761,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7742,7 +7770,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -7751,7 +7779,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -7760,7 +7788,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -7769,7 +7797,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -7778,7 +7806,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -7787,7 +7815,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -7815,7 +7843,7 @@ export interface operations {
                     "application/json": components["schemas"]["Session"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7824,7 +7852,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -7833,7 +7861,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7842,7 +7870,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7851,7 +7879,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7860,7 +7888,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -7869,7 +7897,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -7878,7 +7906,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -7887,7 +7915,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -7896,7 +7924,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -7905,7 +7933,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -7933,7 +7961,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7942,7 +7970,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -7951,7 +7979,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7960,7 +7988,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7969,7 +7997,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7978,7 +8006,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -7987,7 +8015,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -7996,7 +8024,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -8005,7 +8033,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -8014,7 +8042,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -8023,7 +8051,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -8052,7 +8080,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8061,7 +8089,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -8070,7 +8098,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8079,7 +8107,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8088,7 +8116,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8097,7 +8125,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -8106,7 +8134,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -8115,7 +8143,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -8124,7 +8152,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -8133,7 +8161,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -8142,7 +8170,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -8157,7 +8185,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path?: never;
@@ -8171,7 +8199,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8180,7 +8208,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -8189,7 +8217,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8198,7 +8226,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8207,7 +8235,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8216,7 +8244,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -8225,7 +8253,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -8234,7 +8262,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -8243,7 +8271,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -8252,7 +8280,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -8261,7 +8289,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -8289,7 +8317,7 @@ export interface operations {
                     "application/json": components["schemas"]["CommentSession"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8298,7 +8326,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -8307,7 +8335,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8316,7 +8344,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8325,7 +8353,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8334,7 +8362,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -8343,7 +8371,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -8352,7 +8380,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -8361,7 +8389,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -8370,7 +8398,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -8379,7 +8407,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -8409,7 +8437,7 @@ export interface operations {
                     "application/json": components["schemas"]["Challenge"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8418,7 +8446,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -8427,7 +8455,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8436,7 +8464,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8445,7 +8473,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8454,7 +8482,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -8463,7 +8491,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -8472,7 +8500,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -8481,7 +8509,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -8490,7 +8518,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -8499,7 +8527,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -8531,7 +8559,7 @@ export interface operations {
                     "application/json": components["schemas"]["Verdict"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8540,7 +8568,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -8549,7 +8577,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8558,7 +8586,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8567,7 +8595,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8576,7 +8604,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -8585,7 +8613,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -8594,7 +8622,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -8603,7 +8631,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -8612,7 +8640,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -8621,7 +8649,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -8653,7 +8681,7 @@ export interface operations {
                     "application/json": components["schemas"]["Verdict"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8662,7 +8690,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -8671,7 +8699,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8680,7 +8708,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8689,7 +8717,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8698,7 +8726,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -8707,7 +8735,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -8716,7 +8744,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -8725,7 +8753,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -8734,7 +8762,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -8743,7 +8771,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -8773,7 +8801,7 @@ export interface operations {
                     "image/webp": unknown;
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8782,7 +8810,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -8791,7 +8819,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8800,7 +8828,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8809,7 +8837,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8818,7 +8846,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -8827,7 +8855,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -8836,7 +8864,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -8845,7 +8873,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -8854,7 +8882,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -8863,7 +8891,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -8894,7 +8922,7 @@ export interface operations {
                     "application/json": components["schemas"]["Media"][];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8903,7 +8931,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -8912,7 +8940,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8921,7 +8949,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8930,7 +8958,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8939,7 +8967,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -8948,7 +8976,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -8957,7 +8985,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -8966,7 +8994,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -8975,7 +9003,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -8984,7 +9012,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -9014,7 +9042,7 @@ export interface operations {
                     "application/json": components["schemas"]["Media"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9023,7 +9051,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9032,7 +9060,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9041,7 +9069,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -9050,7 +9078,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9059,7 +9087,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -9068,7 +9096,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -9077,7 +9105,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -9086,7 +9114,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -9095,7 +9123,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -9104,7 +9132,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -9135,7 +9163,7 @@ export interface operations {
                     "application/json": components["schemas"]["GuestbookPage"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9144,7 +9172,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9153,7 +9181,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9162,7 +9190,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -9171,7 +9199,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9180,7 +9208,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -9189,7 +9217,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -9198,7 +9226,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -9207,7 +9235,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -9216,7 +9244,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -9225,7 +9253,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -9240,7 +9268,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path?: never;
@@ -9266,7 +9294,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9275,7 +9303,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9284,7 +9312,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9293,7 +9321,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -9302,7 +9330,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9311,7 +9339,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -9320,7 +9348,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -9329,7 +9357,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -9338,7 +9366,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -9347,7 +9375,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -9356,7 +9384,133 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    guestbook_avatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/webp": unknown;
+                };
+            };
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Standard API error response. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Standard API error response. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Standard API error response. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Standard API error response. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Standard API error response. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Standard API error response. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Standard API error response. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Standard API error response. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Standard API error response. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Standard API error response. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -9387,7 +9541,7 @@ export interface operations {
                     "application/json": components["schemas"]["PageList"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9396,7 +9550,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9405,7 +9559,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9414,7 +9568,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -9423,7 +9577,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9432,7 +9586,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -9441,7 +9595,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -9450,7 +9604,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -9459,7 +9613,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -9468,7 +9622,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -9477,7 +9631,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -9492,7 +9646,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 已生成的正文返回 render_key 和空原文，仅供按成品读取的客户端使用 */
+                /** @description For clients that read rendered artifacts. When the rendered body is available, the response includes render_key and an empty source string. */
                 "X-Sloray-Render-Manifest"?: "1";
             };
             path: {
@@ -9510,7 +9664,7 @@ export interface operations {
                     "application/json": components["schemas"]["Page"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9519,7 +9673,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9528,7 +9682,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9537,7 +9691,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -9546,7 +9700,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9555,7 +9709,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -9564,7 +9718,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -9573,7 +9727,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -9582,7 +9736,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -9591,7 +9745,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -9600,7 +9754,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -9615,7 +9769,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path: {
@@ -9629,14 +9783,14 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 申请已进入待审队列 */
+            /** @description The server queued the request for review. */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9645,7 +9799,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9654,7 +9808,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9663,7 +9817,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -9672,7 +9826,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9681,7 +9835,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -9690,7 +9844,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -9699,7 +9853,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -9708,7 +9862,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -9717,7 +9871,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -9726,7 +9880,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -9758,7 +9912,7 @@ export interface operations {
                     "application/json": components["schemas"]["PostPage"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9767,7 +9921,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9776,7 +9930,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9785,7 +9939,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -9794,7 +9948,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9803,7 +9957,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -9812,7 +9966,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -9821,7 +9975,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -9830,7 +9984,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -9839,7 +9993,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -9848,7 +10002,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -9863,7 +10017,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path: {
@@ -9879,7 +10033,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9888,7 +10042,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9897,7 +10051,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9906,7 +10060,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -9915,7 +10069,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9924,7 +10078,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -9933,7 +10087,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -9942,7 +10096,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -9951,7 +10105,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -9960,7 +10114,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -9969,7 +10123,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -9984,7 +10138,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path: {
@@ -10000,7 +10154,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10009,7 +10163,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10018,7 +10172,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10027,7 +10181,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10036,7 +10190,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10045,7 +10199,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -10054,7 +10208,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -10063,7 +10217,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -10072,7 +10226,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -10081,7 +10235,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -10090,7 +10244,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -10120,7 +10274,7 @@ export interface operations {
                     "application/json": components["schemas"]["Stats"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10129,7 +10283,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10138,7 +10292,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10147,7 +10301,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10156,7 +10310,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10165,7 +10319,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -10174,7 +10328,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -10183,7 +10337,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -10192,7 +10346,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -10201,7 +10355,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -10210,7 +10364,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -10225,7 +10379,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path: {
@@ -10241,7 +10395,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10250,7 +10404,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10259,7 +10413,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10268,7 +10422,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10277,7 +10431,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10286,7 +10440,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -10295,7 +10449,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -10304,7 +10458,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -10313,7 +10467,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -10322,7 +10476,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -10331,7 +10485,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -10346,7 +10500,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description 已生成的正文返回 render_key 和空原文，仅供按成品读取的客户端使用 */
+                /** @description For clients that read rendered artifacts. When the rendered body is available, the response includes render_key and an empty source string. */
                 "X-Sloray-Render-Manifest"?: "1";
             };
             path: {
@@ -10370,7 +10524,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10379,7 +10533,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10388,7 +10542,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10397,7 +10551,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10406,7 +10560,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10415,7 +10569,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -10424,7 +10578,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -10433,7 +10587,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -10442,7 +10596,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -10451,7 +10605,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -10460,7 +10614,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -10480,7 +10634,7 @@ export interface operations {
                 limit?: number;
             };
             header?: {
-                /** @description 已生成的正文返回 render_key 和空原文，仅供按成品读取的客户端使用 */
+                /** @description For clients that read rendered artifacts. When the rendered body is available, the response includes render_key and an empty source string. */
                 "X-Sloray-Render-Manifest"?: "1";
             };
             path: {
@@ -10498,7 +10652,7 @@ export interface operations {
                     "application/json": components["schemas"]["CommentPage"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10507,7 +10661,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10516,7 +10670,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10525,7 +10679,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10534,7 +10688,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10543,7 +10697,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -10552,7 +10706,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -10561,7 +10715,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -10570,7 +10724,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -10579,7 +10733,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -10588,7 +10742,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -10603,7 +10757,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description 从 /api/v1/auth/session 获取，必须同时携带返回的 CSRF Cookie */
+                /** @description Get the token from /api/v1/auth/session. Send the CSRF cookie from the same response. */
                 "X-CSRF-Token": string;
             };
             path: {
@@ -10619,7 +10773,7 @@ export interface operations {
         responses: {
             201: {
                 headers: {
-                    /** @description 原文已保存。pending 表示成品生成中。待审核的评论可不返回此头。 */
+                    /** @description The server has saved the source. A pending value indicates that rendering is in progress. The server can omit this header for comments awaiting moderation. */
                     "X-Sloray-Render-State"?: "pending" | "ready";
                     [name: string]: unknown;
                 };
@@ -10629,13 +10783,13 @@ export interface operations {
             };
             202: {
                 headers: {
-                    /** @description 原文已保存。pending 表示成品生成中。待审核的评论可不返回此头。 */
+                    /** @description The server has saved the source. A pending value indicates that rendering is in progress. The server can omit this header for comments awaiting moderation. */
                     "X-Sloray-Render-State"?: "pending" | "ready";
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10644,7 +10798,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10653,7 +10807,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10662,7 +10816,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10671,7 +10825,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10680,7 +10834,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -10689,7 +10843,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -10698,7 +10852,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -10707,7 +10861,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -10716,7 +10870,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -10725,7 +10879,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -10757,7 +10911,7 @@ export interface operations {
                     "application/json": components["schemas"]["ArtifactBatch"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10766,7 +10920,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10775,7 +10929,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10784,7 +10938,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10793,7 +10947,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10802,7 +10956,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -10811,7 +10965,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -10820,7 +10974,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -10829,7 +10983,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -10838,7 +10992,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -10847,7 +11001,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -10879,7 +11033,7 @@ export interface operations {
                     "application/json": components["schemas"]["SearchPage"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10888,7 +11042,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10897,7 +11051,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10906,7 +11060,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10915,7 +11069,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10924,7 +11078,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -10933,7 +11087,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -10942,7 +11096,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -10951,7 +11105,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -10960,7 +11114,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -10969,7 +11123,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -10997,7 +11151,7 @@ export interface operations {
                     "application/json": components["schemas"]["Site"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11006,7 +11160,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11015,7 +11169,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11024,7 +11178,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11033,7 +11187,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -11042,7 +11196,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -11051,7 +11205,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -11060,7 +11214,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -11069,7 +11223,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -11078,7 +11232,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -11087,7 +11241,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -11115,7 +11269,7 @@ export interface operations {
                     "image/webp": unknown;
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11124,7 +11278,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11133,7 +11287,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11142,7 +11296,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11151,7 +11305,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -11160,7 +11314,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -11169,7 +11323,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -11178,7 +11332,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -11187,7 +11341,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -11196,7 +11350,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -11205,7 +11359,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -11236,7 +11390,7 @@ export interface operations {
                     "application/json": components["schemas"]["TagDirectory"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11245,7 +11399,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11254,7 +11408,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11263,7 +11417,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11272,7 +11426,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -11281,7 +11435,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -11290,7 +11444,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -11299,7 +11453,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -11308,7 +11462,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -11317,7 +11471,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -11326,7 +11480,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -11354,7 +11508,7 @@ export interface operations {
                     "application/json": components["schemas"]["Tag"][];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11363,7 +11517,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11372,7 +11526,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11381,7 +11535,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11390,7 +11544,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -11399,7 +11553,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -11408,7 +11562,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -11417,7 +11571,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -11426,7 +11580,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -11435,7 +11589,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -11444,7 +11598,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -11474,7 +11628,7 @@ export interface operations {
                     "application/json": components["schemas"]["Tag"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11483,7 +11637,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11492,7 +11646,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11501,7 +11655,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11510,7 +11664,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -11519,7 +11673,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -11528,7 +11682,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -11537,7 +11691,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -11546,7 +11700,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -11555,7 +11709,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -11564,7 +11718,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -11592,7 +11746,7 @@ export interface operations {
                     "application/json": components["schemas"]["TagNetwork"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11601,7 +11755,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11610,7 +11764,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11619,7 +11773,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11628,7 +11782,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -11637,7 +11791,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -11646,7 +11800,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -11655,7 +11809,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -11664,7 +11818,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -11673,7 +11827,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -11682,7 +11836,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -11710,7 +11864,7 @@ export interface operations {
                     "application/json": components["schemas"]["ThemeState"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11719,7 +11873,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11728,7 +11882,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11737,7 +11891,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11746,7 +11900,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -11755,7 +11909,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -11764,7 +11918,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -11773,7 +11927,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -11782,7 +11936,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -11791,7 +11945,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -11800,7 +11954,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 统一错误信封 */
+            /** @description Standard API error response. */
             503: {
                 headers: {
                     [name: string]: unknown;

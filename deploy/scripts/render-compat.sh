@@ -21,16 +21,28 @@ release_database_configured() {
   [[ -f "$config" ]] || { [[ -f "$env_file" ]] && grep -Eq '^SLORAY_DATABASE_URL=.+' "$env_file"; }
 }
 
+# v1.1.x releases still need the Node entry path; node-free releases ignore it.
+# Passing --entry only when the file exists keeps one script able to drive both
+# the current package and the old signed baseline binary.
+render_entry() {
+  local entry="$1/web/dist/server/render-worker.mjs"
+  [[ -s "$entry" ]] && printf '%s\n' "$entry"
+  return 0
+}
+
 active_renderer() {
-  local status
-  status="$(render_admin "$1" status --entry "$1/web/dist/server/render-worker.mjs")"
+  local status entry args=()
+  entry="$(render_entry "$1")"
+  [[ -z "$entry" ]] || args=(--entry "$entry")
+  status="$(render_admin "$1" status "${args[@]}")"
   [[ "$status" =~ (^|[[:space:]])active=([a-f0-9]{64}|-)([[:space:]]|$) ]] || return 1
   printf '%s\n' "${BASH_REMATCH[2]}"
 }
 
 activate_renderer() {
-  local release="$1" entry="$2" deadline=$((SECONDS + 600))
-  until render_admin "$release" activate --entry "$entry"; do
+  local release="$1" entry="$2" deadline=$((SECONDS + 600)) args=()
+  [[ -z "$entry" ]] || args=(--entry "$entry")
+  until render_admin "$release" activate "${args[@]}"; do
     (( SECONDS < deadline )) || return 1
     systemctl is-active --quiet sloray-render || return 1
     sleep 10
@@ -38,11 +50,12 @@ activate_renderer() {
 }
 
 complete_renderer() {
-  local release="$1" entry active
-  entry="$release/web/dist/server/render-worker.mjs"
+  local release="$1" entry active args=()
+  entry="$(render_entry "$release")"
+  [[ -z "$entry" ]] || args=(--entry "$entry")
   active="$(active_renderer "$release")" || return 1
   if [[ "$active" != "$(<"$release/web/dist/server/render-worker.version")" ]]; then
-    render_admin "$release" prepare --entry "$entry"
+    render_admin "$release" prepare "${args[@]}"
     activate_renderer "$release" "$entry"
   fi
 }

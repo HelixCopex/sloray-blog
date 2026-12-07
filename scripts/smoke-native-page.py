@@ -50,18 +50,20 @@ with App(native=True, auto_render=False) as app:
         nonces.add(nonce)
     broken = app.root / 'incomplete-site'
     shutil.copytree(ROOT / 'web/dist', broken)
-    (broken / 'server/embed-worker.mjs').unlink()
+    shutil.rmtree(broken / 'client/_astro')
     startup = subprocess.run([str(app.binary), 'serve', '--bind', '127.0.0.1:0'],
                              env=app.env | {'SLORAY_WEB_DIR': str(broken)}, capture_output=True, timeout=12)
-    assert startup.returncode != 0 and b'embed-worker.mjs' in startup.stderr
-    # A worker unavailable at runtime cannot silently fall back to a second page reader.
+    assert startup.returncode != 0 and '客户端构建资源'.encode() in startup.stderr
+    # Preview compilation is in-process: a missing Node executable must change nothing.
     previous_port = app.web_port
     app.start_web(extra_env={'NODE_BIN': str(app.root / 'missing-node')})
-    assert app.request('/native-embed', web=True)[0] == 503
+    status, _, embedded_html = app.request('/native-embed', web=True)
+    assert status == 200 and b'srcdoc=' in embedded_html
     app.web_port = previous_port
     for web in (False, True):
         status, headers, html = app.request("/native-page", web=web)
-        assert status == 200 and headers["cache-control"] == "no-store"
+        assert status == 200 and headers["cache-control"] == "public, no-cache"
+        assert app.request("/native-page", headers={"If-None-Match": headers["etag"]}, web=web)[0] == 304
         assert 'data-width="wide" data-header="tonal"' in html.decode()
         assert '主要内容'.encode() in html and '附加内容'.encode() in html
         assert b'data-page-blocks' in html and b'data-heading-id="page:4"' in html

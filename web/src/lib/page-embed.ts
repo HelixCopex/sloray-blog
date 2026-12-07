@@ -1,7 +1,9 @@
 // This module is server-only. Author code is compiled to text and runs only in the iframe.
 import { randomBytes } from 'node:crypto';
-import compilerLicense from 'typescript/LICENSE.txt?url&no-inline';
-import compilerNotices from 'typescript/ThirdPartyNoticeText.txt?url&no-inline';
+// Vendored under web/public/licenses so the native compiler and this reference
+// implementation emit byte-identical licence links without a build hash.
+const compilerLicense = '/licenses/typescript.txt';
+const compilerNotices = '/licenses/typescript-third-party.txt';
 
 interface EmbedSource { html: string; css: string; ts: string }
 

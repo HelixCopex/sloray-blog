@@ -42,6 +42,16 @@ function renderMessageItem(item: components['schemas']['GuestbookMessage']) {
   avatar.setAttribute('aria-hidden', 'true');
   if (item.site_role) avatar.dataset.role = item.site_role;
   avatar.textContent = Array.from(item.author_name.trim())[0] ?? '客';
+  if (item.has_avatar) {
+    const img = document.createElement('img');
+    img.width = 32;
+    img.height = 32;
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.alt = '';
+    img.src = `/api/v1/messages/${item.id}/avatar`;
+    avatar.append(img);
+  }
 
   const authorGroup = document.createElement('span');
   authorGroup.className = 'guestbook-author-group';

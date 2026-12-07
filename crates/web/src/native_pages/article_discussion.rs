@@ -85,6 +85,7 @@ impl DiscussionQuery {
 pub(crate) enum DiscussionOutcome {
     /// A complete `<section id="discussion">…</section>` fragment.
     Html(String),
+    Degraded(String),
     /// A keyless Markdown comment has no persisted body. The article route must
     /// fall back to the Astro renderer for the whole page.
     Legacy,
@@ -101,7 +102,7 @@ pub(crate) async fn load(db: &DatabaseConnection, post: &Post, uri: &Uri) -> Dis
         Ok(outcome) => outcome,
         Err(error) => {
             tracing::warn!(%error, "native discussion unavailable; showing the unavailable section");
-            DiscussionOutcome::Html(unavailable(post, uri))
+            DiscussionOutcome::Degraded(unavailable(post, uri))
         }
     }
 }
@@ -154,7 +155,7 @@ pub(crate) async fn load_query(
     // article. (A *missing* key is handled per comment and simply skipped.)
     if unusable {
         tracing::warn!("comment render artifact is not usable; showing the unavailable section");
-        return Ok(DiscussionOutcome::Html(unavailable_section(
+        return Ok(DiscussionOutcome::Degraded(unavailable_section(
             post,
             path,
             query.thread,

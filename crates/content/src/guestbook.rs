@@ -11,17 +11,22 @@ const MAX_BODY_CHARS: usize = 500;
 const FIELDS: &str = "m.id,m.site_role,
     coalesce(CASE WHEN m.site_role IS NOT NULL THEN m.author_name END,u.display_name,m.author_name,'访客') AS author_name,
     m.email_verified_at IS NOT NULL AS email_verified,
+    ((CASE WHEN a.avatar_source <> 'auto' THEN a.avatar_webp ELSE m.avatar_bytes END) IS NOT NULL
+     AND m.status='approved') AS has_avatar,
     m.personal_website_url,m.body,m.status,m.created_at";
 
 #[derive(Debug, Serialize, ToSchema, FromQueryResult)]
 pub struct GuestbookMessage {
     pub id: Uuid,
-    /// 提交时的本站账号角色；访客或 GitHub 读者为 null。
+    /// Site account role at submission time. Guests and GitHub readers have a null role.
     pub site_role: Option<String>,
     pub author_name: String,
-    /// 提交时邮箱已通过 GitHub 验证。
+    /// Whether GitHub had verified the email address at submission time.
     pub email_verified: bool,
-    /// 访客或读者选填的个人网站地址。
+    /// An avatar image can be served for this message. Historical rows that
+    /// only kept a SHA-256 of the email stay `false`; the UI keeps the initials.
+    pub has_avatar: bool,
+    /// Optional personal website URL for a guest or reader.
     pub personal_website_url: Option<String>,
     pub body: String,
     pub status: String,
@@ -57,20 +62,20 @@ pub struct PublishedGuestbookMessage {
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct WriteGuestbookMessage {
-    /// 访客必填昵称；已登录账号或 GitHub 读者使用对应名称。
+    /// Guest nickname. Signed-in site accounts and GitHub readers use the name from their account.
     #[serde(default)]
     pub guest_name: String,
     pub body: String,
     pub guest_email: Option<String>,
-    /// 选填的公开 HTTP(S) 个人网站；本站账号发言时忽略。
+    /// Optional public HTTP or HTTPS website. The server ignores this field for site accounts.
     pub personal_website_url: Option<String>,
-    /// 与当前读者会话匹配的已验证 GitHub 邮箱。
+    /// GitHub-verified email address that matches the current reader session.
     pub verified_email: Option<String>,
     pub captcha_token: Option<String>,
-    /// 本站登录失效时拒绝回退为访客。
+    /// Reject the submission if the site account session has expired.
     #[serde(default)]
     pub as_site_account: bool,
-    /// 蜜罐，正常访客必须留空。
+    /// Honeypot field. Clients must leave it empty.
     #[serde(default)]
     pub website: String,
 }
@@ -171,6 +176,7 @@ async fn page(
         &format!(
             "SELECT {FIELDS} FROM guestbook_messages m
              LEFT JOIN users u ON u.id=m.user_id
+             LEFT JOIN site_account a ON a.user_id=m.user_id AND m.site_role IS NOT NULL
              WHERE m.status=$1
              AND ($2::timestamptz IS NULL OR (m.created_at,m.id) < ($2,$3::uuid))
              ORDER BY m.created_at DESC, m.id DESC LIMIT $4"
@@ -221,8 +227,9 @@ pub async fn create(
         txn,
         "INSERT INTO guestbook_messages(
             id,user_id,site_role,author_name,email_hash,github_id,email_verified_at,
-            personal_website_url,body,status,submission_reason,policy_version,ip_hash
-         ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)",
+            cravatar_hash,qq_number,personal_website_url,body,status,submission_reason,
+            policy_version,ip_hash
+         ) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)",
         vec![
             id.into(),
             author.user_id.into(),
@@ -231,6 +238,8 @@ pub async fn create(
             author.email_hash.into(),
             author.github_id.into(),
             author.verified_at.into(),
+            author.cravatar_hash.into(),
+            author.qq_number.into(),
             website.into(),
             body.to_owned().into(),
             status.into(),

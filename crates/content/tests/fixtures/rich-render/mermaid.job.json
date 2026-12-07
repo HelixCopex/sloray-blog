@@ -1,0 +1,1 @@
+{"kind": "post", "source": {"body_md": "```mermaid placeholder=640x360:64a32f549d390567\nflowchart LR\n  a-->b\n```\n\n```mermaid placeholder=1x1:deadbeefdeadbeef\nflowchart LR\n  c-->d\n```\n\n~~~mermaid\nsequenceDiagram\n  A->>B: hi\n~~~\n"}}

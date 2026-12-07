@@ -29,17 +29,14 @@ pub(crate) struct AdminCommentsShell {
     guest_header: Template,
     rules_header: Template,
     policy: Template,
-    compiler: Option<std::sync::Arc<Compiler>>,
+    compiler: std::sync::Arc<Compiler>,
 }
 
 const BODY: &str = "<!--sl:slot:admin-comments-body-->";
 const STATUS: &str = "__SLORAY_COMMENT_QUEUE_STATUS__";
 
 impl AdminCommentsShell {
-    pub(crate) fn load(
-        dir: &Path,
-        compiler: Option<std::sync::Arc<Compiler>>,
-    ) -> anyhow::Result<Self> {
+    pub(crate) fn load(dir: &Path, compiler: std::sync::Arc<Compiler>) -> anyhow::Result<Self> {
         let read = |name| std::fs::read_to_string(dir.join(name));
         Ok(Self {
             allowed: PublicShell::load_admin(dir, "admin-comments.html", BODY)?,
@@ -224,10 +221,7 @@ impl AdminCommentsShell {
         if sources.is_empty() {
             return Ok(BTreeMap::new());
         }
-        let compiler = self
-            .compiler
-            .as_ref()
-            .ok_or_else(|| anyhow::anyhow!("comment preview compiler missing"))?;
+        let compiler = &self.compiler;
         Ok(ids
             .into_iter()
             .zip(compiler.comments(&sources).await?)

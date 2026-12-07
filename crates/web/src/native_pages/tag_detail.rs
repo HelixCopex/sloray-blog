@@ -34,75 +34,74 @@ impl TagDetailShell {
         uri: &Uri,
         headers: &HeaderMap,
     ) -> Response {
-        let cursor = uri.query().and_then(|query| {
-            url::form_urlencoded::parse(query.as_bytes())
-                .find(|(key, _)| key == "cursor")
-                .and_then(|(_, value)| (!value.is_empty()).then(|| value.into_owned()))
-        });
-        let resolved = async {
-            let db = state.db().await?;
-            let tag = tag_links::public_tag(&db, requested).await?;
-            Ok::<_, AppError>((db, tag))
-        }
-        .await;
-        let (title, page) = match resolved {
-            Ok((db, tag)) => {
-                if tag.slug != requested {
-                    let mut location = format!("/tags/{}", encode_component(&tag.slug));
-                    if let Some(query) = uri.query().filter(|query| !query.is_empty()) {
-                        location.push('?');
-                        location.push_str(query);
-                    }
-                    return (
-                        StatusCode::MOVED_PERMANENTLY,
-                        [
-                            (header::LOCATION, location),
-                            (header::CACHE_CONTROL, "no-store".into()),
-                        ],
-                    )
-                        .into_response();
-                }
-                let mut page = posts::list(&db, cursor.as_deref(), Some(&tag.slug), 20)
-                    .await
-                    .map_err(AppError::from);
-                if let Ok(page) = &mut page {
-                    content::attach_cover_variants(state, &db, page).await;
-                }
-                (format!("标签：{}", tag.name), page)
-            }
-            Err(error) => ("标签暂时不可用".into(), Err(error)),
-        };
-        if matches!(page, Err(AppError::NotFound)) {
-            return self.missing.respond(state, uri, false).await;
-        }
-        let mut canonical_path = format!("/tags/{}", encode_component(requested));
-        if page.is_ok()
-            && let Some(cursor) = cursor
-        {
-            let query = url::form_urlencoded::Serializer::new(String::new())
-                .append_pair("cursor", &cursor)
-                .finish();
-            canonical_path.push('?');
-            canonical_path.push_str(&query);
-        }
-        let (status, body) = match page {
-            Ok(page) => (StatusCode::OK, body(&title, Some(page))),
-            Err(error) => (error.into_response().status(), body(&title, None)),
-        };
         self.layout
-            .respond(
-                state,
-                uri,
-                headers,
-                PageView {
+            .respond(state, uri, headers, async {
+                let cursor = uri.query().and_then(|query| {
+                    url::form_urlencoded::parse(query.as_bytes())
+                        .find(|(key, _)| key == "cursor")
+                        .and_then(|(_, value)| (!value.is_empty()).then(|| value.into_owned()))
+                });
+                let resolved = async {
+                    let db = state.db().await?;
+                    let tag = tag_links::public_tag(&db, requested).await?;
+                    Ok::<_, AppError>((db, tag))
+                }
+                .await;
+                let (title, page) = match resolved {
+                    Ok((db, tag)) => {
+                        if tag.slug != requested {
+                            let mut location = format!("/tags/{}", encode_component(&tag.slug));
+                            if let Some(query) = uri.query().filter(|query| !query.is_empty()) {
+                                location.push('?');
+                                location.push_str(query);
+                            }
+                            return Err(Box::new(
+                                (
+                                    StatusCode::MOVED_PERMANENTLY,
+                                    [
+                                        (header::LOCATION, location),
+                                        (header::CACHE_CONTROL, "no-store".into()),
+                                    ],
+                                )
+                                    .into_response(),
+                            ));
+                        }
+                        let mut page = posts::list(&db, cursor.as_deref(), Some(&tag.slug), 20)
+                            .await
+                            .map_err(AppError::from);
+                        if let Ok(page) = &mut page {
+                            content::attach_cover_variants(state, &db, page).await;
+                        }
+                        (format!("标签：{}", tag.name), page)
+                    }
+                    Err(error) => ("标签暂时不可用".into(), Err(error)),
+                };
+                if matches!(page, Err(AppError::NotFound)) {
+                    return Err(Box::new(self.missing.respond(state, uri, false).await));
+                }
+                let mut canonical_path = format!("/tags/{}", encode_component(requested));
+                if page.is_ok()
+                    && let Some(cursor) = cursor
+                {
+                    let query = url::form_urlencoded::Serializer::new(String::new())
+                        .append_pair("cursor", &cursor)
+                        .finish();
+                    canonical_path.push('?');
+                    canonical_path.push_str(&query);
+                }
+                let (status, body) = match page {
+                    Ok(page) => (StatusCode::OK, body(&title, Some(page))),
+                    Err(error) => (error.into_response().status(), body(&title, None)),
+                };
+                Ok(PageView {
                     title,
                     description: None,
                     canonical_path,
                     body,
                     status,
                     dock_kind: "other",
-                },
-            )
+                })
+            })
             .await
     }
 }

@@ -11,10 +11,16 @@ const unusedMdx = '\0sloray:unused-mdx-processor';
 
 // Bundle two private, stdin/stdout-only Node programs without an Astro adapter.
 export function serverArtifacts() {
+  // Production packages built by a native renderer do not ship these workers.
+  // Keep them by default so the build-time reference/parity tests still have
+  // their oracle; the release builder sets SLORAY_REFERENCE_ARTIFACTS=0 once
+  // `sloray render-worker --print-version` proves the native path is present.
+  const reference = process.env.SLORAY_REFERENCE_ARTIFACTS !== '0';
   return {
     name: 'sloray:server-artifacts',
     hooks: {
       'astro:build:done': async ({ dir }) => {
+        if (!reference) return;
         await build({
           root,
           configFile: false,

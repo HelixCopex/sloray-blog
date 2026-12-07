@@ -19,10 +19,10 @@ pub struct ThemePackage {
     pub background: Option<ThemeBackground>,
     #[serde(default)]
     pub css: String,
-    /// 页脚文字后按顺序显示。更新时省略保留已有链接，空数组清除链接。
+    /// Links appear in order after the footer text. Omit this field on update to keep existing links. Send an empty array to clear them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub footer_links: Option<Vec<FooterLink>>,
-    /// 页脚最左侧的社交媒体图标。点击图标直接跳转。
+    /// Social links appear at the left of the footer. Each icon opens its linked site.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub social_links: Option<Vec<SocialLink>>,
     /// Mobile Dock buttons kept visible, keyed by page type.
@@ -33,10 +33,10 @@ pub struct ThemePackage {
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ThemeBackground {
-    /// 空字符串使用纯色；其他值仅允许同源绝对路径或 HTTPS 图片。
+    /// Use an empty string for a solid background, a same-origin absolute path, or an HTTPS image URL.
     pub image_url: String,
     pub blur: u32,
-    /// 主题表面颜色遮罩的百分比，0–100。
+    /// Opacity of the theme surface color overlay, from 0 to 100 percent.
     pub overlay: u32,
     pub panel_blur: u32,
 }
@@ -52,7 +52,7 @@ pub struct ThemeLayout {
     pub hero_title: String,
     pub hero_description: String,
     pub footer: String,
-    /// 为空时继续解释旧版 home_blocks，保持已发布主题兼容。
+    /// If empty, the renderer uses home_blocks from the published theme.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub home_rows: Vec<HomeRow>,
 }
@@ -67,7 +67,7 @@ pub struct FooterLink {
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SocialLink {
-    /// 图标与可访问名称使用的平台标识，见 `SOCIAL_PLATFORMS`。
+    /// Platform identifier for the icon and its accessible name. See `SOCIAL_PLATFORMS`.
     pub platform: String,
     pub url: String,
 }
@@ -103,7 +103,7 @@ pub struct HomeRow {
 #[serde(deny_unknown_fields)]
 pub struct CountdownItem {
     pub title: String,
-    /// 公历目标日期（YYYY-MM-DD，按 Asia/Shanghai 解释）。
+    /// Target date in YYYY-MM-DD format in the Asia/Shanghai time zone.
     pub date: String,
 }
 
@@ -115,7 +115,7 @@ pub struct HomeWidget {
     pub title: String,
     #[serde(default)]
     pub text: String,
-    /// 倒计时事件列表；仅 `countdown` 小组件可用，留空默认倒数下一公历新年。
+    /// Events for the `countdown` widget. An empty list counts down to the next Gregorian New Year.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<CountdownItem>,
 }
@@ -173,9 +173,9 @@ pub struct WriteTheme {
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ActivateTheme {
-    /// null 恢复内置主题；version 为 ThemeState 的版本。
+    /// Set the theme to null to restore the built-in theme. Supply the current ThemeState version.
     pub theme_id: Option<Uuid>,
-    /// 启用时必须与已预览的主题库版本相同；恢复默认为 null。
+    /// To activate a theme, supply the library version you previewed. Use null when restoring defaults.
     pub theme_version: Option<i32>,
     pub version: i32,
 }

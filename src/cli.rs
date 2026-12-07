@@ -24,6 +24,22 @@ pub(crate) enum Command {
         /// 首次安装时回填并启用首个渲染版本，不改变已有版本或候选。
         #[arg(long, conflicts_with = "once")]
         bootstrap: bool,
+        /// 以 stdin/stdout 单次协议运行，不连接数据库（构建期对照用）。
+        #[arg(long, conflicts_with_all = ["once", "bootstrap"])]
+        worker: bool,
+        /// 打印本构建的原生渲染器指纹后退出。
+        #[arg(long, conflicts_with_all = ["once", "bootstrap", "worker"])]
+        print_version: bool,
+        /// 打印本构建写入成品的读端格式后退出。
+        #[arg(long, conflicts_with_all = ["once", "bootstrap", "worker", "print_version"])]
+        print_reader_format: bool,
+        /// 以 stdin/stdout 协议运行预览与嵌入对照，不连接数据库（构建期对照用）。
+        #[arg(
+            long,
+            conflicts_with_all = ["once", "bootstrap", "worker", "print_version", "print_reader_format"]
+        )]
+        preview_worker: bool,
+        /// 兼容旧发布脚本；原生渲染器忽略此路径。
         #[arg(
             long,
             env = "SLORAY_RENDER_ENTRY",
@@ -35,6 +51,7 @@ pub(crate) enum Command {
     Render {
         #[command(subcommand)]
         action: RenderAction,
+        /// 兼容旧发布脚本；原生渲染器忽略此路径。
         #[arg(
             long,
             global = true,

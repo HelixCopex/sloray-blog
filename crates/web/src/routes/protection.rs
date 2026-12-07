@@ -222,17 +222,18 @@ pub async fn protect(State(state): State<AppState>, mut request: Request, next: 
             Err(error) => return error.into_response(),
         }
     }
+    let rescue_settings =
+        state.web.is_none() && matches!(path.as_str(), "/admin/settings" | "/admin/settings/site");
+    if path != "/login" && !rescue_settings {
+        return next.run(request).await;
+    }
     let csrf = super::session::csrf_token(request.headers());
     let secure = sloray_auth::cookie_is_secure(state.config().await.public_site_url.as_deref());
     let mut response = next.run(request).await;
-    // 自渲染管理页所有 form 都插入相同 token，错误回显页也保留可重试能力。
-    let rescue_settings =
-        state.web.is_none() && matches!(path.as_str(), "/admin/settings" | "/admin/settings/site");
-    if (path == "/login" || rescue_settings)
-        && response
-            .headers()
-            .get(header::CONTENT_TYPE)
-            .is_some_and(|v| v.as_bytes().starts_with(b"text/html"))
+    if response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .is_some_and(|v| v.as_bytes().starts_with(b"text/html"))
     {
         let (mut parts, body) = response.into_parts();
         match to_bytes(body, 2_000_000).await {

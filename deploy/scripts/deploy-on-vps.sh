@@ -80,9 +80,14 @@ CARGO_BUILD_JOBS="$CARGO_JOBS" cargo build --release --locked -p sloray
 log "3/5 构建前端"
 cd "${SRC_DIR}/web"
 pnpm install --frozen-lockfile
-# 构建时仍需前端工具链，部署时只带页面壳、静态文件和私有渲染子进程。
+# A native binary needs no Node reference workers in its release payload. The
+# Astro build still needs Node, but it can skip the ~20 MiB reference bundle.
+if "$SRC_DIR/target/release/sloray" render-worker --print-version >/dev/null 2>&1; then
+  export SLORAY_REFERENCE_ARTIFACTS=0
+fi
 SLORAY_PUBLIC_SITE_URL="${SLORAY_PUBLIC_SITE_URL:-}" \
   pnpm run build
+unset SLORAY_REFERENCE_ARTIFACTS
 
 # ---------------------------------------------------------------- 4. 组装发布目录
 log "4/5 组装发布目录"
@@ -98,6 +103,14 @@ cp README*.md CONTRIBUTING.md AGENTS.md LICENSE deny.toml "$STAGE/"
 install -D -m 0644 web/public/still-ray.svg "$STAGE/web/public/still-ray.svg"
 echo "$VERSION" > "$STAGE/VERSION"
 git rev-parse HEAD > "$STAGE/COMMIT"
+# A native renderer turns this into a node-free payload; an older binary keeps
+# the v1.1.x Node worker layout. Both cases must pass the shared contract.
+# shellcheck source=deploy/scripts/finalize-release.sh
+source "$STAGE/deploy/scripts/finalize-release.sh"
+finalize_release "$STAGE"
+# shellcheck source=deploy/scripts/release-layout.sh
+source "$STAGE/deploy/scripts/release-layout.sh"
+[[ "$(release_layout "$STAGE")" == native ]] || die "组装出的发布目录布局无效"
 
 # SHA256SUMS 被 find 明确排除，不会读写同一文件。
 # shellcheck disable=SC2094

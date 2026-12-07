@@ -38,6 +38,7 @@ CANDIDATE_ASSET = "_astro/rehearsal-candidate.C0ffee.js"
 OFFICIAL_COMMIT = "975eb44296eb236b91741cc74f5cfc9d2f41cf10"
 OFFICIAL_DIGEST = "f346999e5b4386b4ad8a7e6ba4d6006bbc7169ca66e5e0a812494bad368d98f3"
 VALIDATE_RELEASE = pathlib.Path(__file__).resolve().parents[1] / 'deploy/scripts/validate-release.py'
+FINALIZE_RELEASE = pathlib.Path(__file__).resolve().parents[1] / 'deploy/scripts/finalize-release.sh'
 
 
 def _run(args: list[str], *, cwd: pathlib.Path | None = None) -> str:
@@ -113,6 +114,9 @@ def _stage_release(stage: pathlib.Path, version: str, binary: pathlib.Path,
     (stage / "deploy/README").write_text("本地演练发布，不是生产 SLSA 制品。\n", encoding="utf-8")
     (stage / "VERSION").write_text(f"{version}\n", encoding="utf-8")
     (stage / "COMMIT").write_text(f"{commit_char * 40}\n", encoding="utf-8")
+    # Exercise the same node-free conversion the signed builder applies, so the
+    # cutover/rollback fixture cannot accidentally depend on shipped Node files.
+    _run(["bash", str(FINALIZE_RELEASE), str(stage)])
 
 
 def _build_one(root: pathlib.Path, binary: pathlib.Path, dist: pathlib.Path,

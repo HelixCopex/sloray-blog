@@ -9,7 +9,7 @@ use crate::{error::Result, state::AppState};
 use axum::{
     Extension, Json, Router,
     extract::{Path, Query, State},
-    http::{HeaderMap, StatusCode},
+    http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, put},
 };
@@ -24,6 +24,7 @@ use uuid::Uuid;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/messages", get(list).post(create))
+        .route("/api/v1/messages/{id}/avatar", get(avatar))
         .route("/api/v1/admin/messages", get(queue))
         .route("/api/v1/admin/messages/{id}", put(moderate).delete(delete))
 }
@@ -114,6 +115,58 @@ pub async fn create(
         None => StatusCode::ACCEPTED.into_response(),
     })
 }
+
+#[utoipa::path(
+    operation_id = "guestbook_avatar",
+    get,
+    path = "/api/v1/messages/{id}/avatar",
+    params(("id" = Uuid, Path)),
+    responses((status = 200, content_type = "image/webp"), (status = 304), (status = 404))
+)]
+/// The image for a published guestbook message.
+///
+/// The bytes are immutable per row *value* but not per row: an owner can switch
+/// the site account back to an automatic provider, and a message can be
+/// moderated away. So the validator is strong (a SHA-256 of the exact bytes),
+/// the freshness window is short, and nothing is `immutable`.
+pub async fn avatar(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    headers: HeaderMap,
+) -> Result<impl IntoResponse> {
+    let bytes = sloray_media::avatars::public_guestbook(&state.db().await?, id)
+        .await?
+        .ok_or(crate::AppError::NotFound)?;
+    let etag = crate::page_response::etag(&bytes);
+    if crate::page_response::if_none_match(&headers, &etag) {
+        return Ok((
+            StatusCode::NOT_MODIFIED,
+            [
+                (header::ETAG, etag.as_str()),
+                // A 304 replaces the stored headers' freshness too: without this
+                // an intermediary would keep revalidating every single request.
+                (header::CACHE_CONTROL, CACHE),
+            ],
+            (),
+        )
+            .into_response());
+    }
+    let mut response = ([(header::CONTENT_TYPE, "image/webp")], bytes).into_response();
+    let out = response.headers_mut();
+    if let Ok(value) = etag.parse() {
+        out.insert(header::ETAG, value);
+    }
+    out.insert(
+        header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static(CACHE),
+    );
+    Ok(response)
+}
+
+/// The bytes are not `immutable`: a site account can switch back to an
+/// automatic provider, so a bounded freshness window plus a strong validator is
+/// the safe contract.
+const CACHE: &str = "public, max-age=3600";
 
 #[utoipa::path(
     operation_id = "guestbook_queue",

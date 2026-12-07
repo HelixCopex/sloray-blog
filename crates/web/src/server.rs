@@ -70,7 +70,7 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         .await
         .map_err(|e| anyhow::anyhow!("无法监听 {bind_addr}：{e}"))?;
     let bind_addr = listener.local_addr()?;
-    state.web = crate::native_start::load(bind_addr).context("加载 Axum 站点构建产物失败")?;
+    state.web = crate::native_start::load().context("加载 Axum 站点构建产物失败")?;
     // One notification listener per instance keeps cached pages exact without a
     // per-request epoch read. Without a database it idles until setup finishes.
     state.watch_epochs(database_url).await;

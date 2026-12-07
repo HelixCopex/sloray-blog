@@ -141,8 +141,9 @@ impl ArticleShell {
                 return Err(Box::new(self.unavailable(&chrome, path, headers)));
             }
         };
-        let discussion = match article_discussion::load(&db, &view.post, uri).await {
-            article_discussion::DiscussionOutcome::Html(html) => html,
+        let (discussion, complete) = match article_discussion::load(&db, &view.post, uri).await {
+            article_discussion::DiscussionOutcome::Html(html) => (html, true),
+            article_discussion::DiscussionOutcome::Degraded(html) => (html, false),
             article_discussion::DiscussionOutcome::Legacy => {
                 return Err(Box::new(self.unavailable(&chrome, path, headers)));
             }
@@ -157,9 +158,18 @@ impl ArticleShell {
             status: StatusCode::OK,
             dock_kind: "post",
         };
-        Ok(self
+        let html = self
             .layout
-            .render(&page, &chrome, Some(Resource::Post(&view.post))))
+            .render(&page, &chrome, Some(Resource::Post(&view.post)));
+        if !complete || !chrome.complete {
+            return Err(Box::new(chrome.response(
+                page.status,
+                html,
+                "no-store",
+                headers,
+            )));
+        }
+        Ok(html)
     }
 
     fn unavailable(&self, chrome: &PublicChrome, path: String, headers: &HeaderMap) -> Response {

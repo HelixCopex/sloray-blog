@@ -43,6 +43,7 @@ mod m20261201_000025_rendered_content;
 mod m20261203_000026_guestbook_messages;
 mod m20261206_000027_theme_social_links;
 mod m20261207_000028_content_epoch;
+mod m20261207_000029_guestbook_avatar;
 
 /// 迁移用的咨询锁 key：`0x736C6F726179` 就是 ASCII 的 "sloray"。
 ///
@@ -86,6 +87,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20261203_000026_guestbook_messages::Migration),
             Box::new(m20261206_000027_theme_social_links::Migration),
             Box::new(m20261207_000028_content_epoch::Migration),
+            Box::new(m20261207_000029_guestbook_avatar::Migration),
         ]
     }
 }

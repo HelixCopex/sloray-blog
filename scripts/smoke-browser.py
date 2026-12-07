@@ -35,7 +35,7 @@ with objects_module.Objects() as objects, App() as app:
     time.sleep(2.2)
     seed_search_content(app)
     assert app.json('/api/v1/admin/posts','POST',{'slug':'browser-seed','title':'浏览器测试文章','summary':'在文字与交互之间，留出阅读的空间。','body_md':'# 中文浏览器导航测试\n\n文字留在这里。\n\n```js\nconst reading = true;\n```','status':'published'})[0]==201
-    sample = (ROOT / 'docs/markdown-sample.md').read_text()
+    sample = (ROOT / 'tests/fixtures/markdown-sample-zh.md').read_text()
     assert app.json('/api/v1/admin/posts', 'POST', {
         'slug': 'markdown-sample', 'title': '河岸观测手记', 'body_md': sample, 'status': 'published',
     })[0] == 201

@@ -94,6 +94,16 @@ fn render_item(out: &mut String, item: &GuestbookMessage) {
     // `Array.from(item.author_name.trim())[0] ?? '客'`.
     let initial = item.author_name.trim().chars().next().unwrap_or('客');
     out.push_str(&escape(&initial.to_string()));
+    if item.has_avatar {
+        // The initial stays underneath as the fallback while the image loads and
+        // when the provider had no image. The image is decorative: the author
+        // name next to it is the accessible label.
+        let _ = write!(
+            out,
+            r#"<img width="32" height="32" loading="lazy" decoding="async" src="/api/v1/messages/{}/avatar" alt="">"#,
+            item.id,
+        );
+    }
     out.push_str("</span>");
 
     out.push_str(r#"<span class="guestbook-author-group">"#);

@@ -27,16 +27,18 @@ use std::{
     time::{Duration, Instant},
 };
 
+use axum::body::Bytes;
+
 /// gzip a document once, on the miss that produced it.
 ///
 /// Compression measured 2.7 ms against a 0.9 ms uncompressed response — more
 /// than the database reads this cache exists to remove — so a hit must reuse
 /// these bytes instead of recompressing.
-fn gzip_bytes(source: &[u8]) -> Option<Vec<u8>> {
+fn gzip_bytes(source: &[u8]) -> Option<Bytes> {
     use std::io::Write as _;
     let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::new(6));
     encoder.write_all(source).ok()?;
-    encoder.finish().ok()
+    encoder.finish().ok().map(Bytes::from)
 }
 
 /// Total bytes one process may hold. Deliberately small: the cache exists to
@@ -61,6 +63,8 @@ pub(crate) struct PageCache {
     /// they never influence behaviour.
     hits: AtomicU64,
     misses: AtomicU64,
+    /// Test hook: production always uses [`BYTE_BUDGET`].
+    budget: usize,
 }
 
 impl std::fmt::Debug for PageCache {
@@ -74,45 +78,77 @@ impl std::fmt::Debug for PageCache {
 }
 
 struct Inner {
+    generation: u64,
     epoch: i64,
-    entries: HashMap<String, Arc<Cached>>,
+    entries: HashMap<String, Cached>,
     bytes: usize,
 }
 
 struct Cached {
-    body: Arc<str>,
+    body: Bytes,
     /// gzip of `body`, produced once on a miss. Compression was 2.7 ms of a
     /// 0.9 ms response — more than the database reads this cache removes — so a
     /// hit must not recompress. `None` means the entry was too large to compress
     /// eagerly; the response layer then falls back to the streaming encoder.
-    gzip: Option<Arc<[u8]>>,
+    gzip: Option<Bytes>,
+    /// Strong validator over the identity bytes. Hashing a 150 KiB document on
+    /// every hit cost more than serving it, so the value is computed once with
+    /// the entry and reused for every conditional request.
+    etag: Arc<str>,
     written: Instant,
+}
+
+impl Cached {
+    fn page(&self) -> CachedPage {
+        CachedPage {
+            body: self.body.clone(),
+            gzip: self.gzip.clone(),
+            etag: self.etag.clone(),
+        }
+    }
+
+    /// Count both representations: the budget is about the memory the process
+    /// actually holds, not just the identity length. A document of 500 KiB can
+    /// carry a compressed sibling and must not be charged as one copy.
+    fn size(&self, key_len: usize) -> usize {
+        key_len
+            + self.etag.len()
+            + self.body.len()
+            + self.gzip.as_ref().map_or(0, |gzip| gzip.len())
+    }
 }
 
 /// A cached document and its pre-compressed form.
 pub(crate) struct CachedPage {
-    pub(crate) body: Arc<str>,
-    pub(crate) gzip: Option<Arc<[u8]>>,
+    pub(crate) body: Bytes,
+    pub(crate) gzip: Option<Bytes>,
+    pub(crate) etag: Arc<str>,
 }
 
 /// What the caller must do after asking for a cached page.
 pub(crate) enum Lookup {
     /// The cached bytes are valid for this epoch.
     Hit(CachedPage),
-    /// Nothing cached (or the epoch moved). Render, then [`PageCache::store`].
+    /// Nothing cached (or the epoch moved). Render, then [`PageCache::store_current`].
     Miss,
 }
 
 impl PageCache {
     pub(crate) fn new() -> Self {
+        Self::with_budget(BYTE_BUDGET)
+    }
+
+    fn with_budget(budget: usize) -> Self {
         Self {
             inner: RwLock::new(Inner {
+                generation: 0,
                 epoch: 0,
                 entries: HashMap::new(),
                 bytes: 0,
             }),
             hits: AtomicU64::new(0),
             misses: AtomicU64::new(0),
+            budget,
         }
     }
 
@@ -121,12 +157,52 @@ impl PageCache {
     /// `epoch` comes from `sloray_content::epoch::read`. A different epoch than
     /// the stored one drops **everything**: the write that moved the epoch could
     /// be any of the tables the triggers watch, so no entry can be trusted.
-    pub(crate) fn get(&self, key: &str, epoch: i64) -> Lookup {
+    #[cfg(test)]
+    fn get(&self, key: &str, epoch: i64) -> Lookup {
+        self.get_current(key, epoch, self.generation())
+    }
+
+    pub(crate) fn get_current(&self, key: &str, epoch: i64, generation: u64) -> Lookup {
+        // The common case is a hit in the current epoch. Take the shared lock so
+        // concurrent readers do not serialize behind each other; only a miss,
+        // expiry, or epoch move needs exclusive access.
+        {
+            let inner = self.inner.read().unwrap_or_else(|error| error.into_inner());
+            if generation != inner.generation {
+                return Lookup::Miss;
+            }
+            if inner.epoch == epoch {
+                match inner.entries.get(key) {
+                    Some(entry) if entry.written.elapsed() <= MAX_AGE => {
+                        self.hits.fetch_add(1, Ordering::Relaxed);
+                        return Lookup::Hit(entry.page());
+                    }
+                    Some(_) => {}
+                    None => {
+                        self.misses.fetch_add(1, Ordering::Relaxed);
+                        return Lookup::Miss;
+                    }
+                }
+            } else if epoch < inner.epoch {
+                // A reader that read the epoch just before a write must not move
+                // the cache backwards and evict the fresher entries another
+                // request already stored. It simply misses and renders.
+                self.misses.fetch_add(1, Ordering::Relaxed);
+                return Lookup::Miss;
+            }
+        }
         let mut inner = self
             .inner
             .write()
             .unwrap_or_else(|error| error.into_inner());
+        if generation != inner.generation {
+            return Lookup::Miss;
+        }
         if inner.epoch != epoch {
+            if epoch < inner.epoch {
+                self.misses.fetch_add(1, Ordering::Relaxed);
+                return Lookup::Miss;
+            }
             inner.entries.clear();
             inner.bytes = 0;
             inner.epoch = epoch;
@@ -137,53 +213,84 @@ impl PageCache {
         };
         if entry.written.elapsed() > MAX_AGE {
             let removed = inner.entries.remove(key);
-            inner.bytes -= removed.map_or(0, |entry| entry.body.len());
+            inner.bytes -= removed.map_or(0, |entry| entry.size(key.len()));
             self.misses.fetch_add(1, Ordering::Relaxed);
             return Lookup::Miss;
         }
-        let page = CachedPage {
-            body: entry.body.clone(),
-            gzip: entry.gzip.clone(),
-        };
+        let page = entry.page();
         self.hits.fetch_add(1, Ordering::Relaxed);
         Lookup::Hit(page)
     }
 
+    pub(crate) fn generation(&self) -> u64 {
+        self.inner
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .generation
+    }
+
+    #[cfg(test)]
+    fn store(&self, key: String, epoch: i64, body: Bytes) -> Option<CachedPage> {
+        self.store_current(key, epoch, self.generation(), body)
+    }
+
     /// Store freshly rendered bytes for `epoch` and return the cached entry, so
     /// the caller can serve the same compressed bytes it just produced.
-    pub(crate) fn store(&self, key: String, epoch: i64, body: Arc<str>) -> Option<CachedPage> {
+    pub(crate) fn store_current(
+        &self,
+        key: String,
+        epoch: i64,
+        generation: u64,
+        body: Bytes,
+    ) -> Option<CachedPage> {
         if body.len() > MAX_ENTRY_BYTES {
             return None;
         }
-        let gzip = (body.len() <= MAX_COMPRESSED_SOURCE)
-            .then(|| gzip_bytes(body.as_bytes()).map(Arc::from))
-            .flatten();
+        // Cheap early exit before hashing and compressing a render that already
+        // straddled a write. The final check under the lock still decides.
+        if self
+            .inner
+            .read()
+            .unwrap_or_else(|error| error.into_inner())
+            .epoch
+            > epoch
+        {
+            return None;
+        }
+        let etag: Arc<str> = crate::page_response::etag(&body).into();
+        let gzip = if body.len() <= MAX_COMPRESSED_SOURCE {
+            gzip_bytes(&body)
+        } else {
+            None
+        };
         let mut inner = self
             .inner
             .write()
             .unwrap_or_else(|error| error.into_inner());
+        if generation != inner.generation || epoch < inner.epoch {
+            // Rendering straddled a write. Never install older bytes, even for a
+            // lookup that still holds the old epoch.
+            return None;
+        }
         if inner.epoch != epoch {
             inner.entries.clear();
             inner.bytes = 0;
             inner.epoch = epoch;
         }
-        let stored_key = key.clone();
-        if let Some(previous) = inner.entries.insert(
-            key,
-            Arc::new(Cached {
-                body,
-                gzip,
-                written: Instant::now(),
-            }),
-        ) {
-            inner.bytes -= previous.body.len();
+        let entry = Cached {
+            body,
+            gzip,
+            etag,
+            written: Instant::now(),
+        };
+        let size = entry.size(key.len());
+        let key_len = key.len();
+        let stored = entry.page();
+        if let Some(previous) = inner.entries.insert(key, entry) {
+            inner.bytes -= previous.size(key_len);
         }
-        inner.bytes = inner.entries.values().map(|entry| entry.body.len()).sum();
-        let stored = inner.entries.get(&stored_key).map(|entry| CachedPage {
-            body: entry.body.clone(),
-            gzip: entry.gzip.clone(),
-        });
-        while inner.bytes > BYTE_BUDGET && !inner.entries.is_empty() {
+        inner.bytes += size;
+        while inner.bytes > self.budget && !inner.entries.is_empty() {
             // Oldest first; the site has few distinct public pages, so a linear
             // scan over a handful of entries is cheaper than an LRU bookkeeping.
             let oldest = inner
@@ -193,10 +300,28 @@ impl PageCache {
                 .map(|(key, _)| key.clone());
             let Some(oldest) = oldest else { break };
             if let Some(removed) = inner.entries.remove(&oldest) {
-                inner.bytes -= removed.body.len();
+                inner.bytes -= removed.size(oldest.len());
             }
         }
-        stored
+        Some(stored)
+    }
+
+    /// Total bytes currently charged to the budget. Only tests need this.
+    #[cfg(test)]
+    fn bytes(&self) -> usize {
+        self.inner
+            .read()
+            .unwrap_or_else(|error| error.into_inner())
+            .bytes
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.inner
+            .read()
+            .unwrap_or_else(|error| error.into_inner())
+            .entries
+            .len()
     }
 
     /// Drop everything. Called when the runtime configuration changes, because
@@ -209,6 +334,7 @@ impl PageCache {
         inner.entries.clear();
         inner.bytes = 0;
         inner.epoch = 0;
+        inner.generation = inner.generation.wrapping_add(1);
     }
 
     /// `(hits, misses)` for the readiness probe; never used for decisions.
@@ -225,15 +351,22 @@ mod tests {
     use super::*;
     use std::io::Read as _;
 
-    fn body(text: &str) -> Arc<str> {
-        Arc::from(text)
+    fn body(text: &str) -> Bytes {
+        Bytes::copy_from_slice(text.as_bytes())
+    }
+
+    fn hit(cache: &PageCache, key: &str, epoch: i64) -> CachedPage {
+        match cache.get(key, epoch) {
+            Lookup::Hit(page) => page,
+            Lookup::Miss => panic!("expected a cache hit for {key} at epoch {epoch}"),
+        }
     }
 
     #[test]
     fn a_moved_epoch_drops_every_entry() {
         let cache = PageCache::new();
         cache.store("/".into(), 7, body("seven"));
-        assert!(matches!(cache.get("/", 7), Lookup::Hit(page) if &*page.body == "seven"));
+        assert_eq!(hit(&cache, "/", 7).body.as_ref(), b"seven");
         // Any write anywhere bumps the epoch; nothing from the old epoch survives.
         assert!(matches!(cache.get("/", 8), Lookup::Miss));
         assert!(matches!(cache.get("/", 7), Lookup::Miss));
@@ -244,9 +377,45 @@ mod tests {
         let cache = PageCache::new();
         cache.store("/".into(), 1, body("home"));
         cache.store("/tags".into(), 1, body("tags"));
-        assert!(matches!(cache.get("/", 1), Lookup::Hit(page) if &*page.body == "home"));
-        assert!(matches!(cache.get("/tags", 1), Lookup::Hit(page) if &*page.body == "tags"));
+        assert_eq!(hit(&cache, "/", 1).body.as_ref(), b"home");
+        assert_eq!(hit(&cache, "/tags", 1).body.as_ref(), b"tags");
         assert!(matches!(cache.get("/search?q=x", 1), Lookup::Miss));
+    }
+
+    #[test]
+    fn a_stale_reader_never_drops_a_newer_epoch() {
+        let cache = PageCache::new();
+        cache.store("/".into(), 8, body("eight"));
+        // A request that read epoch 7 just before the write reaches the cache
+        // after another request already stored epoch 8. It must miss without
+        // clearing the fresher bytes, otherwise readers thrash forever.
+        assert!(matches!(cache.get("/", 7), Lookup::Miss));
+        assert_eq!(hit(&cache, "/", 8).body.as_ref(), b"eight");
+    }
+
+    #[test]
+    fn a_stale_render_is_not_installed() {
+        let cache = PageCache::new();
+        cache.store("/".into(), 8, body("eight"));
+        assert!(cache.store("/new".into(), 7, body("seven")).is_none());
+        assert_eq!(hit(&cache, "/", 8).body.as_ref(), b"eight");
+        assert!(matches!(cache.get("/new", 8), Lookup::Miss));
+    }
+
+    #[test]
+    fn switching_databases_rejects_a_render_even_when_epochs_match() {
+        let cache = PageCache::new();
+        let previous = cache.generation();
+        cache.store("/".into(), 1, body("previous database"));
+        cache.clear();
+        cache.store("/".into(), 1, body("new database"));
+        assert!(
+            cache
+                .store_current("/".into(), 1, previous, body("stale"))
+                .is_none()
+        );
+        assert!(matches!(cache.get_current("/", 99, previous), Lookup::Miss));
+        assert_eq!(hit(&cache, "/", 1).body, "new database");
     }
 
     #[test]
@@ -271,6 +440,28 @@ mod tests {
             .unwrap();
         assert_eq!(decoded, "compress me");
         // The validator covers the identity bytes, never the compressed ones.
-        assert_eq!(&*stored.body, "compress me");
+        assert_eq!(stored.body.as_ref(), b"compress me");
+        assert!(stored.etag.starts_with('"') && stored.etag.ends_with('"'));
+    }
+
+    #[test]
+    fn the_budget_charges_the_compressed_sibling_too() {
+        let cache = PageCache::new();
+        let stored = cache.store("/".into(), 1, body("compress me")).unwrap();
+        let expected =
+            1 + stored.etag.len() + stored.body.len() + stored.gzip.as_ref().unwrap().len();
+        assert_eq!(cache.bytes(), expected);
+        assert_eq!(cache.len(), 1);
+    }
+
+    #[test]
+    fn an_entry_larger_than_the_budget_is_evicted_and_reported_missing() {
+        let cache = PageCache::with_budget(1);
+        // The bytes are still returned to the caller for this response, but the
+        // entry does not stay resident.
+        assert!(cache.store("/".into(), 1, body("compress me")).is_some());
+        assert_eq!(cache.bytes(), 0);
+        assert_eq!(cache.len(), 0);
+        assert!(matches!(cache.get("/", 1), Lookup::Miss));
     }
 }

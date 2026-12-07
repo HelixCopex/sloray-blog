@@ -80,9 +80,36 @@ def verify_binary(release, version):
     assert subprocess.check_output([binary, "--version"], text=True).strip() == f"sloray {version}"
 
 
-def smoke_runtime(release):
+def node_free(release):
+    marker = release / "deploy/render-profile"
+    return marker.is_file() and marker.read_text().strip() == "rust-v1"
+
+
+def smoke_renderer(release):
     binary = release / "bin/sloray"
     server = release / "web/dist/server"
+    if node_free(release):
+        # The signed package must not carry a JavaScript runtime payload.
+        assert not list(server.glob("*.mjs")), "node-free package contains .mjs workers"
+        assert not (server / "chunks").exists(), "node-free package contains renderer chunks"
+        assert not (server / "entry.mjs").exists(), "node-free package contains an Astro entry"
+        version = subprocess.check_output(
+            [binary, "render-worker", "--print-version"], text=True, cwd=release,
+        ).strip()
+        assert re.fullmatch(r"[a-f0-9]{64}", version), version
+        assert version == (server / "render-worker.version").read_text().strip()
+        # The reader format is a positive integer the binary advertises; the
+        # manifest contract below is what actually pins compatibility.
+        assert re.fullmatch(r"[1-9][0-9]{0,3}", (server / "render-reader.format").read_text().strip())
+        # The packaged binary must render without a database, config or Node.
+        request = json.dumps({"kind": "post", "source": {"body_md": "# 验收\n\n**已生成**"}})
+        ready, result = subprocess.check_output(
+            [binary, "render-worker", "--worker"], input=request + "\n",
+            cwd=release, text=True, timeout=30,
+        ).splitlines()
+        assert json.loads(ready) == {"ready": True, "renderer_version": version}
+        assert "已生成" in "".join(json.loads(result)["manifest"]["blocks"][0]["parts"])
+        return
     request = json.dumps({"kind": "post", "source": {"body_md": "# 验收\n\n**已生成**"}})
     ready, result = subprocess.check_output(
         ["node", server / "render-worker.mjs", "--worker"], input=request + "\n",
@@ -97,6 +124,12 @@ def smoke_runtime(release):
     ).splitlines()
     assert json.loads(embed[0]) == {"ready": True, "protocol": 1}
     assert "<p>preview</p>" in json.loads(embed[1])["srcdoc"]
+
+
+def smoke_runtime(release):
+    binary = release / "bin/sloray"
+    server = release / "web/dist/server"
+    smoke_renderer(release)
 
     with contextlib.ExitStack() as cleanup:
         config = Path(cleanup.enter_context(tempfile.TemporaryDirectory())) / "not-initialized.json"
@@ -128,7 +161,10 @@ def smoke_runtime(release):
         ):
             check_response(method, path, status, port=ports[0])
         assert check_response('GET', '/admin/posts/new', 302, port=ports[0]).getheader('Location') == '/login'
-        print("PASS archive starts both Axum instances and private Markdown and embed workers without Astro HTTP")
+        if node_free(release):
+            print("PASS archive starts both Axum instances with the native renderer and no Node payload")
+        else:
+            print("PASS archive starts both Axum instances and private Markdown and embed workers without Astro HTTP")
 
 
 if __name__ == "__main__":
