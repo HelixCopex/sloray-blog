@@ -61,7 +61,7 @@ As of 2026-11-18, the upstream SeaORM [Jiff support PR #3018](https://github.com
 
 ## KI-0007: Native renderer differences from the retired Node oracle
 
-- **Status**: Known and accepted for the v1.1.4 cutover. The differential gate records the exact scope, and every case is compared on every build.
+- **Status**: Known and accepted for the v1.2.0 cutover. The differential gate records the exact scope, and every case is compared on every build.
 - **Symptom**: The native renderer in `crates/content/src/rich_render/` is not a byte-for-byte copy of the former Astro/micromark pipeline. Three differences remain:
   1. MathML attribute order differs (`display` and `xmlns`, `mtable` spacing attributes, and `mstyle` attributes). Values and element order are identical.
   2. Syntax-highlighting token boundaries differ for some JavaScript, Python, and shell samples. Visible text, line structure, and the set of `--astro-code-token-*` variables match, but a few spans may receive a different token class.
