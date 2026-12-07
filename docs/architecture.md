@@ -41,7 +41,7 @@ Do not treat database commits and external writes as synchronous dual writes tha
 
 `routes → business crate → store → Postgres`. The store only describes tables. HTTP handlers parse requests, authenticate, call business functions, and construct responses. All public contracts use DTOs and do not expose entity Models. `check-crates.py` enforces crate dependency direction, version references, and the unsafe ban. Rust and Shell files must not exceed 500 lines each. The workspace manages dependencies centrally.
 
-Rust edition 2024, MSRV **1.94.1** (the minimum version for the object storage SDK). Building the web assets requires Node ≥ 22.23.4 and pnpm 12.9.1; the signed package does not need Node at runtime. Postgres ≥ 16. Lockfiles record the actual build versions. Rust network dependencies all use rustls. OpenSSL/native-tls is not used, and there are no git or `*` dependencies. The host Nginx TLS implementation is not subject to the Rust crate ban policy.
+Rust edition 2024, MSRV **1.98.1** (the minimum version required by the pinned oxc transpiler). Building the web assets requires Node ≥ 22.23.4 and pnpm 12.9.1; the signed package does not need Node at runtime. Postgres ≥ 16. Lockfiles record the actual build versions. Rust network dependencies all use rustls. OpenSSL/native-tls is not used, and there are no git or `*` dependencies. The host Nginx TLS implementation is not subject to the Rust crate ban policy.
 
 ## 3. Data model and consistency
 

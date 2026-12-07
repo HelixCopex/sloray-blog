@@ -16,7 +16,7 @@ Before first-time initialization, readyz=503 is the normal state. Do not use hea
 
 ## 1. Initialize the host
 
-Manual source builds require Rust ≥ 1.94.1, Node ≥ 22.23.4, pnpm 12.9.1, and Postgres ≥ 16. Node and pnpm are build-time tools for the Astro page shell and browser assets; the signed release package does not need Node at runtime. On a 2 vCPU / 2 GB host, use `CARGO_JOBS=1` and enable at least 2 GB of swap. The build includes the object storage SDK and image libraries. The old skeleton's memory and time usage do not represent the current release. Reserve at least 10 GB of free disk space. Source code, Cargo cache, and frontend dependencies do not go into the version directory.
+Manual source builds require Rust ≥ 1.98.1, Node ≥ 22.23.4, pnpm 12.9.1, and Postgres ≥ 16. Node and pnpm are build-time tools for the Astro page shell and browser assets; the signed release package does not need Node at runtime. On a 2 vCPU / 2 GB host, use `CARGO_JOBS=1` and enable at least 2 GB of swap. The build includes the object storage SDK and image libraries. The old skeleton's memory and time usage do not represent the current release. Reserve at least 10 GB of free disk space. Source code, Cargo cache, and frontend dependencies do not go into the version directory.
 
 ```bash
 scp -r deploy/scripts root@<vps>:/tmp/sloray-scripts

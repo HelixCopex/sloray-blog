@@ -11,7 +11,7 @@ Report security vulnerabilities privately according to the [security policy](../
 
 | Tool | Requirement | Check |
 |---|---|---|
-| Rust | ≥ 1.94.1, including rustfmt/clippy | `cargo --version` |
+| Rust | ≥ 1.98.1, including rustfmt/clippy | `cargo --version` |
 | Node | ≥ 22.23.4, Node 22/24 LTS recommended | `node --version` |
 | pnpm | 12.9.1 | `pnpm --version` |
 | PostgreSQL | ≥ 16, **includes the server-side** initdb/pg_ctl, not just psql | `pg_config --version` |
