@@ -8,7 +8,12 @@ from smoke_support import App, ROOT
 
 with App(native=True, auto_render=False) as app:
     entry = ROOT / "web/dist/server/render-worker.mjs"
-    version = entry.with_name("render-worker.version").read_text().strip()
+    # The bootstrap worker reports the fingerprint compiled into the native
+    # binary. A reference build's version stamp belongs to the Node oracle and
+    # must not be used as the expected active version.
+    version = subprocess.check_output(
+        [str(app.binary), "render-worker", "--print-version"], text=True
+    ).strip()
     command = [str(app.binary), "render-worker", "--bootstrap", "--entry", str(entry)]
     created, _, _ = app.json("/api/v1/admin/posts", "POST", {
         "slug": "first-install", "title": "首次安装", "body_md": "**首份公开成品**",
