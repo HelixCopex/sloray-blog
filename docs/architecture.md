@@ -1,174 +1,202 @@
-# 架构与实现
+# Architecture and implementation
 
-Rust（Axum + SeaORM）负责动态页面、API、鉴权和业务。Astro 在构建时生成页面壳和浏览器资产。
-目标是在单台 Debian VPS 上原生部署，同时保留横向增加 Axum 实例的能力。
-硬性约定见 [AGENTS.md](../AGENTS.md)。历史决策见 [ADR](adr/README.md)。
+Rust (Axum + SeaORM) handles dynamic pages, APIs, authentication, and business logic. Astro generates the page shell and browser assets at build time.
+The goal is native deployment on a single Debian VPS while retaining the ability to scale horizontally by adding Axum instances.
+For hard requirements, see [AGENTS.md](../AGENTS.md). For historical decisions, see [ADR](adr/README.md).
 
-## 1. 拓扑与权威数据
+## 1. Topology and authoritative data
 
 ```text
-浏览器 ── HTTPS ── Nginx / OpenResty ── 动态页面与 API ── sloray serve × 2
-                         └── 公开静态资源 ── current / previous     │
+Browser ── HTTPS ── Nginx / OpenResty ── dynamic pages and API ── sloray serve × 2
+                         └── public static assets ── current / previous     │
                                                               Postgres
                                                                   │
-                                           sloray worker --once ── 公开媒体桶 / CDN
-                                           sloray render-worker ── 私有 Node 渲染器
+                                           sloray worker --once ── public media bucket / CDN
+                                           sloray render-worker ── native Markdown renderer
 ```
 
-两个 Axum 实例共用 Postgres 会话、限流和配置，无需粘性会话。后台任务由同一个 `sloray` 二进制运行。systemd timer 每次执行 `worker --once`，并重新加载配置。常驻 `render-worker` 驱动随发布包提供的 Node Markdown 渲染器。Axum 使用私有 Node 子进程处理嵌入代码和编辑预览。这些 Node 进程均不运行 HTTP 服务。部署边界见 [ADR-0074](adr/0074-axum-only-and-single-media-bucket.md)。
+The two Axum instances share Postgres sessions, rate limiting, and configuration, so no sticky sessions are required. Background tasks run from the same `sloray` binary. A systemd timer runs `worker --once` each time and reloads configuration. A long-running `render-worker` drives the native Markdown renderer in-process. The `sloray` binary owns Markdown rendering, format-1 artifact compilation, and the persisted render worker; Node remains only a build-time tool for front-end assets and legacy parity fixtures. For deployment boundaries, see [ADR-0074](adr/0074-axum-only-and-single-media-bucket.md).
 
-Postgres 保存文章、修订、评论、用户、会话、上传意图、计数权威记录和 outbox。
-浏览器把已处理的 WebP 写入公开桶。API 验证后登记权威清单。公开桶保存权威成品字节，需要单独备份。
-搜索向量、聚合计数和缓存可重建。对象删除和 CDN 清理走 outbox。
-不要把数据库提交和外部写入当成无法回滚的同步双写。
+Postgres stores posts, revisions, comments, users, sessions, upload intents, authoritative count records, and the outbox.
+Browsers write processed WebP images to the public bucket. After validation, the API registers the authoritative manifest. The public bucket stores authoritative artifact bytes and requires separate backups.
+Search vectors, aggregate counts, and caches are rebuildable. Object deletion and CDN purge go through the outbox.
+Do not treat database commits and external writes as synchronous dual writes that cannot be rolled back.
 
-`serve` 不把文件、会话或队列存到本地盘。唯一可写的部署目录是 `shared/`，存放 `config.json` 和 setup token。新图片在上传者浏览器的内存中处理。发布包自带私有页面壳和渲染入口，不依赖构建机的 node_modules。
+`serve` does not store files, sessions, or queues on local disk. The only writable deployment directory is `shared/`, which holds `config.json` and the setup token. New images are processed in the uploader's browser memory. The release package includes the native page shell and browser assets and does not depend on the build machine's `node_modules` at runtime.
 
-## 2. 职责与依赖
+## 2. Responsibilities and dependencies
 
-| crate | 职责 | 内部依赖 |
+| crate | Responsibility | Internal dependency |
 |---|---|---|
-| config | 分层配置、校验、原子落盘 | 无 |
-| store | SeaORM 实体、连接池 | config |
-| auth | 密码、数据库会话、Cookie、用户与共享限流 | store |
-| setup | token、部署配置合并校验、数据库探测、迁移调用、嵌入的 systemd 单元 | config、auth、migration |
-| content | 文章、标签、修订、评论、搜索、计数与到期发布 | store |
-| captcha | 评论挑战、评分与共享票据 | 无 |
-| media | 上传许可、对象校验、派生、评论头像、清理与 CDN 投递 | config、store |
-| web | HTTP 编排、DTO 响应、安装 HTML、日志与服务启动 | 以上各层 |
-| migration | PostgreSQL DDL | 无 |
-| sloray 根二进制 | CLI 分发 | 各层 |
+| config | Layered configuration, validation, atomic disk persistence | None |
+| store | SeaORM entities, connection pool | config |
+| auth | Passwords, database sessions, cookies, users, and shared rate limiting | store |
+| setup | Token, deployment configuration merge validation, database probe, migration invocation, embedded systemd units | config, auth, migration |
+| content | Posts, tags, revisions, comments, search, counts, and scheduled publishing | store |
+| captcha | Comment challenges, scoring, and shared tickets | None |
+| media | Upload permits, object validation, derivatives, comment avatars, cleanup, and CDN delivery | config, store |
+| web | HTTP orchestration, DTO responses, setup HTML, logging, and service startup | All layers above |
+| migration | PostgreSQL DDL | None |
+| sloray root binary | CLI dispatch | All layers |
 
-`routes → 业务 crate → store → Postgres`。store 只描述表。HTTP handler 解析请求、鉴权、调用业务函数并构造响应。所有公开契约使用 DTO，不暴露实体 Model。crate 依赖方向、版本引用和 unsafe 禁令由 `check-crates.py` 强制。Rust 与 Shell 文件每个不超过 500 行。依赖统一由 workspace 管理。
+`routes → business crate → store → Postgres`. The store only describes tables. HTTP handlers parse requests, authenticate, call business functions, and construct responses. All public contracts use DTOs and do not expose entity Models. `check-crates.py` enforces crate dependency direction, version references, and the unsafe ban. Rust and Shell files must not exceed 500 lines each. The workspace manages dependencies centrally.
 
-Rust edition 2024，MSRV **1.94.1**（对象存储 SDK 的最低版本）。Node ≥ 22.23.4，pnpm 12.9.1，Postgres ≥ 16。锁文件记录实际构建版本。Rust 网络依赖统一走 rustls。不用 OpenSSL/native-tls，也没有 git 或 `*` 依赖。宿主 Nginx 的 TLS 实现不受 Rust crate 禁用策略约束。
+Rust edition 2024, MSRV **1.94.1** (the minimum version for the object storage SDK). Building the web assets requires Node ≥ 22.23.4 and pnpm 12.9.1; the signed package does not need Node at runtime. Postgres ≥ 16. Lockfiles record the actual build versions. Rust network dependencies all use rustls. OpenSSL/native-tls is not used, and there are no git or `*` dependencies. The host Nginx TLS implementation is not subject to the Rust crate ban policy.
 
-## 3. 数据模型与一致性
+## 3. Data model and consistency
 
-原始 12 张业务表不改历史迁移。新增 expand 迁移增加 `privacy_secrets`、`request_limits`、`search_settings`、`media_uploads`。另一条 expand 迁移增加独立 `pages` 表。第六条 expand 迁移增加主题库与启用快照。第七条 expand 迁移增加站点标识。第八条 expand 迁移为 pages 增加受控 dock_icon 列。至此合计 20 张业务表，加 `seaql_migrations` 为 21 张表。
-第九条为数据保留迁移，仅裁剪各文章第五版之后的修订，不改变表结构。
-第十条 expand 迁移为文章和页面增加私有编辑备注，并在主题库与启用快照中增加手机 Dock 分组。
-第十一条 expand 迁移为独立页面增加可重建的全文检索字段和 GIN 索引。
-第十二条 expand 迁移增加浏览器成品清单和媒体库索引。第十三条追加评论讨论串、引用关系和 OAuth 与验证码状态。第十四条为评论增加发表时的本站账号角色。第十五条增加仅用于 Cravatar 的邮箱摘要。第十六条增加站点审核规则和评论提交时的判定记录。第十七条增加评论个人网站字段。
-第十八条为标签增加可选链接名，并登记原地址和历次改址。第十九条为标签检索建立前缀索引，统一公开文章标签视图与共现分值计算。
-第二十条为文章增加来源、原作署名、许可条款和版本，详见 [ADR-0065](adr/0065-post-attribution-and-licenses.md)。第二十一条增加页面设计与页面修订。第二十二条增加友链申请。第二十三条为主题及启用快照增加页脚链接。第二十四条登记唯一站长与头像设置。含迁移记录共 32 张表。
+Historical migrations are not modified for the original 12 business tables. New expand migrations add `privacy_secrets`, `request_limits`, `search_settings`, and `media_uploads`. Another expand migration adds a separate `pages` table. The sixth expand migration adds the theme library and enabled snapshot. The seventh expand migration adds the site identity. The eighth expand migration adds a controlled dock_icon column to pages. This brings the total to 20 business tables, or 21 tables including `seaql_migrations`.
+The ninth is a data retention migration that only prunes revisions after the fifth version of each post and does not change the table structure.
+The tenth expand migration adds private editor notes to posts and pages, and adds a mobile Dock group to the theme library and enabled snapshot.
+The eleventh expand migration adds rebuildable full-text search fields and a GIN index to pages.
+The twelfth expand migration adds the browser artifact manifest and media library index. The thirteenth adds comment threads, quote relationships, and OAuth and captcha state. The fourteenth adds the site account role at comment publication time to comments. The fifteenth adds an email digest used only for Cravatar. The sixteenth adds site moderation rules and decision records at comment submission time. The seventeenth adds a personal website field to comments.
+The eighteenth adds an optional link name to tags and records the original address and all past address changes. The nineteenth creates a prefix index for tag search and unifies the public post tag view and co-occurrence score calculation.
+The twentieth adds provenance, original work attribution, license terms, and version to posts; see [ADR-0065](adr/0065-post-attribution-and-licenses.md). The twenty-first adds page design and page revisions. The twenty-second adds friend link requests. The twenty-third adds footer links to themes and enabled snapshots. The twenty-fourth records the single site owner and avatar settings.
 
-| 数据 | 实现 |
+The twenty-fifth adds persisted rendered artifacts and their rollback snapshots. The twenty-sixth adds guestbook messages. The twenty-seventh adds theme social links. The twenty-eighth adds the content epoch, its write triggers, and `LISTEN`/`NOTIFY`. The twenty-ninth adds guestbook avatar fields and the historical backfill. The migration set currently creates 41 tables, including `seaql_migrations`, and 11 derived read views.
+
+| Data | Implementation |
 |---|---|
-| users / sessions / site_account | 站长绑定唯一可登录的管理员，历史账号保留署名。密码使用 Argon2id，会话只存 token 哈希，改密撤销全部会话。见 [ADR-0067](adr/0067-single-site-account.md) |
-| posts / post_revisions | UUIDv7。版本条件更新。无变更提交保持版本与更新时间。保存与修订裁剪在同一事务。每篇保留最近五版（含当前保存版本）。文章删除为软删除 |
-| themes / theme_settings | 管理员主题库与独立发布快照、乐观版本、恢复默认和 outbox purge（ADR-0020） |
-| site_identity | 站点名称/Favicon、独立内容设置、乐观版本与 outbox purge（ADR-0021） |
-| pages / page_revisions | 管理员维护正文、区块编排、样式与导航。使用乐观版本、前五个历史快照及软删除 |
-| friend_requests | 访客按公开页面提交友链，管理员核对版本后在同一事务内收录到指定分组并记录审核结果 |
-| tags / tag_links / post_tags | 标签保留原始标识和展示名。链接登记表保存每个地址的唯一归属。标签网络和搜索关联度由公开文章的标签关系计算 |
-| comments / comment_quotes | 每条评论独立审核，稳定讨论串与有序引用，逐条保存邮箱认证快照 |
-| comment_moderation_policy | 站点自动放行规则与乐观版本，仅站长可编辑 |
-| comment_oauth_flows / comment_readers | 一次性 OAuth state 与短期读者会话 |
-| comment_challenges / comment_tickets | 两个实例共享的短期验证状态，票据与评论在同一事务核销 |
-| post_view_daily / likes | 复合唯一键作为去重权威。相应聚合计数与记录在同一事务更新 |
-| post_stats | 派生聚合，`rebuild-stats` 可从明细重建 |
-| media / media_upload_manifests | 到期上传许可、成品档位及 SHA-256、登记幂等 |
-| media_uploads | 旧原图上传许可，供双桶部署升级时使用 |
-| outbox | 投递状态、尝试次数、下次可执行时间。处理成功记录保留 30 天 |
-| search_settings / posts.search_* | 已安装中文扩展或应用分词，权威文本变更会使旧应用分词失效 |
-| request_limits / privacy_secrets | 数据库固定窗口原子限流。随机盐脱敏，多个 API 共享配额 |
+| users / sessions / site_account | The site owner is bound to the only administrator account that can log in; historical accounts retain attribution. Passwords use Argon2id; sessions store only token hashes; changing the password revokes all sessions. See [ADR-0067](adr/0067-single-site-account.md) |
+| posts / post_revisions | UUIDv7. Version-conditional updates. A submission with no changes keeps the version and update time. Saving and revision pruning occur in the same transaction. Each post keeps the five most recent versions (including the currently saved version). Post deletion is a soft delete |
+| themes / theme_settings | Admin theme library and separate published snapshot, optimistic version, restore defaults, and outbox purge (ADR-0020) |
+| site_identity | Site name/Favicon, separate content settings, optimistic version, and outbox purge (ADR-0021) |
+| pages / page_revisions | Admins maintain the body, block layout, styles, and navigation. Uses optimistic version, the previous five historical snapshots, and soft deletion |
+| friend_requests | Guests submit friend links through the public page; after verifying the version, an admin includes the request in the specified group and records the moderation result in the same transaction |
+| tags / tag_links / post_tags | Tags retain the original identifier and display name. The link registry stores the unique ownership of each address. The tag network and search relevance are calculated from tag relationships in public posts |
+| comments / comment_quotes | Each comment is moderated independently; stable threads and ordered quotes; email verification snapshots are stored per comment |
+| comment_moderation_policy | Site auto-approval rules and optimistic version; only the site owner can edit |
+| comment_oauth_flows / comment_readers | One-time OAuth state and short-lived reader sessions |
+| comment_challenges / comment_tickets | Short-lived verification state shared by both instances; tickets and comments are consumed in the same transaction |
+| post_view_daily / likes | A composite unique key is the authoritative deduplication mechanism. The corresponding aggregate counts and records update in the same transaction |
+| post_stats | Derived aggregates; `rebuild-stats` can rebuild them from detail records |
+| media / media_upload_manifests | Expiring upload permits, artifact tiers and SHA-256, idempotent registration |
+| media_uploads | Legacy original image upload permits, used when upgrading dual-bucket deployments |
+| outbox | Delivery status, attempt count, next execution time. Successfully processed records are retained for 30 days |
+| search_settings / posts.search_* | Installed Chinese extension or application tokenization; changes to authoritative text invalidate old application tokenization |
+| request_limits / privacy_secrets | Database fixed-window atomic rate limiting. Random-salt redaction; multiple APIs share quotas |
 
-所有时间存 `timestamptz`。数据库和服务器用 UTC，后台定时输入与页面展示使用北京时间。公开文章必须是 published、未删除且发布时间已到。查询和 ETag 判断都先重新验证可见性。文章撤回后，不能靠旧 ETag 取得 304。
+All times are stored as `timestamptz`. The database and servers use UTC; scheduled input in Admin and display in the UI use Beijing time. A public post must be published, not deleted, and have reached its publication time. Queries and ETag checks both revalidate visibility first. After a post is withdrawn, an old ETag cannot be used to obtain a 304.
 
-定时发布每批最多 100 条，使用 `FOR UPDATE SKIP LOCKED`，版本只增加一次。媒体和 outbox 每次最多 20 条任务，同样用行锁避开其他 worker。失败时指数退避，上限 900 秒。外部操作要求幂等。数据库提交失败时可以重做，但不承诺跨存储 exactly-once。
+Scheduled publishing processes at most 100 posts per batch, uses `FOR UPDATE SKIP LOCKED`, and increments the version only once. Media and outbox process at most 20 tasks at a time and likewise use row locks to avoid other workers. On failure, back off exponentially up to 900 seconds. External operations must be idempotent. If a database commit fails, the operation can be retried, but cross-storage exactly-once is not guaranteed.
 
-## 4. 功能与公开契约
+## 4. Features and public contracts
 
-文章列表、标签、修订、评论和搜索采用 keyset 游标。默认 20 条，最多 50 条，游标绑定筛选范围。全站搜索合并文章和独立页面，按匹配层级和相关分值排序，再以时间、ID 和类型确定同分顺序。搜索还返回可访问的关联标签。游标绑定查询、检索引擎和配置，详见[检索设计](search.md)。更新排序键时，不能承诺跨多次查询的快照一致性。旧版用户列表接口只返回站长本人。媒体选择器每页 48 张，使用创建时间和 ID 排序。修订面板固定显示最近五版相对上一版的差异。最早保留版本没有更早的比较基线。正文重置只作用于当前编辑区，并提供一次撤销。保存成功后刷新历史，参见 ADR-0027。
+Post lists, tags, revisions, comments, and search use keyset cursors. The default is 20 items and the maximum is 50; the cursor is bound to the filter scope. Site-wide search combines posts and pages, sorts by match tier and relevance score, then uses time, ID, and type to determine tie order. Search also returns accessible related tags. The cursor is bound to the query, search engine, and configuration; see [Search design](search.md). When sort keys are updated, snapshot consistency across multiple queries cannot be guaranteed. The legacy user list API returns only the site owner. The media selector shows 48 items per page and sorts by creation time and ID. The revision panel always shows the diff for each of the five most recent versions against the previous version. The earliest retained version has no earlier comparison baseline. Body reset applies only to the current editing area and provides one undo. After a successful save, the history refreshes; see ADR-0027.
 
-后台提供登录、文章草稿/发布/定时发布、Markdown 分栏预览、修订查看、站长头像与密码设置、独立页面管理、评论审核、成品上传、媒体库复用、摄影相册、封面选择、媒体删除和运行时设置。访客导航不显示写作入口。直接访问 `/login` 登录后显示管理后台，后台向站长提供管理导航。普通页面从 Postgres 读取。管理员可以发布到根路径，并选择导航显示与顺序。系统路径保留。独立页面的编排、整页预览、小组件的执行环境和友链审核事务见 [ADR-0066](adr/0066-composable-pages-and-friend-requests.md)。默认 `/about` 在迁移时从静态内容转为可编辑页面。发布、撤回和改址无需重新构建。管理员可以继续编辑历史作者的文章，并审核文章下的评论。并发编辑提交旧版本时返回 409，前端提示保留当前内容再重新加载。
+The Admin provides login, post drafts/publishing/scheduled publishing, split-pane Markdown preview, revision viewing, site owner avatar and password settings, page management, comment moderation, artifact uploads, media library reuse, photo albums, cover selection, media deletion, and runtime settings. Guest navigation does not show a writing entry. Visiting `/login` directly and signing in displays the Admin, which provides management navigation for the site owner. Regular views read from Postgres. Administrators can publish to the root path and choose navigation visibility and order. System paths are reserved. Page composition, full-page preview, the widget execution environment, and friend-link moderation transactions are described in [ADR-0066](adr/0066-composable-pages-and-friend-requests.md). By default, `/about` changes from static content to an editable page during migration. Publishing, unpublishing, and changing the address do not require a rebuild. Administrators can continue to edit posts by historical authors and moderate comments on posts. A concurrent edit that submits an old version returns 409, and the frontend prompts you to keep the current content and reload.
 
-公开文章使用平铺评论列表和可单独访问的讨论串。新评论使用独立 Markdown 白名单，图片只展示替代文本，旧评论沿用纯文本。访客验证和 GitHub 邮箱认证的边界见 [ADR-0055](adr/0055-comment-threads-and-email-proof.md)、[ADR-0056](adr/0056-native-comment-captcha.md) 与 [ADR-0057](adr/0057-invisible-comments-and-site-accounts.md)。文章 Markdown 正文经 `rehype-sanitize` 清洗。内部标题从 h2 起，文章页只有一个 h1。文章、独立页面与需登录/CSRF 的 `/admin/preview` 使用同一服务端渲染流程。预览不存正文。浏览按 UTC 日、文章与脱敏 IP + 有界 User-Agent 去重，避免长期访客 Cookie。这不是精确的独立访客统计：相同 NAT 与浏览器可能合并。点赞需要登录。用户/文章唯一键保证重复添加和取消幂等。
+Public posts use a flat comment list and individually accessible threads. New comments use a separate Markdown allowlist, images show only alt text, and old comments remain plain text. The boundaries of guest verification and GitHub email authentication are described in [ADR-0055](adr/0055-comment-threads-and-email-proof.md), [ADR-0056](adr/0056-native-comment-captcha.md), and [ADR-0057](adr/0057-invisible-comments-and-site-accounts.md). The post Markdown body is sanitized with `rehype-sanitize`. Internal headings start at h2, and a post page has only one h1. Posts, pages, and `/admin/preview`, which requires login/CSRF, use the same server-side rendering flow. Preview does not store the body. Views are deduplicated by UTC day, post, and redacted IP + bounded User-Agent to avoid long-lived guest cookies. This is not an exact unique visitor count: the same NAT and browser may be merged. Liking requires login. A user/post unique key makes repeated additions and removals idempotent.
 
-`sloray openapi` 与 `/api/v1/openapi.json` 生成相同契约，保存于 `docs/api/openapi.json`。`openapi-typescript` 生成 `web/src/lib/schema.ts`，客户端封装放在 `api.ts`。CI 检查生成漂移、引用、operationId 唯一性和相对 PR 基线的兼容性。这些检查包括路径参数、请求/响应引用与认证要求的变化。错误信封固定为 `{"error":{"code":"...","message":"..."}}`。解析拒绝也遵守它。内部错误不对客户端泄漏 SQL、连接串或凭据。
+`sloray openapi` and `/api/v1/openapi.json` generate the same contract, saved to `docs/api/openapi.json`. `openapi-typescript` generates `web/src/lib/schema.ts`, and the client wrapper is in `api.ts`. CI checks for generation drift, references, operationId uniqueness, and compatibility relative to the PR baseline. These checks include changes to path parameters, request/response references, and authentication requirements. The error envelope is fixed as `{"error":{"code":"...","message":"..."}}`. Parse rejections also follow it. Internal errors do not leak SQL, connection strings, or credentials to clients.
 
-## 5. SSR、导航与缓存
+## 5. SSR, navigation, and caching
 
-浏览器使用同源 `/api/v1/*`。Nginx 把动态页面和 API 转发到回环地址。连接失败或返回 502/503/504 时，只读请求可切换到其他上游，不重放已发送的写请求。设置页由 Axum 处理。本地开发无需额外 Nginx。
+The browser uses same-origin `/api/v1/*`. Nginx forwards dynamic pages and the API to a loopback address. When a connection fails or returns 502/503/504, read-only requests can switch to another upstream; write requests that have already been sent are not replayed. Axum handles the settings page. Local development requires no additional Nginx.
 
-ClientRouter 管理局部导航、历史与焦点。交互绑定到 `astro:page-load`，并用 DOM 标志防止重复监听。后台链接关闭预取，安装和登录等独立页面使用完整导航。文章和页面编辑器在进入及离开时使用局部导航和正文聚焦动画。点击链接、提交搜索及历史前进后退前确认未保存内容。取消保留正文、预览和当前历史位置。刷新和关闭标签继续使用浏览器的未保存检查。后台设置与其他后台页共用会话、持久 Dock/Tab、表单增强和 Toast。JSON 与 HTML 表单共用配置保存逻辑。安装和救急 HTML 保持独立，见[设置绑定](settings.md)。
+ClientRouter manages partial navigation, history, and focus. Interactions bind to `astro:page-load` and use DOM flags to prevent duplicate listeners. Admin links disable prefetch, and standalone pages such as setup and login use full navigation. The post and page editors use partial navigation and a body focus animation when entering and leaving. The editor prompts you to confirm unsaved content before you follow a link, submit a search, or navigate forward or backward in history. Canceling keeps the body, preview, and current history position. Refresh and tab close continue to use the browser's unsaved-changes check. Admin settings share the session, persistent Dock/Tab, form enhancements, and Toast with other Admin pages. JSON and HTML forms share configuration save logic. Setup and rescue HTML remain separate; see [Settings integration](settings.md).
 
-公开文章、页面和评论从 Postgres 的当前公开快照读取，Axum 加载已生成的片段和目录，并对媒体占位解析当前可用变体。后台编辑器可读取最新保存的原文。成品切换与公开快照见[持久化 Markdown 渲染](adr/0068-persisted-markdown.md)。
+Public posts, pages, and comments read from the current public snapshot in Postgres; Axum loads the generated fragments and table of contents and resolves currently available variants for media placeholders. The Admin editor can read the latest saved source. Artifact switching and the public snapshot are described in [Persisted Markdown rendering](adr/0068-persisted-markdown.md).
 
-文章 JSON 与 HTML 是不同表示，分别计算 ETag。HTML ETag 包含最终渲染结果。因此评论、作者名、封面、模板和静态资源变化后，不会继续命中旧 HTML。正文页使用 `public, no-cache` 与 `Vary: Cookie`，必须重新验证。
+Post JSON and HTML are different representations and have separately calculated ETags. The HTML ETag includes the final render result. As a result, changes to comments, author names, covers, templates, or static assets do not continue to serve old HTML. The article body page uses `public, no-cache` and `Vary: Cookie` and must revalidate.
 
-公开读取型页面（首页、文章、独立页面、标签目录与详情、搜索）对**匿名请求**返回 `public, no-cache`、覆盖最终字节的强 `ETag` 与 `Vary: Cookie, Accept-Encoding`，`If-None-Match` 命中返回 `304`。它们由进程内缓存直接供给，缓存键是 `content_epoch`（见 [ADR-0075](adr/0075-content-epoch-page-cache.md)）：任何影响公开 HTML 的写入都会让纪元加一，各实例经 `LISTEN/NOTIFY` 立刻作废全部条目。带会话 Cookie 的请求不入共享缓存，返回 `private, no-store`，因此管理员导航与编辑入口不会发给别人。后台、探针、错误与降级状态使用 `no-store`。Nginx 不配置动态代理缓存；共享缓存若启用，靠 `no-cache` 强制回源验证，不需要 purge 也不会发过期页面。只有真实 `_astro` 静态资源长期缓存。
+For **anonymous requests**, public read views (home, posts, pages, tag listings and details, search) return `public, no-cache`, a strong `ETag` covering the final bytes, and `Vary: Cookie, Accept-Encoding`; an `If-None-Match` hit returns `304`. They are served directly from an in-process cache keyed by `content_epoch` (see [ADR-0075](adr/0075-content-epoch-page-cache.md)): any write that affects public HTML increments the epoch, and each instance immediately invalidates all entries through `LISTEN/NOTIFY`. Requests with session cookies do not enter the shared cache and return `private, no-store`, so administrator navigation and editing entry points are not sent to others. Admin, probes, errors, and degraded states use `no-store`. Nginx does not configure a dynamic proxy cache; if a shared cache is enabled, `no-cache` forces origin revalidation, so no purge is needed and stale pages are not served. Only real `_astro` static assets are cached long term.
 
-文章发布/编辑/撤回/删除和评论审核写入 `cdn.purge` outbox。当前动态页面仍要求 CDN 尊重 no-store/no-cache，不能自行设置“Cache Everything”。设置 Cloudflare zone/token 后，worker 按 URL 清理，失败时保留任务并退避。公开 WebP 启用清理时可以用 immutable，未启用清理时用 no-cache。媒体删除先在 API 立即隐藏并移除封面，再异步删除对象和清理 CDN，失败可以重试。
+Post publishing/editing/unpublishing/deletion and comment moderation write to the `cdn.purge` outbox. Dynamic pages currently still require the CDN to respect no-store/no-cache; do not set "Cache Everything" yourself. After you configure a Cloudflare zone/token, the worker purges by URL and, on failure, retains the task and backs off. Public WebP can use immutable when purging is enabled and no-cache when purging is not enabled. Media deletion immediately hides the media and removes the cover in the API, then asynchronously deletes the object and purges the CDN; failures can be retried.
 
-Axum 从运行时配置读取站点地址，用于 canonical、RSS、sitemap 与 JSON-LD。404 使用独立错误视图，也动态读取站点地址和站点标识。
+Axum reads the site address from runtime configuration for canonical, RSS, sitemap, and JSON-LD. The 404 response uses a standalone error view and also dynamically reads the site address and site identity.
 
-## 6. 安全与配置
+## 6. Security and configuration
 
-Cookie 为 HttpOnly、SameSite=Lax，站点使用 HTTPS 时加 Secure。JSON 写请求与 HTML 管理表单都校验 double-submit CSRF，安装依赖一次性 token。登录、评论、浏览、点赞、修改密码和媒体写入分别限流。数据库不可达时失败关闭。Axum 只从回环代理连接信任代理提供的客户端 IP 与协议。Nginx 必须覆盖客户端同名头，保留实际 Host 并清除客户端转发的 Host/Port。域名可以在运行时修改，无需重建前端域名白名单。
+Cookies are HttpOnly and SameSite=Lax, with Secure added when the site uses HTTPS. JSON write requests and HTML Admin forms both validate double-submit CSRF; setup relies on a one-time token. Login, comments, views, likes, password changes, and media writes are rate-limited separately. Fail closed when the database is unreachable. Axum trusts the client IP and protocol provided by the proxy only on loopback proxy connections. Nginx must overwrite client headers with the same names, preserve the actual Host, and clear client-forwarded Host/Port. The domain can be changed at runtime without rebuilding a frontend domain allowlist.
 
-密码计算和成品验证使用阻塞线程。后台浏览器接受 PNG、JPEG 和 WebP 输入，限制为 10 MiB、10000 px 边长和 3200 万像素。服务器登记前验证公开桶中 WebP 的字节、尺寸和校验和。旧私有桶只在兼容期配置。成品公开时机和升级步骤见 [媒体手册](media.md)。
+Password computation and artifact verification use blocking threads. The Admin browser accepts PNG, JPEG, and WebP input, limited to 10 MiB, 10000 px per side, and 32 million pixels. Before registration, the server verifies the bytes, dimensions, and checksum of the WebP in the public bucket. The legacy private bucket is configured only during the compatibility period. Artifact publication timing and upgrade steps are described in the [media guide](media.md).
 
-配置顺序为默认值 → JSON → 环境变量。验证和磁盘原子写入成功后，才切换配置与连接池。JSON 和 token 文件为 0600，共享目录为 0700。秘密不回显，也不入库。另一个实例每 2 秒读取配置，自己的监听端口不会被共享配置覆盖。未配置或暂时无法连接数据库时，serve 可以启动。损坏的 JSON 是启动错误，需要先保留副本，再修复文件。token CLI 可以独立于损坏的配置执行。
+Configuration order is defaults → JSON → environment variables. The configuration and connection pool switch only after validation and an atomic disk write succeed. JSON and token files are 0600, and shared directories are 0700. Secrets are not echoed or stored in the database. Another instance reads the configuration every 2 seconds; its own listening port is not overwritten by the shared configuration. When the database is not configured or temporarily unreachable, serve can start. Corrupt JSON is a startup error; keep a copy first, then fix the file. The token CLI can run independently of the corrupt configuration.
 
-## 7. 部署、回滚与恢复
+## 7. Deployment, rollback, and recovery
 
-[部署手册](deployment.md) 描述 Debian 初始化、Nginx TLS、版本目录与 systemd。构建使用锁文件。原子切换 current 之前，校验版本与 SHA-256，拒绝覆盖现有版本。构建和激活分别有锁，拒绝路径穿越、保留目录删除及覆盖未提交源码。激活时先保存旧单元，然后停止 worker、迁移、逐个重启 API、重启 Web，最后恢复 timer。失败时恢复旧 symlink 与服务单元。首次无配置时检查 healthz，已配置时检查 readyz。
+The [deployment guide](deployment.md) describes Debian initialization, Nginx TLS, version directories, and systemd. Builds use lockfiles. Before atomically switching current, validate the version and SHA-256 and refuse to overwrite an existing version. Build and activation have separate locks and reject path traversal, deletion of reserved directories, and overwriting uncommitted source. During activation, save the old units first, then stop the worker, run migrations, restart the API instances one by one, restart Web, and finally restore the timer. On failure, restore the old symlink and service units. The first run without configuration checks healthz; a configured run checks readyz.
 
-迁移使用事务级咨询锁，serve 不在每次启动时执行迁移。回滚二进制不回滚 schema。必须按 expand → 切换 → 下一版本 contract 的顺序进行。生产不能用 fresh 或 down 做发布回滚。Web 单实例重启有短暂的失败窗口。Nginx 被动切换也不保证所有写请求零失败。
+Migrations use a transaction-level advisory lock; serve does not run migrations on every startup. Rolling back the binary does not roll back the schema. Proceed in the order expand → switch → next-version contract. Production must not use fresh or down for release rollback. A single-instance Web restart has a brief failure window. Nginx passive failover also does not guarantee zero write-request failures.
 
-逻辑备份带 SHA-256。配置远端时，只有上传成功才清理旧备份。`pg_restore --list` 只检查目录，恢复演练比较全部业务表。PITR 另需物理基础备份和完整连续的 WAL。隔离演练验证恢复目标前保留、目标后丢弃。操作边界与季度演练见 [backup.md](backup.md)。
+Logical backups include SHA-256. When a remote is configured, old backups are cleaned up only after a successful upload. `pg_restore --list` checks only the listing, and a recovery rehearsal compares all business tables. PITR additionally requires a physical base backup and complete, continuous WAL. An isolated rehearsal verifies retention before the recovery target and discards changes after the target. Operational boundaries and quarterly rehearsals are described in [backup.md](backup.md).
 
-## 8. 里程碑与验证
+## 8. Milestones and verification
 
-| 阶段 | 内容 | 状态 |
+| Phase | Details | Status |
 |---|---|---|
-| M0 | 分层、配置、日志、错误、探针、迁移、Astro、Nginx/systemd/CI | 已实现 |
-| M1 | 内容读路径、契约、SSR、SEO、缓存重验证与 purge 投递 | 已实现 |
-| M2 | 登录、后台写作、修订、乐观锁、直传与派生图 | 已实现 |
-| M3 | 评论审核、引用讨论串、访客验证、邮箱认证与限流 | 已实现 |
-| M4 | 中文 FTS、触发器、GIN、SearchIndex 接缝与重建 | 已实现 |
-| M5 | 浏览去重、幂等点赞与聚合重建 | 已实现 |
-| M6 | 备份/PITR 演练、搜索压测、浏览器 a11y/SEO 与 purge 重试检查 | 已实现并完成本地验证，记录见 verification.md |
+| M0 | Layering, configuration, logging, errors, probes, migrations, Astro, Nginx/systemd/CI | Implemented |
+| M1 | Content read path, contracts, SSR, SEO, cache revalidation, and purge delivery | Implemented |
+| M2 | Login, Admin authoring, revisions, optimistic locking, direct uploads, and derived images | Implemented |
+| M3 | Comment moderation, thread quoting, guest verification, email authentication, and rate limiting | Implemented |
+| M4 | Chinese FTS, triggers, GIN, SearchIndex seam, and rebuild | Implemented |
+| M5 | View deduplication, idempotent likes, and aggregate rebuild | Implemented |
+| M6 | Backup/PITR rehearsals, search load testing, browser a11y/SEO, and purge retry checks | Implemented and locally verified; see verification.md for the record. |
 
-测试分为 Rust 单元/HTTP 测试、真实 PG 集成、真实 Chromium 交互与 axe、真实 Nginx 路径分流，以及隔离的发布/回滚与备份恢复。CI 使用 PostgreSQL 18 与匹配版本的客户端，另有隔离的 PITR job。实际本地执行的版本、输出与外部环境限制见 [验证记录](verification.md)。
+Tests are divided into Rust unit/HTTP tests, real PG integration, real Chromium interaction and axe, real Nginx path routing, and isolated release/rollback and backup recovery. CI uses PostgreSQL 18 and a matching client version, with a separate isolated PITR job. The versions, output, and external environment limits from actual local runs are described in [verification record](verification.md).
 
-明确不做微服务、消息中间件、K8s、Redis、独立搜索引擎或 API 本地文件存储。没有在真实 Debian VPS、线上 R2/Cloudflare 或远程 GitHub Actions 上执行的验证，不能由本地通过来推断。原生扩展兼容性依赖宿主。应用分词是可用的无扩展退路。
+The project explicitly does not use microservices, message middleware, K8s, Redis, a separate search engine, or local file storage for the API. Verification that has not run on a real Debian VPS, production R2/Cloudflare, or remote GitHub Actions cannot be inferred from a local pass. Native extension compatibility depends on the host. Application tokenization is an available extension-free fallback.
 
-主题包、原生交互组件与服务端群岛的边界见 [ADR-0020](adr/0020-data-themes-and-astro-islands.md) 和 [主题手册](themes.md)。
+The boundaries of theme packages, native interactive components, and server islands are described in [ADR-0020](adr/0020-data-themes-and-astro-islands.md) and the [theme guide](themes.md).
 
-响应式 Dock、首页线性区块与可刷新组件域见 [ADR-0021](adr/0021-responsive-dock-and-home-composition.md)。
-纯图标 Dock、SSR 随动目录与主题背景参数见 [ADR-0022](adr/0022-icon-dock-following-toc-and-background.md)。
+The responsive Dock, home linear sections, and refreshable component domains are described in [ADR-0021](adr/0021-responsive-dock-and-home-composition.md).
+The icon-only Dock, SSR-following table of contents, and theme background parameters are described in [ADR-0022](adr/0022-icon-dock-following-toc-and-background.md).
 
-页面上下文 Dock 与弹窗架构见 [ADR-0023](adr/0023-contextual-dock-and-action-dialogs.md)。
-SSR 负责提供资源身份与可见操作。持久 Dock 以稳定动作键同步新页面，并保留原有按钮节点与动画。
-搜索在 Dock 展开非模态输入框。桌面为横向胶囊，手机位于主栏上方。桌面图标以 Dock 按钮未缩放的中心对齐。
-文内查找显示匹配数并高亮正文。上一处与下一处沿用目录跳转的失焦、定位与聚焦。全站搜索的行为见 [检索设计](search.md)。
-评论使用原生 dialog，与媒体选择器共用上移、聚焦和遮罩淡入动效，见 [ADR-0046](adr/0046-shared-modal-motion.md)。文章主要操作与后台编辑主要操作集中于 Dock。
-异步统计/点赞通过页面代次隔离。旧文章结果不能覆盖新文章状态。业务权限、审核、CSRF 与版本锁继续由 Rust 执行。
-Dock 连续排列与操作集增减形变见 [ADR-0031](adr/0031-continuous-dock-and-mobile-side-rail.md)。
-手机固定底栏、分阶段额外侧栏及快速模糊退出见 [ADR-0032](adr/0032-anchored-mobile-dock-and-blur-dissolve.md)。
-手机展开偏好在切页、刷新和断点往返时恢复。设置页的统一前端模型见 [ADR-0033](adr/0033-shared-settings-frontend-and-dock-preference.md)。
-背景表面与按钮分别过渡，退出副本只参与绘制。手机常用图标原位保留，额外选项在右侧滚动时仍可直接收起。
+See [ADR-0023](adr/0023-contextual-dock-and-action-dialogs.md) for the page-context Dock and dialog architecture.
+SSR provides resource identity and visible actions.
+The persistent Dock synchronizes new pages with stable action keys and preserves existing button nodes and animations.
+Search expands a non-modal input in the Dock.
+On desktop, it is a horizontal pill; on mobile, it sits above the main column.
+Desktop icons align to the unscaled center of the Dock button.
+In-article find shows the match count and highlights the article body.
+Previous and next reuse the blur, positioning, and focus of table-of-contents jumps.
+See [Search design](search.md) for site-wide search behavior.
+Comments use a native dialog and share the move-up, focus, and overlay fade-in motion with the media picker; see [ADR-0046](adr/0046-shared-modal-motion.md).
+Primary post actions and primary Admin editing actions are centralized in the Dock.
+Async stats/likes are isolated by page generation.
+Results for an old post cannot overwrite the state of a new post.
+Rust continues to enforce business permissions, moderation, CSRF, and version locks.
+See [ADR-0031](adr/0031-continuous-dock-and-mobile-side-rail.md) for continuous Dock arrangement and morphing when the action set grows or shrinks.
+See [ADR-0032](adr/0032-anchored-mobile-dock-and-blur-dissolve.md) for the mobile fixed bottom bar, staged extra side rail, and fast blur exit.
+The mobile expanded preference is restored across page transitions, refreshes, and breakpoint round trips.
+See [ADR-0033](adr/0033-shared-settings-frontend-and-dock-preference.md) for the unified frontend model of the Settings page.
+The background surface and buttons transition separately; the exiting copy participates only in painting.
+Frequently used mobile icons remain in place, and extra options can still be collapsed directly while scrolling on the right side.
 
-MD3 切页和图片内容属性见 [ADR-0024](adr/0024-material-motion-and-content-image-dimensions.md)。
-图片宽高在 body_md 中保存，并随修订保留。两者共用 Markdown AST 解析属性。清洗后，控件按原始比例预留空间。
-浏览器在保存前读取外部图片缺失的尺寸，SSR 不访问任意图片 URL。图片解码只改变绘制状态。切页内容使用原位模糊与透明度。
+See [ADR-0024](adr/0024-material-motion-and-content-image-dimensions.md) for MD3 page transitions and image content attributes.
+Image width and height are stored in body_md and retained with revisions.
+Both share attributes parsed from the Markdown AST.
+After sanitization, controls reserve space at the original aspect ratio.
+Before saving, the browser reads missing dimensions of external images; SSR does not access arbitrary image URLs.
+Image decoding changes only the paint state.
+Page transition content uses in-place blur and opacity.
 
-后台持久导航与统一操作通知见 [ADR-0025](adr/0025-persistent-admin-chrome-and-operation-toasts.md)。
-Tab 位于正文动效之外。文章进度轨道透明，独立页面不渲染进度。
-各页面共享原生 Toast。完整导航后的反馈只使用一次性浏览器消息。
-图片保存优先读取媒体元数据。单张远端图片尺寸失败不阻断保存，并以警告 Toast 提醒补全。
+See [ADR-0025](adr/0025-persistent-admin-chrome-and-operation-toasts.md) for persistent Admin navigation and unified operation toasts.
+Tabs are outside the article body motion.
+The post progress track is transparent; pages do not render progress.
+Pages share the native Toast.
+Feedback after full navigation uses only one-shot browser messages.
+Image saving reads media metadata first.
+Failure to get the dimensions of a single remote image does not block saving, and a warning Toast reminds you to complete them.
 
-切页绘制按 [ADR-0026](adr/0026-sequential-live-content-motion.md) 使用真实正文。加载成功后先淡出，再由 ClientRouter 替换正文并淡入，使用 MD3 曲线且无缩放。
-节奏按 [ADR-0034](adr/0034-fast-standard-navigation-motion.md) 保留 100ms 退出加 200ms 进入。
-按 [ADR-0035](adr/0035-smooth-page-focus-motion.md) 使用原位失焦/聚焦，前进与返回均无位移。入场以缓起步与 8px 模糊聚焦连续交接，进入动画从绘制帧开始。
-`main` 维持自然布局。`#page-content` 单独聚焦，持久 `#page-surface` 承载空背景绘制层。
-按 [ADR-0036](adr/0036-synchronized-surface-and-focus.md)，背景与新内容聚焦共用起始时间和 200ms 结束时间。宽度或高度的双向倍率超过 2 时，背景在固定的旧、新尺寸之间交叉淡化。其余变化保持可见并形变。
-动态群岛从当前绘制状态衔接，只使用剩余时间。连续导航保留当前各层的透明度，不挤压、不缩放文字。
-时长读取 CSS token，并兼容秒与毫秒单位。取消导航时同时清理等待帧及动画，并恢复正文原有滤镜。
-before-swap 跳过浏览器快照，动态群岛按实际布局绘制。动画以 both 保持交接端点。
-中止导航和减少动态效果会恢复可见样式。旧导航回调不能取消新导航的动画。
-按 [ADR-0040](adr/0040-scroll-and-editor-controls.md)，滚轮步进、正文锚点、返回顶部与编辑器高亮使用共享 Material 3 Motion Token。
-按 [ADR-0044](adr/0044-instant-chapter-navigation.md)，点击目录后，在正文失焦与聚焦之间直接定位标题。
+Page transition paint uses the real article body per [ADR-0026](adr/0026-sequential-live-content-motion.md).
+After loading succeeds, it fades out first; then ClientRouter replaces the article body and fades it in, using an MD3 curve and no scaling.
+The timing per [ADR-0034](adr/0034-fast-standard-navigation-motion.md) keeps a 100 ms exit plus a 200 ms enter.
+Per [ADR-0035](adr/0035-smooth-page-focus-motion.md), use in-place blur/focus, with no displacement on forward or back navigation.
+The entrance uses an ease-in start and an 8px blur focus for a continuous handoff; the enter animation starts on the paint frame.
+`main` keeps its natural layout.
+`#page-content` focuses independently, and the persistent `#page-surface` hosts the blank background paint layer.
+Per [ADR-0036](adr/0036-synchronized-surface-and-focus.md), the background and new content focus share a start time and a 200 ms end time.
+When the bidirectional ratio of width or height exceeds 2, the background cross-fades between fixed old and new dimensions.
+Other changes remain visible and morph.
+Dynamic islands continue from the current paint state and use only the remaining time.
+Continuous navigation preserves the current opacity of each layer and does not squash or scale text.
+Durations read CSS tokens and support both seconds and milliseconds.
+Canceling navigation clears pending frames and animations at the same time and restores the article body's original filters.
+before-swap skips the browser snapshot, and dynamic islands are painted according to the actual layout.
+Animations use both to hold the handoff endpoints.
+Aborting navigation and reduced motion restore the visible styles.
+An old navigation callback cannot cancel the new navigation's animation.
+Per [ADR-0040](adr/0040-scroll-and-editor-controls.md), wheel stepping, article body anchors, back to top, and editor highlighting use shared Material 3 Motion Tokens.
+Per [ADR-0044](adr/0044-instant-chapter-navigation.md), after you click the table of contents, the heading is positioned directly between blurring and focusing the article body.

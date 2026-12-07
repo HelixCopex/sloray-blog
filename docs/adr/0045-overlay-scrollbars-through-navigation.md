@@ -1,8 +1,8 @@
-# ADR-0045：切页期间保持覆盖式滚动条
+# ADR-0045: Keep overlay scrollbars during page navigation
 
-- 状态：已接受
-- 日期：2026-11-18
+- **Status:** Accepted
+- **Date:** 2026-11-18
 
-Astro 的 ClientRouter 先复制新文档的根节点属性，再替换页面并测量持久 Dock。覆盖式滚动条配置必须在交换前写入新文档，避免原生滚动条间距进入 Dock 的尺寸动画。控件及监听器在交换后按新页面挂载。
+Astro's ClientRouter copies the new document's root node attributes first, then swaps the page and measures the persistent Dock. Overlay scrollbar configuration must be written into the new document before the swap to keep native scrollbar spacing out of the Dock size animation. Controls and listeners mount for the new page after the swap.
 
-横向溢出的代码块、数据表和独立公式也使用覆盖式滚动条。服务端标记滚动容器，在内容接近视口时才测量和绑定，保留远处章节的延迟布局。横向和纵向共用显隐与 Fast Effects 淡出，正文仍由原生容器滚动。禁用 JavaScript、强制颜色模式或浏览器缺少覆盖式滚动条所需能力时，浏览器继续提供原生滚动条。
+Horizontally overflowing code blocks, data tables, and standalone formulas also use overlay scrollbars. The server marks scroll containers; measurement and binding occur only when content approaches the viewport, preserving deferred layout for distant sections. Horizontal and vertical scrollbars share show/hide and Fast Effects fade-out; the main content still scrolls through the native container. When JavaScript is disabled, forced colors mode is active, or the browser lacks capabilities required for overlay scrollbars, the browser continues to provide native scrollbars.

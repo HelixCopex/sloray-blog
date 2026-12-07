@@ -1,28 +1,28 @@
-# ADR-0007：会话存数据库表，而不是 JWT
+# ADR-0007: Store sessions in a database table, not JWT
 
-**状态**：已接受
+**Status:** Accepted
 
-## 背景
+## Context
 
-后台需要登录态。常见两种做法：无状态 JWT，或服务端会话。
+The admin backend requires login state. There are two common approaches: stateless JWT or server-side sessions.
 
-## 决策
+## Decision
 
-使用 `sessions` 表 + **不透明随机 token**：
+Use a `sessions` table + **opaque random token**:
 
-* 客户端只拿到 token 的随机值，放进 `httpOnly` + `Secure` + `SameSite=Lax` 的 Cookie。
-* 数据库里存的是 `token_hash`（`bytea`，唯一索引），**不存明文**。
-* 密码用 `argon2id` 哈希。
+* The client receives only the token's random value in an `httpOnly` + `Secure` + `SameSite=Lax` cookie.
+* The database stores `token_hash` (`bytea`, unique index), **not plaintext**.
+* Passwords use `argon2id` hashing.
 
-## 理由
+## Rationale
 
-1. **可撤销。** 退出登录、封禁账号、修改密码后，让所有会话失效。这些都是后台的常规需求。JWT 要做到这一点，必须引入黑名单。那等于把状态又加回来，却失去了 JWT 唯一的优势。
-2. **天然多实例友好。** 任意 API 实例都能校验同一个会话，不需要"粘性会话"（sticky session），也不需要共享密钥分发。JWT 的无状态性在单机部署下没有实际收益。
-3. **token 泄漏面的差别。** 数据库泄漏时，存哈希意味着会话不能被直接接管。
-4. **可以自然过期与轮换。** `expires_at` 有索引，清理是普通的 `DELETE`。
+1. **Revocable.** Logout, account ban, or password change invalidates all sessions. These are routine admin backend requirements. To do this with JWT, you must introduce a denylist. That reintroduces state while losing JWT's only advantage.
+2. **Naturally multi-instance friendly.** Any API instance can validate the same session, with no "sticky sessions" and no shared secret distribution. JWT's statelessness has no practical benefit in a single-machine deployment.
+3. **Difference in token leak surface.** If the database leaks, storing hashes means sessions cannot be taken over directly.
+4. **Natural expiration and rotation.** `expires_at` is indexed, and cleanup is a plain `DELETE`.
 
-## 影响
+## Consequences
 
-* 会话表需要一个定期清理任务，删除 `expires_at < now()` 的行。这个任务放在 worker 里，用 `SKIP LOCKED` 或简单的批量 `DELETE ... LIMIT`。
-* Cookie 属性：`httpOnly`（JS 读不到）、`Secure`（仅 HTTPS）、`SameSite=Lax`。配合 ADR-0002 的同源部署，这些属性都能正常生效。
-* 写操作需要 CSRF 防护（`SameSite=Lax` + double-submit token），因为浏览器会自动带上 Cookie。
+* The sessions table needs a periodic cleanup job that deletes rows where `expires_at < now()`. The job runs in a worker, using `SKIP LOCKED` or a simple batched `DELETE ... LIMIT`.
+* Cookie attributes: `httpOnly` (unreadable by JS), `Secure` (HTTPS only), `SameSite=Lax`. With the same-origin deployment in ADR-0002, these attributes all take effect correctly.
+* Write operations require CSRF protection (`SameSite=Lax` + double-submit token), because the browser sends the cookie automatically.

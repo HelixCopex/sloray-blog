@@ -1,13 +1,13 @@
-# ADR-0067　唯一可登录的站长账号
+# ADR-0067: The only site owner account that can log in
 
-- 状态　已接受
-- 日期　2026-12-01
-- 部分取代 ADR-0057 关于作者账号可以用本站身份发表新评论的决定
+- **Status:** Accepted
+- **Date:** 2026-12-01
+- Partially supersedes ADR-0057's decision that author accounts can post new comments with this site's identity.
 
-本站面向单人写作。旧版允许站长创建作者和其他管理员，文章、修订、评论和媒体都可能引用这些用户。升级需要确定谁可以继续登录，也需要保留读者看到的作者署名。
+This site serves a single writer. The previous version let the site owner create authors and other administrators, and posts, revisions, comments, and media could all reference these users. The upgrade must determine who can continue to log in, and must preserve the author attribution that readers see.
 
-Postgres 的 `site_account` 单行记录绑定站长的用户 ID。已有站点选择最早创建的管理员，若创建时间相同则选 ID 最小者。新站点在创建安装管理员时绑定。登录与会话读取均校验这项绑定，历史用户记录继续用于内容关联和署名。兼容旧客户端的账号列表只返回站长。创建接口对已授权的创建请求返回 409。GitHub 读者身份继续用于评论。
+The single-row `site_account` record in Postgres binds the site owner's user ID. Existing sites select the earliest-created administrator; if creation times are equal, they select the one with the smallest ID. New sites bind the record when creating the installation administrator. Both login and session reads validate this binding. Historical user records continue to be used for content association and attribution. The account list that remains compatible with old clients returns only the site owner. The create endpoint returns 409 for creation requests that are already authorized. GitHub reader identity continues to be used for comments.
 
-站长可选择头像来源，并在独立表单中修改密码。设定的头像由本站提供给站长的账号页和带身份标记的评论。访客、GitHub 读者与旧作者的头像继续遵循 ADR-0058。修改密码需验证当前密码，并在更新 Argon2id 哈希的同一事务中撤销该账号的全部会话。各设备使用新密码重新登录。
+The site owner can choose the avatar source and change the password in a separate form. This site serves the configured avatar to the site owner's account page and to comments with an identity marker. Avatars for guests, GitHub readers, and legacy authors continue to follow ADR-0058. Changing the password requires verifying the current password and revoking all sessions for that account in the same transaction that updates the Argon2id hash. Each device logs in again with the new password.
 
-迁移增加站长表、首次绑定和恢复自动头像时补发任务的触发器。旧二进制可以读取原有数据并沿用其原有多账号登录规则。新版再次启动时，仍按保存的站长绑定处理登录和会话。
+The migration adds the site owner table, the initial binding, and a trigger that reissues jobs when automatic avatars are restored. Old binaries can read the existing data and continue to use their original multi-account login rules. When the new version starts again, it still handles login and sessions according to the saved site owner binding.

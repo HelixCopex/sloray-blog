@@ -1,36 +1,36 @@
-# ADR-0010：媒体用对象存储 + 浏览器预签名直传
+# ADR-0010: Object storage for media + browser presigned direct upload
 
-**状态**：已接受
+**Status:** Accepted
 
-## 背景
+## Context
 
-博客需要存图片。可选：
+The blog needs to store images. Options:
 
-1. 存本地磁盘，由 Caddy 直接提供静态文件。
-2. 上传经过 API，API 再转存对象存储。
-3. 对象存储（R2 / S3）+ 浏览器预签名直传。
+1. Store images on local disk and serve static files directly from Caddy.
+2. Upload through the API, which then transfers the files to object storage.
+3. Object storage (R2 / S3) with browser presigned direct upload.
 
-## 决策
+## Decision
 
-**方案 3。** 托管 S3 兼容对象存储（Cloudflare R2）。浏览器用 API 签发的预签名 URL 直接上传。API 只负责签发与登记元数据。细节见 [`docs/media.md`](../media.md)。
+**Option 3.** Hosted S3-compatible object storage (Cloudflare R2). The browser uploads directly using a presigned URL issued by the API. The API only issues presigned URLs and records metadata. For details, see [`docs/media.md`](../media.md).
 
-## 理由
+## Rationale
 
-1. **方案 1 直接破坏"进程无状态"。** 本地磁盘成为不可重建的状态。加第二个节点后，用户会随机看到裂图。备份也要单独做一套。这是 ADR-0001 的"分布式就绪"清单第 1 条明令禁止的。
-2. **方案 2 让 API 承担字节搬运。** 整个文件在 API 进程内存里过一遍。大图/慢网络下容易超时，还占满连接。API 应该只处理元数据。
-3. **R2 的出网流量免费。** 图片是流量主体。这一条直接决定长期成本。
-4. **预签名直传与无状态天然契合**：API 不需要临时目录，不需要分片，不需要在请求生命周期外持有任何东西。
+1. **Option 1 directly breaks "process statelessness".** Local disk becomes state that cannot be rebuilt. After you add a second node, users randomly see broken images. You also need a separate backup setup. Item 1 of the "distributed-ready" checklist in ADR-0001 explicitly prohibits this.
+2. **Option 2 forces the API to move bytes.** The entire file passes through API process memory. Large images or slow networks cause timeouts and fill up connections. The API should handle only metadata.
+3. **R2 egress traffic is free.** Images are the main traffic. This directly determines long-term cost.
+4. **Presigned direct upload fits naturally with statelessness**: the API needs no temporary directory, no multipart upload, and does not need to hold anything beyond the request lifecycle.
 
-## 影响
+## Consequences
 
-* **两个存储无法原子提交**，所以上传是两阶段。先直传对象，再登记数据库行。不一致时，只允许"对象存在但没有行"（孤儿），由 GC 收敛。**绝不允许反过来**（行指向不存在的对象）。那会直接产生无法自愈的裂图。
-* **预签名 PUT 无法限制文件大小**。必须在登记时用 `HEAD` 校验实际 `Content-Length`。若要上传前就卡住，得改用 POST Policy。
-* **只公开派生图，原图归档到私有前缀**。图片重编码会自然剥离 EXIF（含 GPS），避免隐私泄漏。
-* **禁止上传 SVG**。SVG 可内嵌 `<script>`，同域提供即等于存储型 XSS。
-* 缓存策略依赖不可变性：**key 含 uuidv7，内容永不覆盖同 key**。要换图就生成新 key。否则，immutable 长缓存会持续供给旧内容。
-* 删除必须显式 purge CDN（与 ADR-0003 的缓存失效是同一类问题）。
+* **The two stores cannot commit atomically**, so upload is two-phase. Upload the object directly first, then record the database row. On inconsistency, allow only "object exists but no row" (orphan), and let GC reconcile it. **Never allow the reverse** (row points to a nonexistent object). That directly produces broken images that cannot self-heal.
+* **A presigned PUT cannot limit file size.** You must verify the actual `Content-Length` with `HEAD` when you record the row. To block before upload, switch to POST Policy.
+* **Expose only derived images; archive originals to a private prefix.** Image re-encoding naturally strips EXIF (including GPS), avoiding privacy leaks.
+* **Prohibit SVG uploads.** SVG can embed `<script>`; serving it same-origin is equivalent to stored XSS.
+* The caching strategy depends on immutability: **the key contains uuidv7, and content never overwrites the same key**. To change an image, generate a new key. Otherwise, long-lived immutable caching continues to serve old content.
+* Deletion must explicitly purge the CDN (the same class of problem as cache invalidation in ADR-0003).
 
-## 重新评估的触发条件
+## Re-evaluation triggers
 
-* 需要图片处理能力（按需裁剪、格式协商、人脸检测）→ 考虑引入 imgproxy 或 Cloudflare Images，保持 API 不参与。
-* 自建 MinIO 的运维成本低于托管费用时（目前不成立，单机自建还多一份备份责任）。
+* You need image processing capabilities (on-demand cropping, format negotiation, face detection) → consider introducing imgproxy or Cloudflare Images, keeping the API out of it.
+* The operational cost of self-hosted MinIO is lower than the managed fee (not currently true; single-machine self-hosting also adds a backup responsibility).

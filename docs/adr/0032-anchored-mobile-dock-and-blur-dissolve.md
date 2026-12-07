@@ -1,16 +1,19 @@
-# ADR-0032：固定手机底栏入口、独立侧栏与快速模糊溶解
+# ADR-0032: Anchored mobile dock entry, separate sidebar, and quick blur dissolve
 
-- 状态：已接受
-- 第 2 项收回阶段与第 3 项操作退出时长 Superseded by [ADR-0039](0039-dock-search-and-comment-transform.md)。
-- 切页与断点恢复补充见 [ADR-0033](0033-shared-settings-frontend-and-dock-preference.md)。
-- 日期：2026-11-16
-- 取代 ADR-0031 第 1、4 项的手机整栏移动策略，以及第 2、3 项的退出表现。
+**Status:** Accepted
 
-维护者要求展开时常用入口保持原位，避免在底栏与侧栏之间寻找同一个操作。展开按钮需要先离开底栏、抵达右侧，再展开原先隐藏的部分。退出效果沿用正文图片的模糊视觉语言，但需要更快完成。
+- The retract phase in item 2 and the action exit duration in item 3 are superseded by [ADR-0039](0039-dock-search-and-comment-transform.md).
+- See [ADR-0033](0033-shared-settings-frontend-and-dock-preference.md) for additions on page switching and breakpoint recovery.
 
-1. 手机底栏始终保留主页、搜索与当前文章的点赞/评论。展开按钮拥有固定的布局占位。按钮离开时，底栏表面只收回这一槽位的宽度，其他图标的位置不变。右侧菜单只包含原先折叠的导航、页面操作、外观和返回顶部，不复制常用入口。桌面仍通过相同节点的连续布局显示一个竖向 Dock，没有分栏、分隔线和独立侧栏表面。
-2. 打开过程分两阶段。按钮与小胶囊先用 220ms 移到屏幕右侧。完成后，菜单以 350ms 向上展开。收起时，先禁用并隐藏额外操作、收回侧栏，再让按钮返回底栏。两栏分别记录表面几何并过渡，不缩放图标。
-3. 操作退出用 160ms 的标准 Material 缓动，将透明度降为零，并从零模糊到 24px。不再以向上滑移表示消失。未受滚动裁切的退出副本不额外裁剪，以保留模糊边缘。被滚动区裁切的副本仍遵守原来的可见范围。退出副本继续 inert、aria-hidden，保留图标引用，并移除动作、重复标识和可导航链接。
-4. 用可取消的阶段代次隔离异步回调。发生反向点击、切页、断点变化、减少动态效果和真正断开连接时，旧阶段不得再展开菜单。减少动态效果时直接进入最终状态。关闭菜单时立即让它不可聚焦，并把其中的焦点交回展开按钮。长侧栏内部滚动，收起按钮留在滚动区外。无脚本时完整导航继续可用。
+**Date:** 2026-11-16
 
-不添加依赖，不改变鉴权、数据与部署边界。浏览器验证需要冻结按钮移动和菜单展开两个阶段，逐项比较底栏图标的几何，并检查模糊溶解、反向操作、导航取消、长栏、焦点与减少动态效果。
+- This ADR supersedes the mobile whole-bar movement strategy in ADR-0031 items 1 and 4, and the exit behavior in items 2 and 3.
+
+The maintainer requires common entries to stay in place when the menu expands, so users do not have to look for the same action between the dock and the sidebar. The expand button must first leave the dock, arrive at the right side, and then expand the previously hidden parts. The exit effect reuses the blur visual language of images in the body, but must complete faster.
+
+1. The mobile dock always keeps Home, Search, and Like/Comment for the current post. The expand button has a fixed layout slot. When the button leaves, the dock surface reclaims only that slot's width; the other icons do not move. The right-side menu contains only the previously collapsed navigation, page actions, appearance, and back-to-top; it does not duplicate the common entries. Desktop still shows a vertical Dock through a continuous layout of the same nodes, with no columns, dividers, or separate sidebar surface.
+2. Opening happens in two phases. First, the button and the small pill move to the right side of the screen over 220ms. When that completes, the menu expands upward over 350ms. On collapse, disable and hide the extra actions, retract the sidebar, and then return the button to the dock. Each bar records its own surface geometry and transitions it; icons do not scale.
+3. The action exit uses standard Material easing over 160ms, dropping opacity to zero and blurring from zero to 24px. An upward slide no longer signals disappearance. Do not clip exit copies further when a scroll container does not clip them, so the blur edges survive. Copies clipped by a scroll container still respect their original visible bounds. Keep exit copies inert and aria-hidden, retain the icon reference, and remove their actions, duplicate identifiers, and navigable links.
+4. Isolate asynchronous callbacks with a cancellable phase generation. On a reverse click, page change, breakpoint change, reduced motion, or an actual disconnect, the old phase must not expand the menu again. Under reduced motion, go straight to the final state. When the menu closes, make it unfocusable immediately and move focus out of it and back to the expand button. Long sidebars scroll internally, and the collapse button stays outside the scroll area. Without JavaScript, full navigation remains available.
+
+This decision adds no dependencies and does not change authentication, data, or deployment boundaries. Browser verification must freeze both phases (button movement and menu expansion), compare the geometry of the dock icons item by item, and check the blur dissolve, reverse operations, navigation cancellation, long sidebar, focus, and reduced motion.

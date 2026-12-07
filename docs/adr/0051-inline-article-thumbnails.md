@@ -1,12 +1,12 @@
-# ADR-0051：在图片 Markdown 后提供单图缩略图操作
+# ADR-0051: Provide a single-image thumbnail action after image Markdown
 
-- 状态：已接受
-- 日期：2026-11-26
-- 调整 [ADR-0050](0050-explicit-article-thumbnails.md) 的操作入口和批量范围
+- **Status:** Accepted
+- **Date:** 2026-11-26
+- Adjusts the operation entry point and batch scope of [ADR-0050](0050-explicit-article-thumbnails.md).
 
-Dock 里的生成按钮和媒体选择器使用相同的图片图标。作者也难以判断一次操作会修改正文中的哪些图片。
-编辑器识别到长边超过 3840px 且缺少 `thumbnail` 的图片时，在其 Markdown 后显示“缩略图”按钮。
-按钮只修改对应图片的编辑区内容，保存仍由作者触发。已有内联 WebP 或手动指定的缩略图地址继续使用。
+The generate button in the Dock and the media picker use the same image icon. Authors also have trouble telling which images in the body an action will change.
+When the editor detects an image whose long edge exceeds 3840px and that lacks `thumbnail`, it shows a "Thumbnail" button after the image's Markdown.
+The button changes only the editor content for that image; the author still triggers the save. Existing inline WebP or manually specified thumbnail URLs remain in use.
 
-文章列表的批量补全只处理同样符合条件的大图。未注明尺寸的图片先测量，成功生成时附带写入渲染所需的宽高。
-缩略图生成和批量补全保留原有渐变。编辑器的普通保存继续沿用原有的尺寸和渐变补全流程。
+Batch completion in the article list processes only large images that meet the same conditions. Images without specified dimensions are measured first; on successful generation, the width and height required for rendering are also written.
+Thumbnail generation and batch completion preserve the existing gradient. Normal saves in the editor continue to use the existing dimension and gradient completion flow.

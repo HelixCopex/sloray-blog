@@ -1,26 +1,26 @@
-# ADR-0005：Postgres 唯一权威源，派生数据必须可重建
+# ADR-0005: Postgres as the single source of truth; derived data must be rebuildable
 
-**状态**：已接受
+**Status:** Accepted
 
-## 背景
+## Context
 
-系统里有多种"数据"：正文、评论、会话、媒体文件、搜索索引、浏览计数、HTTP 缓存。它们的一致性与持久性要求截然不同。
+The system holds several kinds of "data": body text, comments, sessions, media files, search indexes, view counters, and HTTP caches. Their consistency and durability requirements differ sharply.
 
-## 决策
+## Decision
 
-1. **Postgres 是所有业务数据的唯一权威源（source of truth）。**
-2. **任何派生数据都必须能从 Postgres 完整重建**：搜索索引、缓存、聚合计数、缩略图。
-3. **绝不双写。** 需要把数据同步到第二个存储时，走 `outbox` 表 + worker 投递（表已在初始迁移中建好，但现在用不到）。
-4. **对象存储里的原图是媒体原文的权威**，`media` 表只登记元数据。派生图（不同尺寸）是可重建的，允许被 GC 掉再生成。
+1. **Postgres is the single source of truth for all business data.**
+2. **All derived data must be fully rebuildable from Postgres**: search indexes, caches, aggregate counters, and thumbnails.
+3. **Never dual-write.** When data must be synchronized to a second store, use an `outbox` table plus a worker to deliver it. The table was created in the initial migration but is not in use yet.
+4. **The original images in object storage are authoritative for the original media**, and the `media` table records only metadata. Derived images (at different sizes) are rebuildable and may be garbage-collected and regenerated.
 
-## 理由
+## Rationale
 
-* 只要能从权威源重建，缓存、索引和副本就全部变成**可丢弃**的。故障处理也从"必须恢复它"降级成"重建它"。
-* 双写会带来典型的部分失败问题。Postgres 提交成功，而 Meilisearch 写入失败，两边就会永久不一致，且无法自愈。outbox 把跨存储写入变成本地事务加可重试投递。
-* 这条决策是**将来能加只读副本、加节点、换搜索引擎**的前提。
+* As long as derived data can be rebuilt from the authoritative source, caches, indexes, and replicas all become **disposable**. Failure handling also degrades from "it must be recovered" to "rebuild it."
+* Dual writes cause the classic partial failure problem. If the Postgres commit succeeds but the Meilisearch write fails, the two sides stay permanently inconsistent and cannot self-heal. The outbox turns a cross-store write into a local transaction plus retryable delivery.
+* This decision is a **prerequisite for adding read replicas, adding nodes, and swapping search engines** in the future.
 
-## 影响
+## Consequences
 
-* 每个派生存储都要配一个重建入口（例如 M4 的搜索索引全量重建命令）。
-* `post_stats`（计数）是派生数据。它的权威是 `post_view_daily` 与 `likes`。因此计数出错时可以重算，不需要人工修数。
-* 引入 Meilisearch 之类的第二存储时，`outbox` 表投入使用，worker 必须是幂等的（同一事件重复投递不产生重复索引）。
+* Every derived store needs a rebuild entry point, such as the full search index rebuild command in M4.
+* `post_stats` (counters) is derived data. Its authority is `post_view_daily` and `likes`. When counters are incorrect, you can recompute them instead of correcting the numbers manually.
+* When a second store such as Meilisearch is introduced, the `outbox` table comes into use, and the worker must be idempotent: delivering the same event twice must not produce duplicate index entries.

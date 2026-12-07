@@ -1,20 +1,20 @@
-# ADR-0066 独立页面区块、隔离小组件与友链审核
+# ADR-0066: Standalone page blocks, isolated widgets, and friend-link moderation
 
-- 状态：已接受
-- 日期：2026-12-01
+- **Status:** Accepted
+- **Date:** 2026-12-01
 
-## 背景
+## Context
 
-独立页面原先只有一段 Markdown。站长需要在关于页和友链页混排长文、目录卡片和可交互的小组件，还要能从后台改动顺序。现有站点已经发布了带标题锚点的页面，旧客户端也会继续提交正文。访客可以申请友链。管理员决定是否公开及收录到哪个分组。
+Standalone pages previously held only a single Markdown body. The site owner needs to mix long text, table of contents cards, and interactive widgets on the about page and the friend-links page, and needs to change the order from the admin. The existing site has already published pages with heading anchors, and old clients will also keep submitting body content. Guests can apply for friend links. An administrator decides whether to publish each one and which group to list it in.
 
-## 决定
+## Decision
 
-1. 每个页面在 Postgres 的 `pages.design` 保存宽度、页头与有序的判别联合区块。正文区块引用原有的 `body_md`，其余 Markdown、行动按钮、友链分组、申请表和 HTML/CSS/TS 小组件有各自的 DTO。旧的写入请求省略设计字段时继承现有设计。增加区块种类时，同步扩充业务校验、编辑字段、公开渲染、搜索投影、生成契约以及覆盖该类型的测试。
-2. 公开页与后台整页预览复用 Astro 组件。普通 Markdown 继续走现有清洗流程。代码小组件运行于独立源的沙箱 iframe。Node 仅把 TypeScript 转译成 JavaScript 文本，浏览器在该区块内执行。后台主题包继续使用 ADR-0020 的契约。
-3. 页面版本同时涵盖正文、编排与导航设置。更新时锁定页面并核对版本，在数据库里保留前五个版本的快照。搜索文本按公开区块的顺序抽取正文、按钮、分组、友链介绍和组件标题。私有备注和组件源代码不进入全文索引。
-4. 默认友链页是可编辑的普通页面，使用空闲的根路径。访客申请独立保存，以页面 ID 关联。管理员选择分组时带上看到的页面版本。审核事务锁定申请与页面，校验目标，追加公开友链并记录审核结果。撤下申请区块时停止接受申请。管理员可继续处理已有的待审记录。
-5. 页面视觉复用站点的主题色、焦点样式和本地 Material Symbols Rounded。使用色调页头、分组卡片和文字操作区分阅读层次。设计依据见 [Google Design 的 Material 3 Expressive 研究](https://design.google/library/expressive-material-design-google-research)。
+1. Each page stores the width, the page header, and an ordered discriminated union of blocks in `pages.design` in Postgres. The body block references the existing `body_md`, and the remaining Markdown, action buttons, friend-link groups, application form, and HTML/CSS/TS widgets each have their own DTO. When an old write request omits the design fields, it inherits the existing design. When you add a block type, extend business validation, edit fields, public rendering, the search projection, the generated contract, and the tests covering that type at the same time.
+2. Public pages and the admin full-page preview reuse Astro components. Regular Markdown continues through the existing sanitization pipeline. Code widgets run in a sandboxed iframe on an isolated origin. Node only transpiles TypeScript into JavaScript text, and the browser executes it inside that block. Admin theme packages continue to use the ADR-0020 contract.
+3. A page version covers the body, the composition, and the navigation settings. On update, lock the page and check the version, and keep snapshots of the previous five versions in the database. Search text extracts the body, buttons, groups, friend-link descriptions, and widget titles in public block order. Private notes and widget source code do not enter the full-text index.
+4. The default friend-links page is an editable regular page that uses an unused root path. Guest applications are stored separately and linked by page ID. When an administrator chooses a group, the selection includes the page version they saw. The moderation transaction locks the application and the page, validates the target, appends the public friend link, and records the moderation result. Removing the application block stops accepting applications. Administrators can continue to process existing pending review records.
+5. Page visuals reuse the site's theme colors, focus styles, and local Material Symbols Rounded. Tinted page headers, group cards, and text actions distinguish reading levels. For the design rationale, see [Google Design's Material 3 Expressive research](https://design.google/library/expressive-material-design-google-research).
 
-## 后果
+## Consequences
 
-页面改名、撤回和再次发布仍使用同一条记录，审核和修订记录随页面保留。页面有并发修改时，审核者需重新核对目标分组。修订载入当前编辑区，站长可以预览、调整并保存为新版本。
+Renaming, retracting, and republishing a page still use the same record, and moderation and revision records stay with the page. When a page has concurrent edits, the reviewer must re-check the target group. A revision loads into the current edit area, and the site owner can preview it, adjust it, and save it as a new version.

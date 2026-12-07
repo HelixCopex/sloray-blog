@@ -1,17 +1,17 @@
-# ADR-0025：后台持久导航与操作通知
+# ADR-0025: Persistent admin navigation and operation toasts
 
-- 状态：已接受
-- 日期：2026-10-10
-- Superseded by ADR-0026：第 1 项的正文快照布局处理，后台持久 Tab 继续适用。
-- Supersedes ADR-0024 第 3 项中图片尺寸读取失败时阻断保存的处理。其余决策继续适用。
+- **Status:** Accepted
+- **Date:** 2026-10-10
+- **Superseded by ADR-0026**: The body snapshot layout handling in item 1. Persistent admin tabs continue to apply.
+- **Supersedes ADR-0024**: The handling in item 3 that blocked saving when image dimensions could not be read. The remaining decisions continue to apply.
 
-维护者报告 Zen 在切页动画期间压缩了主题和媒体内容。维护者要求后台 Tab 留在动态内容之外，页面不显示阅读进度，文章进度只显示醒目的前景条，操作反馈统一为带颜色的 Toast。正文图片的远端读取失败，也不能让已选择媒体库封面的文章无法保存。
+Maintainers reported that Zen compressed the theme and media content during page-transition animations. Maintainers require the following: admin tabs stay outside dynamic content, pages do not display reading progress, article progress shows only a prominent foreground bar, and operation feedback consistently uses colored toasts. A remote read failure for a body image must also not prevent an article with a selected media-library cover from being saved.
 
-1. 后台导航由 AdminLayout 提供独立 chrome 插槽，位于 main 外并持久化。局部切页只同步当前 Tab，保留导航节点。设置仍使用既有的完整导航边界。page-content 的 View Transition group 不做浏览器默认的尺寸插值。快照保持自动高度、contain 与顶部对齐。正文继续使用 ADR-0024 的 MD3 滑移和透明度曲线。
-2. 管理后台 Dock 使用本地图标集中的 Material Symbols Rounded dns（服务器）图标。独立页面保留目录，但不渲染阅读进度。文章进度轨道透明，前景使用主题主色。
-3. 图片保存先复用 Postgres 媒体元数据（各派生 URL 对应原图比例），再复用已解码的编辑器图片，最后由浏览器测量。单张远端图片无法读取时，保存其原始正文，并显示警告 Toast。恢复连接后，可以再保存或手工补全尺寸。鉴权、预览解析或保存接口失败时，仍保留表单并显示错误 Toast。服务器不为这个请求访问任意外部图片。
-4. Astro 页面和 Rust 自包含页面共享同一套原生 Toast 实现及样式。成功为绿色，信息为蓝色，提醒为黄色，错误为红色，同时保留文字和 alert/status 语义。通知通过 manual popover 显示在顶层，可以关闭。悬停或聚焦时暂停自动消失，最多显示四条。跨局部导航时保留通知节点。完整导航后的保存反馈使用一次性的 sessionStorage 消息。通知内容只用 textContent，不接受 HTML。服务端既有 notice 在启用 JS 后转换为 Toast。无 JS 时保留服务端文本反馈。上传诊断仍可按需展开查看。内容状态及确认对话框不作为 Toast 消息。编辑与身份权限、CSRF 和并发版本校验保持既有接口约束。
+1. AdminLayout provides an independent chrome slot outside main that persists. Partial page transitions synchronize only the current tab and preserve navigation nodes. Settings still uses the existing full navigation boundary. The View Transition group for page-content does not use the browser's default size interpolation. The snapshot keeps auto height, contain, and top alignment. The body continues to use ADR-0024's MD3 slide and opacity curves.
+2. The Admin Dock uses the Material Symbols Rounded dns (server) icon from the local icon set. Standalone pages keep the table of contents but do not render reading progress. The article progress track is transparent, and the foreground uses the theme primary color.
+3. Saving an image first reuses Postgres media metadata (each derived URL corresponds to the original image aspect ratio), then reuses already-decoded editor images, and finally measures in the browser. When a single remote image cannot be read, save the original body and show a warning toast. After connectivity is restored, save again or fill in the dimensions manually. If authentication, preview parsing, or the save API fails, keep the form and show an error toast. The server does not access arbitrary external images for this request.
+4. Astro pages and Rust self-contained pages share the same native toast implementation and styles. Success is green, information is blue, warning is yellow, and error is red, while retaining text and alert/status semantics. Notifications appear in the top layer through a manual popover and can be closed. Auto-dismiss pauses on hover or focus, and at most four are shown. Notification nodes are preserved across partial navigation. Save feedback after a full navigation uses a one-time sessionStorage message. Notification content uses only textContent and does not accept HTML. Existing server-side notices convert to toasts after JS is enabled. Without JS, server-side text feedback remains. Upload diagnostics can still be expanded on demand. Content status and confirmation dialogs are not toast messages. Editing and identity permissions, CSRF, and concurrent version validation retain the existing API constraints.
 
-本次不增加依赖、数据库迁移或新的权威数据源。宽高仍随 body_md 及修订保存。不阻断远端图片失败，意味着该图片暂用 ADR-0024 的稳定 16:9 容器，直到尺寸补齐。
+This change adds no dependencies, database migrations, or new authoritative data sources. Width and height are still saved along with body_md and revisions. Not blocking on remote image failure means the image temporarily uses ADR-0024's stable 16:9 container until its dimensions are filled in.
 
-快照布局参考浏览器规范的 [View Transition old 替换元素及 object-fit](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/::view-transition-old)。
+The snapshot layout references the browser specification's [View Transition old replaced element and object-fit](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/::view-transition-old).

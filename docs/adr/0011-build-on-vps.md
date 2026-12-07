@@ -1,56 +1,56 @@
-# ADR-0011：在 VPS 上编译部署，而不是在 CI 构建二进制
+# ADR-0011: Compile and deploy on the VPS instead of building binaries in CI
 
-**状态**：已接受。Superseded by [ADR-0069](0069-ci-built-releases-for-sv1.md)（正式发布）
+**Status:** Accepted. Superseded by [ADR-0069](0069-ci-built-releases-for-sv1.md) (official release).
 
-## 背景
+## Context
 
-部署有两种做法：
+You can deploy in two ways:
 
-1. **CI 构建 + 分发二进制**：GitHub Actions 编译好 `sloray-api`，
-   打包成 tarball，通过 SSH 传到服务器安装。
-2. **在目标机器上编译**：服务器上 `git pull` + `cargo build --release`，
-   前端也本地 `pnpm build`，然后原子切换。
+1. **CI build + distribute binaries**: GitHub Actions compiles `sloray-api`,
+   packages it into a tarball, and transfers it over SSH to the server for installation.
+2. **Compile on the target machine**: on the server, run `git pull` + `cargo build --release`,
+   build the frontend locally with `pnpm build`, then switch atomically.
 
-最初选的是方案 1。后来改为方案 2。
+We first chose option 1. We later changed to option 2.
 
-## 决策
+## Decision
 
-采用方案 2。CI 只做**质量门**（`fmt` / `clippy` / `test` / 迁移冒烟 / `astro check`），
-不再产出与分发二进制。
+Adopt option 2. CI only acts as a **quality gate** (`fmt` / `clippy` / `test` / migration smoke test / `astro check`)
+and no longer produces or distributes binaries.
 
-## 理由
+## Rationale
 
-1. **glibc 兼容问题直接消失。** 这是方案 1 最隐蔽的问题：二进制链接的 glibc
-   版本就是运行环境的**最低**要求。Debian 12 是 2.36。如果 CI 跑在
-   ubuntu-24.04（2.39）上构建，二进制在 Debian 12 上会直接
-   `GLIBC_2.39 not found`。方案 2 链接的就是本机 libc，这个问题不存在，
-   也就省掉了“构建机版本必须钉死”这类隐性约束。
-2. **少一条供应链。** 不需要 artifact 存储、部署 SSH 私钥、
-   `DEPLOY_*` secrets、跨机版本对齐。
-3. **增量编译让日常发布很快。** `target/` 跨发布复用：实测冷编译 203 秒，
-   而只改一处应用代码后的增量重编译只要 **32 秒**。方案 1 每次都是全量链接。
-4. **单机部署场景下，“构建环境与运行环境一致”比“构建一次多处部署”更有价值。**
-   后者是为多台服务器准备的，而这里只有一台。
+1. **The glibc compatibility problem disappears entirely.** This was the most subtle problem with option 1: the glibc
+   version that the binary links against is the **minimum** requirement of the runtime environment. Debian 12 is 2.36. If CI builds on
+   ubuntu-24.04 (2.39), the binary fails on Debian 12 with
+   `GLIBC_2.39 not found`. Option 2 links against the local libc, so this problem does not exist,
+   and it also removes implicit constraints such as "the build machine version must be pinned."
+2. **One fewer supply chain.** You do not need artifact storage, a deployment SSH private key,
+   `DEPLOY_*` secrets, or cross-machine version alignment.
+3. **Incremental compilation makes routine releases fast.** `target/` is reused across releases: a measured cold compile took 203 seconds,
+   while an incremental recompile after a change to one part of the application code took only **32 seconds**. Option 1 performs a full link every time.
+4. **For a single-machine deployment, "the build environment matches the runtime environment" is more valuable than "build once, deploy in many places."**
+   The latter is intended for multiple servers, and here there is only one.
 
-## 代价（实测，见 docs/deployment.md）
+## Costs (measured, see docs/deployment.md)
 
-| 项 | 实测值 |
+| Item | Measured value |
 |---|---|
-| 冷编译峰值内存（`-j1`） | **1.06 GB** |
-| 冷编译峰值内存（`-j2`） | **1.35 GB** |
-| 冷编译时间（`-j1` / `-j2`） | 203 s / 109 s |
-| 依赖下载 | 376 MB |
+| Cold compile peak memory (`-j1`) | **1.06 GB** |
+| Cold compile peak memory (`-j2`) | **1.35 GB** |
+| Cold compile time (`-j1` / `-j2`) | 203 s / 109 s |
+| Dependency download | 376 MB |
 | `target/` | 556 MB |
-| 前端 `node_modules` + store | 228 MB |
+| Frontend `node_modules` + store | 228 MB |
 
-**最关键的一条：2 GB 内存的机器上不能用 `-j2`。**
-1.35 GB 的编译峰值加上 Postgres / Caddy / Node 的常驻内存就会 OOM。
-因此 `deploy-on-vps.sh` 的 `CARGO_JOBS` 默认为 **1**，并要求配 swap 兜底。
+**The most critical point: on a machine with 2 GB of memory, do not use `-j2`.**
+The 1.35 GB compile peak plus the resident memory of Postgres / Caddy / Node will cause an OOM.
+Therefore, `CARGO_JOBS` in `deploy-on-vps.sh` defaults to **1**, and you must configure swap as a fallback.
 
-副作用（其实是好事）：`-j1` 只占一个核，发布期间另一个核还能服务请求。
+Side effect (actually a benefit): `-j1` uses only one core, so the other core can still serve requests during a release.
 
-## 重新评估的触发条件
+## Re-evaluation triggers
 
-1. 发布频率高到“在服务器上编译”成为痛点。
-2. 需要**一次构建、多台部署**（例如加了第二台 VPS 或做了蓝绿双机）。那时方案 1 的收益才会真正出现，且必须配套钉死构建镜像。
-3. 服务器规格小到连 `-j1` 都 OOM（那就只能回到方案 1，或上 musl 静态构建）。
+1. Release frequency becomes high enough that "compiling on the server" becomes a pain point.
+2. You need to **build once and deploy to multiple machines** (for example, add a second VPS or run blue-green dual machines). Only then do the benefits of option 1 truly appear, and you must also pin the build image.
+3. The server specs are so small that even `-j1` causes an OOM (in that case, the only options are to return to option 1 or move to a musl static build).

@@ -1,12 +1,12 @@
-# ADR-0065 按文章保存作品来源、署名与 CC 协议版本
+# ADR-0065: Store work provenance, attribution, and CC license version per post
 
-- 状态为已接受
-- 日期为 2026-12-01
+- **Status:** Accepted
+- **Date:** 2026-12-01
 
-站点同时承载原创、转载和翻译。后台账号只标识本站的发布者，同一作者发布的不同作品可能沿用不同版本的原作许可。读者需要从文末署名找到可引用的固定链接、原作和适用条款。
+The site simultaneously hosts original works, reposts, and translations. A backend account only identifies the publisher on this site; different works by the same author may carry different versions of the original work's license. Readers need to find, from the attribution at the end of a post, a citable permalink, the original work, and the applicable license terms.
 
-来源和许可随文章保存在 Postgres，编辑者在同一次带版本检查的保存中更新正文和署名。沿用原有修订规则，署名实际变更会产生新版本，修订快照保留标题和正文。
+Provenance and license are stored with the post in Postgres. Editors update the body and attribution in the same version-checked save. The existing revision rules still apply: an actual change to the attribution creates a new version, and the revision snapshot retains the title and body.
 
-依维护者决定，现有文章统一按原创及 CC BY-NC-SA 4.0 展示，允许逐篇修订。新建原创文章采用相同默认值。转载和翻译分别标记本站转载者或译者，保存原作者、原文链接和可选的原作标题。从原创切换到这两种来源时，原作许可初始为「未声明」，编辑者可按原文选择条款和版本。
+By maintainer decision, existing posts are displayed uniformly as original under CC BY-NC-SA 4.0, with revision allowed on a per-post basis. New original posts use the same defaults. Reposts and translations are marked respectively with the reposter or translator on this site. They store the original author, source URL, and optional original work title. When switching from original to either of these source types, the original work's license is initially "not declared"; editors can select the license terms and version according to the original work.
 
-保存 CC 条款代号与版本可以生成该版本的官方说明链接，并保持旧文引用的协议稳定。扩展迁移给旧二进制的插入提供默认值。更新接口允许省略新增字段，已有署名在旧客户端编辑正文时仍然保留。
+Storing the CC license code and version can generate the official explanation link for that version and keep the license cited by older posts stable. The expansion migration provides default values for inserts by old binaries. The update API allows the new fields to be omitted; existing attribution is preserved when an old client edits the body.

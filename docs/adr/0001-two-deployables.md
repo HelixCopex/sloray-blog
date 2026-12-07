@@ -1,33 +1,33 @@
-# ADR-0001：只保留两个可部署单元，不拆微服务
+# ADR-0001: Keep two deployable units instead of splitting into microservices
 
-**状态**：已接受
+**Status:** Accepted
 
-## 背景
+## Context
 
-需求里出现了「分布式」这个词。在工程实践里，这个词很容易被翻译成「多拆几个服务、加个消息队列、上个 K8s」。但对一个博客来说，这些手段解决的是它并不存在的问题。
+The requirements mention "distributed". In engineering practice, teams easily translate this word into "split into more services, add a message queue, put it on K8s". For a blog, those approaches solve problems it does not have.
 
-## 决策
+## Decision
 
-整条业务链路上只有两个可部署进程：
+The application has two deployable processes:
 
-* `sloray-api`：Rust（axum + SeaORM），唯一的数据权威。
-* `sloray-web`：Astro SSR，负责呈现和局部导航。
+* `sloray-api` uses Rust (Axum and SeaORM) and is the sole data authority.
+* `sloray-web` uses Astro SSR for rendering and partial navigation.
 
-将来可能出现第三个进程：`sloray-worker`（outbox 投递、派生图、定时发布）。它只在真正需要异步处理时出现，不会一开始就预留。
+Add `sloray-worker` only when the application needs asynchronous processing for outbox delivery, derived images, or scheduled publishing. Do not provision it upfront.
 
-## 理由
+## Rationale
 
-1. **拆分不产生可用性。** 在单机上，一台 VPS 挂了，拆成 5 个进程也一样挂。真正的可用性来自无状态进程、外部化状态、备份/PITR 和只读副本。
-2. **拆分的代价立刻支付**：跨进程调试、分布式追踪、契约版本管理、部署协调、超时与重试语义。收益（独立伸缩）在博客的负载下几乎为零。本项目读多写少，写入量以「天」为单位。
-3. **业务边界不清晰时，拆分会固化错误的边界。** 现在还没有足够的领域知识，去判断「评论」和「计数」该不该放在同一个服务里。
+1. **Splitting does not create availability.** On a single machine, if a VPS goes down, a deployment split into 5 processes fails the same way. Real availability comes from stateless processes, externalized state, backup/PITR, and read replicas.
+2. **Splitting adds immediate costs.** You have to debug across processes, trace distributed requests, version contracts, coordinate deployments, and define timeout and retry behavior. Independent scaling offers little benefit for a read-heavy blog where writes are infrequent enough to count by the day.
+3. **When business boundaries are unclear, splitting makes the wrong boundaries permanent.** There is not yet enough domain knowledge to judge whether "comments" and "counts" belong in the same service.
 
-## 影响
+## Consequences
 
-* 需要水平扩展时，把 `sloray-api` 多起几个实例，放在 Caddy 后面即可。`deploy/systemd/sloray@.service.in` 已经是模板单元。
-* 「分布式就绪」通过**进程无状态 + 外部化状态**实现，见 `docs/architecture.md` 第 4 节的清单，不通过服务拆分实现。
+* When you need horizontal scaling, start several more `sloray-api` instances behind Caddy. `deploy/systemd/sloray@.service.in` is already a template unit.
+* You achieve "distributed readiness" through **stateless processes + externalized state**, not through service splitting. See the checklist in section 4 of `docs/architecture.md`.
 
-## 重新评估的触发条件
+## Re-evaluation triggers
 
-* 某条路径的负载特征与其余部分截然不同（例如搜索压垮了正文读路径）。
-* 某个组件的伸缩单位与进程不同（例如需要 GPU 的图片处理）。
-* 团队规模增长到需要独立的发布节奏。
+* The load characteristics of one path differ sharply from the rest (for example, search overwhelms the post read path).
+* The scaling unit of a component differs from the process (for example, image processing that needs a GPU).
+* The team grows large enough to need an independent release cadence.

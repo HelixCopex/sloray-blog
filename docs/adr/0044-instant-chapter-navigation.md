@@ -1,9 +1,9 @@
-# ADR-0044：目录在失焦与聚焦之间直接定位
+# ADR-0044: Table of contents positions directly between blur and focus
 
-- 状态：已接受
-- 日期：2026-11-18
-- Supersedes ADR-0040 第 1 项的目录锚点平滑滚动。
+- **Status:** Accepted
+- **Date:** 2026-11-18
+- This ADR supersedes the smooth scrolling for table of contents anchors in item 1 of ADR-0040.
 
-文章目录在 80ms 失焦结束时，交由 ClientRouter 提交锚点和历史条目。然后按标题的原生滚动边距直接定位，并转移键盘焦点。正文从新位置开始 140ms 聚焦。启用减少动态效果时直接定位。
+At the end of the 80ms blur of the article table of contents, ClientRouter commits the anchor and the history entry. The page then positions directly using the heading's native scroll margin and transfers keyboard focus. The body focuses over 140ms from the new position. With reduced motion enabled, the page positions directly.
 
-旧实现会在提交锚点后把页面滚回起点，再交给可中断的滚动动画。此间的输入会取消动画，导致地址栏和正文位置不一致。直接定位也避免了长距离滚动逐帧绘制。失焦期间目录可以重建。待执行的跳转通过章节 ID 在当前正文中重新查找目标。正文内的锚点链接、普通滚轮和返回顶部继续使用现有滚动行为。
+The old implementation scrolled the page back to the start after committing the anchor, then handed off to an interruptible scroll animation. Input during that window canceled the animation, leaving the address bar and the body position inconsistent. Direct positioning also avoids frame-by-frame painting during long-distance scrolling. The table of contents can be rebuilt during the blur. A pending jump looks up its target again by section ID in the current body. Anchor links within the body, normal wheel scrolling, and back-to-top continue to use the existing scroll behavior.

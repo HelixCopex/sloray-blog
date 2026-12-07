@@ -1,13 +1,9 @@
-# ADR-0049：保存正文时读取跨域原图生成缩略图
+# ADR-0049: Read cross-origin original images when saving the article body to generate thumbnails
 
-- 状态：已接受
-- 日期：2026-11-26
-- 扩展 [ADR-0048](0048-deferred-article-image-originals.md) 的缩略图生成流程
+- **Status:** Accepted
+- **Date:** 2026-11-26
+- Extends the thumbnail generation flow in [ADR-0048](0048-deferred-article-image-originals.md).
 
-外部图片可以在浏览器显示。缺少 CORS 授权时，文章编辑器无法通过 Canvas 读取像素并生成缩略图。
-如果把跨域读取放在公开文章渲染时，每次访问都可能受制于源站延迟和可用性。任意读者也能间接触发读取。
+The browser can display external images. Without CORS authorization, the article editor cannot use Canvas to read pixels and generate thumbnails. If cross-origin reads ran during public article rendering, every visit could be subject to the origin site's latency and availability. Any reader could also indirectly trigger a read.
 
-保存和批量补全仍优先使用浏览器能直接读取的图片。需要跨域回退时，现有 Astro 服务为已登录且通过
-CSRF 检查的写作请求读取公网位图。每一跳都校验地址，并将连接绑定到校验后的 DNS 结果。回退限制端口、
-响应大小、总时长、重定向和并发数，不转发用户凭据。浏览器继续负责编码 WebP，缩略图与正文一同保存。
-公开文章渲染只使用已保存的缩略图与元数据。缩略图不可用时显示明确提示，并允许在灯箱中读取原图。
+Saving and bulk backfill still prefer images that the browser can read directly. When cross-origin fallback is required, the existing Astro service reads public bitmaps for logged-in authoring requests that pass CSRF checks. It validates the address at every hop and binds the connection to the validated DNS result. The fallback limits ports, response size, total duration, redirects, and concurrency, and does not forward user credentials. The browser remains responsible for encoding WebP, and the thumbnail is saved together with the article body. Public article rendering uses only saved thumbnails and metadata. When a thumbnail is unavailable, show an explicit message and allow the original image to be read in the lightbox.

@@ -1,19 +1,21 @@
-# ADR-0074　只部署 Axum Web，退役私有原图桶
+# ADR-0074: Deploy only Axum Web and retire the private original image bucket
 
-- 状态　已接受。原生 Web 不再处于试运行阶段，本决定取代 [ADR-0072](0072-axum-pages-and-direct-static-assets.md) 的双模式部署和 [ADR-0073](0073-embed-compiler-without-astro-http.md) 的旧读端回退。
-- 日期　2026-12-06
+- **Status:** Accepted. Native Web is no longer in a trial phase. This decision supersedes the dual-mode deployment in [ADR-0072](0072-axum-pages-and-direct-static-assets.md) and the legacy reader fallback in [ADR-0073](0073-embed-compiler-without-astro-http.md).
+- **Date:** 2026-12-06
 
-## 背景
+## Context
 
-`v1.0.0` 的签名包同时包含原生页面和 Astro HTTP 入口。2026-12-06，SV1 切换到原生模式后，两个 Axum 实例承担页面和 API，OpenResty 从发布目录直出静态资源，4321 不再监听。签名包的旧 HTTP 入口、手工启用标记和按路由试运行开关已不再服务生产流量。
+The signed bundle for `v1.0.0` contains both native pages and the Astro HTTP entry point. On 2026-12-06, after SV1 switched to native mode, two Axum instances serve pages and APIs, OpenResty serves static assets directly from the release directory, and 4321 no longer listens. The signed bundle's legacy HTTP entry point, manual enablement flag, and per-route trial switches no longer serve production traffic.
 
-媒体方面，[ADR-0054](0054-browser-rendered-media-and-galleries.md) 已将权威图像字节迁到公开成品桶。不应因为已有 `v1` 公开 WebP 地址就继续保留私有相机原图的签发、读写和重建能力。SV1 已无活动旧上传许可、未处理的旧媒体任务或旧私有桶配置，所有在用成品的长度和 SHA-256 均能与数据库清单对齐。
+For media, [ADR-0054](0054-browser-rendered-media-and-galleries.md) has moved the authoritative image bytes to the public rendered-artifact bucket. The existence of public `v1` WebP URLs is not a reason to retain the ability to issue, read, write, and rebuild private camera originals. SV1 has no active legacy upload grants, unprocessed legacy media tasks, or legacy private bucket configuration, and the length and SHA-256 of every in-use rendered artifact match the database manifest.
 
-## 决定
+## Decision
 
-1. Axum 接管动态 HTTP。Astro 继续构建私有页面壳与公开浏览器资源，Node 继续通过私有进程执行 Markdown 渲染和嵌入预览。运行时没有 Astro HTTP 服务。缺少必需制品时拒绝激活，单次请求临时无法取得成品时返回不可缓存的 503。生产代理只将公开白名单映射到 `current` 和 `previous`，不回退到 Astro。已有页面 URL、尾斜杠、会话、表单和缓存语义继续支持。
-2. 最低回滚基线是以原生方式运行的签名 `v1.0.0`。接收器和代理先在隔离环境以及现有基线验证，再安装新签名包。回切仍使用发布锁、恢复日志、渲染读端覆盖检查和两代资源。仍使用 Astro 的部署先运行 `v1.0.0` 的原生切换流程。
-3. 应用只管理公开成品桶。退出旧私有桶前必须清点在途旧许可、未生成的有效媒体、历史引用和待处理任务。既有 `v1` 成品沿用原域名和对象键，保留读、删除和公开桶清理保护。保留能让 `v1.0.0` 回切的数据库结构，不在本次发布中删旧表或列。数据库和权威媒体继续分别备份、配套恢复。物理私有桶的归档或销毁不由程序执行。
-4. 本次明确退役 `/api/v1/admin/media/presign` 的 POST、`/api/v1/admin/media` 的 POST，以及设置契约中的 `s3_bucket` 字段。`GET /api/v1/admin/media` 和已有的 `/api/v1/admin/media/uploads` 清单上传契约保留。发布说明列明这次不兼容变更和迁移方法。兼容性检查继续比较其它 `/api/v1` 契约。
+1. Axum takes over dynamic HTTP. Astro continues to build private page shells and public browser assets, and Node continues to perform Markdown rendering and embed previews through a private process. The runtime has no Astro HTTP service. Refuse activation when required artifacts are missing, and return a non-cacheable 503 when a single request temporarily cannot obtain a rendered artifact. The production proxy maps only the public allowlist to `current` and `previous` and does not fall back to Astro. Existing page URLs, trailing slashes, sessions, forms, and caching semantics remain supported.
+2. The minimum rollback baseline is the signed `v1.0.0` running natively. First verify receivers and proxies in an isolated environment and against the existing baseline, then install a new signed bundle. Switching back still uses the release lock, recovery log, render read-side override check, and two generations of assets. Deployments that still use Astro first run the native cutover procedure for `v1.0.0`.
+3. The application manages only the public rendered-artifact bucket. Before exiting the legacy private bucket, you must inventory in-flight legacy grants, valid media that has not been generated, historical references, and pending tasks. Existing `v1` rendered artifacts keep their original domain and object keys. Retain read, delete, and public bucket cleanup protections. Keep the database structures that let `v1.0.0` switch back; do not drop legacy tables or columns in this release. The database and authoritative media continue to be backed up separately and restored together. The application does not archive or destroy the physical private bucket.
+4. This release explicitly retires the POST on `/api/v1/admin/media/presign`, the POST on `/api/v1/admin/media`, and the `s3_bucket` field in the settings contract. `GET /api/v1/admin/media` and the existing `/api/v1/admin/media/uploads` manifest upload contract remain. Release notes list this incompatible change and the migration method. Compatibility checks continue to compare other `/api/v1` contracts.
 
-本决定也取代 [ADR-0001](0001-two-deployables.md)、[ADR-0003](0003-ssr-with-http-caching.md) 和 [ADR-0013](0013-nginx-reverse-proxy.md) 中关于独立 Astro HTTP 进程的约定。不改变 [ADR-0068](0068-persisted-markdown.md) 的公开快照和渲染器边界。
+---
+
+This decision also supersedes the arrangements for a separate Astro HTTP process in [ADR-0001](0001-two-deployables.md), [ADR-0003](0003-ssr-with-http-caching.md), and [ADR-0013](0013-nginx-reverse-proxy.md). It does not change the public snapshot and renderer boundary in [ADR-0068](0068-persisted-markdown.md).

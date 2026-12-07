@@ -1,19 +1,19 @@
-# ADR-0030：图表稳定占位与在线代码字体
+# ADR-0030: Stable diagram placeholders and online code font
 
-- 状态：已接受。第 3 项 Superseded by [ADR-0071](0071-self-hosted-code-font.md)。
-- 第 5 项收回曲线 Superseded by [ADR-0039](0039-dock-search-and-comment-transform.md)。
-- 日期：2026-11-16
+**Status:** Accepted. Item 3 is superseded by [ADR-0071](0071-self-hosted-code-font.md). Item 5's retraction curve is superseded by [ADR-0039](0039-dock-search-and-comment-transform.md).
 
-Mermaid 在靠近视口后才知道成图的尺寸。直接用成图替换源码会移动后续正文。公式与代码也需要分别使用维护者指定的字体。在线字体的网络状态不应阻挡首屏阅读。
+**Date:** 2026-11-16
 
-1. 保留 ADR-0028 的同源引擎和独立沙盒。SSR 为图表输出固定显示区域，浏览器只在区域内加入成图。宽图和高图在区域内滚动。区域使用主题的填充表面、24px 圆角和无外描边样式。渲染完成后复用图片的模糊与透明度过渡。减少动态效果时立即显示。主题切换使用相同区域。
-2. 保留原生源码详情与无脚本阅读。只有用户展开源码时，源码占据额外的正文空间。图表无法渲染时显示源码。
-3. 依维护者选择，代码和编辑器通过 Google Fonts CSS API 在线加载 JetBrains Mono，使用 400、500、700 字重。字体样式在页面加载后请求。`font-display: optional` 避免迟到的字体替换移动正在阅读的文字。无法访问字体服务时使用系统等宽字体。外部服务仅接收字体请求，文章和草稿文字不作为字体 API 参数。
-4. 原生 MathML 优先使用本机 Times New Roman，缺失时用 Times 和衬线字体回退。普通变量采用该字体的斜体，避免 `math-auto` 将变量转换到另一套数学字母字形。显式的特殊数学字母保持原有语义。
-5. 手机目录与 Dock 的展开和收起使用既有 Material 3 动效令牌。展开 350ms、收起 200ms，动效中保留文字原始大小。连续操作从当前可见尺寸继续。断点切换、减少动态效果和组件离开时清理动效。
+Mermaid knows the rendered diagram's dimensions only after the diagram approaches the viewport. Replacing the source directly with the rendered diagram shifts the following body content. Formulas and code also need to use their respective fonts specified by the maintainer. Network status for online fonts must not block first-screen reading.
 
-验证包括加载前后几何、深浅色、源码回退、动画中间帧、键盘与减少动态效果，以及生产构建的移动端 Lighthouse。
+1. Keep ADR-0028's same-origin engine and isolated sandbox. SSR outputs a fixed display area for diagrams; the browser adds the rendered diagram only within the area. Wide and tall diagrams scroll within the area. The area uses the theme's filled surface, 24px rounded corners, and no outer stroke. After rendering completes, reuse the image's blur and opacity transition. Under reduced motion, show immediately. Theme switching uses the same area.
+2. Keep the native source details and reading without scripts. The source occupies additional body space only when the user expands the source. Show the source when a diagram cannot render.
+3. By maintainer choice, code and the editor load JetBrains Mono online through the Google Fonts CSS API, using weights 400, 500, and 700. The font styles are requested after page load. `font-display: optional` prevents a late font swap from shifting text being read. Use the system monospace font when the font service is unreachable. The external service receives only the font request; article and draft text are not used as font API parameters.
+4. Native MathML prefers the local Times New Roman, falling back to Times and serif fonts when it is missing. Ordinary variables use that font's italic, preventing `math-auto` from converting variables to another set of mathematical letter glyphs. Explicit special mathematical letters keep their original semantics.
+5. The mobile table of contents and Dock use the existing Material 3 motion tokens to expand and collapse. Expansion takes 350ms and collapse takes 200ms. Text remains at its original size during the animation. Consecutive operations continue from the currently visible size. Clean up the animation when breakpoints change, reduced motion is set, or the component leaves.
 
-[Material 3 动效](https://m3.material.io/styles/motion/easing-and-duration/tokens-specs)、
-[Google Fonts CSS API](https://developers.google.com/fonts/docs/css2) 和
-[Mermaid 主题配置](https://mermaid.js.org/config/theming.html)。
+Verification includes geometry before and after loading, light and dark themes, source fallback, intermediate animation frames, keyboard and reduced motion, and mobile Lighthouse on a production build.
+
+[Material 3 motion](https://m3.material.io/styles/motion/easing-and-duration/tokens-specs),
+[Google Fonts CSS API](https://developers.google.com/fonts/docs/css2), and
+[Mermaid theme configuration](https://mermaid.js.org/config/theming.html).

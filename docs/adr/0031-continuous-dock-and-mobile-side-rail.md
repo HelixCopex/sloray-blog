@@ -1,17 +1,17 @@
-# ADR-0031：连续 Dock、手机侧边竖列与操作集形变
+# ADR-0031: Continuous Dock, mobile side rail, and action-set morph
 
-- 状态：已接受
-- 第 3 项收回曲线 Superseded by [ADR-0039](0039-dock-search-and-comment-transform.md)。
-- 手机展开策略与退出表现 Superseded by [ADR-0032](0032-anchored-mobile-dock-and-blur-dissolve.md)。
-- 第 4 项切页收起策略 Superseded by [ADR-0033](0033-shared-settings-frontend-and-dock-preference.md)。
-- 日期：2026-11-16
-- 取代 ADR-0021、ADR-0022 的手机展开布局，以及 ADR-0024 第 2 项仅新增操作入场的动效范围。
+- **Status:** Accepted
+- Item 3 retract curve is superseded by [ADR-0039](0039-dock-search-and-comment-transform.md).
+- Mobile expansion strategy and exit behavior are superseded by [ADR-0032](0032-anchored-mobile-dock-and-blur-dissolve.md).
+- Item 4 page-switch collapse strategy is superseded by [ADR-0033](0033-shared-settings-frontend-and-dock-preference.md).
+- **Date:** 2026-11-16
+- This ADR supersedes the mobile expansion layout in ADR-0021 and ADR-0022, and the motion scope in ADR-0024 item 2 that covered only the entrance of newly added actions.
 
-维护者要求 Dock 无分栏，手机展开为侧边竖列，并在切页导致选项数量变化时同步处理出现、消失和栏体形变。既有上下文操作、权限、持久节点、原生弹窗和无脚本导航继续适用。
+Maintainers require a Dock with no column divisions, mobile expansion as a side rail, and synchronized handling of appearance, disappearance, and bar-body morph when a page switch changes the number of options. Existing contextual actions, permissions, persistent nodes, native dialogs, and navigation without JavaScript continue to apply.
 
-1. 导航、当前页面操作、外观与顶部工具在一个胶囊中等距连续排列，保留导航与操作组的语义容器，去掉视觉分段。桌面保持单列。手机收起时保留主页、搜索、文章点赞/评论及展开入口，展开后移至右侧单列。全部触控目标至少 48px。长列表在栏内滚动。收起入口置于滚动区之外，兼容安全区域。
-2. 在修改可见操作集之前，记录当前绘制几何。更新后，分别动画化背景表面的宽高/位置与按钮的位置/透明度。背景独立于最终控件布局，不缩放图标。切页后保留相同动作键的真实节点，新增按钮淡入，移除按钮淡出。退出副本仅供绘制，使用 inert、aria-hidden，移除标识、动作与可导航链接，但保留 SVG 图标引用。
-3. 继续使用既有 Material 3 令牌，展开/切页形变 350ms，收起和退出 200ms。连续操作从当前绘制位置继续。动画结束、断点变化、减少动态效果和实际断开连接时，清理时间线及退出副本。ClientRouter 的交换在真实更新后启动形变。旧浏览器的移除/插入路径继续保留监听器和非布局动画时间线。
-4. Escape、外部点击和切页收起手机竖列。隐藏操作无法通过键盘访问。收起隐藏当前焦点时，将焦点交回展开入口。减少动态效果时，立即切换到最终布局。无 JavaScript 时，保留完整可滚动导航。主题预览采用同一布局结构。
+1. Navigation, current-page actions, appearance, and top tools sit in one capsule, arranged continuously at equal spacing. Keep the semantic containers for navigation and action groups, and remove visual segmentation. Desktop remains a single column. When collapsed on mobile, keep Home, Search, post like/comment, and the expand entry; when expanded, move them to a single column on the right. All touch targets are at least 48px. Long lists scroll within the rail. Place the collapse entry outside the scroll area and respect safe areas.
+2. Before changing the visible action set, record the current painted geometry. After the update, animate the background surface's width/height/position and the buttons' position/opacity separately. The background is independent of the final control layout and does not scale icons. After a page switch, keep the real nodes for the same action keys, fade in new buttons, and fade out removed buttons. Exit copies are for painting only. They use inert and aria-hidden, remove identifiers, actions, and navigable links, but keep SVG icon references.
+3. Continue to use the existing Material 3 tokens: 350ms for expand/page-switch morph, and 200ms for collapse and exit. Consecutive actions continue from the current painted position. Clean up timelines and exit copies when an animation ends, a breakpoint changes, reduced motion is enabled, or an actual disconnect occurs. ClientRouter swaps start the morph after the real update. The removal/insertion path for older browsers still retains listeners and non-layout animation timelines.
+4. Escape, outside clicks, and page switches collapse the mobile side rail. Hidden actions are not reachable by keyboard. When collapsing hides the current focus, return focus to the expand entry. With reduced motion, switch to the final layout immediately. Without JavaScript, keep the full scrollable navigation. The theme preview uses the same layout structure.
 
-不引入依赖，不更改数据库、权限和部署边界。通过真实 Chromium 的冻结中间帧、连续操作、长列表、窄屏、焦点、无脚本与旧浏览器持久化回归验证。
+Do not introduce dependencies or change the database, permissions, or deployment boundaries. Verify in real Chromium with frozen intermediate frames, consecutive actions, long lists, narrow screens, focus, operation without JavaScript, and older-browser persistence regression.

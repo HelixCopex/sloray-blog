@@ -1,24 +1,15 @@
-# ADR-0036：衬底与聚焦共用时间线，大比例变化交叉淡化
+# ADR-0036: Surface and focus share a timeline; cross-fade on large-ratio changes
 
-- 状态：已接受
-- 日期：2026-11-16
-- Supersedes ADR-0035 第 4 项的独立形变时间线与始终形变策略。其余原位聚焦及串行正文交接继续适用。
+- **Status:** Accepted
+- **Date:** 2026-11-16
+- Supersedes the independent morph timeline and always-morph strategy in item 4 of ADR-0035. The remaining in-place focus and serial body handoff continue to apply.
 
-维护者要求背景形变与新内容聚焦同时开始、同时结束，并允许尺寸变化过大时直接淡入淡出。
-上一实现的衬底在 after-swap 启动，聚焦在下一绘制帧启动，天然相差一帧。群岛加载还会重新开始
-完整的 200ms 形变，因此背景可能比文字晚结束。极长页面收缩到短页面时，整块背景的巨大尺寸变化会干扰阅读。
+The maintainer required the background morph and new content focus to start and end at the same time, and allowed direct fade-in/fade-out when the size change is too large. In the previous implementation, the surface started at after-swap while focus started on the next paint frame, inherently one frame apart. Loading islands also restarts the full 200ms morph, so the background may finish later than the text. When an extremely long page shrinks to a short page, the huge size change of the entire background interferes with reading.
 
-1. after-swap 只准备旧衬底绘制层，保持替换前的矩形与颜色，不推进动画。
-   下一绘制帧同时建立聚焦与衬底动画，显式赋予同一个 document timeline startTime、200ms 时长和 standard 曲线。
-   原有 100ms 退出仍保留，背景进入与新内容聚焦同步。
-2. 宽度或高度的双向倍率大于 2 时使用交叉淡化。恰好 2 倍仍可形变。
-   交叉淡化只对空背景层处理透明度。旧层保持旧尺寸，新层保持新尺寸，不做大幅插值或缩放。
-   正文持续按真实布局聚焦，不使用文字副本或浏览器截图。
-3. 群岛改变尺寸、窗口滚动或缩放时，从当前绘制状态衔接，但只使用原时间线的剩余时间。
-   例如第 180ms 发生变化，仅使用 20ms，不能延长原 200ms 结束时间。变化越过倍率门槛时可以转为交叉淡化。
-4. 持久 `#page-surface` 承载临时空绘制层。连续导航捕获当前各层的矩形、颜色与透明度，
-   保留未完成交叉淡化的可见状态，不跳到任一端点。完整交接、减少动态效果与 pagehide 清理所有临时层、动画、观察器及内联背景覆盖。
-5. 浏览器回归同时核对实际 startTime 和结束时间，覆盖倍率边界、正反大尺寸变化、动态加载仅花费剩余时间、
-   中断交叉淡化、减少动态效果和原生/兼容路由。无暂停的真实逐帧采样验证背景与内容在同一帧开始、同一帧清理。
+1. after-swap only prepares the old surface paint layer, keeping the rectangle and color from before the swap and not advancing the animation. On the next paint frame, establish the focus and surface animations at the same time, explicitly assigning the same document timeline startTime, 200ms duration, and standard curve. The existing 100ms exit remains, and background entry is synchronized with new content focus.
+2. Use a cross-fade when the bidirectional ratio of width or height is greater than 2. Exactly 2× can still morph. The cross-fade applies opacity only to empty background layers. The old layer keeps its old size, and the new layer keeps its new size, with no large interpolation or scaling. The body continues to focus according to the real layout, without text copies or browser screenshots.
+3. When islands change size, the window scrolls, or zoom occurs, continue from the current painted state, but use only the remaining time on the original timeline. For example, if a change occurs at 180ms, use only 20ms; do not extend the original 200ms end time. When the change crosses the ratio threshold, it can switch to a cross-fade.
+4. The persistent `#page-surface` hosts temporary empty paint layers. Consecutive navigation captures the rectangle, color, and opacity of each current layer, preserves the visible state of an incomplete cross-fade, and does not jump to either endpoint. On full handoff, reduced motion, and pagehide, clean up all temporary layers, animations, observers, and inline background overrides.
+5. Browser regression checks both the actual startTime and end time, covering ratio boundaries, large size changes in both directions, dynamic loading that spends only the remaining time, interrupted cross-fades, reduced motion, and native/compat routes. Real per-frame sampling without pausing verifies that the background and content start on the same frame and are cleaned up on the same frame.
 
-不新增依赖或路由机制，继续使用项目已有 Material standard 曲线与 short4 时长。
+No new dependencies or routing mechanisms are added; continue to use the project's existing Material standard curve and short4 duration.

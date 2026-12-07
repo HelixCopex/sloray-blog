@@ -1,9 +1,9 @@
-# ADR-0062　图片灯箱使用临界阻尼曲线
+# ADR-0062: Use a critically damped curve for the image lightbox
 
-- 状态　已接受
-- 日期　2026-12-01
-- 取代 [ADR-0048](0048-deferred-article-image-originals.md) 第 3 项中的入场曲线。
+- **Status:** Accepted
+- **Date:** 2026-12-01
+- This ADR supersedes the entrance curve in item 3 of [ADR-0048](0048-deferred-article-image-originals.md).
 
-小幅缩略图放大至全屏时，原先的 250ms 强调曲线在约 42ms 内完成四成位移，图片和裁剪边缘在大屏上移动过快。灯箱改用项目已有的临界阻尼弹簧曲线，使图像逐渐加速，并在接近目标尺寸时平稳减速。图片、裁剪边缘与背景遮罩共用进度，避免边缘露出或越过原位。
+When a small thumbnail expands to full screen, the previous 250ms emphasis curve completes 40% of the displacement within about 42ms, so the image and crop edges move too fast on large screens. The lightbox now uses the project's existing critically damped spring curve so the image accelerates gradually and decelerates smoothly as it approaches the target size. The image, crop edges, and backdrop mask share one progress value to prevent the edges from being exposed or overshooting their original position.
 
-默认放大用 500ms，收回可见缩略图用 400ms。翻图中或当前缩略图在视口外时，使用 250ms 原位淡出。减少动态效果时直接切换，原图加载期间仍可立即关闭单图灯箱。
+The default expansion uses 500ms, and retracting to a visible thumbnail uses 400ms. When navigating between images or when the current thumbnail is outside the viewport, use a 250ms fade-out in place. When reduced motion is enabled, switch directly. You can still close the single-image lightbox immediately while the original image loads.

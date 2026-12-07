@@ -1,13 +1,15 @@
-# ADR-0068 保存时生成 Markdown，按公开版本读取成品
+# ADR-0068: Render Markdown on save and read artifacts for the published version
 
-状态为已接受。本决定取代 ADR-0003 中发布后立即从最新原文渲染的约定。文章外壳继续使用 SSR 并执行 HTTP 重验证。
+**Status:** Accepted
 
-功能验证发现，生产 standalone 对同一篇文章的普通请求和条件请求都会重新运行 Markdown、语法高亮、数学公式和评论渲染。重复读取同一份内容的成本集中在一个 Node SSR 进程上。站长希望读者保留相同的目录、交互、评论和即时撤回体验，并允许作者保存后短时间显示“生成中”。
+This decision supersedes the convention in ADR-0003 of rendering immediately from the latest source draft after publishing. The post shell continues to use SSR and perform HTTP revalidation.
 
-1. Postgres 保留权威源稿、编辑版本、渲染任务、带渲染器指纹的派生成品及公开快照。源稿提交就可以继续编辑。API 等待成品最多 500 ms（可通过 `SLORAY_RENDER_WAIT_MS` 调整）。上一公开快照可继续读取，首次发布在成品就绪后出现，撤回、删除和撤审检查权威状态并立即生效。权限检查与账号操作沿用现有业务路径。
-2. `sloray render-worker` 独立于 API 和 Astro SSR，驱动随同发布包构建的 Node 渲染器。通知在源稿事务提交后唤醒 worker，任务本身可重试、可恢复。领取任务后释放数据库锁，发布时核对任务代际和租约，再一起切换成品及元数据。发布、列表、搜索、标签、RSS 和 sitemap 读取相同的公开投影。
-3. 成品包含清洗后的 HTML 和目录。媒体占位在读取时绑定当前变体。页面 Markdown 按区块输入和位置复用，iframe nonce、个性化导航、评论引用和点赞状态按请求计算。编辑预览继续读取尚未保存的原文。
-4. Astro 请求先拿公开成品键。同一进程的并发冷读合并，近期第二次访问后才准入热点缓存，字节预算为每个 SSR 进程 128 MiB。缓存可直接丢弃。不可变键也需要当前公开快照授权才能从批读 API 获取。
-5. 迁移先扩展表结构。准备候选渲染器和回填期间，旧读端继续工作。完成覆盖检查后显式切换代际。回滚需要保留对应的渲染包和公开快照。具体操作见[部署手册](../deployment.md#markdown-成品切换)。
+Functional verification found that the production standalone reruns Markdown rendering, syntax highlighting, math formula rendering, and comment rendering for both regular and conditional requests to the same post. The cost of repeatedly reading the same content is concentrated in one Node SSR process. The site owner wants readers to keep the same table of contents, interactions, comments, and immediate retraction experience, and allows a brief "generating" display after an author saves.
 
-代价是额外的常驻渲染进程、成品存储和发布状态。生成延迟、长期重试、过期租约和回滚兼容性都必须可观测。原文、任务和已发布版本留在 Postgres，因此 SSR 重启或热点淘汰不会引起读请求重新解析 Markdown。
+1. Postgres keeps the authoritative source drafts, edited versions, render jobs, derived rendered artifacts with renderer fingerprints, and public snapshots. Source drafts can still be edited after submission. The API waits up to 500 ms for the rendered artifact (adjustable through `SLORAY_RENDER_WAIT_MS`). The previous public snapshot remains readable, the first publication appears after the rendered artifact is ready, and retraction, deletion, and unapprove actions check the authoritative state and take effect immediately. Permission checks and account operations continue to use existing business paths.
+2. `sloray render-worker` is independent of the API and Astro SSR and drives the Node renderer built alongside the release package. A notification wakes the worker after the source draft transaction commits; jobs themselves are retryable and recoverable. After claiming a job, the worker releases the database lock. At publish time, it verifies the job generation and lease and then switches the rendered artifact and metadata together. Publication, lists, search, tags, RSS, and sitemap read the same public projection.
+3. The rendered artifact contains sanitized HTML and the table of contents. Media placeholders bind to the current variant at read time. Page Markdown is reused by block input and position. The iframe nonce, personalized navigation, comment quotations, and like state are computed per request. Edit previews continue to read the unsaved source text.
+4. Astro requests first obtain the public rendered artifact key. Concurrent cold reads in the same process are coalesced. Hot-cache admission occurs only after a second access in the near term, with a byte budget of 128 MiB per SSR process. The cache can be discarded directly. Immutable keys also require current public snapshot authorization before they can be fetched from the batch-read API.
+5. Migration extends the table schema first. Old readers continue to work while preparing the candidate renderer and backfilling. After the coverage check completes, switch generations explicitly. Rollback requires keeping the corresponding render package and public snapshots. For details, see the [deployment manual](../deployment.md#markdown-artifact-switchover).
+
+The costs are an additional resident render process, rendered artifact storage, and publication state. Generation latency, long-running retries, expired leases, and rollback compatibility must all be observable. Source text, jobs, and published versions stay in Postgres, so SSR restarts or hot-cache eviction do not cause read requests to re-parse Markdown.

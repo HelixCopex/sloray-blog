@@ -1,11 +1,11 @@
-# ADR-0057　访客无感验证与本站账号直接发布
+# ADR-0057: Invisible verification for guests and direct publishing with site accounts
 
-- 状态　已接受。访客与 GitHub 评论的初始审核状态由 [ADR-0059](0059-comment-moderation-policy.md) 部分取代。可发表新评论的本站账号范围由 [ADR-0067](0067-single-site-account.md) 取代
-- 日期　2026-11-29
-- 部分取代 ADR-0055、ADR-0056 的发言入口和复选框交互
+- **Status:** Accepted. The initial moderation status of guest comments and GitHub comments is partially superseded by [ADR-0059](0059-comment-moderation-policy.md). The scope of site accounts that can publish new comments is superseded by [ADR-0067](0067-single-site-account.md)
+- **Date:** 2026-11-29
+- Partially supersedes the comment entry points and checkbox interaction in ADR-0055 and ADR-0056.
 
-评论框从服务端取得当前发言身份。本站会话优先。管理员和作者的昵称、邮箱和角色均取自账号。第十四条 expand 迁移给新评论增加可空角色快照。旧版本曾把登录用户 ID 与访客输入同时记录，因此历史评论保留空角色。蓝勾和文字标明发表时的「站长」或「本站作者」。写入与审核通过共用事务，沿用原有头像与缓存失效 outbox 触发器。GitHub 读者继续使用经验证邮箱与绿色对勾。读者及访客的评论均待审。
+The comment box obtains the current commenting identity from the server. The site session takes precedence. The nickname, email, and role of administrators and authors all come from the account. The fourteenth migration, expand, adds a nullable role snapshot to new comments. Older versions recorded both the signed-in user ID and guest input, so historical comments retain an empty role. A blue checkmark and text indicate “site owner” or “this site’s author” at the time of posting. The write and moderation approval share one transaction, reusing the existing avatar and cache-invalidation outbox triggers. GitHub readers continue to use a verified email and a green checkmark. Comments from readers and guests are pending review.
 
-访客打开评论框时启动固定版本 FCaptcha 的无感会话，提交时执行一次评论操作。离开弹窗即销毁采集器。本站账号和 GitHub 读者跳过采集。服务端按请求端点选择评分模式。无感模式仅评估适用于该交互的证据。旧复选框端点供已打开的旧页面使用。两种模式沿用同源、挑战有效期、工作量证明、限流和事务内单次核销。评分有误拒和漏判风险，独立的审核决定评论是否公开。
+When a guest opens the comment box, an invisible session for a pinned version of FCaptcha starts; submission performs one comment operation. Leaving the dialog immediately destroys the collector. Site accounts and GitHub readers skip collection. The server selects the scoring mode by request endpoint. Invisible mode evaluates only the evidence applicable to that interaction. The old checkbox endpoint serves old pages that are already open. Both modes retain same-origin checks, challenge validity period, proof of work, rate limiting, and single redemption within a transaction. Scoring carries the risk of false rejects and missed detections; independent moderation determines whether a comment is public.
 
-开发启动脚本把选定的前端端口交给 API。开发模式额外允许该端口的 HTTP 回环来源。挑战和票据绑定实际来源。生产服务按配置的对外站点校验来源。原始浏览器行为数据仍仅在该次验证请求内使用。
+The development startup script passes the selected frontend port to the API. Development mode additionally allows the HTTP loopback origin for that port. Challenges and tickets bind to the actual origin. The production service validates the origin against the configured public site. Raw browser behavior data is still used only within that verification request.

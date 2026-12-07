@@ -1,33 +1,22 @@
-# ADR-0013：部署反向代理使用 Nginx
+# ADR-0013: Deploy reverse proxy with Nginx
 
-* 状态：已接受
-* `/admin/settings` 分流部分 Superseded by [ADR-0033](0033-shared-settings-frontend-and-dock-preference.md)。
-* 日期：2026-10-09
-* 补充：ADR-0002 的同源路径分流。本条取代其中的 Caddy 部署实现。
+- **Status:** Accepted
+* The `/admin/settings` routing portion is superseded by [ADR-0033](0033-shared-settings-frontend-and-dock-preference.md).
+- **Date:** 2026-10-09
+* Supplement: The same-origin path routing in ADR-0002. This ADR supersedes its Caddy deployment implementation.
 
-## 约束与决策
+## Constraints and decision
 
-目标主机使用 Nginx。继续安装 Caddy 会重复监听 80/443。它还要维护第二套
-TLS 配置，并使现有运维流程无法复用。因此只保留 Nginx 配置示例。
-初始化脚本安装发行版的 Nginx，不添加 Caddy 软件源或服务。
+The target host uses Nginx. Installing Caddy as well would duplicate listening on 80/443. It would also require maintaining a second TLS configuration and would prevent reuse of the existing operations workflow. Therefore, keep only the Nginx configuration examples. The initialization script installs the distribution's Nginx and does not add the Caddy repository or service.
 
-保持单域名同源分流。`/api/`、探针、`/setup`、`/login`、`/logout`
-与 `/admin/settings` 到 Rust。内容页面和后台写作页面到 Astro。
-Nginx 必须覆盖真实 IP 与转发协议头。应用仍只监听回环地址。
+Keep same-origin routing on a single domain. Route `/api/`, probes, `/setup`, `/login`, `/logout`, and `/admin/settings` to Rust. Route content pages and admin writing pages to Astro. Nginx must overwrite the real IP and forwarded protocol headers. The application still listens only on loopback addresses.
 
-## 后果
+## Consequences
 
-证书签发、续期与域名配置由目标主机的 TLS 运维流程负责。
-应用发布不自动覆盖 Nginx 的站点配置或证书。
+The target host's TLS operations workflow handles certificate issuance, renewal, and domain configuration. Application releases do not automatically overwrite the Nginx site configuration or certificates.
 
-开源 Nginx 使用被动失败检测，不用 Caddy 的主动 `/readyz` 检查。
-GET/HEAD 可在连接错误和 502/503/504 时切换到另一个 API 上游。
-Nginx 不启用 `non_idempotent`，避免重放已经送出的 POST/PATCH 请求。
-发布脚本逐个重启并检查就绪。这不能据此承诺所有写请求零失败。
+Open-source Nginx uses passive failure detection, not Caddy's active `/readyz` check. Nginx can switch GET/HEAD requests to another API upstream on connection errors and 502/503/504 responses. Nginx does not enable `non_idempotent` to avoid replaying POST/PATCH requests that have already been sent. The release script restarts instances one at a time and checks readiness. This does not justify promising zero failures for all write requests.
 
-动态 HTML 暂不在 Nginx 层缓存，避免撤回后的正文残留及后台内容泄漏。
-如引入外部 CDN 缓存，必须同时实现并验证其 purge 适配器。
-带内容哈希的 `/_astro/` 文件仍使用 immutable 缓存。
+For now, dynamic HTML is not cached at the Nginx layer to avoid body text lingering after a retraction and admin content leakage. If you introduce an external CDN cache, you must implement and verify its purge adapter at the same time. `/_astro/` files with content hashes still use immutable caching.
 
-参考：[Nginx upstream](https://nginx.org/en/docs/http/ngx_http_upstream_module.html)、
-[proxy_next_upstream](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_next_upstream)。
+Reference: [Nginx upstream](https://nginx.org/en/docs/http/ngx_http_upstream_module.html), [proxy_next_upstream](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_next_upstream).

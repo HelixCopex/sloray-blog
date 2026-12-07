@@ -1,55 +1,55 @@
-# 文内查找与全站检索
+# In-page search and site-wide search
 
-Postgres 是文章、独立页面与全文检索的权威源。`SearchIndex` trait 为将来替换实现保留接缝。当前实现直接查询 PostgreSQL，不引入第二个搜索存储。决策见 ADR-0009 与 ADR-0016。
+Postgres is the source of truth for posts, pages, and full-text search. The `SearchIndex` trait leaves a seam for replacing the implementation in the future. The current implementation queries PostgreSQL directly and does not introduce a second search store. For the decision, see ADR-0009 and ADR-0016.
 
-页面按区块顺序索引 Markdown 正文、行动按钮文字、友链分组、站点名称与介绍，以及自定义组件标题。审核通过的友链随页面更新进入索引。待审申请、组件源代码和编辑备注不参与检索。
+Pages index, in block order, the Markdown body, action button text, friend-link groups, site name and description, and custom component titles. Approved friend links enter the index when the page updates. Pending applications, component source code, and editorial notes are not searched.
 
-## Dock 搜索
+## Dock search
 
-用搜索框右侧的分段开关切换「全站」和「文内」。也可以用左右方向键切换。文内查找在文章和独立页面可用。它匹配标题、摘要与渲染正文中的字面文字，忽略大小写，可跨连续的行内格式。输入时显示总数并高亮。回车或下方向键跳到下一处。Shift+回车或上方向键返回上一处。到达首尾后循环。折叠内容在跳转时展开。当前项使用单独高亮。关闭搜索时移除高亮。输入框旁的清除图标可清空关键词。点击搜索框外部或按 Esc 收起搜索框。文内查找复用目录的 80ms 失焦与 140ms 聚焦，在两段之间直接定位，保留搜索框焦点和当前地址。
+Use the segmented control to the right of the search box to switch between **Site-wide** (全站) and **In-page** (文内). You can also switch with the left and right arrow keys. In-page search is available on posts and pages. It matches literal text in titles, summaries, and the rendered body, ignores case, and can span consecutive inline formatting. As you type, it shows the total count and highlights matches. Press Enter or the Down Arrow key to jump to the next match. Press Shift+Enter or the Up Arrow key to return to the previous match. It wraps after the first or last match. Collapsed content expands when you jump to it. The current match uses a separate highlight. Closing search removes the highlights. The clear icon next to the input clears the keywords. Click outside the search box or press Esc to collapse the search box. In-page search reuses the table of contents' 80 ms blur and 140 ms focus delays, jumps directly during the interval between the two delays, and retains search box focus and the current address.
 
-## 当前实现
+## Current implementation
 
-检索迁移探测已安装的 `public.jiebacfg`、`public.zhcfg`，并用“分布式博客架构”验证能生成多个词。探测成功时，使用数据库扩展。否则自动使用应用 `jieba-rs` + 内置 simple。应用随程序携带默认词典。服务器无需安装中文 C 扩展，也无需改全局默认检索配置。
+The search migration probes for installed `public.jiebacfg` and `public.zhcfg`, and verifies with "distributed blog architecture" that it can generate multiple tokens. If the probe succeeds, it uses the database extension. Otherwise, it automatically uses the application's `jieba-rs` plus built-in simple. The application ships a default dictionary with the program. The server does not need to install a Chinese C extension or change the global default search configuration.
 
-`search_settings` 单行记录 engine（database/app）和 regconfig 名称。文章和页面的标题 A、摘要 B、正文 C 加权合并为 search_vector。两类内容各有部分 GIN 索引。公开查询只返回已发布且未删除的内容。文章的发布时间还须已到。
+The single-row `search_settings` record stores engine (database/app) and the regconfig name. The weighted title A, summary B, and body C of posts and pages are combined into search_vector. Each content type has a partial GIN index. Public queries return only published, non-deleted content. For posts, the publish time must also have passed.
 
-数据库模式由触发器分词。应用模式在保存文章或页面的同一事务中，写入分词和源文本摘要。直接 SQL 修改权威文本时，触发器使旧分词失效。worker 重新生成，不会继续使用旧结果。worker 每批分别处理最多 50 篇文章和 50 个页面。升级后已有页面会补建索引。也可用 `sloray rebuild-search` 立即重建。
+Database mode tokenizes with triggers. App mode writes tokens and a source-text summary in the same transaction that saves a post or page. When authoritative text is modified directly via SQL, triggers invalidate the old tokenization. The worker regenerates it and does not continue to use old results. The worker processes up to 50 posts and 50 pages per batch. Existing pages are backfilled after an upgrade. You can also rebuild immediately with `sloray rebuild-search`.
 
-查询入口 `GET /api/v1/search?q=...&cursor=...&limit=...`。
-关键词 1–300 字，默认 20、最多 50 条。数据库 `websearch_to_tsquery` 解析引号短语、OR 与 -排除。应用模式保留操作符，并先分词文本片段，不拼接用户输入到 SQL。普通 AND 查询不足一页时，尝试 OR 扩展。引号、排除词及显式 OR 查询保持原匹配条件。完整匹配优先。同层按相关度原始分、时间、UUID 和内容类型降序 keyset。文章用发布时间，页面用更新时间。结果标明类型和部分匹配，并显示命中词附近的纯文本片段。结果标题与片段中的命中词会高亮。游标绑定排序版本、关键词、扩展模式、engine 和 config。旧游标或配置变更返回 422。搜索页提供从第一页重新搜索的入口。这不是跨请求的数据库快照。编辑正文造成 rank 变化时，分页结果可能移动。
+Query entry point: `GET /api/v1/search?q=...&cursor=...&limit=...`.
+Keywords are 1–300 characters. The default is 20 and the maximum is 50 results. Database mode uses `websearch_to_tsquery` to parse quoted phrases, OR, and -exclusion. App mode preserves operators and tokenizes text fragments first; it does not concatenate user input into SQL. When a plain AND query returns less than one page, it tries OR expansion. Quoted, exclusion-term, and explicit OR queries keep their original match conditions. Full matches come first. Within the same layer, it uses descending keyset order by raw relevance score, time, UUID, and content type. Posts use publish time; pages use update time. Results indicate type and partial match, and show a plain-text snippet near the matched terms. Matched terms in result titles and snippets are highlighted. The cursor binds the ranking version, keywords, expansion mode, engine, and config. An old cursor or a config change returns 422. The search page provides an entry point to restart the search from the first page. This is not a database snapshot across requests. When editing the body changes rank, paginated results may shift.
 
-## 标签网络与搜索关联度
+## Tag network and search relatedness
 
-首页从 `GET /api/v1/tags/network` 读取网络。每个标签的计数只含已发布、发布时间已到且未删除的文章。两标签分别覆盖 A、B 篇文章。在其中 C 篇同时出现时，边的关联度为：
+The home page reads the network from `GET /api/v1/tags/network`. Each tag's count includes only published, non-deleted posts whose publish time has passed. Two tags cover A and B posts, respectively. When both appear in C of those posts, the edge relatedness is:
 
 ```text
-关联度 = C / (A + B − C) × C / (C + 1)
+Relevance = C / (A + B − C) × C / (C + 1)
 ```
 
-第一项是两个文章集合的 Jaccard 相似度。第二项为重复观察提供更多权重。两标签只共同出现一次时，分值最高为 0.5。Postgres 先对使用完全相同标签组合的文章计数，再展开各组合内的标签对。共现次数保留文章的实际数量。首页按这些观察把标签分为同级主题组。
+The first term is the Jaccard similarity of the two post sets. The second term gives more weight to repeated observations. When two tags co-occur only once, the maximum score is 0.5. Postgres first counts posts that use exactly the same tag combination, then expands the tag pairs within each combination. Co-occurrence counts preserve the actual number of posts. The home page uses these observations to group tags into peer topic groups.
 
-每个标签选择关联度最高的邻居。同分时，依次比较共同文章数、邻居名称和 ID。互相选择的两个标签构成一组，其名称作为该组的标题。沿最强关联通往这一对的标签归入同组。一篇偶尔横跨两个主题的文章会让接口返回实际的组间共现关系。只要组内关系更强，各标签仍在原有组。没有任何公开共现的标签单独列出。分组不设最低分数。跨主题的通用标签在首页只占一个位置，归入其最强邻居所在组。归属证据完全相同时，使用上述同分规则决定位置。这种分组用于浏览。组内两个成员的直接共现仍须由它们之间的边确认。
+For each tag, select the neighbor with the highest relatedness. Ties are broken by shared-post count, neighbor name, and ID, in that order. Two tags that select each other form a group, and their names serve as the group title. Tags along the strongest relatedness path to this pair join the same group. A post that occasionally spans two topics causes the API to return actual inter-group co-occurrence. As long as within-group relationships are stronger, each tag remains in its original group. Tags with no public co-occurrence are listed separately. Grouping has no minimum score. A cross-topic generic tag occupies only one slot on the home page and joins the group of its strongest neighbor. When attribution evidence is exactly equal, the tie-breaking rules above decide placement. This grouping is for browsing. Direct co-occurrence between two members in a group must still be confirmed by an edge between them.
 
-首页共用 18 个标签位置。优先为真实孤立标签留出最多两个位置。按代表词对的共同文章数、关联度、名称及 ID 选择主题组，每组选入至少两个成员。随后各组轮流增加成员。先取离代表词对最近的标签，再比较其最强连线的关联度与共同文章数。分组回溯最远 16 步。18 个位置已不足以展示更长的连通路径。网络接口保留所有入选成员之间的真实关系。18 个成员最多对应 153 条边。尚有空位时，继续补充孤立标签。完整公开目录可以访问首页之外的标签。
+The home page uses a total of 18 tag slots. It reserves up to two slots for genuinely isolated tags first. Topic groups are selected by the shared-post count for the representative word pair, relatedness, name, and ID, and each group selects at least two members. The groups then take turns adding members. It first takes the tag closest to the representative word pair, then compares the relatedness and shared-post count of its strongest edge. Grouping backtracks up to 16 steps. The 18 slots are no longer enough to show a longer connected path. The network API preserves the real relationships among all selected members. The 18 members correspond to at most 153 edges. If slots remain, it continues to add isolated tags. The full public directory provides access to tags beyond the home page.
 
-普通查询将去除首尾空白后的整段文字，同时与标签展示名、当前链接名进行精确或前缀匹配。匹配忽略大小写。名称中的空格、加号、下划线和短横线均按原文字面处理。第 19 条迁移为这两列的 `lower(...)` 表达式建立 SP-GiST 索引。`^@` 可以直接查找前缀。标签与文章之间沿用 `post_tags` 两个方向的索引。视图 `public_post_tags` 在查询时检查发布状态。改名、撤回或删除文章后，下一次读取即可生效。
+A plain query trims leading and trailing whitespace from the whole text and matches it exactly or by prefix against tag display names and current link names. Matching ignores case. Spaces, plus signs, underscores, and hyphens in names are treated literally. Migration 19 creates an SP-GiST index for the `lower(...)` expressions of these two columns. `^@` can find prefixes directly. The two directional indexes on `post_tags` are reused between tags and posts. The `public_post_tags` view checks publish state at query time. After a post is renamed, withdrawn, or deleted, the next read reflects the change.
 
-- **文章与页面**按两层排序。全部检索词命中，或标签名称／链接名精确命中，进入完整匹配层。原始分 R 为全文密度分 `ts_rank_cd` 加标签分（精确 1，前缀 0.4，多个匹配标签只取最高值）。在标签召回的文章中，若未分词的标题字面含有完整查询，文字分至少为 1。这样可保留「蓝晒」这类索引与查询分词边界不同的标题命中。显示分从完整匹配层的 `55 + floor(45 × R / (1 + R))` 或部分匹配层的 `10 + floor(44 × R / (1 + R))` 得到。游标使用未取整的 R。同一显示分内仍有顺序。
-- **关联标签**最多返回 12 项。完整名称或链接名匹配为 100 分，前缀为 85 分。上述直接匹配中的前 12 个公开标签作为起点。同篇文章出现过的邻居按 `55 + floor(29 × 关联度)` 得分。命中本页文章的标签按其覆盖的本页文章比例分配 15 至 54 分。每个标签保留最高证据，并显示对应来源。分数相同时，依次按公开文章数、名称和 ID 排序。
-- **查询语法**包含引号、显式 OR 或前置减号时，全文检索继续执行原表达式，并关闭标签扩展。这样避免引入不满足表达式的内容。普通多词查询既能匹配含空格的完整标签名，也可从命中文章发现标签。
+- **Posts and pages** are ranked in two layers. A full match enters the full-match layer when all search terms match or a tag name/link name matches exactly. Raw score R is the full-text density score `ts_rank_cd` plus the tag score (exact 1, prefix 0.4; for multiple matching tags, only the highest value). Among posts recalled by tags, if the untokenized title literally contains the full query, the text score is at least 1. This preserves title matches such as "cyanotype" where index and query token boundaries differ. The display score is derived from `55 + floor(45 × R / (1 + R))` in the full-match layer or `10 + floor(44 × R / (1 + R))` in the partial-match layer. The cursor uses the unrounded R. Ordering remains within the same display score.
+- **Related tags** returns at most 12 items. A full-name or link-name match scores 100; a prefix match scores 85. The first 12 public tags from the direct matches above are the starting point. Neighbors that co-occur in the same posts score `55 + floor(29 × relevance)`. Tags that match posts on this page receive 15 to 54 points in proportion to the share of this page's posts they cover. Each tag keeps its highest evidence and shows the corresponding source. Ties are broken by public post count, name, and ID, in that order.
+- **Query syntax**: When a query contains quotes, explicit OR, or a leading minus sign, full-text search continues to execute the original expression and disables tag expansion. This avoids introducing content that does not satisfy the expression. A plain multiword query can match a complete tag name containing spaces and can also discover tags from matched posts.
 
-大量标签的真实数据库回归包括 2048 个互不相连的等规模小群、20 个标签组成的稠密主题、多跳主题、弱桥、孤立标签、跨页读取、名称／链接前缀计划、标签和全文共同命中以及内容撤回。测试会输出默认计划实际采用的索引和本次查询耗时。[标签发现回归](../scripts/smoke-tag-discovery.py)
+The real database regression for many tags includes 2048 disconnected equal-sized small clusters, a dense topic made up of 20 tags, multi-hop topics, weak bridges, isolated tags, cross-page reads, name/link prefix plans, combined tag and full-text hits, and content withdrawal. The test outputs the indexes actually used by the default plan and the query time for this run. [Tag discovery regression](../scripts/smoke-tag-discovery.py)
 
-## 重建与配置切换
+## Rebuild and configuration switching
 
 ```bash
 sloray rebuild-search
 ```
 
-数据库模式用触发器重建文章和页面向量。应用模式清空向量后，分批从权威文本生成。重建可重复执行，不依赖磁盘缓存。更改 search_settings 后必须重建。不要仅修改全局 `default_text_search_config`。所有查询都显式指定配置。
+Database mode rebuilds post and page vectors with triggers. App mode clears the vectors, then generates them in batches from authoritative text. Rebuilds are repeatable and do not depend on disk caches. You must rebuild after changing search_settings. Do not modify only the global `default_text_search_config`. All queries specify the configuration explicitly.
 
-切到已安装扩展前，先验证中文分词。在维护窗口内更改配置，并使旧向量失效：
+Before switching to an installed extension, verify Chinese tokenization first. Change the configuration in a maintenance window and invalidate the old vectors:
 
 ```sql
 BEGIN;
@@ -59,19 +59,19 @@ UPDATE pages SET search_source=NULL,search_vector=NULL;
 COMMIT;
 ```
 
-然后执行 rebuild-search。切回应用模式时，用 `engine='app',config='pg_catalog.simple'`，同样使旧向量失效并重建。SQL 表名及字段以迁移为准。无需安装独立“sloray-migrate”二进制。
+Then run rebuild-search. To switch back to app mode, use `engine='app',config='pg_catalog.simple'`, also invalidate the old vectors, and rebuild. SQL table and column names follow the migration. You do not need to install a separate "sloray-migrate" binary.
 
-## 可选扩展安装
+## Optional extension installation
 
-`deploy/scripts/install-pg-jieba.sh` 按上游 CMake 和递归子模块流程构建。`PG_CONFIG` 必须指向目标数据库大版本对应的开发工具。安装后，显式在应用库创建扩展，并用 SQL 验证中文词元。安装不是启动前提。
+`deploy/scripts/install-pg-jieba.sh` builds with the upstream CMake and recursive submodule process. `PG_CONFIG` must point to the development tools for the target database major version. After installation, explicitly create the extension in the application database and verify Chinese tokens with SQL. Installation is not a startup prerequisite.
 
 ```bash
 sudo PG_CONFIG=/usr/lib/postgresql/17/bin/pg_config \
   deploy/scripts/install-pg-jieba.sh
 ```
 
-`zhparser` 作为已部署环境的另一种配置可被探测。仓库不自动安装或修改词典。原生扩展的字典路径、服务器 ABI 和运维权限必须在目标宿主验证。本地无扩展模式、触发器失效与重建、中文匹配、排序/游标和压测由 `scripts/smoke-search.py` 执行。实际测量见 [verification.md](verification.md)。该脚本和浏览器测试共用 [测试内容](../scripts/search_fixtures.py)，覆盖中英文、数字、短语、代码标识符、混合分页与内容可见性。设置 `SLORAY_TEST_SEARCH=only` 运行 `scripts/smoke-browser.py`，可验证搜索界面和目录跳转。
+`zhparser` can be probed as another configuration for deployed environments. The repository does not automatically install or modify dictionaries. The dictionary path, server ABI, and operational permissions of native extensions must be verified on the target host. `scripts/smoke-search.py` runs local no-extension mode, trigger invalidation and rebuild, Chinese matching, ranking/cursor, and load testing. See [verification.md](verification.md) for actual measurements. The script and browser tests share [test content](../scripts/search_fixtures.py), covering Chinese and English, numbers, phrases, code identifiers, mixed pagination, and content visibility. Set `SLORAY_TEST_SEARCH=only` and run `scripts/smoke-browser.py` to verify the search UI and table of contents navigation.
 
-## 扩展边界
+## Extension boundaries
 
-不做复杂查询语言、自定义词典 UI 或多语言拼写纠错。若规模证明 PG FTS 的延迟或功能不足，再写 ADR 引入 outbox 到独立索引。不能同时写两个权威存储。PG trigram 模糊搜索不是当前公开契约。
+Do not build a complex query language, custom dictionary UI, or multilingual spelling correction. If scale proves that PG FTS latency or functionality is insufficient, write an ADR to introduce an outbox to a separate index. Do not write to two authoritative stores at the same time. PG trigram fuzzy search is not part of the current public contract.

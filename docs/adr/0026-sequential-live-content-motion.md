@@ -1,20 +1,20 @@
-# ADR-0026：正文串行滑移动效
+# ADR-0026: Sequential slide motion for body content
 
-- 状态：已接受
-- 第 1 项切页曲线与时长：Superseded by ADR-0034。
-- 第 1 项正文位移与 main 绘制范围：Superseded by ADR-0035。
-- 日期：2026-10-10
-- Supersedes ADR-0024 第 1 项的快照动效及 100ms 重叠交接，以及 ADR-0025 第 1 项的正文快照布局处理。
+- **Status:** Accepted
+- Item 1 page transition curve and duration: Superseded by ADR-0034.
+- Item 1 body translation and `main` paint range: Superseded by ADR-0035.
+- **Date:** 2026-10-10
+- Supersedes the snapshot motion and 100ms overlap handoff in item 1 of ADR-0024, and the body snapshot layout handling in item 1 of ADR-0025.
 
-维护者在公开页和后台切页中看到旧、新文字重叠，主题页仍在 Zen 中出现压缩。上一实现没有显式保持动画起止状态。新快照在延迟期间显示，旧快照退出后恢复可见。延迟加载的主题群岛还会在浏览器捕获新正文后改变高度，快照尺寸不能代表最终内容。此前只检查样式和动画曲线，未保证截取真正的中间帧。这不足以证明渲染正确。
+Maintainers saw old and new text overlap during page transitions on public pages and in the admin, and theme pages still appeared compressed in Zen. The previous implementation did not explicitly hold the animation's start and end states. The new snapshot appeared during the delay, and the old snapshot became visible again after it exited. Lazily loaded theme islands also changed height after the browser captured the new body content, so snapshot dimensions could not represent the final content. Earlier checks only inspected styles and animation curves and did not guarantee capture of a true intermediate frame. That was not enough to prove correct rendering.
 
-1. Astro ClientRouter 继续管理请求、history、滚动、文档替换、脚本及持久节点。它使用公开 lifecycle hooks，在 loader 成功后让当前 main 以 200ms MD3 emphasized-accelerate 滑出淡出。退出完成后才执行文档替换。新 main 从透明状态以 350ms emphasized-decelerate 滑入淡入。它使用 Web Animations API 的 both 填充模式，退出结束保持透明，进入前保持透明。前进和返回方向相反，不缩放。取消操作恢复当前可见内容。
-2. before-swap 调用 ViewTransition.skipTransition 跳过浏览器的截图绘制，正文自身参与动画。这样每帧只绘制当前 DOM，动态群岛、表单、预览及图片保持真实布局，不依赖截图的初始比例。兼容路径使用 ClientRouter 的 swap fallback，也由同一正文动画控制，不另写路由器。
-3. Dock 与后台 Tab 不参与正文动效，继续持久化。读取和导航失败保留当前内容。被后续导航中止时，取消旧动效并恢复样式。减少动态效果时直接换页。临时透明样式只在动效期间存在，不改变正文固有样式或读取权限。
-4. 浏览器回归须确实暂停目标动画并检查时间和 playState，对退出、中间交接、进入及结束分别验证可见内容。回归还须加入主题与账号互切、动态群岛及极端长短内容。截图应来自过渡中，不能以最终页面截图或 object-fit 名称代替渲染验证。
+1. Astro ClientRouter continues to manage requests, history, scrolling, document replacement, scripts, and persistent nodes. It uses the public lifecycle hooks so that, after the loader succeeds, the current `main` slides out and fades out over 200ms with MD3 emphasized-accelerate. Document replacement happens only after the exit completes. The new `main` slides in and fades in from a transparent state over 350ms with emphasized-decelerate. It uses the Web Animations API `both` fill mode: it stays transparent when the exit ends and stays transparent before the enter begins. Forward and back run in opposite directions and do not scale. A cancelled operation restores the currently visible content.
+2. `before-swap` calls `ViewTransition.skipTransition` to skip the browser's snapshot painting, so the body content itself takes part in the animation. Each frame then paints only the current DOM, and dynamic islands, forms, previews, and images keep their real layout instead of depending on the snapshot's initial proportions. The compatibility path uses the ClientRouter swap fallback, which the same body animation controls; no separate router is written.
+3. The Dock and admin tabs do not participate in the body motion and stay persistent. Read and navigation failures preserve the current content. If a subsequent navigation aborts the transition, cancel the old animation and restore the styles. With reduced motion, swap pages directly. Temporary transparency styles exist only during the animation and do not change the body content's intrinsic styles or read permissions.
+4. Browser regression tests must actually pause the target animation and check time and `playState`, verifying visible content separately for the exit, the intermediate handoff, the enter, and the end. The regression suite must also cover theme and account switching, dynamic islands, and extremely long and short content. Screenshots should come from mid-transition; a final-page screenshot or the name `object-fit` cannot replace rendering verification.
 
-不增加依赖或数据库迁移。图片聚焦、新 Dock 动作、Toast 和后台持久 Tab 的其它决策继续适用。
+No dependencies or database migrations are added. Other decisions on image focus, new Dock actions, Toast, and persistent admin tabs continue to apply.
 
-相关公开 API：
-[Astro 导航 lifecycle](https://docs.astro.build/en/guides/view-transitions/#lifecycle-events)、
-[ViewTransition.skipTransition](https://developer.mozilla.org/en-US/docs/Web/API/ViewTransition/skipTransition)。
+Related public APIs:
+[Astro navigation lifecycle](https://docs.astro.build/en/guides/view-transitions/#lifecycle-events),
+[ViewTransition.skipTransition](https://developer.mozilla.org/en-US/docs/Web/API/ViewTransition/skipTransition).

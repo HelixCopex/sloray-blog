@@ -1,13 +1,13 @@
-# ADR-0029：在服务端把正文公式转换为 MathML
+# ADR-0029: Convert body math to MathML on the server
 
-- 状态：已接受
-- 日期：2026-11-15
+**Status:** Accepted
+**Date:** 2026-11-15
 
-正文和写作预览需要显示分式、下标与求和上下限。读者可能关闭 JavaScript。读者也可能在窄屏上通过键盘、放大文字或读屏软件阅读。每个公式都应进入公开页的首次 HTML 响应。预览和发布共用一套规则。
+The body text and writing preview need to display fractions, subscripts, and sum limits. Readers may disable JavaScript. Readers may also read on narrow screens using a keyboard, enlarged text, or a screen reader. Every formula should be part of the public page's initial HTML response. Preview and publishing share one set of rules.
 
-1. Postgres 的 `body_md` 保存 TeX 原文。`remark-math` 识别公式分隔符。Markdown 管线在正文清洗后提取行内公式、独立公式及 `math` 围栏中的纯文本。KaTeX 在服务端生成原生 MathML，包含保存 TeX 的 `annotation`。浏览器用系统数学字体排版，首屏无需下载公式引擎或字体。
-2. 渲染关闭 KaTeX 的 `trust` 选项，限制宏展开与作者指定的尺寸。编辑中尚未写完的表达式，以及超出 KaTeX 支持范围的表达式，保留可读的代码。页面的 HTML 清洗规则继续用于作者输入。
-3. 行内公式跟随文字。独立公式使用主题表面与轮廓色，超宽时在可聚焦的区域内滚动。升级公式引擎后，回归行内与独立排版、错误回退、目录锚点以及禁用 JavaScript 的阅读。发布目录附带解析器与渲染引擎的许可声明，位置为 `/licenses/markdown-math.txt`。
+1. Postgres's `body_md` stores the original TeX. `remark-math` recognizes math delimiters. After sanitizing the body, the Markdown pipeline extracts inline formulas, display formulas, and plain text in `math` fences. KaTeX generates native MathML on the server, including an `annotation` that stores the TeX. Browsers typeset with system math fonts, so the initial screen needs no math engine or font download.
+2. Rendering disables KaTeX's `trust` option, limiting macro expansion and author-specified sizes. Expressions still being written during editing, and expressions beyond KaTeX's supported range, remain readable code. The page's HTML sanitization rules still apply to author input.
+3. Inline formulas follow the text. Display formulas use theme surface and outline colors and, when too wide, scroll in a focusable region. After upgrading the math engine, regression-test inline and display typesetting, error fallback, table of contents anchors, and reading with JavaScript disabled. The publish directory includes license notices for the parser and rendering engine at `/licenses/markdown-math.txt`.
 
-[GitHub 数学表达式语法](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/writing-mathematical-expressions)
-与 [KaTeX 渲染选项](https://katex.org/docs/options)。
+[GitHub mathematical expression syntax](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/writing-mathematical-expressions)
+and [KaTeX rendering options](https://katex.org/docs/options).

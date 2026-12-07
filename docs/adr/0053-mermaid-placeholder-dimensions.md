@@ -1,11 +1,11 @@
-# ADR-0053：从 Mermaid 成图计算占位尺寸
+# ADR-0053: Compute placeholder dimensions from the rendered Mermaid diagram
 
-- 状态：已接受
-- 日期：2026-11-26
-- 扩展 [ADR-0030](0030-diagram-frames-and-online-code-font.md) 的图表占位
+- **Status:** Accepted
+- **Date:** 2026-11-26
+- Extends the diagram placeholder in [ADR-0030](0030-diagram-frames-and-online-code-font.md)
 
-Mermaid 的布局依赖图表类型、标签和字体。服务端渲染正文时没有浏览器绘图环境。阅读端要在图表接近视口前就预留匹配的高度。
+Mermaid layout depends on diagram type, labels, and fonts. The server has no browser drawing environment when it renders the post body. The reading client must reserve a matching height before the diagram approaches the viewport.
 
-保存正文时，复用预览中已测量的 SVG，或在同样隔离的 Mermaid 沙盒里绘图并读取 `viewBox`。占位数据作为围栏首行的 `placeholder=<宽>x<高>:<源码指纹>` 写入 `body_md`，随正文和修订保存。渲染器只接受与当前图表源码匹配的尺寸。源码更新后重新保存即可补齐。测量失败仍可保存正文。
+When saving the post body, reuse the SVG already measured in the preview, or render the diagram in the same isolated Mermaid sandbox and read its `viewBox`. Write the width, height, and source fingerprint to the first line of the fence in `body_md` as `placeholder=<宽>x<高>:<源码指纹>`. Save this metadata with the post body and revisions. The renderer accepts only dimensions that match the current diagram source. Save again after the source changes to refresh the metadata. If measurement fails, you can still save the post body.
 
-服务端根据宽高输出响应式占位。没有有效尺寸时采用 4:3 占位。绘制成功或失败后，保留占位的几何尺寸。超高图的拖动按钮浮在图框左下角，按钮出现时正文高度保持不变。
+The server uses the width and height to output a responsive placeholder. When no valid dimensions exist, use a 4:3 placeholder. Whether drawing succeeds or fails, keep the placeholder geometry. For extra-tall diagrams, the drag button floats in the lower-left corner of the diagram frame. The post body height stays unchanged when the button appears.

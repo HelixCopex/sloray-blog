@@ -1,26 +1,20 @@
-# ADR-0063 首页同步渲染标签关联网络并提供分页目录
+# ADR-0063: Synchronously render the tag relationship network on the home page and provide a paginated directory
 
-- 状态为已接受
-- 中心标签和连线的呈现部分 Superseded by [ADR-0064](0064-cooccurrence-topic-groups.md)。
-- 日期为 2026-12-01
-- 局部取代 [ADR-0021](0021-responsive-dock-and-home-composition.md) 第四项对标签小组件首次加载的规定
+**Status:** Accepted; the presentation of central tags and connecting lines is superseded by [ADR-0064](0064-cooccurrence-topic-groups.md).
+**Date:** 2026-12-01
 
-## 背景
+- Partially supersedes the provision in item 4 of [ADR-0021](0021-responsive-dock-and-home-composition.md) for the tag widget's first load.
 
-主题允许把标签卡片放在首页任意位置。旧卡片在浏览器请求服务端群岛后才展示前十二个标签。
-维护者希望读者从文章共现关系发现相邻主题，且标签数量增长后依然便于浏览和索引。
+## Context
 
-## 决策
+The theme allows tag cards to be placed anywhere on the home page. The old card displayed the first 12 tags only after the browser requested the server islands. Maintainers want readers to discover adjacent topics from article co-occurrence relationships and want tags to remain easy to browse and index as the number of tags grows.
 
-首页直接渲染公开文章的标签关联网络及标签目录入口。内容层限制网络规模，页面挑选最多三个中心标签，
-每个展示最多四条关联。节点使用普通归档链接，原生单选框支持键盘和无脚本切换。网络不包含共现关系时，
-卡片列出公开标签。可局部刷新的卡片及其他小组件沿用 ADR-0021 的约定。
+## Decision
 
-完整目录通过 `/tags` 的普通分页链接遍历。每页有独立的规范地址，查询按标签的稳定原始标识排序，
-自定义归档链接不会打乱分页。首页的 HTML 大小因此有上限，网络请求耗时会计入包含标签组件的首屏响应。
+The home page directly renders the tag relationship network for public articles and an entry point to the tag directory. The content layer limits network size; the page selects at most 3 central tags and shows at most 4 relationships for each. Nodes use ordinary archive links, and native radio buttons support keyboard and no-script toggling. When the network contains no co-occurrence relationships, the card lists public tags. The locally refreshable card and other small widgets follow the conventions in ADR-0021.
 
-## 设计依据
+The full directory is traversed through ordinary pagination links on `/tags`. Each page has its own canonical URL, the query sorts by each tag's stable original identifier, and custom archive links do not disrupt pagination. The home page HTML therefore has an upper bound, and network request time counts toward the above-the-fold response that includes the tag component.
 
-中心节点使用主题强调容器，邻居使用低强调表面。连线宽度呈现关联强度，
-相邻标签附共同文章数，读者可以直接理解关系。缩小容器时节点自然换行，每个操作保留至少 48px 的触控高度。
-设计参考 [Google 对 Material 3 Expressive 的研究](https://design.google/library/expressive-material-design-google-research)。
+## Design rationale
+
+Central nodes use the theme accent container, and neighbors use a low-emphasis surface. Line width represents relationship strength, and adjacent tags show the number of shared articles so readers can understand the relationships directly. When the container narrows, nodes wrap naturally, and each control retains at least 48px of touch height. The design references [Google's research on Material 3 Expressive](https://design.google/library/expressive-material-design-google-research).

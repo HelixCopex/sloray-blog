@@ -1,14 +1,17 @@
-# ADR-0034：快速标准曲线切页
+# ADR-0034: Fast standard-curve page transitions
 
-- 状态：已接受
-- 入场曲线与位移：Superseded by ADR-0035。
-- 日期：2026-11-16
-- Supersedes ADR-0026 第 1 项的切页曲线与时长。串行正文交接及其余约束继续适用。
+**Status:** Accepted
 
-维护者要求按 Material 规范优化曲线并加快切页。原先每次导航串行执行 200ms 退出和 350ms 进入，合计 550ms。48px 位移与 emphasized 的长减速尾段使频繁切页显得拖沓。此次只调整导航节奏，不更换 Astro ClientRouter，也不恢复曾导致正文重叠的截图过渡。
+**Date:** 2026-11-16
 
-1. 导航属于频繁的工具型操作，使用 Material 3 standard-accelerate `cubic-bezier(.3,0,1,1)` 退出，standard-decelerate `cubic-bezier(0,0,0,1)` 进入。按官方 duration token 分别使用 short2（100ms）与 short4（200ms），总计 300ms。时间和曲线都从共用 CSS token 读取，避免 JavaScript 与样式各自维护一套时长。
-2. 位移缩短为 24px，与较短时长匹配。前进与返回方向继续相反，不缩放。旧正文退出后才替换，新正文进入前保持透明。取消、请求失败、持久 Dock 和减少动态效果保持原约定。
-3. 图片聚焦、对话框和 Dock 的强调曲线继续适用。浏览器回归按真实时长的一半冻结中间帧，同时验证部分透明与单一正文，避免缩短后把结束帧误认为过渡中间帧。
+Entry curve and translation: Superseded by ADR-0035.
 
-不新增运行时依赖或数据库迁移。曲线的适用范围和 duration token 依据 Google 官方 [Material Components Motion](https://github.com/material-components/material-components-android/blob/master/docs/theming/Motion.md#curves-easing--duration)。
+This ADR supersedes the page transition curve and duration in item 1 of ADR-0026. The serial body handoff and the remaining constraints continue to apply.
+
+The maintainer asked to refine the curves per the Material specification and to make page transitions faster. Each navigation previously ran a 200ms exit and a 350ms entry serially, for 550ms total. The 48px translation and the long deceleration tail of the emphasized curve made frequent page transitions feel sluggish. This change adjusts only the navigation rhythm; it does not replace Astro ClientRouter and does not restore the screenshot transition that once caused body overlap.
+
+1. Navigation is a frequent, tool-like operation, so use Material 3 standard-accelerate `cubic-bezier(.3,0,1,1)` for exit and standard-decelerate `cubic-bezier(0,0,0,1)` for entry. Following the official duration tokens, use short2 (100ms) and short4 (200ms) respectively, for 300ms total. Both timing and curves are read from shared CSS tokens so JavaScript and styles do not each maintain their own set of durations.
+2. Shorten the translation to 24px to match the shorter duration. Forward and back continue to move in opposite directions, with no scaling. The old body is replaced only after it exits, and the new body stays transparent until it enters. Cancellation, request failure, the persistent Dock, and reduced motion keep their existing conventions.
+3. The emphasized curves for image focus, dialogs, and the Dock continue to apply. Browser regression freezes intermediate frames at half the real duration and verifies both partial transparency and a single body, to avoid mistaking the end frame for an intermediate transition frame after the duration is shortened.
+
+No new runtime dependencies or database migrations. The scope of the curves and the duration tokens follow Google's official [Material Components Motion](https://github.com/material-components/material-components-android/blob/master/docs/theming/Motion.md#curves-easing--duration).

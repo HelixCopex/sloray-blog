@@ -1,13 +1,9 @@
-# ADR-0041：每个 Dock 按钮可配置、桌面胶囊分组与沉浸编辑过渡
+# ADR-0041: Per-Dock button configuration, desktop capsule grouping, and immersive editing transitions
 
-- 状态：已接受
-- 日期：2026-11-18
-- Supersedes ADR-0040 第 4 项的固定数量、必选按钮和桌面描边。
-- 桌面胶囊的连线与编辑器尺寸过渡的缓动系统：Superseded by ADR-0042。
+- **Status:** Accepted
+- **Date:** 2026-11-18
+- Supersedes the fixed count, mandatory buttons, and desktop outline in item 4 of ADR-0040.
+- Desktop capsule connectors and the easing system for editor size transitions: Superseded by ADR-0042.
 
-1. 页面类型的自定义 Dock 规则列出直接显示的按钮。保存、发布、主页及独立页面链接都可单独选择。
-   没有自定义规则的编辑页默认显示保存和发布。已配置的规则按列表解释，手机固定项过宽时可横向滚动。
-   展开按钮负责访问折叠项，在有折叠项时由界面提供。桌面按相同规则将折叠项放在主组下方的连线胶囊。
-2. 原表单上的编辑区通过实际位置和尺寸过渡进入或退出沉浸模式。原位占位保留文档滚动位置。
-   分栏使用受容器约束的滚动区，窄屏均分垂直空间。格式栏和备注通过实际高度过渡。
-   动效沿用站内 Material 3 Token 和系统减少动态效果设置。
+1. Custom Dock rules for page types list the buttons shown directly. Save, Publish, Home, and standalone page links can each be selected individually. Editor pages without custom rules show Save and Publish by default. Configured rules are interpreted as a list; on mobile, fixed items can scroll horizontally when they are too wide. The expand button provides access to collapsed items and is supplied by the UI when collapsed items exist. On desktop, the same rules place collapsed items in a connected capsule below the main group.
+2. The editor area on the original form transitions into and out of immersive mode using its actual position and size. An in-place placeholder preserves the document scroll position. The split layout uses container-constrained scroll areas, and narrow screens divide the vertical space equally. The format bar and notes transition using their actual heights. Motion follows the site's Material 3 Token and the system reduce-motion setting.

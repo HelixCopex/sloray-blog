@@ -1,12 +1,12 @@
-# ADR-0061　评论头像上的个人网站
+# ADR-0061: Personal websites on comment avatars
 
-- 状态　已接受，扩展 ADR-0059 的网址计数
-- 日期　2026-11-29
+- **Status:** Accepted, extends the URL counting in ADR-0059
+- **Date:** 2026-11-29
 
-普通访客与通过 GitHub 验证邮箱的读者都可以在单条评论中公开一个个人网站。同一个人可能为不同发言留下不同地址。网站随评论保存、审核和撤审，历史评论及省略该字段的旧客户端自然留空。邮箱认证只证明所选邮箱的归属。
+Both ordinary guests and readers who verified an email through GitHub can make a personal website public on a single comment. The same person may leave different addresses for different remarks. The website is saved, moderated, and unapproved with the comment; historical comments and older clients that omit the field naturally stay empty. Email authentication proves only ownership of the chosen email.
 
-公开评论使用已校验的绝对 HTTP(S) 网址作为头像链接，无凭据的合法地址才可保存。评论图片沿用本站头像源。后台审核卡片显示完整网址，便于审核人在访问前查看目的地。发布头像链接不需要抓取目标网页或建立新的第三方请求。
+Public comments use a validated absolute HTTP(S) URL as the avatar link, and only a legitimate address without credentials can be saved. Comment images continue to use this site's avatar source. The admin moderation card shows the full URL so moderators can see the destination before visiting it. Publishing an avatar link requires no fetching of the target page and creates no new third-party requests.
 
-每个头像链接在现有自动审核规则中占用一个网址名额，与正文里的 HTTP(S) 地址次数相加。旧的表单字段 `website` 继续用于垃圾评论筛选，对外新增字段 `personal_website_url`。第十七条迁移仅增加可空列，回滚前端与 API 后旧程序仍可写入评论。
+Each avatar link occupies one URL slot in the existing automated moderation rules, added to the count of HTTP(S) addresses in the body. The old form field `website` continues to drive spam filtering; the newly exposed field is `personal_website_url`. Migration 17 only adds a nullable column, so after rolling back the frontend and API, the old program can still write comments.
 
-旧 API 会忽略 JSON 中新增的键。填写个人网站时，浏览器把写入对象放进 `{"comment": ...}` 外层，使用同一提交端点。回滚后尚未关闭的新表单会得到明确失败并保留草稿。新 API 同时接受此前的平铺格式，两种请求共用一次校验和事务。
+The old API ignores the new key in the JSON. When a personal website is filled in, the browser places the write object inside a `{"comment": ...}` envelope and uses the same submission endpoint. After a rollback, a new form that has not yet been closed gets an explicit failure and keeps the draft. The new API also accepts the earlier flat format, and both kinds of request share one validation and one transaction.

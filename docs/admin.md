@@ -1,148 +1,143 @@
-# 管理后台
+# Admin
 
-单人博客直接访问 `/login` 登录。访客导航不显示写作或登录入口。登录成功后进入
-文章管理，并显示“管理后台”入口。再次访问 `/login` 会回到后台。
-后台导航集中提供文章、标签、页面、媒体、评论、账号和设置。
-顶部 Tab 位于正文动效之外。局部切页保留导航节点，并更新当前选项。管理 Dock 使用服务器图标。
-操作反馈以 Toast 弹出：蓝色信息、绿色成功、黄色提醒、红色错误。Toast 可手动关闭。
-Toast 使用不透明的色调填充表面与 48px 图标关闭按钮，浅深色均采用共享语义色。
-最多显示四条。信息和成功提示显示 6 秒。提醒和错误显示 12 秒。悬停或聚焦时暂停。
-登录和设置页使用与后台一致的内置蓝色配色、填充卡片及描边输入框。页面沿用浏览器保存的浅深色偏好。
-设置按站点标识、公开地址、存储、图片缓存与数据库分组。站点标识单独保存。
-手机设置页使用公共 Dock。展开选择会在切页、刷新和断点往返时保留。无 JavaScript 时仍保留完整导航。
-密码和已保存的密钥不回显，密钥输入留空仍表示保持原值。
+On a single-author blog, sign in directly at `/login`. Guest navigation does not show writing or sign-in entries. After successful sign-in, you enter post management, and the **Admin** (管理后台) entry is shown. Visiting `/login` again returns you to Admin.
+Admin navigation provides posts, tags, pages, media, comments, account, and settings in one place.
+The top Tab is outside the body animation. Partial page switches preserve navigation nodes and update the current option. The Admin Dock uses a server icon.
+Action feedback appears as Toasts: blue for information, green for success, yellow for reminders, and red for errors. Toasts can be closed manually.
+Toasts use an opaque tinted fill surface and a 48px icon close button; both light and dark themes use shared semantic colors.
+At most four are shown. Information and success toasts are shown for 6 seconds. Reminder and error toasts are shown for 12 seconds. They pause on hover or focus.
+The sign-in and settings pages use the same built-in blue palette, filled cards, and outlined inputs as Admin. The pages follow the light or dark preference saved by the browser.
+Settings are grouped by site identity, public address, storage, image cache, and database. Site identity is saved separately.
+The mobile settings page uses the public Dock. Expanded selections persist across page switches, refreshes, and breakpoint round trips. Full navigation is retained without JavaScript.
+Passwords and saved keys are not echoed back; leaving a key input blank still means keeping the original value.
 
-## 文章与 Markdown 写作
+## Posts and Markdown writing
 
-点击“新建文章”，填写标题、地址和正文。地址使用文字、数字、短横线或下划线。
-公开地址为 `/posts/地址`。编辑器支持只编辑、只预览和分栏。正文源码会高亮 Markdown 语法。输入后自动更新预览。
-切换视图时内容原位失焦、聚焦。编辑和预览框随之收窄或展开。系统启用减少动态效果时即时切换。
-分栏时，移动光标会将对应预览块对齐到光标所在的高度。滚动任一栏时，会按视口中央的 Markdown 块对齐另一栏。
-当前预览块的高亮框会平滑移动和调整尺寸。展开或折叠 Base64 会保留当前阅读位置。
-正文标题旁的字数按预览中的正文字符统计，排除空白、Markdown 格式标记、图片属性和生成的导航标记。
-「分栏」旁的圆形按钮展开 Markdown 格式栏。
-编辑区右上角可记录仅编辑者可见的备注。备注随文章或页面保存。旁边的「沉浸编辑」将正文编辑区铺满视口。再点一次或按 Esc 返回。
-沉浸模式切换时编辑区会平滑伸缩。两栏使用各自可用的滚动高度。格式栏和备注面板也有展开与收起过渡。
-保存和发布默认显示在手机底部 Dock，可在主题中独立调整。
-预览、公开文章和独立页面共用 Markdown 渲染与 HTML 清洗。正文支持 GFM 表格、任务列表、
-删除线和自动链接，也支持脚注、折叠详情和嵌套引用。
-在引用首行单独写 `> [!WARNING]`，接下来用 `>` 写警告正文。同样的写法支持
-`NOTE`、`TIP`、`IMPORTANT` 和 `CAUTION`，每类提示都有中文标签和图标。
-把流程图或时序图放进标记为 `mermaid` 的代码围栏，滚动到附近即可看到图表。
-保存时，编辑器把成图宽高写入围栏首行的 `placeholder` 属性。公开正文和预览用该属性提前预留空间，
-成图后沿用同一高度。修改图表源码后再次保存可更新尺寸。没有有效尺寸的旧图表也有固定比例的占位区。
-直接在图表上使用滚轮或滑动会继续滚动页面。高图超出显示范围时，左下角会浮现“拖动图表”手柄。
-可按住拖拽、在手柄上使用滚轮，或聚焦后用方向键和翻页键平移。
-使用图表右上角的按钮可复制 Mermaid 源码。禁用 JavaScript 时，页面直接显示源码。
-用 `$d_1$` 在段落中插入公式。独立公式可以写在两行 `$$` 之间，也可以使用 `math` 代码围栏。
-公开页和写作预览共用服务端数学排版，公式优先使用本机 Times New Roman。代码使用随站点构建分发的 JetBrains Mono，不请求外部字体服务。中文字符回退到站点字体。带分数或求和的长公式在窄屏内可以横向滚动。
-可以把[测试 Markdown](markdown-sample.md) 粘贴到正文框，对照预览和公开页的目录、引用、提示、图表与公式。
+Click **New post** (新建文章), and fill in the title, address, and body. Addresses use letters, numbers, hyphens, or underscores.
+The public address is `/posts/<address>`. The editor supports edit-only, preview-only, and split views. Markdown syntax is highlighted in the body source. The preview updates automatically as you type.
+When you switch views, content loses and regains focus in place. The edit and preview panes narrow or expand accordingly. Switching is instant when reduced motion is enabled on the system.
+In split view, moving the cursor aligns the corresponding preview block to the cursor's height. When you scroll either pane, the other pane aligns to the Markdown block at the center of the viewport.
+The highlight box around the current preview block moves and resizes smoothly. Expanding or collapsing Base64 preserves the current reading position.
+The character count next to the body title counts body characters in the preview, excluding whitespace, Markdown formatting markers, image attributes, and generated navigation markers.
+The round button next to **Split** (分栏) expands the Markdown formatting bar.
+In the upper-right corner of the editor, you can record notes visible only to editors. Notes are saved with the post or page. The adjacent **Immersive editing** (沉浸编辑) fills the viewport with the body editor. Click it again or press Esc to return.
+When switching immersive mode, the editor expands and contracts smoothly. The two panes use their own available scroll heights. The formatting bar and notes panel also have expand and collapse transitions.
+Save and Publish are shown by default in the mobile bottom Dock and can be adjusted independently in the theme.
+Preview, public posts, and pages share Markdown rendering and HTML sanitization. Body content supports GFM tables, task lists, strikethrough, and autolinks, as well as footnotes, collapsible details, and nested blockquotes.
+Write `> [!WARNING]` alone on the first line of a blockquote, then write the warning body with `>`. The same syntax supports `NOTE`, `TIP`, `IMPORTANT`, and `CAUTION`; each alert type has a Chinese label and icon.
+Put a flowchart or sequence diagram in a code fence marked `mermaid`; scroll near it to see the diagram.
+On save, the editor writes the rendered diagram's width and height to the `placeholder` attribute on the first line of the fence. Public body content and preview use this attribute to reserve space in advance, and the rendered diagram keeps the same height. Save again after changing the diagram source to update the dimensions. Older diagrams without valid dimensions also get a fixed-ratio placeholder area.
+Using the wheel or swiping directly on the diagram continues scrolling the page. When a tall diagram exceeds the visible range, a **Drag diagram** (拖动图表) handle appears in the lower-left corner.
+You can drag while holding, use the wheel on the handle, or focus it and pan with the arrow keys and Page Up/Page Down keys.
+Use the button in the upper-right corner of the diagram to copy the Mermaid source. When JavaScript is disabled, the page shows the source directly.
+Use `$d_1$` to insert an inline formula in a paragraph. Display formulas can be written between two `$$` lines or in a `math` code fence.
+Public pages and the writing preview share server-side math typesetting, and formulas prefer the local Times New Roman. Code uses JetBrains Mono distributed with the site build and does not request external font services. Chinese characters fall back to the site font. Long formulas with fractions or summations can scroll horizontally on narrow screens.
+You can paste the [test Markdown](markdown-sample.md) into the body field to compare the table of contents, blockquotes, alerts, diagrams, and formulas in the preview and on the public page.
 
-“保存后状态”决定 Dock 保存按钮的动作：保存草稿、保存修改或保存定时发布。发布按钮立即公开。
-草稿只在后台可见。定时发布必须填写未来的北京时间，并需要运行 worker。
-Ctrl/Cmd+S 保存。离开未保存的内容时浏览器会提示。发生版本冲突或地址重复时保留输入。按提示更换地址或复制正文，再重新加载。文章编辑后可查看修订历史。
+**State after save** (保存后状态) determines the action of the Dock Save button: save draft, save changes, or save scheduled release. The Publish button makes the post public immediately.
+Drafts are visible only in Admin. Scheduled release requires a future Beijing time and a running worker.
+Ctrl/Cmd+S saves. The browser prompts when you leave unsaved content. If a version conflict or duplicate address occurs, your input is preserved. Change the address or copy the body as prompted, then reload. After editing a post, you can view its revision history.
 
-文章编辑页的「来源与许可」可以逐篇设置原创、转载或翻译，并选择 CC 协议及版本。
-旧文和新建原创文章默认使用 CC BY-NC-SA 4.0。切换为转载或翻译时，填写原作者和原文链接，也可补上原作标题。
-如原文标有 CC 协议，按原文选择对应的条款及版本。选择「未声明」时，文末卡片会显示「未注明 CC 协议」。
-发布后，读者可以在标签和评论之间找到文章固定链接、署名、日期和协议说明。翻译文章会分别列出原作者和译者。
+On the post edit page, **Source and license** (来源与许可) lets you set each post as original, reposted, or translated and choose a CC license and version.
+Older posts and new original posts use CC BY-NC-SA 4.0 by default. When switching to reposted or translated, fill in the original author and original link, and you can also add the original title.
+If the original work is marked with a CC license, choose the corresponding terms and version from the original. When you select **Not declared** (未声明), the card at the end of the post shows **No CC license specified** (未注明 CC 协议).
+After release, readers can find the post permalink, attribution, date, and license description between the tags and comments. Translated posts list the original author and translator separately.
 
-文章编辑器在缺少缩略图的大图 Markdown 后显示“缩略图”按钮。生成结果写入当前编辑区。点击保存或发布后才生效。
-正文中的长 Base64 缩略图默认折叠。可以直接选中缩略标记并替换，或点击“展开 Base64”编辑完整值。
-文章管理页的“批量补全缩略图”会检查当前账号有权编辑的所有文章。它只为长边超过 3840px 且缺少缩略图的图片补全。
-补全成功的文章会产生修订，版本冲突的文章可在本轮结束后重试。
+The post editor shows a **Thumbnail** (缩略图) button after large-image Markdown that lacks a thumbnail. The generated result is written to the current editor area. It takes effect only after you click Save or Publish.
+Long Base64 thumbnails in the body are collapsed by default. You can select the thumbnail marker directly and replace it, or click **Expand Base64** (展开 Base64) to edit the full value.
+**Batch-fill thumbnails** (批量补全缩略图) on the post management page checks all posts the current account can edit. It only fills in images whose long edge exceeds 3840px and that lack thumbnails.
+Posts successfully filled in produce revisions; posts with version conflicts can be retried after this round ends.
 
-打开媒体选择器可以一次选择或拖入多张 PNG、JPEG、WebP，也可以在媒体库翻页复用成片。
-每批选一次摄影或标准画质，上传队列显示逐张、逐档进度。可取消当前传输或重试失败项。
-点击照片加入选区。用手柄或上移、下移按钮调整相册顺序，再编辑各图的替代文本、地点和拍摄参数。
-插入单图时可填写图注。公开的地点和拍摄参数可通过灯箱的“拍摄信息”按钮查看。
-点击“插入图片”或“插入相册”后，正文在上次编辑光标处更新，可以一次撤销。
-“复制 Markdown”提供单独的复制入口。剪贴板权限被拒绝时，下方会显示可选中的链接。
-封面通过媒体选择器的“设为封面”选择，也可以“移除封面”。保存文章后生效。
-上传错误详情和重试见 [媒体文档](media.md)。
-媒体管理页的“清理存储桶”会先预览公开桶中超过宽限期、且不被图片记录或上传许可引用的对象数量。确认后，它再删除对象并清理 CDN。说明见[媒体手册](media.md)。
+Open the media picker to select or drag in multiple PNG, JPEG, or WebP files at once, or page through the media library to reuse finished images.
+Choose photo or standard quality once per batch; the upload queue shows per-image and per-tier progress. You can cancel the current transfer or retry failed items.
+Click a photo to add it to the selection. Use handles or the Move up and Move down buttons to reorder the gallery, then edit each image's alt text, location, and shooting parameters.
+When inserting a single image, you can enter a caption. Public location and shooting parameters can be viewed with the **Shooting info** (拍摄信息) button in the lightbox.
+After you click **Insert image** (插入图片) or **Insert gallery** (插入相册), the body updates at the last edit cursor and can be undone in one step.
+**Copy Markdown** (复制 Markdown) provides a separate copy entry. If clipboard permission is denied, a selectable link appears below.
+Set a cover with **Set as cover** (设为封面) in the media picker, or use **Remove cover** (移除封面). It takes effect after you save the post.
+For upload error details and retries, see the [media documentation](media.md).
+**Clean bucket** (清理存储桶) on the media management page first previews the number of objects in the public bucket that exceed the grace period and are not referenced by image records or upload permits. After confirmation, it deletes the objects and purges the CDN. For details, see the [media guide](media.md).
 
-## 标签链接
+## Tag links
 
-管理员可在“标签”中按名称或链接名查找已有标签。每行显示当前地址，修改链接名后点击“保存”。
-例如把“摄影”的链接名设为 `photography`，读者就能从 `/tags/photography` 访问这组文章。
-文章编辑器仍可使用“摄影”标注文章。原地址及历次使用过的地址会直接转到当前地址，并为这个标签保留。
-只有含公开文章的标签会出现在读者能访问的标签页和站点地图中。
-删除文章时，如果没有其他未删除文章继续使用某个标签，该标签及其全部历史链接会在同一事务中回收。与其他文章共用的标签不受影响。
+In **Tags** (标签), you can find existing tags by name or link name. Each row shows the current address; after changing the link name, click **Save** (保存).
+For example, if you set the link name of **Photography** (摄影) to `photography`, readers can access that group of posts at `/tags/photography`.
+You can still tag posts with Photography in the post editor. The original address and addresses used previously redirect directly to the current address and are retained for this tag.
+Only tags with public posts appear on the tag page and sitemap that readers can access.
+When you delete a post, if no other undeleted post continues to use a tag, that tag and all its historical links are reclaimed in the same transaction. Tags shared with other posts are unaffected.
 
-## 独立页面
+## Pages
 
-在后台「页面」创建或编辑独立页面。选择阅读宽度或宽幅布局，以及简洁或主题色页头。在「页面区块」中移动主正文，或添加 Markdown、行动按钮、友链分组、友链申请表、自定义组件。用上移、下移按钮排列区块和分组内的网站。
+In **Pages** (页面) in Admin, create or edit a page. Choose a reading-width or wide layout and a simple or theme-color page header. In **Page blocks** (页面区块), move the main body or add Markdown, action buttons, friend-link groups, a friend-link application form, or a custom widget. Use the Move up and Move down buttons to arrange blocks and sites within a group.
 
-「预览整页」在新标签打开当前编辑内容。保存时一并更新外观、区块和导航。修订历史保留前五个版本，可以先载入编辑区再预览、保存。
+**Preview full page** (预览整页) opens the current edited content in a new tab. Saving updates the appearance, blocks, and navigation together. Revision history retains the previous five versions; you can load one into the editor, then preview and save.
 
-自定义组件可分别填写 HTML、CSS 和 TypeScript，并设置 120–1200 像素的显示高度。把组件的行为写在 TypeScript 框中，页面会编译它并在独立的沙箱 iframe 中运行。样式作用于组件内，代码可访问组件自己的 DOM。编译语法错误会在整页预览中标出行列。可以只填写 HTML 或 CSS。
+Custom widgets can have separate HTML, CSS, and TypeScript, and a display height from 120 to 1200 pixels. Write the widget's behavior in the TypeScript box; the page compiles it and runs it in an isolated sandbox iframe. Styles apply within the widget, and code can access the widget's own DOM. Compile syntax errors mark the line and column in the full-page preview. You can fill in only HTML or CSS.
 
-组件可加载 HTTPS 图片、字体和音视频。脚本的网络请求、外部脚本与表单提交受到沙箱策略限制。普通 Markdown 继续使用原有的安全渲染流程。
+Widgets can load HTTPS images, fonts, audio, and video. Script network requests, external scripts, and form submissions are restricted by the sandbox policy. Regular Markdown continues to use the existing safe rendering pipeline.
 
-### 友链申请与审核
+### Friend-link applications and review
 
-升级后可从站点导航进入「友链」，默认地址是 `/friends`。地址已被占用时，系统会依次尝试 `/friends-2`、`/friends-3`。站长可以像维护其他页面一样改名、调整导航或撤回页面。「关于」页使用圆圈信息图标。原先选用其他图标的页面继续使用站长的选择。
+After upgrading, you can enter **Friend links** (友链) from site navigation; the default address is `/friends`. If the address is already taken, the system tries `/friends-2` and then `/friends-3` in order. The site owner can rename it, adjust its navigation, or withdraw the page like any other page. The **About** (关于) page uses a circled information icon. Pages that previously used another icon continue to use the site owner's choice.
 
-访客点击「填写申请」，填写站点名称和网址，可以附上一句话介绍与头像网址。申请在审核前仅后台可见。在「页面 → 友链申请」中查看完整网址，选择收录分组后点击「收录」，或点击「拒绝」。通过的站点随即显示在该分组。审核记录可按状态查阅。若有人同时调整了分组，请核对新的分组后重试。站长也可直接在友链分组添加、编辑、移动或移除条目。
+A guest clicks **Submit application** (填写申请) and fills in the site name and URL, with an optional one-sentence introduction and avatar URL. Applications are visible only in Admin before review. In **Pages → Friend-link applications** (页面 → 友链申请), view the full URL, select a group for inclusion, and click **Include** (收录), or click **Reject** (拒绝). Approved sites appear in that group immediately. Review records can be viewed by status. If someone adjusted the group at the same time, check the new group and try again. The site owner can also add, edit, move, or remove entries directly in a friend-link group.
 
-移除所有申请区块并保存，即可关闭该页面的新申请。要在另一个页面开放申请，可加入申请区块及至少一个用于收录的友链分组。
+Remove all application blocks and save to close new applications on that page. To open applications on another page, add an application block and at least one friend-link group for inclusion.
 
-### 页面地址与导航
+### Page addresses and navigation
 
-页面地址位于根路径，例如 `about` 对应 `/about`。`login`、`admin`、`posts` 等系统路径不可使用。
-保存草稿时不会公开。发布后立即生效，不需要构建前端。
-勾选“显示在站点导航中”后，已发布页面会出现在导航里。排序数字越小越靠前。
-不显示在导航的已发布页面仍可直接访问，并收录到 sitemap。撤回为草稿或删除后返回 404。
-更改页面地址后旧地址返回 404，不会自动重定向。
+Page addresses are at the root path; for example, `about` corresponds to `/about`. System paths such as `login`, `admin`, and `posts` are not available.
+Saving a draft does not make the page public. Release takes effect immediately and does not require a frontend build.
+When **Show in site navigation** (显示在站点导航中) is selected, released pages appear in navigation. A smaller sort number places the page earlier.
+Released pages that are not shown in navigation remain directly accessible and are included in the sitemap. After withdrawing to draft or deleting, they return 404.
+After you change a page address, the old address returns 404 and does not redirect automatically.
 
-第五条迁移创建默认关于页。第二十一、二十二条迁移补充区块、修订、默认友链页与审核队列。
-更新现有部署时，按正常发布流程先执行 `sloray migrate up`。页面更新与 CDN purge 任务在
-同一数据库语句内提交。运行 worker 消费 outbox。`404` 保留为应用错误页，使用独立的深色错误视图并保持 404 状态。
+The fifth migration creates the default About page. The 21st and 22nd migrations add blocks, revisions, the default friend-link page, and the review queue.
+When updating an existing deployment, run `sloray migrate up` first following the normal release process. Page updates and CDN purge tasks are committed in the same database statement. Run the worker to consume the outbox. `404` remains an application error page, uses a separate dark error view, and keeps the 404 status.
 
-## 站长账号
+## Site owner account
 
-打开后台的“账号”可分别保存头像或修改密码。头像可使用昵称首字、按邮箱自动匹配，或从 GitHub、Cravatar 和 QQ 中选择来源。各来源旁提供对应网站的快捷入口。修改密码时输入当前密码并确认新密码，保存后所有设备都需重新登录。
+Open **Account** (账号) in Admin to save an avatar or change your password separately. For the avatar, you can use the first character of your nickname, match automatically by email, or choose a source from GitHub, Cravatar, and QQ. Each source has a shortcut to the corresponding website next to it. To change your password, enter the current password and confirm the new password; after saving, all devices must sign in again.
 
-旧站升级后，最早创建的管理员保留登录权限。其他账号原有的文章、修订和评论署名仍可查看。GitHub 读者继续通过评论框进行邮箱认证。
+After upgrading an old site, the earliest-created admin retains sign-in permission. Existing post, revision, and comment attribution for other accounts remains visible. GitHub readers continue to authenticate by email through the comment box.
 
-所有后台页面提供退出登录。Axum 提供设置页和其他后台页面，支持局部切页与原生表单保存。后端校验权限、CSRF 和配置，成功后原子更新。字段、安装向导与密钥语义见[设置绑定](settings.md)。
+All Admin pages provide sign-out. Axum serves the settings page and other Admin pages and supports partial page switches and native form saves. The backend validates permissions, CSRF, and configuration, then updates atomically on success. For field, setup wizard, and key semantics, see [settings bindings](settings.md).
 
-## 主题与外观
+## Themes and appearance
 
-后台“主题”可导入/导出 JSON＋CSS 主题包，预览颜色、字体、宽度、导航及首页区块，保存后显式启用。
-“背景与玻璃效果”可设置图片地址、背景模糊、遮罩和面板模糊。留空恢复纯色，详情见 [主题插件](themes.md#背景与模糊度)。
-错误样式不会作用于后台。可随时恢复默认。详细说明与示例见 [主题手册](themes.md)。
-全站使用 Material 3 图标与语义样式，公开页面外观按钮支持跟随系统、浅色与深色。
+**Theme** (主题) in Admin can import/export JSON + CSS theme packages, preview colors, fonts, widths, navigation, and homepage blocks, and explicitly enable the theme after saving.
+**Background and glass effects** (背景与玻璃效果) can set an image address, background blur, overlay, and panel blur. Leave it blank to restore a solid color; for details, see [theme plugins](themes.md#background-and-blur).
+Error styles do not apply to Admin. You can restore defaults at any time. For details and examples, see the [theme guide](themes.md).
+The entire site uses Material 3 icons and semantic styles, and the appearance button on public pages supports follow system, light, and dark.
 
-首页布局可在“主题 → 首页编排”调整区块顺序并配置便笺、标签、页面、RSS 组件域。
-“设置 → 站点标识”独立保存站点名称和 Favicon。更多说明见 [主题手册](themes.md#首页编排与独立刷新)。
+**Theme → Homepage layout** (主题 → 首页编排) lets you adjust block order and configure the notes, tags, pages, and RSS widget areas.
+**Settings → Site identity** (设置 → 站点标识) saves the site name and Favicon separately. For more information, see the [theme guide](themes.md#home-layout-and-independent-refresh).
 
-## 页面 Dock 与编辑操作
+## Page Dock and editing actions
 
-文章和自定义页面编辑器的保存、发布、媒体选择、已发布内容预览、删除入口位于 Dock。手机先展开 Dock 即可查看编辑操作。状态选择保留草稿/立即发布/文章定时发布。保存图标按当前状态保存。发布图标立即发布，Ctrl/⌘+S 按当前状态保存。请求中会禁用相应操作，版本冲突或保存失败保留表单。
+In the post and custom page editor, Save, Publish, media selection, preview of released content, and delete entries are in the Dock. On mobile, expand the Dock first to view editing actions. The state selector retains Draft / Publish now / Scheduled post release. The Save icon saves according to the current state. The Publish icon publishes immediately, and Ctrl/⌘+S saves according to the current state. The corresponding actions are disabled during requests; version conflicts or save failures preserve the form.
 
-自定义页面的“Dock 图标”从本地 Material 图标集中选择，随页面的版本一起保存。
+A custom page's **Dock icon** (Dock 图标) is selected from the local Material icon set and saved with the page's version.
 
-正文图片保存时会补全原始宽高属性，随正文和修订历史保留。媒体库复制的 Markdown
-已经包含尺寸。保存优先复用媒体库原图元数据，封面直接引用已存储的媒体尺寸。
+When you save body images, SloRAY fills in the original width and height attributes and retains them with the body and revision history. Markdown copied from the media library
+already includes dimensions. When saving, SloRAY prefers to reuse original image metadata from the media library; covers reference stored media dimensions directly.
 
-外部正文图片无法读取尺寸时仍允许保存，并用黄色 Toast 提醒。修复链接后重新保存，或填写已知宽高即可补全比例。保存接口失败以红色 Toast 提示，表单输入保留。旧正文重新保存后即可补齐原始比例，详细语法见 [媒体手册](media.md)。
-只有已发布且启用导航的页面显示在公开 Dock 中，导航排序规则保持不变。
-旧客户端省略图标字段时默认 article。无效名称由业务层与数据库拒绝。
-已有部署先运行 `sloray migrate up`，完成图标选项和页面编排的数据升级。
+External body images whose dimensions cannot be read can still be saved, with a yellow toast reminder. After you fix the link and save again, or enter known width and height, the aspect ratio is filled in. If the save API fails, a red toast appears and form input is retained. Saving an old body again fills in the original aspect ratio; for detailed syntax, see the [media guide](media.md).
+Only pages that are published and have navigation enabled appear in the public Dock; navigation sort rules remain unchanged.
+Old clients that omit the icon field default to article. Invalid names are rejected by the business layer and database.
+For existing deployments, run `sloray migrate up` first to complete the data upgrade for icon options and page layout.
 
-公开文章标题下显示摘要。正文下方保留审核后的评论列表。
-文章阅读进度仅显示主题主色条，背景透明。独立页面不显示阅读进度。
-点赞、评论、编辑入口按当前资源与登录权限出现在 Dock，Rust 接口继续校验权限与 CSRF。
-点击评论下方的「引用」可带入该条发言，再从当前页选择更多引用。「只看此串」按时间顺序阅读同一讨论，点击引用卡片可以定位原文。被引用评论撤审后只显示不可见提示，其余发言继续独立审核。
-评论区和「写评论」标题旁的问号可以查看支持的 Markdown 格式、头像来源和个人网站说明。颜文字选择器按心情分组，支持中文搜索。选中颜文字后会插入光标处或替换选中文字。关闭评论框会保留本页草稿，切页前会提示是否放弃。
-普通访客和 GitHub 读者可为本条评论选填个人网站。评论公开后，点击头像或昵称首字头像可在新标签页打开该网站。审核卡片会显示完整地址。
-访客填写昵称和邮箱，提交时自动进行 FCaptcha 验证。如果弹出复选框，勾选后再次点击「提交审核」。补验、超时或重试时都会保留草稿。
-选择「通过 GitHub 验证邮箱」可从已验证邮箱中选择发言地址。首页留言和文章评论都可以这样验证，授权完成后回到发起验证的页面。昵称旁的绿色对勾表示这条评论由所选邮箱的所有者经 GitHub 验证后发表。直接填写相同邮箱不会显示对勾。默认都进入人工审核。
+An excerpt appears below the title of a public post. The moderated comment list remains below the article body.
+Reading progress for posts shows only the theme's primary-color bar, with a transparent background. Pages do not show reading progress.
+Like, comment, and edit entry points appear in the Dock based on the current resource and sign-in permissions; the Rust API continues to validate permissions and CSRF.
+Click **Quote** (引用) below a comment to bring that comment into the editor, then select more quotes from the current page. **View this thread only** (只看此串) reads the same discussion in chronological order; click a quote card to locate the original text. If a quoted comment has its approval revoked, only a notice that it is not visible appears; other comments continue to be moderated independently.
+Use the question mark next to the comment area and the **Write a comment** (写评论) title to view the supported Markdown formats, avatar sources, and personal website instructions. The kaomoji picker is grouped by mood and supports Chinese search. Selecting a kaomoji inserts it at the cursor or replaces the selected text. Closing the comment box keeps the draft for this page; before you switch pages, you are prompted whether to discard it.
+Regular guests and GitHub readers can optionally enter a personal website for this comment. After the comment is public, click the avatar or the nickname's first-letter avatar to open the website in a new tab. The moderation card shows the full address.
+Guests enter a nickname and email address; FCaptcha verification runs automatically on submission. If a checkbox appears, select it and click **Submit for review** (提交审核) again. The draft is retained during additional verification, timeouts, or retries.
+Select **Verify email with GitHub** (通过 GitHub 验证邮箱) to choose a posting address from your verified email addresses. You can verify this way for both homepage messages and post comments; after authorization completes, you return to the page where you started verification. A green check mark next to the nickname indicates that the comment was posted by the owner of the selected email address after GitHub verification. Entering the same email address directly does not show the check mark. By default, all comments go to manual review.
 
-站长可在「评论审核 → 自动审核规则」开启自动放行，分别选择 GitHub 认证读者和通过人机验证的访客。正文字数、网址和引用数量均在上限以内且未命中留审词的评论立即公开。正文中每处 HTTP(S) 前缀计一个网址，填写个人网站另计一个。留审词在昵称和正文中按字面匹配，忽略大小写。规则仅用于新提交，审核卡片保留提交时的判定原因。作者可处理自己文章的评论，站长可处理全站评论。
+The site owner can enable auto-approval in **Comment moderation → Automatic moderation rules** (评论审核 → 自动审核规则), separately selecting GitHub-authenticated readers and guests who pass human verification. Comments whose body length, URL count, and quote count are all within the limits and that do not match a review-hold term are published immediately. Each HTTP(S) prefix in the body counts as one URL; entering a personal website counts as one more. Review-hold terms are matched literally in nicknames and bodies, ignoring case. Rules apply only to new submissions; the moderation card retains the reason for the decision at submission time. Authors can moderate comments on their own posts; the site owner can moderate comments site-wide.
 
-「垃圾评论」和首页留言的「垃圾留言」分页里，每条记录都带「删除」按钮。删除会永久移除这条内容，确认后不可恢复；待审核和已通过分页不提供该按钮，误点也只会改变状态。「通过」和「移回待审核」仍是可逆操作，需要先撤回误判再重新审核即可。
+In the **Spam comments** (垃圾评论) tab and the homepage message **Spam messages** (垃圾留言) tab, each record has a **Delete** (删除) button. Deleting permanently removes this content and cannot be undone after confirmation; the pending review and approved tabs do not provide this button, and an accidental click only changes the status. **Approve** (通过) and **Move back to pending review** (移回待审核) remain reversible actions; to correct a mistaken decision, first revert it and then review again.
 
-登录本站后，评论框会显示账号昵称和邮箱，可以直接发布。昵称旁的蓝勾和「站长」或「本站作者」标明发表时的角色。邮箱仅用于头像，公开页不显示邮箱。
+After you sign in to this site, the comment box shows your account nickname and email address, and you can post directly. A blue check mark next to the nickname, along with **Site owner** (站长) or **Site author** (本站作者), shows the role at the time of posting. Email is used only for the avatar and is not shown on public pages.

@@ -1,36 +1,36 @@
-# ADR-0008：暂不引入 Redis，并写明触发条件
+# ADR-0008: Do not introduce Redis yet, and document the trigger conditions
 
-**状态**：已接受
+**Status:** Accepted
 
-## 背景
+## Context
 
-「分布式博客」的默认技术清单里通常有 Redis。人们把缓存、会话、计数、限流和队列都往上放。但每多一个常驻进程，就多一份内存占用、监控、备份、升级与故障面。在单台 VPS 上，这个成本是实打实的。
+The default technology checklist for a "distributed blog" usually includes Redis. People use it for caching, sessions, counters, rate limiting, and queues. But every additional long-running process adds memory footprint, monitoring, backups, upgrades, and failure surface. On a single VPS, that cost is real.
 
-## 决策
+## Decision
 
-**M0–M5 不引入 Redis。** 各项需求先用已有手段满足：
+**M0–M5 do not introduce Redis.** Each need is met with existing means first:
 
-| 需求 | 现方案 | 为什么够用 |
+| Need | Current approach | Why it is enough |
 |---|---|---|
-| 页面缓存 | HTTP 缓存（`Cache-Control` + CDN/Caddy） | 读流量倾斜，HTTP 层缓存命中率最高，且不需要应用参与 |
-| 会话 | Postgres `sessions` 表（ADR-0007） | 数据库已经在，且天然多实例共享 |
-| 限流 | 进程内 `tower_governor` | 单机单实例下等价于全局限流 |
-| 浏览计数 | `post_view_daily` 唯一约束去重 + `post_stats` 原子自增 | 用唯一约束换正确性，无行锁竞争路径 |
-| 异步任务 | Postgres `outbox` + `FOR UPDATE SKIP LOCKED` | SKIP LOCKED 让单机队列天然支持多消费者 |
+| Page caching | HTTP caching (`Cache-Control` + CDN/Caddy) | Read traffic is skewed, and the HTTP layer gives the highest cache hit rate without requiring application involvement |
+| Sessions | Postgres `sessions` table (ADR-0007) | The database already exists, and it is naturally shared across multiple instances |
+| Rate limiting | In-process `tower_governor` | On a single machine with one instance, this is equivalent to global rate limiting |
+| View counts | Deduplication with the `post_view_daily` unique constraint + atomic increments on `post_stats` | Uses a unique constraint to gain correctness, with no row-lock contention path |
+| Async jobs | Postgres `outbox` + `FOR UPDATE SKIP LOCKED` | SKIP LOCKED naturally lets a single-machine queue support multiple consumers |
 
-## 理由
+## Rationale
 
-* 上面每一项都能在**不引入新故障源**的前提下正确工作。
-* `SKIP LOCKED` 与唯一约束是"用数据库的正确性保证替代中间件"。在单机规模下，总复杂度更低。而且**将来多节点时行为不变**。
-* 提前引入 Redis 会掩盖真正的瓶颈。
+* Each item above works correctly **without introducing a new failure source**.
+* `SKIP LOCKED` and unique constraints replace middleware with the database's correctness guarantees. At single-machine scale, total complexity is lower. And **behavior does not change when you later run multiple nodes**.
+* Introducing Redis early would hide the real bottleneck.
 
-## 影响与触发条件
+## Consequences and triggers
 
-达到以下任一条件时，重新评估本决策（新写一条 ADR 取代它）：
+When any of the following conditions is met, re-evaluate this decision (write a new ADR that supersedes it):
 
-1. **出现第二个 API 节点**：进程内限流不再等价于全局限流。
-2. **计数写入成为瓶颈**：`post_stats` 的热点行自增开始明显排队。此时改用 Redis `INCR` + 定期回写，并**接受**进程重启丢失在途计数的语义（必须写进文档，而不是让运维猜）。
-3. **需要跨请求的短期状态**：例如验证码、一次性 token、防重放窗口。
-4. **缓存命中率证明 HTTP 层不够**：出现大量无法用 URL 作为键的重复计算。
+1. **A second API node appears**: in-process rate limiting is no longer equivalent to global rate limiting.
+2. **Counter writes become a bottleneck**: hot-row increments on `post_stats` start to queue noticeably. At that point, switch to Redis `INCR` plus periodic write-back, and **accept** the semantics of losing in-flight counts on process restart (this must be written into the documentation, not left for operators to guess).
+3. **Short-lived state must span requests**: for example, verification codes, one-time tokens, and replay-prevention windows.
+4. **Cache hit rates prove the HTTP layer is insufficient**: large numbers of repeated computations appear that cannot use a URL as a key.
 
-引入时注意：Redis 在本架构里**只能是缓存/派生**，不能成为任何数据的唯一存放处（ADR-0005）。
+When you introduce Redis, it **can only be a cache or derived store** in this architecture and must not become the sole storage location for any data (ADR-0005).

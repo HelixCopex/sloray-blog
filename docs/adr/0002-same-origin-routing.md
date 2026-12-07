@@ -1,48 +1,48 @@
-# ADR-0002：单域名 + 反向代理路径分流
+# ADR-0002: Single domain + reverse proxy path routing
 
-**状态**：已接受
+**Status:** Accepted
 
-部署实现 Superseded by [ADR-0013](0013-nginx-reverse-proxy.md)。同源原则保持。
+The deployment implementation is superseded by [ADR-0013](0013-nginx-reverse-proxy.md). The same-origin principle still holds.
 
-## 背景
+## Context
 
-前后端分离之后，浏览器要同时访问 Astro 页面和 Rust API。有两种方式：
+After separating the frontend and backend, the browser must access both the Astro pages and the Rust API. There are two options:
 
-1. Astro 与 API 各占一个域名/端口。浏览器跨域调用 API。
-2. 只暴露一个域名。反向代理按路径分流。
+1. Astro and the API each take a domain/port. The browser calls the API cross-origin.
+2. Expose only one domain. The reverse proxy routes by path.
 
-## 决策
+## Decision
 
-采用方案 2。Caddy 按路径分发（见 `deploy/Caddyfile`）：
+Adopt option 2. Caddy dispatches by path (see `deploy/Caddyfile`):
 
-| 路径 | 上游 |
+| Path | Upstream |
 |---|---|
-| `/api/*` | `sloray serve`（8080/8081） |
-| `/healthz`、`/readyz` | `sloray-api`（探针暴露方式后来有修订，见文末） |
-| `/_astro/*` | Astro 产物（长缓存） |
-| 其余 | `sloray-web`（4321） |
+| `/api/*` | `sloray serve` (8080/8081) |
+| `/healthz`, `/readyz` | `sloray-api` (probe exposure was revised later; see the end of this document) |
+| `/_astro/*` | Astro output (long cache) |
+| everything else | `sloray-web` (4321) |
 
-## 理由
+## Rationale
 
-1. **没有 CORS。** 跨域要维护一份允许来源列表。跨域要处理预检请求。跨域还要正确配置 `Access-Control-Allow-Credentials`。同源让这些问题根本不出现。
-2. **会话 Cookie 变成第一方 Cookie。** 跨域场景下，API 的 Cookie 属于第三方 Cookie。各浏览器正持续收紧第三方 Cookie（Safari ITP、Chrome 逐步淘汰）。登录态依赖它。这是方案 1 的致命问题。
-3. **Astro 不必当会话代理。** 它不需要转发 Cookie。它不需要再鉴权一遍。它的职责更纯粹：拿数据、渲染。
-4. **探针不必暴露公网。** `/healthz` 和 `/readyz` 只对 `127.0.0.1` 开放。（这一条后来被修订，见文末。）
+1. **No CORS.** Cross-origin requires maintaining a list of allowed origins. Cross-origin requires handling preflight requests. Cross-origin also requires correctly configuring `Access-Control-Allow-Credentials`. Same-origin means these problems do not arise at all.
+2. **Session cookies become first-party cookies.** In a cross-origin setup, the API's cookies are third-party cookies. Browsers are steadily tightening third-party cookies (Safari ITP, Chrome phase-out). The login state depends on them. This is the fatal problem with option 1.
+3. **Astro doesn't have to act as a session proxy.** It doesn't need to forward cookies. It doesn't need to authenticate again. Its responsibility is purer: fetch data and render.
+4. **Probes do not have to be exposed to the public internet.** `/healthz` and `/readyz` are open only to `127.0.0.1`. (This item was revised later; see the end of this document.)
 
-## 影响
+## Consequences
 
-* API 侧**不需要**配置 CORS 中间件。
-* 部署时两个进程都必须监听回环地址（`127.0.0.1`）。两个进程不能监听 `0.0.0.0`。
-* 浏览器端的 `fetch` 使用同源相对路径 `/api/v1/...`（见 `web/src/lib/api.ts`）。
-* 服务端 SSR 走内网直连（`SLORAY_API_INTERNAL_URL`），绕开 Caddy 一跳。
+* The API side **does not** need CORS middleware configured.
+* At deployment, both processes must listen on the loopback address (`127.0.0.1`). Neither process may listen on `0.0.0.0`.
+* Browser-side `fetch` uses the same-origin relative path `/api/v1/...` (see `web/src/lib/api.ts`).
+* Server-side SSR goes directly over the internal network (`SLORAY_API_INTERNAL_URL`), skipping the Caddy hop.
 
-## 修订（2026-10）：探针改为对公网开放
+## Revision (2026-10): probes opened to the public internet
 
-原先的理由 4 是"探针不必暴露公网"。后来按需求**改为对公网开放**。这样做便于外部探测系统直接使用，不必开 SSH 隧道。
+The original rationale 4 was "probes don't have to be exposed to the public internet." Later, per requirements, this was **changed to being open to the public internet**. This makes it easier for external probing systems to use them directly, without opening an SSH tunnel.
 
-**为什么这个改动是可接受的**：`/readyz` 的响应体从一开始就是脱敏的。它只返回 `status` 与依赖名（`{"checks":[{"name":"postgres","ok":false}]}`），不含连接串、主机名或 SQL。这不是事后补的。初始实现里就有测试守护这条不变式（`crates/api/tests/health.rs::readiness_does_not_leak_connection_details`）。
+**Why this change is acceptable**: the `/readyz` response body has been redacted from the start. It returns only `status` and dependency names (`{"checks":[{"name":"postgres","ok":false}]}`), with no connection string, hostname, or SQL. This was not added later. The initial implementation already had a test guarding this invariant (`crates/api/tests/health.rs::readiness_does_not_leak_connection_details`).
 
-**"仅本机"这个限制本身与 ADR-0002 的核心决策无关**。本 ADR 要保的是"单域名同源分流"。探针的可见范围只是这条路由表上的一个可调参数。因此这里不新开一条 ADR，而是就地记录修订：
+**The "localhost only" restriction itself is unrelated to the core decision of ADR-0002**. What this ADR protects is "single domain, same-origin routing." The visibility of the probes is only one adjustable parameter in this routing table. So this ADR records the revision in place instead of opening a new ADR:
 
-* `deploy/Caddyfile` 里的 `@not_local` 限制已移除。
-* 若将来要收回，把 `handle @probes` 块删掉即可（请求会落到 Astro 分支返回 404）。不需要改 API 侧任何代码。
+* The `@not_local` restriction in `deploy/Caddyfile` has been removed.
+* If you need to retract the change later, delete the `handle @probes` block (requests then fall through to the Astro branch and return 404). No code on the API side needs to change.

@@ -1,60 +1,74 @@
-# 河岸观测手记
+# Riverside observation notes
 
-天色刚暗时，桥下只听得见水声。十分钟后，第一只夜鹭落在东岸。**落点**和*来向*可以当场记下。~~第一次估算的距离~~留到第二天复核。下文保留原始记录，方便和[观测表](#观测表)逐项比对。
+Just after dusk, only the water was audible under the bridge. Ten minutes later, the first
+night heron landed on the east bank. The **landing point** and the *direction it came from*
+can be recorded on the spot. ~~The first distance estimate~~ is left for a second check the
+next day. The original record is kept below so that it can be compared item by item with the
+[observation table](#observation-table).
 
-## 野外笔记
+## Field notes
 
-> 迎着桥灯看，远处的树枝很像一排静止的鸟。先退到树荫里，等眼睛适应，再重新数。
+> Looking toward the bridge lights, the distant branches resemble a row of motionless birds.
+> Step back into the shade first, wait for your eyes to adjust, and count again.
 >
-> > 下游的同伴看见第三个黑点随风摆动，辨出那是一截枯枝。
+> > A companion downriver saw a third dark spot swaying in the wind and identified it as a
+> > dead branch.
 
-第一声在左岸。\
-第二声已到了桥南。
+The first call came from the left bank.\
+The second had already reached the south side of the bridge.
 
 > [!TIP]
-> 先录十秒环境声，再报出站点和时间。回听时可以用这十秒分辨背景里的水声。
+> Record ten seconds of ambient sound first, then report the station and the time. On
+> playback, those ten seconds separate the water noise in the background.
 
-### 清点器材
+### Checking the equipment
 
-- [x] 带上双筒望远镜
-- [ ] 整理录音
-  - [x] 标记第一声鸣叫的时间
-  - [ ] 听清桥下的回声
-- 备用器材
-  - 铅笔、带刻度的笔记本
-  - 两节电池
+- [x] Bring the binoculars
+- [ ] Organize the recordings
+  - [x] Mark the time of the first call
+  - [ ] Identify the echo under the bridge
+- Spare equipment
+  - Pencils and a ruled notebook
+  - Two batteries
 
-#### 补录步骤
+#### Supplementary steps
 
-1. 对照手表校正录音的起始时间。
-2. 重听东岸的录音。
-   1. 先听水声中的短促鸣叫。
-   2. 再和西岸同一时刻的声音对照。
-3. 只把能分辨的叫声录入表格。[^count]
+1. Correct the start time of the recording against the watch.
+2. Replay the east-bank recording.
+   1. Listen first for the short calls within the water noise.
+   2. Then compare them with the west bank at the same moment.
+3. Enter only the calls you can distinguish in the table.[^count]
 
-##### 记录单位
+##### Recording units
 
-时间精确到分钟，距离用米，方向以面朝下游时的左右岸为准。
+Time is precise to the minute, distance is in meters, and direction follows the left and
+right banks as you face downriver.
 
 > [!NOTE]
-> 本次沿用旧表的采样单位。水面面积记作 m<sup>2</sup>，溶解氧一栏记作 O<sub>2</sub>。
+> This session keeps the sampling units of the old table. Water surface area is recorded as
+> m<sup>2</sup> and dissolved oxygen as O<sub>2</sub>.
 
-# 观测表
+# Observation table
 
-鸟种与备注靠左，岸别居中，数量和距离靠右。第三行的竖线属于站点名。
+Bird species and notes are left-aligned, bank is centered, and count and distance are
+right-aligned. The vertical bar in the third row belongs to the station name.
 
-| 鸟种 | 岸别 | 数量 | 距离（米） | 录音文件 | 备注 |
+| Species | Bank | Count | Distance (m) | Recording | Notes |
 | :--- | :---: | ---: | ---: | :--- | :--- |
-| 夜鹭 | 东 | 3 | 18 | `east-bank-1920-field-recording.wav` | 两只停在同一根树枝上 |
-| 白鹭 | 西 | 12 | 105 | `west-bank-1935-field-recording.wav` | 桥灯熄灭后飞向下游 |
-| 鸊鷉 | 南 | 1 | 7 | `south-bank-1950-field-recording.wav` | 桥南\|芦苇荡 |
+| Night heron | East | 3 | 18 | `east-bank-1920-field-recording.wav` | Two perched on the same branch |
+| Little egret | West | 12 | 105 | `west-bank-1935-field-recording.wav` | Flew downriver after the bridge lights went out |
+| Grebe | South | 1 | 7 | `south-bank-1950-field-recording.wav` | South of the bridge\|in the reeds |
 
 > [!IMPORTANT]
-> **只有目视确认的个体进入数量列。** 相邻站点在同一分钟听到的鸟鸣，先按[补录步骤](#补录步骤)核对，再判断是否来自同一只鸟。
+> **Only visually confirmed individuals enter the count column.** For calls heard at
+> neighboring stations in the same minute, check them against the
+> [supplementary steps](#supplementary-steps) first, then decide whether they came from the
+> same bird.
 
-## 怎样算出平均观测距离
+## How to calculate the mean observation distance
 
-表中三次观测的距离分别是 $d_1=18$、$d_2=105$ 和 $d_3=7$ 米。每个站点计一次，样本数为 $n=3$。
+The three distances in the table are $d_1=18$, $d_2=105$, and $d_3=7$ meters. Each station
+counts once, so the sample size is $n=3$.
 
 $$
 \bar{d} = \frac{1}{n}\sum_{i=1}^{n} d_i
@@ -62,7 +76,9 @@ $$
         \approx 43.3\,\mathrm{m}
 $$
 
-如果要算每只鸟的平均观测距离，要按数量加权。下式中 $c_i$ 是该站目视确认的只数，白鹭较多的西岸对结果影响更大。
+To calculate the mean distance per bird, weight by count. In the formula below, $c_i$ is the
+number of visually confirmed birds at that station; the west bank, with more little egrets,
+has a larger effect on the result.
 
 ~~~math
 \bar{d}_{\mathrm{bird}}
@@ -71,9 +87,10 @@ $$
   \approx 82.6\,\mathrm{m}
 ~~~
 
-## 原始数据
+## Raw data
 
-录音文件名中的 `-` 分隔岸别和时间。`**原始记录**` 中的星号应原样可见。
+In the recording filenames, `-` separates the bank from the time. The asterisks in
+`**raw record**` must remain visible.
 
 ```json
 {
@@ -84,65 +101,86 @@ $$
 ```
 
 ```
-19:20  桥东  水面平静
-19:35  桥西  起风
+19:20  east of bridge  water calm
+19:35  west of bridge  wind rising
 ```
 
 > [!WARNING]
-> 桥西录音的前五秒有阵风盖住鸟鸣。判断第一声的时间时，请与东岸的轨道一起回放。
+> A gust covers the bird calls in the first five seconds of the west-bank recording. When
+> judging the time of the first call, play it back together with the east-bank track.
 
-## 两岸怎样核对记录
+## How the two banks cross-check records
 
-初听只能确定来向。我们沿下图从鸣声走到落点，把没有看清的鸟留在录音备注里。
+A first listen can establish only the direction. We follow the diagram from the call to the
+landing point and leave birds we did not see clearly in the recording notes.
 
 ```mermaid
 flowchart TD
-    accTitle: 从鸟鸣到观测记录
-    accDescr: 听到鸣声后寻找落点，看清的个体计入观测表，其余记在录音备注里。
-    hear["听到鸟鸣"] --> see{"看清落点？"}
-    see -->|是| count["计入观测表"]
-    see -->|否| note["添加录音备注"]
+    accTitle: From bird call to observation record
+    accDescr: After hearing a call, find the landing point; count visually confirmed individuals in the observation table and note the rest as recording notes.
+    hear["Hear a bird call"] --> see{"Landing point seen?"}
+    see -->|Yes| count["Enter in observation table"]
+    see -->|No| note["Add a recording note"]
 ```
 
-同一只夜鹭可能先后被两岸看到。下面是当晚合并第一条重复记录的经过。
+The same night heron may be seen from both banks. Below is how the first duplicate record was
+merged that evening.
 
 ```mermaid
 sequenceDiagram
-    accTitle: 两岸核对同一只夜鹭
-    accDescr: 东岸发出观测时间，西岸用录音确认来向，东岸据此合并重复记录。
-    participant E as 东岸记录员
-    participant W as 西岸记录员
-    E->>W: 19 时 20 分，夜鹭向桥南飞
-    W-->>E: 录音时间相符，来向也是桥南
-    E->>E: 合并两条记录
+    accTitle: Two banks reconcile the same night heron
+    accDescr: The east bank sends the observation time, the west bank confirms the direction from the recording, and the east bank merges the duplicate record.
+    participant E as East bank recorder
+    participant W as West bank recorder
+    E->>W: 19:20, night heron flying south of the bridge
+    W-->>E: Recording time matches, direction also south of the bridge
+    E->>E: Merge the two records
 ```
 
 > [!CAUTION]
-> 夜鹭在低枝停栖时，留在步道上记录。走进芦苇可能惊飞整群，刚数过的个体也会被重复计算。
+> When a night heron perches on a low branch, record it from the path. Stepping into the
+> reeds may flush the whole group and cause birds you just counted to be counted again.
 
 ---
 
-# 阅读核对
+# Reading check
 
-![圆形衬底上围绕中心光点折转的驻光徽标](/favicon.svg){width=64 height=64}
+![The still-ray mark, a bent ray around a central point on a circular ground](/favicon.svg){width=64 height=64}
 
 <details>
-<summary>展开现场速记</summary>
+<summary>Expand the on-site shorthand</summary>
 
-月亮升起时河面已看不清颜色，笔记本上最后一行只写了“听见翅膀拍水”。
+By the time the moon rose, the color of the river was no longer visible; the last line in the
+notebook said only "heard wings beating the water."
 
 </details>
 
-- 在文章或独立页面的正文编辑框粘贴全文，打开分栏预览。图片应显示为方形，尺寸标记应消失。
-- 在手机宽度下查看观测表和长代码行。内容超宽时，横向滚动应限于组件内部，下面的段落仍在屏幕内换行。
-- 在公开页切换浅色与深色，检查引文、表头、代码和完成状态是否清晰。用 <kbd>Tab</kbd> 移动焦点，在“展开现场速记”上按 <kbd>Enter</kbd> 展开与收起。
-- 目录中的“观测表”应指向对应标题。正文脚注应能跳到说明，说明末尾的箭头应跳回引用处。
-- “怎样算出平均观测距离”中的下标应贴着行内变量，两道独立公式的分子、分母和求和上下限应清楚可辨。缩窄窗口时，长公式可在自身区域内横向滚动。
-- 说明、提示、重要、警告、当心五种提示块应有各自的图标与文字标签。普通引用应保留两层引文关系。记录单位中的 2 分别显示为上标与下标。
-- “两岸怎样核对记录”包含一张带分支的流程图和一张有两位记录员的时序图。分栏预览和公开页应能读出相同的节点、方向及中文标签。
-- 下面三种裸地址应各自成为完整链接。规范链接使用引用式写法。[GitHub Flavored Markdown 规范][gfm]
+- Paste the full text into the body editor for a post or standalone page and open the split
+  preview. The image should appear square and the size markers should disappear.
+- View the observation table and the long code line at phone width. When content is too wide,
+  horizontal scrolling should stay inside the component and the paragraph below should still
+  wrap within the screen.
+- Switch between light and dark on a public page and check that quotations, table headers,
+  code, and completion states remain legible. Move focus with <kbd>Tab</kbd> and press
+  <kbd>Enter</kbd> on "Expand the on-site shorthand" to expand and collapse it.
+- The "Observation table" entry in the table of contents should point to the matching
+  heading. A body footnote should jump to its note, and the arrow at the end of the note
+  should jump back to the citation.
+- The subscripts in "How to calculate the mean observation distance" should sit close to the
+  inline variables, and the numerator, denominator, and summation limits of the two
+  independent formulas should be clearly distinguishable. When the window narrows, a long
+  formula should scroll horizontally within its own area.
+- The five alert types — note, tip, important, warning, and caution — should each have their
+  own icon and text label. An ordinary quote should keep two levels of quotation. The 2 in
+  "Recording units" should appear as a superscript and a subscript.
+- "How the two banks cross-check records" contains a branching flowchart and a sequence
+  diagram with two recorders. The split preview and the public page should show the same
+  nodes, direction, and English labels.
+- The three bare addresses below should each become a complete link. The canonical link uses
+  reference style.[GitHub Flavored Markdown specification][gfm]
 
 https://github.github.com/gfm/ · www.example.org · recorder@example.org
 
 [gfm]: https://github.github.com/gfm/
-[^count]: 同一只鸟连续叫两次仍记作一只。表格中的数量来自目视清点。
+[^count]: A bird that calls twice in a row still counts as one. Counts in the table come from
+visual confirmation.

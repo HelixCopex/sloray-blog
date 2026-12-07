@@ -1,12 +1,12 @@
-# ADR-0048：超大正文图片在灯箱展开后加载原图
+# ADR-0048: Load original images for oversized article body images after lightbox expansion
 
-- 状态：已接受
-- 第 3 项的入场曲线 Superseded by [ADR-0062](0062-lightbox-spring-motion.md)。
-- 日期：2026-11-23
-- 扩展 [ADR-0047](0047-content-image-placeholder-colors.md) 的图片内容属性
+- **Status:** Accepted
+- The entrance curve for item 3 is superseded by [ADR-0062](0062-lightbox-spring-motion.md).
+- **Date:** 2026-11-23
+- Extends the image content attributes of [ADR-0047](0047-content-image-placeholder-colors.md).
 
-超大图片即使以较小的 CSS 尺寸显示，参与灯箱入场也可能触发大尺寸图像的解码或栅格化。正文和入场阶段需要可直接显示的低分辨率预览。Markdown 允许第三方图片，因此不能假设所有图片都有媒体库派生版本。
+Even when an oversized image is displayed at a smaller CSS size, taking part in the lightbox entrance can trigger decoding or rasterization of the large image. The article body and the entrance phase need a low-resolution preview that can be displayed directly. Markdown allows third-party images, so do not assume that every image has a derived version in the media library.
 
-1. 公开文章对已知长边超过 3840px 的正文图片使用缩略图。已有的宽高和占位色属性继续使用。找不到缩略图时，按原比例和占位色绘制可点开的渐变。无 JavaScript 时，由浏览器加载原图。
-2. 可选 `thumbnail` 属性允许作者指定公开缩略图，或由文章编辑器保存为长边不超过 640px 的 WebP。内联属性的值最长 32 KiB，并计入已有的正文大小限制。浏览器在可读取像素时生成缩略图。服务端渲染无需为第三方图片发起网络请求。正文与修订沿用既有的持久化结构。
-3. 放大时，用预览播放 `md.sys.motion.easing.emphasized` 入场动画。动画结束后才请求正文指定的原图，完成解码后替换。减少动态效果时，打开后直接开始请求。提前关闭会结束本次替换流程。加载失败时保留预览并展示错误码。
+1. Public articles use thumbnails for article body images whose known long edge exceeds 3840px. Existing width, height, and placeholder color attributes continue to apply. When no thumbnail is found, draw a clickable gradient at the original aspect ratio using the placeholder color. Without JavaScript, the browser loads the original image.
+2. The optional `thumbnail` attribute lets authors specify a public thumbnail, or lets the article editor save one as a WebP with a long edge no greater than 640px. The inline attribute value is at most 32 KiB and counts toward the existing article body size limit. The browser generates the thumbnail when it can read pixels. Server-side rendering does not need to make network requests for third-party images. The article body and revisions continue to use the existing persistence structure.
+3. When enlarging, play the entrance animation on the preview using `md.sys.motion.easing.emphasized`. Only after the animation ends, request the original image specified in the article body and replace the preview once decoding completes. When reduced motion is enabled, start the request immediately after opening. Closing early ends this replacement flow. On load failure, keep the preview and display the error code.

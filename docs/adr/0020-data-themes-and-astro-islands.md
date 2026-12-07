@@ -1,31 +1,32 @@
-# ADR-0020：数据主题包、Material 3 与 Astro 原生群岛
+# ADR-0020: Data theme packs, Material 3, and Astro native islands
 
-- 状态：已接受
-- 预览背景图片资源部分 Superseded by [ADR-0022](0022-icon-dock-following-toc-and-background.md)。
-- 导航与首页编排部分 Superseded by [ADR-0021](0021-responsive-dock-and-home-composition.md)。
-- 日期：2026-10-09
+**Status:** Accepted
+- The preview background image assets part is superseded by [ADR-0022](0022-icon-dock-following-toc-and-background.md).
+- The navigation and home composition part is superseded by [ADR-0021](0021-responsive-dock-and-home-composition.md).
 
-## 背景与约束
+**Date:** 2026-10-09
 
-站点通常由一人维护。维护者需要从后台调整颜色、排版和页面布局，无需修改源码或重新构建。管理功能还必须能在错误主题、数据库故障或 Astro 不可用时恢复。Postgres 是运行期数据唯一权威源。serve 不得保存模板、插件或上传文件到本地。部署配置 config.json 不能承载编辑期主题状态。正文、列表和 SEO 仍需服务端渲染。维护者选择 JSON＋CSS 主题包，不要求执行第三方代码。
+## Context and constraints
 
-## 决策
+One person usually maintains the site. The maintainer must be able to adjust colors, typography, and page layout from the admin without changing source code or rebuilding. Admin functions must also recover when a theme is wrong, the database fails, or Astro is unavailable. Postgres is the only source of truth for runtime data. `serve` must not store templates, plugins, or uploaded files locally. Deployment configuration `config.json` cannot carry edit-time theme state. Body content, lists, and SEO still require server-side rendering. The maintainer chose JSON plus CSS theme packs and does not require execution of third-party code.
 
-1. 主题插件是版本化 JSON 数据包，包含颜色方案、系统字体族、宽度、导航位置、文章列表形态、列数、首页区块顺序与文字，以及最多 64 KiB 自定义 CSS。schema_version=1。它拒绝未知字段、JavaScript、HTML 模板和任意代码入口。管理员 API 统一校验，前端导入/导出使用同一契约。
-2. 新增 themes 和 theme_settings 两张表。主题库可编辑。启用操作复制完整包，成为发布快照。编辑已启用的主题不会隐式发布。库记录与单例启用记录分别使用乐观版本控制。启用时同时核对已预览的库版本。启用/删除使用事务与相同锁顺序。启用主题不可删除。恢复默认清空快照，保留库。发布触发 outbox purge。
-3. 自定义样式只加载到公开站点。后台、登录、setup 保持内置 Material 3 样式。基础样式置于 CSS cascade layer，用户样式与主题变量可以可靠覆盖默认值。CSS 中 HTML 解析器的 `<` 转义为 CSS 转义，避免闭合 style 标签。草稿预览使用无权限 sandbox iframe、脚本禁用和独立 CSP。预览不访问外部资源。线上 CSS 由可信管理员维护，可引用外部资源。它不是不可信代码插件的安全执行环境。
-4. 使用 Material 3 语义颜色、字号、圆角、48px 操作目标、焦点和响应式导航。Material 图标用本地 SVG symbol，共享 Astro 与 Rust 页面，无远程图标字体依赖。附带 Google 图标来源与 Apache-2.0 许可证。项目代码仍为 MIT。
-5. 静态结构用 Astro 组件复用，交互用有独立生命周期的原生自定义元素和 Astro 打包脚本。主题工作台、可选首页页面目录使用 server:defer。正文/文章列表保留同步 SSR。不为简单表单引入新的 UI 框架。Astro 的 ClientRouter 保持页面导航。编辑页保留完整离开确认。
+## Decision
 
-## 后果与边界
+1. A theme plugin is a versioned JSON data pack containing color schemes, system font families, widths, navigation position, article list shape, column count, home section order and text, and up to 64 KiB of custom CSS. `schema_version=1`. It rejects unknown fields, JavaScript, HTML templates, and arbitrary code entry points. The admin API validates uniformly, and frontend import/export uses the same contract.
+2. Add two tables, `themes` and `theme_settings`. The theme library is editable. Enabling copies the full pack to become a published snapshot. Editing an enabled theme does not implicitly publish it. Library records and the singleton enabled record each use optimistic version control. Enabling also checks the library version that was previewed. Enable and delete operations use a transaction and the same lock order. An enabled theme cannot be deleted. Restoring defaults clears the snapshot and keeps the library. Publishing triggers an outbox purge.
+3. Custom styles load only on the public site. Admin, login, and setup keep built-in Material 3 styles. Base styles go in a CSS cascade layer so user styles and theme variables can reliably override defaults. In CSS, escape `<` as a CSS escape so the HTML parser cannot close the style tag. Draft preview uses a sandboxed iframe without permissions, with scripts disabled and a separate CSP. Preview does not access external resources. Production CSS is maintained by a trusted admin and may reference external resources. It is not a secure execution environment for untrusted code plugins.
+4. Use Material 3 semantic colors, font sizes, corner radii, 48px touch targets, focus, and responsive navigation. Material icons use local SVG symbols shared between Astro and Rust pages, with no remote icon font dependency. Include Google icon attribution and the Apache-2.0 license. Project code remains MIT.
+5. Reuse static structure with Astro components; use native custom elements with independent lifecycles and Astro-bundled scripts for interactivity. The theme workbench and the optional home page table of contents use `server:defer`. Body content and article lists keep synchronous SSR. Do not introduce a new UI framework for simple forms. Astro's ClientRouter keeps page navigation. Edit pages retain full leave confirmation.
 
-可直接导入、预览、启用、恢复和备份主题，且无新的 Rust/npm 依赖。页面区块来自受控组件集合，不允许主题创造可执行 Astro 模板。可以增加新 schema 版本扩展能力，但不能把旧版主题静默解释为脚本插件。错误的公开 CSS 可以通过 /login → /admin/themes 恢复。
+## Consequences
 
-Astro 服务端群岛使用构建产物内的密钥。同一构建包在所有 SSR 实例部署时一致。跨构建仍在打开的旧页面可能需要刷新才能读取群岛。需要跨构建密钥一致时，可以按 Astro 文档在构建环境设置 ASTRO_KEY，但不能把密钥提交到仓库。此变更不改变部署拓扑或会话存储。
+You can directly import, preview, enable, restore, and back up themes, with no new Rust/npm dependencies. Page sections come from a controlled component set; themes cannot create executable Astro templates. You can add new schema versions to extend capabilities, but you cannot silently interpret older themes as script plugins. You can recover broken public CSS via `/login` → `/admin/themes`.
 
-测试覆盖包边界、鉴权/CSRF、发布快照、版本冲突、HTML/CSS 隔离、导入导出、群岛加载、360/768/1440px 布局和 WCAG AA 审计。数据库迁移与备份恢复包括两张新表。
+Astro server islands use a key inside the build artifact. The same build artifact is consistent across all SSR instance deployments. Old pages still open across builds may need a refresh to read islands. When you need a consistent key across builds, you can set `ASTRO_KEY` in the build environment per Astro documentation, but do not commit the key to the repository. This change does not alter deployment topology or session storage.
 
-参考：[Astro 群岛](https://docs.astro.build/en/concepts/islands/)、
-[服务端群岛](https://docs.astro.build/en/guides/server-islands/)、
-[Material 3](https://m3.material.io/)、
-[Material Icons](https://github.com/google/material-design-icons)。
+Tests cover pack boundaries, authentication/CSRF, published snapshots, version conflicts, HTML/CSS isolation, import/export, island loading, 360/768/1440px layouts, and a WCAG AA audit. Database migrations and backup restore include the two new tables.
+
+References: [Astro islands](https://docs.astro.build/en/concepts/islands/),
+[server islands](https://docs.astro.build/en/guides/server-islands/),
+[Material 3](https://m3.material.io/),
+[Material Icons](https://github.com/google/material-design-icons).

@@ -1,47 +1,47 @@
-# ADR-0012：Web 安装向导 + 单一二进制 + 内置 systemd 单元
+# ADR-0012: Web setup wizard + single binary + built-in systemd unit
 
-**状态**：已接受
+**Status:** Accepted
 
-## 背景
+## Context
 
-最初的部署流程要求三步：先 SSH 登录服务器，再编辑 `/etc/sloray/api.env` 填写数据库连接串，最后重启服务。这个流程有一个很硬的缺陷：**配置写错就起不来**。
+The original deployment flow required three steps: SSH into the server, edit `/etc/sloray/api.env` to fill in the database connection string, then restart the service. That flow has a serious flaw: **if the configuration is wrong, the service will not start**.
 
-- 密码打错一个字，进程就直接退出。你只能再 SSH 上去改文件。
-- 这正是"部署流程不够友好"的根源。所有配置都发生在服务启动**之前**，而服务没有任何机会告诉你哪里错了。
+- One wrong character in the password and the process exits immediately. Your only option is to SSH back in and edit the file.
+- This is exactly the root cause of "the deployment flow is not friendly enough". All configuration happens **before** the service starts, and the service has no chance to tell you what is wrong.
 
-同时，`cargo install` 只能安装可执行文件，无法把 systemd 单元放进 `/etc/systemd/system`。所以"用 cargo 装完就能开机自启"做不到。
+At the same time, `cargo install` can only install the executable; it cannot put a systemd unit into `/etc/systemd/system`. So "install with cargo and it starts on boot" is not achievable.
 
-## 决策
+## Decision
 
-三件事一起做：
+Do three things together:
 
-1. **引入 Web 安装向导**（`/setup`），采用"一次性 setup token"鉴权。服务在**未配置状态下照常启动**。你用 token 打开向导，填写数据库、S3、站点地址。配置写入 `/srv/sloray/shared/config.json` 并立即生效。
-2. **合并为单一二进制** `sloray`，子命令：`serve` / `migrate` / `systemd` / `setup-token`。
-3. **把 systemd 单元模板编进二进制**，用 `sloray systemd install` 渲染落盘并启用。
+1. **Add a web setup wizard** (`/setup`), authenticated with a one-time setup token. The service **starts as usual in an unconfigured state**. You open the wizard with the token and fill in the database, S3, and site address. The wizard writes the configuration to `/srv/sloray/shared/config.json`, and the configuration takes effect immediately.
+2. **Merge into a single binary**, `sloray`, with subcommands: `serve` / `migrate` / `systemd` / `setup-token`.
+3. **Compile the systemd unit template into the binary**, then render it to disk and enable it with `sloray systemd install`.
 
-## 理由
+## Rationale
 
-1. **"起不来"是最差的失败模式。** 让服务在配置缺失或错误时仍能监听，把错误信息展示在页面上，比让人去 `journalctl` 里翻好得多。代价是进程多了一个"降级"状态。这是值得的。
-2. **向导必须自包含。** 它要能在"还没有数据库、可能还没有 Caddy、域名、TLS"的时刻工作。所以由 **Rust 自己渲染 HTML**，不依赖 Astro。零依赖是这个功能的**必要条件**，不是风格选择。
-3. **一次性 token 而不是固定密码。** 未配置的实例一旦被公网扫到，`admin/admin` 级别的默认凭据就等于把实例送人。token 是 244 位随机值，写入 0600 文件并打印到 journald。它取用成本与固定密码相当，但不可猜。
-4. **单一二进制。** systemd 单元、迁移、setup token 都与"二进制在哪"强相关。拆成多个二进制只会让路径与版本更容易对不上。`cargo install` 也只需装一次。
-5. **模板编进二进制。** 用 `current_exe()` 取真实路径，而不是猜 `~/.cargo/bin` 或 `/usr/local/bin`。同时 shell 侧（`activate-release.sh`）渲染同一份模板，保留"只有一份事实来源"。
+1. **"Won't start" is the worst failure mode.** Letting the service keep listening when configuration is missing or wrong, and showing the error on the page, is far better than making people search through `journalctl`. The cost is one more "degraded" state in the process. It is worth it.
+2. **The wizard must be self-contained.** It has to work at the moment when there is no database yet and possibly no Caddy, domain, or TLS. So **Rust renders the HTML itself**, with no dependency on Astro. Having zero dependencies is a **necessary condition** for this feature, not a style choice.
+3. **A one-time token instead of a fixed password.** Once an unconfigured instance is scanned on the public internet, `admin/admin`-level default credentials amount to handing the instance to someone else. The token is a 244-bit random value, written to a 0600 file and printed to journald. It costs about the same to use as a fixed password, but it cannot be guessed.
+4. **Single binary.** The systemd unit, migrations, and setup token all depend heavily on where the binary is. Splitting into multiple binaries only makes paths and versions more likely to mismatch. You also only need to run `cargo install` once.
+5. **Template compiled into the binary.** Use `current_exe()` to get the real path instead of guessing `~/.cargo/bin` or `/usr/local/bin`. At the same time, the shell side (`activate-release.sh`) renders the same template, keeping a single source of truth.
 
-## 代价与约束（必须守住）
+## Costs and constraints (must hold)
 
-* **这是引入 Web 配置界面后唯一的加固放宽点**：systemd 单元从"全盘只读"变成 `ProtectSystem=strict` + `ReadWritePaths=/srv/sloray/shared`。**不要再扩大它**。单元测试里有一条断言守着"可写路径只出现一次"。
-* **配置文件必须用 JSON**：它要写数据库密码和 S3 secret，`serde_json` 的转义经过海量验证。手写 TOML 字符串容易在引号/反斜杠上翻车。
-* **`Recoverable` 状态是刻意保留的**：配了数据库但连不上时，`/setup` 依然接受 token。否则一个写错的密码又会让实例只能靠 SSH 恢复，等于把刚解决的问题重新引入。
-* 页面里**绝不回显**连接串密码（`mask_database_url` 有测试覆盖）。
-* 一切进入 HTML 的动态值都必须经过 `html::escape`（有测试覆盖属性注入）。
+* **This is the only hardening relaxation introduced by the web configuration interface**: the systemd unit goes from whole-filesystem read-only to `ProtectSystem=strict` + `ReadWritePaths=/srv/sloray/shared`. **Do not widen it further**. A unit test asserts that the writable path appears exactly once.
+* **The configuration file must be JSON**: it has to hold the database password and the S3 secret, and `serde_json`'s escaping has extensive validation. Hand-written TOML strings are prone to fail on quotes and backslashes.
+* **The `Recoverable` state is deliberately kept**: when a database is configured but unreachable, `/setup` still accepts the token. Otherwise one mistyped password would again leave the instance recoverable only over SSH, reintroducing the problem solved earlier.
+* The page **never echoes** the connection string password (`mask_database_url` is covered by tests).
+* Every dynamic value that goes into HTML must pass through `html::escape` (tests cover attribute injection).
 
-## 与既有决策的关系
+## Relationship to earlier decisions
 
-* **修订 ADR-0006**：迁移仍然不在 `serve` 启动时跑。但 setup 向导**可以**在执行首次配置时跑一次，走同一把咨询锁（`migrate_up_with_lock`）。这是"一次性初始化"，不是常规启动路径。
-* ADR-0007（数据库会话）不变：向导完成后，登录态仍走 `sessions` 表。
-* ADR-0011（在 VPS 上编译）不变，且与"`cargo install` 装单元"是互补的：前者是版本目录部署，后者是更轻的安装方式。
+* **Amends ADR-0006**: migrations still do not run when `serve` starts. But the setup wizard **may** run them once while applying the first configuration, taking the same advisory lock (`migrate_up_with_lock`). This is one-time initialization, not a regular startup path.
+* ADR-0007 (database sessions) is unchanged: after the wizard completes, login state still goes through the `sessions` table.
+* ADR-0011 (compiling on the VPS) is unchanged, and complements installing the unit via `cargo install`: the former is a versioned-directory deployment, the latter a lighter installation method.
 
-## 重新评估的触发条件
+## Re-evaluation triggers
 
-* 如果将来支持多租户或多实例共享配置，文件级配置会成为瓶颈。
-* 如果引入需要重启才能生效的配置项，向导需要增加"重启服务"的引导。
+* If future support covers multi-tenancy or configuration shared across multiple instances, file-level configuration will become a bottleneck.
+* If configuration options that require a restart to take effect are introduced, the wizard will need to guide the user through restarting the service.

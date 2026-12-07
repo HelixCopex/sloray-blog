@@ -1,20 +1,20 @@
-# ADR-0023：页面上下文 Dock、动作弹窗与持久切页
+# ADR-0023: Page-context Dock, action dialogs, and persistent page switching
 
-- 状态：已接受
-- 动效部分 Superseded by ADR-0024。页面上下文 Dock 和动作弹窗决策继续适用。
-- 回复对象交互部分 Superseded by [ADR-0055](0055-comment-threads-and-email-proof.md)。
-- 日期：2026-10-10
-- 取代 ADR-0021 的独立品牌首页入口和阅读工具。扩展 ADR-0022 的图标导航。
+- **Status:** Accepted
+- Motion component: superseded by ADR-0024. The page-context Dock and action dialog decisions continue to apply.
+- Reply-target interaction component: superseded by [ADR-0055](0055-comment-threads-and-email-proof.md).
+- **Date:** 2026-10-10
+- This decision supersedes ADR-0021's standalone brand homepage entry and reading tools. It extends ADR-0022's icon navigation.
 
-维护者要求所有主要文章操作由当前页面的 Dock 提供，包括后台保存/发布/删除。确认使用内置 Material 页面图标、正文下方评论列表、弹窗输入与回复、轻量滑移/缩放切页，并在离开未提交评论时提示是否放弃。Postgres 权威、鉴权/CSRF、评论审核和原生群岛边界保持不变。
+Maintainers require all primary article actions to be provided by the current page's Dock, including admin save/publish/delete. The decision confirms the use of built-in Material page icons, a comment list below the body, input and replies in dialogs, lightweight slide/scale page switching, and a prompt whether to discard when leaving unsubmitted comments. Postgres remains authoritative; authentication/CSRF, comment moderation, and the native islands boundary remain unchanged.
 
-1. Dock 内的首页链接使用当前 favicon。独立品牌图标移除。第八条 expand 迁移仅增加 pages.dock_icon，旧页面默认 article。图标来自受控本地 Material 集合。编辑器、DTO 与数据库约束使用相同名称。版本锁与既有 purge 触发器继续生效。
-2. Dock 由 SSR 页面上下文提供操作集，包括普通页面导航、文章点赞、评论和有权编辑入口、独立页面管理员编辑入口，以及后台编辑页保存、发布、媒体、预览和删除。业务权限继续由 Rust 检查，前端隐藏操作不能替代鉴权。
-3. 搜索打开原生 dialog 和黑色遮罩，确认后以 Astro 导航到 /search?q=…。无 JS 链接仍可访问搜索页。评论输入/提交/回复选择放入 dialog，已审核评论仍 SSR。正文无点赞/回复/提交按钮。弹窗保留焦点约束、Escape、关闭后焦点返回。提交失败保留输入。切页前提示未提交内容。历史导航守卫在 ClientRouter 初始化前注册，再向当前弹窗派发可取消检查。取消时恢复历史条目，避免先启动的 AJAX 换页覆盖草稿。
-4. Dock 使用 transition:persist，并在交换前按稳定操作键同步当前页链接、权限和目标。它保留不变按钮的 DOM、外观与动画。支持 DOM moveBefore 的浏览器保留移动生命周期。旧实现按目标与动画名称恢复 CSS 时间线，避免重新开始。异步点赞结果仅更新对应文章，离开即失效。主区域使用方向性位移与缩放，不使用透明度淡入淡出，尊重减少动态效果偏好。
-5. 摘要替代阅读时间/字号/专注阅读栏，移除这三项偏好和正文操作按钮，保留非交互阅读进度与随动目录。后台表单在 Dock 初始化前保留原有操作入口。正常交互时，主要动作只显示在 Dock。
+1. The home link in the Dock uses the current favicon. The standalone brand icon is removed. The eighth expand migration adds only `pages.dock_icon`; old pages default to `article`. Icons come from a controlled local Material set. The editor, DTO, and database constraint use the same names. The version lock and existing purge trigger continue to apply.
+2. The SSR page context provides the Dock's action set, including regular page navigation, article likes, comments, authorized edit entries, standalone-page administrator edit entries, and admin edit-page save, publish, media, preview, and delete. Rust continues to check business permissions; hiding actions in the frontend cannot replace authorization.
+3. Search opens a native dialog and a black overlay; after confirmation, Astro navigates to /search?q=…. The no-JS link still reaches the search page. Comment input, submission, and reply selection are placed in a dialog; approved comments remain SSR. The body has no like/reply/submit buttons. Dialogs retain focus containment, Escape handling, and focus return after close. Failed submissions preserve input. Before switching pages, it prompts about unsubmitted content. The history navigation guard registers before ClientRouter initialization, then dispatches a cancellable check to the current dialog. On cancellation, it restores the history entry so an AJAX page change that started earlier does not overwrite the draft.
+4. The Dock uses `transition:persist` and, before swapping, synchronizes the current page link, permissions, and target by stable action keys. It preserves the DOM, appearance, and animation of unchanged buttons. Browsers that support DOM `moveBefore` preserve the move lifecycle. The previous implementation restores CSS timelines by target and animation name to avoid restarting. Async like results update only the corresponding article and become invalid on leave. The main area uses directional translation and scale, not opacity fades, and respects the reduced-motion preference.
+5. The summary replaces the reading-time/font-size/focus-reading bar; this removes these three preferences and the body action buttons, while keeping the non-interactive reading progress and follow-along table of contents. Before Dock initialization, the admin form keeps its original action entry points. During normal interaction, primary actions appear only in the Dock.
 
-不引入 UI 框架、动画依赖或新的存储。迁移仅加列，旧二进制的显式 SQL 不受影响。回滚时，旧界面不会显示图标配置，但数据仍保留。发布需先应用第八条迁移。
+The decision introduces no UI framework, animation dependency, or new storage. The migration only adds a column; the old binary's explicit SQL is unaffected. On rollback, the old UI does not display icon configuration, but the data remains. Release requires applying the eighth migration first.
 
-参考：[Astro transitions](https://docs.astro.build/en/guides/view-transitions/)、
-[Router lifecycle](https://docs.astro.build/en/reference/modules/astro-transitions/)。
+References: [Astro transitions](https://docs.astro.build/en/guides/view-transitions/),
+[Router lifecycle](https://docs.astro.build/en/reference/modules/astro-transitions/).

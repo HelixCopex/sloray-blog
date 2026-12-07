@@ -1,47 +1,48 @@
-# ADR-0009：中文检索先用 Postgres FTS + pg_jieba，而不是上 Meilisearch
+# ADR-0009: Initially use Postgres FTS + pg_jieba for Chinese search instead of Meilisearch
 
-**状态**：已接受
+**Status:** Accepted
 
-## 背景
+## Context
 
-博客需要全文搜索，内容以中文为主。可选：
+The blog needs full-text search, and the content is primarily Chinese. Options:
 
-1. Postgres 自身的全文检索 + 中文分词扩展（pg_jieba / zhparser）。
-2. 引入 Meilisearch / Elasticsearch 作为独立检索引擎。
-3. MySQL 风格的 ngram 全文索引（本项目数据层已确定为 Postgres，不适用）。
+1. Postgres's built-in full-text search plus a Chinese tokenization extension (pg_jieba / zhparser).
+2. Introduce Meilisearch / Elasticsearch as a separate search engine.
+3. MySQL-style ngram full-text indexes (the project's data layer is already Postgres, so this option does not apply).
 
-## 决策
+## Decision
 
-**优先方案 A：Postgres FTS + `pg_jieba`。** 明确准备两级退路：
+**Preferred option A: Postgres FTS + `pg_jieba`.** Prepare two levels of fallback explicitly:
 
-| 方案 | 依赖 | 启用条件 |
+| Option | Dependency | Activation condition |
 |---|---|---|
-| A. `pg_jieba` | 编译扩展（`postgresql-server-dev-N`） | 能在目标 PG 大版本上编译通过 |
-| B. `zhparser` | 额外依赖 SCWS | A 编译失败 |
-| C. **应用侧 `jieba-rs` 分词 + 内置 `simple` 配置** | 纯 Rust，**零扩展依赖** | A/B 都不可行 |
+| A. `pg_jieba` | Compile the extension (`postgresql-server-dev-N`) | It compiles on the target PG major version |
+| B. `zhparser` | Additional dependency on SCWS | A fails to compile |
+| C. **Application-side `jieba-rs` tokenization + built-in `simple` configuration** | Pure Rust, **zero extension dependencies** | Neither A nor B is viable |
 
-细节见 [`docs/search.md`](../search.md)。
+For details, see [`docs/search.md`](../search.md).
 
-## 理由
+## Rationale
 
-1. **事务一致性是最大的优势。** 搜索索引在同一个事务里更新，永远不会漂移。换成外部引擎，就必须用 outbox + worker 做最终一致，还要处理重复投递与重建。
-2. **少一个常驻进程。** 在单台 VPS 上，每多一个服务，就多一份内存、监控、升级和故障面。ADR-0008 已经用同样的逻辑拒绝过 Redis。
-3. **规模不构成理由。** 文章数以千计，写入以天计。GIN 索引完全够用。
-4. **方案 C 的存在让方案 A 的风险可控。** 即使扩展编译不过，也只是把分词从数据库挪到应用层。索引依然可从权威列完整重建，架构原则不受影响。
+1. **Transactional consistency is the biggest advantage.** The search index is updated in the same transaction and never drifts. Switching to an external engine requires outbox + worker to achieve eventual consistency, plus handling duplicate delivery and rebuilds.
+2. **One fewer long-running process.** On a single VPS, each additional service adds memory, monitoring, upgrades, and failure surface. ADR-0008 already rejected Redis using the same logic.
+3. **Scale is not a reason.** Articles number in the thousands, and writes happen daily. A GIN index is entirely sufficient.
+4. **The existence of option C keeps the risk of option A manageable.** Even if the extension fails to compile, only tokenization moves from the database to the application layer. The index remains fully rebuildable from authoritative columns, and the architectural principles are unaffected.
 
-## 影响
+## Consequences
 
-* `posts.search_vector`（tsvector）+ GIN 索引，由**触发器**维护。这里用触发器，而非应用层写入，与"`updated_at` 用应用层"并不矛盾。`updated_at` 是业务语义，而 `search_vector` 是派生索引。它的不变式必须由数据库保证。否则，手工修数据会让搜索静默失真。
-* 需要提供一个全量重建函数（派生数据必须可重建，ADR-0005）。
-* 用 `websearch_to_tsquery` 而非 `to_tsquery`。后者遇到用户输入的 `&` 会直接抛语法错，等于把 500 暴露给搜索框。
-* CI 与部署脚本里增加一条**分词自检**：`to_tsvector('jiebacfg', '分布式博客')` 必须输出多个词位。否则说明扩展没生效。
-* 抽象出 `SearchIndex` trait 作为换引擎的接缝，但**现在不实现第二种**。
+* `posts.search_vector` (tsvector) + GIN index, maintained by a **trigger**. Using a trigger here rather than application-layer writes does not conflict with using the application layer for `updated_at`. `updated_at` is business semantics, while `search_vector` is a derived index. The database must guarantee its invariant. Otherwise, manual data fixes would make search silently inaccurate.
+* Provide a full rebuild function (derived data must be rebuildable, ADR-0005).
+* Use `websearch_to_tsquery` rather than `to_tsquery`. The latter throws a syntax error on user input containing `&`, effectively exposing a 500 to the search box.
+* Add a **tokenization self-check** to CI and deployment scripts: `to_tsvector('jiebacfg', '分布式博客')` must output multiple lexemes. Otherwise the extension is not in effect.
+* Abstract a `SearchIndex` trait as the seam for swapping engines, but **do not implement a second one now**.
 
-## 重新评估的触发条件
+## Re-evaluation triggers
 
-1. 需要拼写容错、同义词、分面统计。
-2. 中文分词质量不足，且需要频繁调整自定义词典（方案 C 反而更适合这种场景）。
-3. 数据量大到 GIN 索引写放大成为瓶颈（离得很远）。
+1. You need spelling tolerance, synonyms, or faceted counts.
+2. Chinese tokenization quality is insufficient, and custom dictionaries need frequent adjustments (option C is actually better suited to this scenario).
+3. Data volume grows large enough that GIN index write amplification becomes a bottleneck (far away).
 
-真要换时，走 outbox + worker 投递，**绝不双写**（ADR-0005）。
-# Superseded in part by ADR-0016（扩展安装前提与兜底维护方式）
+If you do need to switch, use outbox + worker delivery, and **never dual-write** (ADR-0005).
+
+**Superseded in part by ADR-0016** (extension installation prerequisites and fallback maintenance approach)

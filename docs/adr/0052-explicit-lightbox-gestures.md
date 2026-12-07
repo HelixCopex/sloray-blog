@@ -1,9 +1,9 @@
-# ADR-0052：灯箱的缩放与平移由访客显式开启
+# ADR-0052: Guests explicitly enable zoom and pan in the lightbox
 
-- 状态：已接受
-- 日期：2026-11-26
-- 扩展 [ADR-0048](0048-deferred-article-image-originals.md) 的灯箱交互
+- **Status:** Accepted
+- **Date:** 2026-11-26
+- Extends the lightbox interaction in [ADR-0048](0048-deferred-article-image-originals.md).
 
-图片内的放大和平移与浏览器的整页缩放共享部分输入。灯箱打开时，先以适应窗口的尺寸显示图片。访客可用关闭按钮旁的"缩放与拖拽"作为入口。启用后，只在图片区域捕获普通滚轮、指针拖动和触屏捏合。带修饰键的滚轮和浏览器缩放快捷键继续由浏览器处理。键盘、按钮和点按提供对应的操作方式。
+Zooming and panning within an image share some input with browser page zoom. When the lightbox opens, it first displays the image at a size that fits the window. Guests can use "Zoom and drag" next to the close button as the entry point. After it is enabled, capture plain wheel, pointer drag, and touchscreen pinch only in the image area. The browser continues to handle wheel events with modifier keys and browser zoom shortcuts. Keyboard, buttons, and taps provide corresponding ways to operate.
 
-操作按钮使用现有 Dock 的滑入淡入与模糊淡出。原图加载期间关闭时，灯箱立即释放页面，操作按钮的只读副本完成淡出。缩放状态在灯箱关闭或退出操作模式时复位。
+The action buttons use the existing Dock's slide-in fade-in and blur fade-out. If the lightbox is closed while the original image is loading, the lightbox immediately releases the page, and a read-only copy of the action buttons completes the fade-out. The zoom state resets when the lightbox closes or exits the action mode.

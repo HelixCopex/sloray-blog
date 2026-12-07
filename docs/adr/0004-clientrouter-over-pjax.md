@@ -1,46 +1,46 @@
-# ADR-0004：局部导航用 Astro 内置 ClientRouter，不手写 pjax
+# ADR-0004: Use Astro's built-in ClientRouter for partial navigation instead of hand-writing pjax
 
-**状态**：已接受
+**Status:** Accepted
 
-## 背景
+## Context
 
-需求里写的是「Astro (pjax/ajax)」，希望页面之间的跳转不要整页刷新。可选方案：
+The requirement says "Astro (pjax/ajax)" and asks for page-to-page navigation without a full-page refresh. Options:
 
-1. 手写 pjax：拦截 `<a>` 点击 → `fetch` → 替换容器 HTML → `pushState`。
-2. 引入第三方 pjax 库（Swup、Turbo、barba.js）。
-3. 用 Astro 内置的 `<ClientRouter />`（基于浏览器 View Transitions API）。
+1. Write pjax by hand: intercept `<a>` clicks → `fetch` → replace container HTML → `pushState`.
+2. Adopt a third-party pjax library (Swup, Turbo, barba.js).
+3. Use Astro's built-in `<ClientRouter />` (based on the browser View Transitions API).
 
-## 决策
+## Decision
 
-采用方案 3。在 `web/src/layouts/BaseLayout.astro` 的 `<head>` 里挂一次：
+Adopt option 3. Mount it once in the `<head>` of `web/src/layouts/BaseLayout.astro`:
 
 ```astro
 import { ClientRouter } from 'astro:transitions';
 <ClientRouter />
 ```
 
-**不要**同时使用方案 1 或 2。
+**Do not** use option 1 or 2 at the same time.
 
-## 理由
+## Rationale
 
-手写 pjax 的"简单版本"确实只要几十行。但生产可用的版本必须处理：
+The "simple version" of hand-written pjax does indeed require only a few dozen lines. A production-ready version must handle:
 
-| 问题 | 说明 |
+| Problem | Description |
 |---|---|
-| 脚本重新执行 | 换页后新内容里的脚本不会自动运行，需要手动处理 |
-| 监听器重复绑定 | 若在换页后重新绑定而未清理，事件会触发多次 |
-| `<head>` 同步 | `<title>`、meta、canonical 必须跟着更新，否则 SEO 与分享卡片错乱 |
-| 滚动位置 | 前进/后退要恢复位置，新页面要滚到顶部 |
-| 焦点与无障碍 | 换页后焦点必须移动并播报，否则键盘与读屏用户会迷失 |
-| 中止竞态 | 快速点击多个链接时，后到的响应可能覆盖先到的 |
-| 表单与 history | 带状态的页面回退时行为正确 |
+| Script re-execution | Scripts in new content do not run automatically after navigation, so you must handle them manually |
+| Duplicate listener binding | If you rebind after navigation without cleanup, events fire multiple times |
+| `<head>` synchronization | `<title>`, meta, and canonical must update too; otherwise SEO and share cards become incorrect |
+| Scroll position | Forward/back navigation must restore position, and new pages must scroll to the top |
+| Focus and accessibility | After navigation, focus must move and be announced; otherwise keyboard and screen reader users get lost |
+| Abort races | When multiple links are clicked quickly, a later response can overwrite an earlier one |
+| Forms and history | Behavior must be correct when you navigate back on pages with state |
 
-`ClientRouter` 已覆盖以上全部，并且是框架一等公民。第三方 pjax 库与它**会争抢 history 和滚动**。所以两者互斥，不是叠加关系。
+`ClientRouter` already covers all of the above and is a first-class feature of the framework. Third-party pjax libraries **will compete with it for history and scrolling**. The two are mutually exclusive, not additive.
 
-## 影响
+## Consequences
 
-* **必须监听 `astro:page-load`**，不能只监听 `DOMContentLoaded`。这是本决策最重要的实践后果。见 `web/src/components/NavStatus.astro` 里的注释：绑定类代码要在 `astro:page-load` 上做。
-* 需要跨页面保持状态的组件用 `transition:persist`。`#nav-status` 就是例子，它的计时器跨导航持续走动。
-* 共享元素动画用 `transition:name`。
-* 预取默认开启（`prefetchAll`）。**必须排除 `/admin/*`**。预取会真的发起请求，可能触发鉴权检查或产生副作用。请在管理后台的链接上加 `data-astro-prefetch="false"`。
-* Astro 的 CSP 特性与 `<ClientRouter />` 不兼容（见官方配置文档）。将来启用严格 CSP 时，需要在两者之间取舍。
+* **You must listen for `astro:page-load`**, not only `DOMContentLoaded`. This is the most important practical consequence of this decision. See the comment in `web/src/components/NavStatus.astro`: binding code must run on `astro:page-load`.
+* Components that need to preserve state across pages use `transition:persist`. `#nav-status` is an example; its timer keeps running across navigations.
+* Shared element animations use `transition:name`.
+* Prefetching is enabled by default (`prefetchAll`). **You must exclude `/admin/*`**. Prefetching makes real requests and can trigger authentication checks or cause side effects. Add `data-astro-prefetch="false"` to links in the admin area.
+* Astro's CSP feature is incompatible with `<ClientRouter />` (see the official configuration documentation). When you enable strict CSP in the future, you will need to make a tradeoff between them.

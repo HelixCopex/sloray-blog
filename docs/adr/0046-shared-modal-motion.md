@@ -1,9 +1,9 @@
-# ADR-0046：评论框和媒体选择器共用模态动效
+# ADR-0046: Shared modal motion for the comment box and media picker
 
-- 状态：已接受
-- 日期：2026-11-23
-- Supersedes ADR-0039 中的评论框入口形变与展开、收回曲线。
+- **Status:** Accepted
+- **Date:** 2026-11-23
+- This ADR supersedes the comment box entry morph and the expand and retract curves in ADR-0039.
 
-评论框与媒体选择器都使用原生 `dialog`。两者共用 ADR-0043 的位移、聚焦和遮罩动效，让读者和编辑者看到一致的弹窗过渡。打开时，框体从下方 16px 上移，逐渐显现，并由模糊聚焦到清晰，同时淡入遮罩。位移由 Material 3 `default.spatial` 驱动。框体透明度、聚焦和遮罩由 `default.effects` 驱动。关闭时沿反方向播放，可以从尚未完成的打开状态接续。
+The comment box and media picker both use the native `dialog`. Both share the translation, focus, and scrim motion from ADR-0043 so readers and editors see consistent modal transitions. On open, the dialog box moves up from 16px below, fades in, and shifts from blurred to sharp focus while the scrim fades in. The translation is driven by Material 3 `default.spatial`. The dialog box's opacity and focus, along with the scrim, are driven by `default.effects`. On close, the motion plays in reverse and can continue from an unfinished open state.
 
-框体在关闭动效结束前维持原生模态状态，结束后把焦点还给实际入口。系统启用减少动态效果时直接切换。评论保留自己的遮罩模糊强度、草稿保护和提交中的关闭限制。
+The dialog box remains in the native modal state until the close motion ends; after it ends, focus returns to the actual entry point. If the system has reduced motion enabled, the dialog box switches immediately. The comment box retains its own scrim blur strength, draft protection, and close restriction during submission.

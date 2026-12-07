@@ -1,21 +1,23 @@
-# ADR-0027：五版本修订保留与编辑区正文恢复
+# ADR-0027: Five-version revision retention and editor body restore
 
-* 状态：已接受
-* 日期：2026-10-11
-* 无条件保存规则 Superseded by ADR-0037。其余决策继续适用。
+**Status:** Accepted
 
-## 约束
+**Date:** 2026-10-11
 
-维护者要求文章修订在数据库中仅保留最近五个版本。修订以相邻版本的差异呈现。恢复操作应便于继续编辑。恢复只替换当前编辑区正文，不能直接覆盖已保存文章。既有修订只有标题和 Markdown 正文，没有摘要、标签或发布设置的历史值。
+The unconditional save rule is superseded by ADR-0037. The remaining decisions continue to apply.
 
-## 决策
+## Constraints
 
-每次成功保存仍记录完整标题与正文快照。当前保存结果计入五版。程序在文章保存事务中写入修订。程序按 created_at DESC、id DESC 删除第五版之后的记录。程序继续使用文章行锁与 version 条件更新。保存失败时，修订写入及裁剪一起回滚。程序通过追加数据迁移裁剪已有记录。表结构与旧二进制保持兼容。程序不修改已发布迁移。
+Maintainers require the database to keep only the five most recent revisions per post. The page presents revisions as diffs between adjacent versions. Restore should let the user continue editing. Restore replaces only the body in the current editor; it must not directly overwrite the saved post. Existing revisions contain only the title and Markdown body. They have no historical values for excerpt, tags, or publish settings.
 
-页面显示相邻版本的标题及正文差异。页面隐藏未变化的行。最早保留版本没有更早基线。页面仅显示说明与恢复按钮，不额外存储第六个快照或历史补丁。差异计算与输出有上限。超限时仍可恢复快照。完整快照继续作为恢复来源。API 的 DTO、分页与权限保持兼容。
+## Decision
 
-重置仅替换浏览器内的 Markdown 正文。重置更新预览、字数与未保存检测，并提供一次撤销。标题、摘要、标签、封面、发布状态与当前 version 不随重置变化。用户保存后才生成新的修订。保存成功后，程序刷新历史面板并清除撤销记录。历史读取失败不会改变保存结果。
+Every successful save still records a full snapshot of the title and body. The current save result counts toward the five versions. The application writes revisions within the transaction that saves the post. The application deletes records after the fifth version, ordered by created_at DESC, id DESC. It continues to use a post row lock and a conditional update on version. If the save fails, revision writes and pruning roll back together. The application prunes existing records by adding a data migration. The table schema remains compatible with the old binary. The application does not modify released migrations.
 
-## 后果与回滚
+The page displays title and body diffs between adjacent versions. The page hides unchanged lines. The oldest retained version has no earlier baseline. The page shows only an explanation and a restore button; it does not store an additional sixth snapshot or historical patches. Diff computation and output have limits. When the limits are exceeded, the snapshot can still be restored. Full snapshots remain the restore source. The API's DTOs, pagination, and permissions remain compatible.
 
-裁剪是已明确批准的不可逆数据保留策略。down 和二进制回滚都不能恢复已删除版本。只有此前的数据库备份可能包含这些内容。迁移不删表或列，旧二进制仍可运行。但旧程序保存时可能重新产生超过五条修订。恢复新程序后，程序会在下次保存时继续裁剪。扩展保留数量只能保住未来记录，不能找回过去记录。程序不新增依赖、存储或恢复写接口。
+A reset replaces only the Markdown body in the browser. A reset updates the preview, word count, and unsaved-change detection, and provides one undo. The title, excerpt, tags, cover, publish status, and current version do not change on reset. The application generates a new revision only after the user saves. After a successful save, the application refreshes the history panel and clears the undo record. A history read failure does not change the save result.
+
+## Consequences and rollback
+
+Pruning is an explicitly approved irreversible data-retention policy. Neither a down migration nor a binary rollback can restore deleted versions. Only earlier database backups might contain this content. The migration does not drop tables or columns, and the old binary can still run. However, when the old application saves, it might generate more than five revisions again. After the new application is restored, it continues pruning on the next save. Increasing the retention count preserves only future records; it cannot recover past records. The application adds no dependencies, storage, or restore write endpoint.

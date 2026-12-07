@@ -1,16 +1,17 @@
-# ADR-0054　摄影成品直传与相册
+# ADR-0054: Upload finished photographs directly and compose galleries in Markdown
 
-状态：已接受，2026-11-27。
+**Status:** Accepted
+**Date:** 2026-11-27
 
-## 约束
+## Constraints
 
-站长管理相机源文件，需要批量交付高质量成片，并用同一套写作流程整理相册。公开访问用较小档位保留构图，高清像素用于灯箱。两个桶增加了部署、备份和上传配置的维护工作。R2 的公开域名授予整个桶的读访问，因此新流程只把完成本地处理的字节交给对象存储。
+The site owner manages camera source files, needs to deliver high-quality finished images in batches, and organizes galleries with the same writing workflow. Public access uses a smaller variant to preserve composition; the lightbox uses high-resolution pixels. Two buckets add maintenance work for deployment, backups, and upload configuration. R2's public domain grants read access to the entire bucket, so the new flow sends only bytes that have completed local processing to object storage.
 
-## 决定
+## Decision
 
-- 保留 ADR-0010 的浏览器预签名直传，改为直接上传图像成品。管理后台用浏览器图像解码、sRGB Canvas、`@jsquash/webp` 的 WebAssembly 编码和 `exifr` 的字段白名单。只打包像素编码入口。摄影和标准预设让作者只需选择整体画质，并提供可稳定复验的质量参数。公共页面只加载照片和阅读交互。
-- Postgres 记录权威媒体清单和上传状态，公开桶保存权威成品字节。允许已取得成品 URL 的人直接访问。登记完整校验决定媒体库中的可用性。对象键与校验和固定，部分失败可以续签，删除及 CDN 操作保持可重试。备份同时保存数据库与公开桶，原文件由作者管理。本条更新 ADR-0005、ADR-0010、ADR-0017 中关于新媒体字节来源、重建与公开时机的约定，并取代 ADR-0018。
-- `:::gallery` 将 Markdown 图片分组。稳定的 `media:<UUID>` 引用允许服务端批量读取档位。外链继续使用普通 Markdown 图片语法，由作者决定公开哪些参数。替代文本、图注、地点和确认的拍摄参数属于正文，随文章与修订一起保存。
-- 扩展迁移保留旧媒体记录和 `v1` 地址。先部署可读两种格式的版本，再启用 `v2` 上传。兼容版本保留旧 worker 和旧私有桶配置，供升级使用。新的写入只使用公开媒体桶。
+- Keep the browser presigned direct upload from ADR-0010, but change it to upload rendered image artifacts directly. The admin backend uses browser image decoding, sRGB Canvas, WebAssembly encoding from `@jsquash/webp`, and a field allowlist from `exifr`. Bundle only the pixel encoding entry point. The Photography and Standard presets let authors choose only overall quality and provide quality parameters that can be reliably re-verified. Public pages load only photos and reading interactions.
+- Postgres records the authoritative media manifest and upload status, and the public bucket stores the authoritative rendered artifact bytes. Anyone who has obtained a rendered artifact URL can access it directly. Full validation during registration determines availability in the media library. Object keys and checksums are fixed. Partial failures can be re-signed. Deletion and CDN operations remain retryable. Backups store both the database and the public bucket; the author manages the original files. This ADR updates the conventions in ADR-0005, ADR-0010, and ADR-0017 regarding the source of new media bytes, rebuilding, and when media becomes public, and supersedes ADR-0018.
+- `:::gallery` groups Markdown images. Stable `media:<UUID>` references let the server batch-read variants. External links continue to use ordinary Markdown image syntax; the author decides which parameters to make public. Alt text, captions, locations, and confirmed shooting parameters are part of the body content and are saved with the article and revisions.
+- The expand migration preserves old media records and `v1` URLs. First deploy a version that can read both formats, then enable `v2` uploads. The compatible version keeps the old worker and old private bucket configuration for use during upgrades. New writes use only the public media bucket.
 
-对象存储迁移与 CORS 设置见 [媒体手册](../media.md)。浏览器依赖许可证随发布包提供。[编码依赖许可证](../../web/public/licenses/media-encoding.txt)
+See the [media handbook](../media.md) for object storage migration and CORS settings. Browser dependency licenses are provided with the release package. [Encoding dependency license](../../web/public/licenses/media-encoding.txt)

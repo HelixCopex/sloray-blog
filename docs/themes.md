@@ -1,192 +1,192 @@
-# 主题插件
+# Theme plugins
 
-访问 /login 登录管理员账号，然后在后台进入“主题”（/admin/themes）。
-主题是 JSON＋CSS 数据包。它不加载第三方 JavaScript 或 Astro 模板。
+Go to `/login` to sign in with an administrator account, then in Admin go to **Themes** (主题) at `/admin/themes`.
+A theme is a JSON + CSS data package. It does not load third-party JavaScript or Astro templates.
 
-## 操作
+## Actions
 
-- 新建主题：填写名称、颜色、字体与布局。预览在独立 iframe 内实时更新。
-- 导入主题包：选择 JSON 文件，校验并保存到主题库。导入不会自动启用主题。
-- 保存主题：保存库记录。修改正在使用的主题时，公开站点仍保持已启用快照。
-- 启用主题：保存后点击“启用主题”，复制当前包为线上快照。刷新公开页面即可看到。
-- 导出主题包：下载当前编辑内容（包含尚未保存的修改），用于分享或备份。
-- 恢复默认：切换到内置主题，保留主题库。启用中的主题须先切换才能删除。
+- Create theme: Enter a name, colors, fonts, and layout. The preview updates in real time in a separate iframe.
+- Import theme package: Select a JSON file. The file is validated and saved to the theme library. Importing does not enable the theme automatically.
+- Save theme: Save the library record. When you modify the theme in use, the public site keeps the enabled snapshot.
+- Enable theme: After saving, click **Enable theme** (启用主题) to copy the current package as the live snapshot. Refresh the public site to see it.
+- Export theme package: Download the current edit (including unsaved changes) to share or back up.
+- Restore defaults: Switch to the built-in theme and keep the theme library. You must switch away from an enabled theme before you can delete it.
 
-版本冲突时保留输入。导出当前内容，再重新打开主题页读取最新记录。
-离开未保存的编辑会提示。导入文件不超过 100 KB，自定义 CSS 不超过 65,536 字节。
+If a version conflict occurs, your input is preserved. Export the current content, then reopen the Themes view to load the latest record.
+Leaving unsaved edits prompts a warning. Imported files must not exceed 100 KB, and custom CSS must not exceed 65,536 bytes.
 
-## 页面布局与 CSS
+## Layout and CSS
 
-颜色提供 violet / teal / blue / rose 四个 Material 配色。字体可选 sans、serif 或 mono。sans 和 serif 的英文与数字使用站点自托管的 Plus Jakarta Sans（可变字重 200–800）。首页时间线年份、日期胶囊和倒计时天数使用站内自托管的 Google Sans Flex 数字子集（SIL OFL 1.1）。中文沿用所选字体族。mono 使用系统等宽字体，代码与数学公式各自使用专用字体。
-内容宽度 640–1600px。首页顶部在正文容器上方展示作者头像与标语（slogan）。配置背景图时，顶部以裁切的清晰头图展示壁纸，下缘渐隐融入固定模糊背景；向下滚动时头图伴随轻微视差随页面自然滚出，减少动态效果下保持静态头图。首页文章按发布时间倒序显示单列全宽卡片。文章区块默认不显示标题，卡片本身即可识别内容；在首页编排中填写区块标题时才显示。时间线竖线隐藏于卡片背后，并与右侧日期胶囊中心对齐。月日（上海时区 `MM/DD`）以胶囊嵌在卡片内。有头图时，胶囊浮于封面之上且不遮挡正文。相邻文章跨年时，以放大的年份数字作为上下两张卡片之间的衬底。翻页时沿用上一页末篇的年份。标签页可选 1–3 列卡片或单列列表。导航统一为桌面侧边栏与手机底部可展开 Dock。旧 navigation 选项兼容保留，均遵守该规则。
-首页区块用逗号分隔：hero（引言）、posts（文章，必需）、widgets（默认小组件域）。
-顺序可以调整，可移除引言或小组件域。区块不能重复。
+The color options provide four Material color schemes: violet / teal / blue / rose. Font options are sans, serif, or mono. For sans and serif, English letters and numbers use the site-hosted Plus Jakarta Sans (variable weights 200–800). The home page timeline year, date pills, and countdown days use the site-hosted numeric subset of Google Sans Flex (SIL OFL 1.1). Chinese text uses the selected font family. mono uses the system monospace font, and code and math formulas each use a dedicated font.
+Content width is 640–1600px. The top of the home page shows the author avatar and tagline (slogan) above the body container. When a background image is configured, the top displays the wallpaper as a cropped, sharp hero image, and the lower edge fades into the fixed blurred background; as you scroll down, the hero image scrolls out naturally with the page and a slight parallax. It remains a static hero image when reduced motion is enabled. Home page posts appear as single-column, full-width cards in reverse chronological order. The posts section does not show a heading by default; the cards themselves make the content identifiable. The heading appears only when you enter a section heading in the home page composition. The timeline vertical line is hidden behind the cards and aligned with the center of the date pills on the right. The month and day (Shanghai time zone, `MM/DD`) appear in a pill embedded in the card. When there is a hero image, the pill floats above the cover and does not obscure the body. When adjacent posts cross a year boundary, an enlarged year number serves as the backdrop between the upper and lower cards. When you paginate, the year of the last post on the previous page carries over. The tags view can use 1–3 columns of cards or a single-column list. Navigation is unified as a desktop sidebar and an expandable Dock at the bottom on mobile. The old navigation options are kept for compatibility and all follow this rule.
+Home page sections are separated by commas: hero (intro), posts (posts, required), widgets (default widget area).
+You can adjust the order and remove the intro or widget area. Sections cannot repeat.
 
-在「页脚」填写文字，点击「添加页脚链接」填写名称和地址。可添加最多 16 个链接，每个名称限 80 字。地址支持 `/about` 等本站路径和完整的 HTTP(S) 地址。「前移」「后移」调整显示顺序。文字和链接在同一行居中排列，窄屏自动折行。只填链接时，页脚仅显示链接。全部留空时显示站点名称。
+In **Footer** (页脚), enter text, then click **Add footer link** (添加页脚链接) and enter a name and URL. You can add up to 16 links, and each name is limited to 80 characters. URLs support site paths such as `/about` and full HTTP(S) addresses. Use **Move forward** (前移) and **Move back** (后移) to change the display order. Text and links are centered on the same line and wrap automatically on narrow screens. When only links are filled in, the footer shows only the links. When everything is left blank, the site name is shown.
 
-页脚会随主题预览、保存、启用和导出。旧主题的 `layout.footer` 文字会继续显示。主题包的可选字段 `footer_links` 保存有序数组，例如 `[{"label":"关于","url":"/about"},{"label":"RSS","url":"/rss.xml"}]`。更新已有主题时，省略该字段会保留已有链接，传入空数组会清空链接。
+The footer is included when you preview, save, enable, and export a theme. The `layout.footer` text in older themes continues to display. The optional `footer_links` field in a theme package stores an ordered array, for example `[{"label":"About","url":"/about"},{"label":"RSS","url":"/rss.xml"}]`. When updating an existing theme, omitting this field keeps existing links, and passing an empty array clears the links.
 
-在「社交媒体图标」区域填写主页地址，图标会显示在页脚最左侧，点击直接跳转。可选平台为 GitHub、X、Mastodon、Bluesky、哔哩哔哩、知乎、掘金、豆瓣、YouTube、Telegram、Instagram、Facebook、TikTok 与 RSS；每个平台最多一个，重复平台会从下拉框中禁用。图标使用品牌标志，点击目标在新标签页打开并带 `rel="noopener noreferrer me"`，可访问名称由平台名提供。主题包的可选字段 `social_links` 保存数组，例如 `[{"platform":"github","url":"https://github.com/you"},{"platform":"rss","url":"/rss.xml"}]`。更新已有主题时省略该字段会保留已有图标，传入空数组会清空。
+In the **Social media icons** (社交媒体图标) area, enter a profile URL. The icons appear on the far left of the footer and link directly when clicked. The available platforms are GitHub, X, Mastodon, Bluesky, Bilibili, Zhihu, Juejin, Douban, YouTube, Telegram, Instagram, Facebook, TikTok, and RSS; each platform can be used at most once, and duplicate platforms are disabled in the drop-down. The icons use brand marks; link targets open in a new tab with `rel="noopener noreferrer me"`, and the accessible name comes from the platform name. The optional `social_links` field in a theme package stores an array, for example `[{"platform":"github","url":"https://github.com/you"},{"platform":"rss","url":"/rss.xml"}]`. When updating an existing theme, omitting this field keeps existing icons, and passing an empty array clears them.
 
-「手机 Dock」可为首页、文章正文、独立页面、搜索、后台和两类编辑页分别选择直接显示的按钮。
-主页、已发布的独立页面链接、保存和发布均可单独勾选。手机固定项较多时可横向滑动，
-剩余按钮可从展开菜单访问，桌面上则统一显示在主 Dock 下方的连线胶囊里。
-规则随主题保存、启用、导入和导出，用主题包可选的 `mobile_dock` 字段表示。
-未设置的页面类型使用默认分组，自定义分组以勾选结果为准，独立页面链接使用 `page:<slug>`。
+**Mobile Dock** (手机 Dock) lets you choose which buttons appear directly for Home, article body, pages, search, Admin, and the two editor views.
+Home, published page links, save, and publish can each be checked separately. When there are many pinned items on mobile, you can swipe horizontally,
+and the remaining buttons are available from the expanded menu. On desktop, all buttons appear in a connected pill below the main Dock.
+The rules are saved with the theme and are included when the theme is enabled, imported, and exported; they are represented by the optional `mobile_dock` field in the theme package.
+View types that are not configured use the default group; custom groups follow the checked results; page links use `page:<slug>`.
 
-CSS 可使用 `.hero`、`.post-list`、`.post-card`、`.prose`、`header.site`、`footer.site`，
-或覆盖 `--reading-width`、`--surface`、`--radius` 等变量。
-管理员需要自行保持自定义样式的对比度、响应式布局和可访问性。
+CSS can use `.hero`, `.post-list`, `.post-card`, `.prose`, `header.site`, and `footer.site`,
+or override variables such as `--reading-width`, `--surface`, and `--radius`.
+Administrators must maintain contrast, responsive layout, and accessibility in their custom styles.
 
-## 界面分隔符
+## Interface separators
 
-文章标题下的作者与日期、页脚的一组链接、面包屑里的各级页面，都可以先用间距区分。确实需要一个可见的点、线或箭头来分隔相邻内容时，用 SVG 几何元素或 Canvas 路径绘制。公开页、后台、安装页和主题预览共用这条规则。
+The author and date below a post title, a set of links in the footer, and each level in a breadcrumb can all be separated by spacing first. When you genuinely need a visible dot, line, or arrow to separate adjacent content, draw it with SVG geometric elements or a Canvas path. The public site, Admin, the setup screen, and theme preview share this rule.
 
-禁止把 Unicode 或 ASCII 字符当作结构化分隔符，例如在作者和日期之间插入 `・`，或在两个链接之间插入 `|`。这也适用于 HTML 实体、CSS 伪元素的 `content`、SVG 的 `<text>` 和 Canvas 的文字 API。正文中的标点、日期格式和代码语法仍按各自的含义书写。
+Do not use Unicode or ASCII characters as structural separators, for example by inserting `・` between the author and date or `|` between two links. This also applies to HTML entities, the CSS pseudo-element `content`, SVG `<text>`, and the Canvas text API. Punctuation, date formats, and code syntax in the body are still written with their own meanings.
 
-仅供装饰的图形设为 `aria-hidden="true"`，不进入键盘焦点顺序。面包屑的层级用导航区域和有序列表表达，当前页标记 `aria-current="page"`。即使读者看不到分隔图形，也能知道自己在第几层、身处哪一页。
+Set purely decorative graphics to `aria-hidden="true"` and keep them out of the keyboard focus order. Express breadcrumb levels with a navigation region and an ordered list, and mark the current location with `aria-current="page"`. Even if readers cannot see the separator graphics, they can still tell which level they are on and where they are.
 
-## 控件与卡片
+## Controls and cards
 
-公共页面、后台（含设置）以及 Rust 渲染的登录、安装页共享 Material 3 基础样式。
-控件显式声明操作层级，不能依赖 `submit` 或链接元素自动变成主按钮：
+Public-facing views, Admin (including settings), and the Rust-rendered login and setup screens share the Material 3 base styles.
+Controls declare their action hierarchy explicitly; do not rely on `submit` or link elements to become primary buttons automatically:
 
-| 样式 | 使用场景 |
+| Style | Usage |
 |---|---|
-| `filled` | 保存、上传、创建等当前流程的主要完成操作 |
-| `tonal` | 选择封面、启用主题等需要强调的次要操作，使用 secondary container 色彩角色 |
-| `outlined` | 中等强调的替代操作，背景透明 |
-| `text` | 刷新、关闭、卡片内操作等低强调动作 |
-| `elevated` | 仅在复杂背景上确实需要视觉分离时使用 |
+| `filled` | Primary completion actions in the current flow, such as save, upload, and create |
+| `tonal` | Secondary actions that need emphasis, such as choosing a cover or enabling a theme; uses the secondary container color role |
+| `outlined` | Alternative actions with medium emphasis; transparent background |
+| `text` | Low-emphasis actions such as refresh, close, and in-card actions |
+| `elevated` | Use only when visual separation from a complex background is genuinely needed |
 
-图标按钮使用 `icon-button` 与相应强调样式，提供描述动作的无障碍名称。Dock 将导航和操作连续排列，不显示分隔线或分栏。
-普通控件至少保留 48px 点击目标，悬停/焦点/按下采用状态层，禁用态不触发悬停反馈。
-编辑器的编辑、预览、分栏使用连接式单选按钮组，选中态同时改变形状和颜色，保留 `aria-pressed`。
-按当前 M3 Expressive 规范替代旧分段按钮。手机保持单行，桌面限制最大宽度。
+Icon buttons use `icon-button` and the corresponding emphasis style, and provide an accessible name that describes the action. The Dock arranges navigation and actions continuously, with no separators or columns.
+Regular controls keep a click target of at least 48px, use state layers for hover/focus/pressed, and do not trigger hover feedback when disabled.
+The editor's edit, preview, and split views use a connected radio button group; the selected state changes both shape and color, and `aria-pressed` is kept.
+Replace old segmented buttons according to the current M3 Expressive specification. On mobile, keep a single line; on desktop, limit the maximum width.
 
-卡片只组织单一主题的信息。默认 `card card-filled` 使用填充表面与 12px 圆角。
-需要边界时用 `card-outlined`，需要抬升时用 `card-elevated`，避免同时叠加边框和阴影。
-首页的引言、文章、小组件共用 `--shape-extra-large`（默认 28px）。首页正文容器与顶部档案条采用 Material 3 Expressive 圆角与动效令牌。文章标题完整换行，摘要最多显示三行。封面按需懒加载。屏幕窄于 48rem 时，封面铺满卡片底部，从文字下方向下渐显。更宽的屏幕使用右半幅封面。时间线上相邻封面的渐变曲线随可见文字和卡片间距重新拟合，单张封面和无脚本浏览使用直线渐变。
-首页每张文章卡都是一个以标题命名的链接。悬停、键盘聚焦或触屏按下时，卡面、标题、日期胶囊与卡片背后的时间线一起高亮。按下与聚焦态下，胶囊同步执行 M3 Expressive 形状过渡。
-媒体库通过间距组织图片与操作。
-自定义主题仍可覆盖 `--radius`、`--secondary-container`、`--on-secondary-container` 和 elevation 变量。
+Cards organize information for a single topic only. The default `card card-filled` uses a filled surface and a 12px corner radius.
+Use `card-outlined` when you need a boundary, and `card-elevated` when you need elevation; avoid combining a border and a shadow.
+The home page intro, posts, and widgets share `--shape-extra-large` (28px by default). The home page body container and top profile bar use Material 3 Expressive corner radius and motion tokens. Post titles wrap in full, and summaries show at most three lines. Covers lazy-load as needed. When the screen is narrower than 48rem, the cover fills the bottom of the card and fades in downward from below the text. Wider screens use the right half of the cover. The gradient curve of adjacent covers on the timeline refits based on the visible text and card spacing; a single cover and no-script browsing use a linear gradient.
+Each post card on the home page is a link named after its title. On hover, keyboard focus, or touch press, the card surface, title, date pill, and the timeline behind the card highlight together. In pressed and focused states, the pill runs the M3 Expressive shape transition in sync.
+The media library organizes images and actions through spacing.
+Custom themes can still override `--radius`, `--secondary-container`, `--on-secondary-container`, and elevation variables.
 
-依据 Google 官方 [按钮规范](https://m3.material.io/components/buttons/guidelines)、
-[图标按钮规范](https://m3.material.io/components/icon-buttons/guidelines)、
-[卡片规范](https://m3.material.io/components/cards/guidelines)与
-[按钮组规范](https://m3.material.io/components/button-groups/guidelines)。
-FAB 只适合屏幕最重要的正向操作，因此不为每张卡片或工具栏动作另加浮动主按钮。
-主题颜色和自定义 CSS 作用于公开站点。登录、setup 与后台使用内置样式。后台 Dock 可使用启用主题的分组配置。
-Dock 中的外观图标可依次选择跟随系统、浅色、深色，保存在当前浏览器中。Dock 为纯图标，悬停提示和无障碍名称说明用途。
+Based on Google's official [button guidelines](https://m3.material.io/components/buttons/guidelines),
+[icon button guidelines](https://m3.material.io/components/icon-buttons/guidelines),
+[card guidelines](https://m3.material.io/components/cards/guidelines), and
+[button group guidelines](https://m3.material.io/components/button-groups/guidelines).
+A FAB is suitable only for the most important positive action on the screen, so do not add a separate floating primary button for each card or toolbar action.
+Theme colors and custom CSS apply to the public site. Login, setup, and Admin use built-in styles. The Admin Dock can use the grouping configuration of the enabled theme.
+The appearance icon in the Dock cycles through follow system, light, and dark and is saved in the current browser. The Dock is icon-only; hover tooltips and accessible names explain its purpose.
 
-登录、安装与 API 回环端口的救急设置页通过内联 `material.css`、`forms.css`、`toasts.css` 复用控件与表面，
-内置配色与后台默认蓝色一致，并读取同一浅深色偏好。输入框使用持续可见的相邻标签，
-帮助文字通过 `aria-describedby` 关联。桌面限定宽度，手机按单列排布。
-参考 [文本框指南](https://m3.material.io/components/text-fields/guidelines)。
-Toast 采用同一表面、圆角与低强调图标关闭按钮，同时保留 ADR-0025 的四类颜色、顶部堆叠和时长。
-这些是项目 Toast 的既有行为，区别于 [Snackbar 指南](https://m3.material.io/components/snackbar/guidelines)中的单条底部通知。
+The emergency settings screen for login, setup, and the API loopback port reuses controls and surfaces by inlining `material.css`, `forms.css`, and `toasts.css`,
+matches the built-in color scheme to Admin's default blue, and reads the same light/dark preference. Input fields use persistently visible adjacent labels,
+and help text is associated through `aria-describedby`. Width is constrained on desktop, and mobile uses a single-column layout.
+See the [text field guidelines](https://m3.material.io/components/text-fields/guidelines).
+Toasts use the same surface, corner radius, and low-emphasis icon close button while retaining the four color types, top stacking, and durations from ADR-0025.
+These are existing behaviors of the project's toasts, unlike the single bottom notification in the [Snackbar guidelines](https://m3.material.io/components/snackbar/guidelines).
 
-预览禁用脚本、表单与外部 CSS/字体，只允许设置的背景图片 URL。线上可按管理员 CSS 引用其他资源。
-文本作为文本转义，CSS 的 HTML 闭合符号转义。主题不是执行不可信代码的插件沙箱。
+The preview disables scripts, forms, and external CSS/fonts, and allows only the configured background image URL. In production, administrator CSS can reference other resources.
+Text is escaped as text, and HTML closing sequences in CSS are escaped. A theme is not a plugin sandbox for executing untrusted code.
 
-## 格式与持久化
+## Format and persistence
 
-示例包见 [material-teal.json](themes/material-teal.json)。`schema_version` 固定为 1，未知字段拒绝。
-接口见 [OpenAPI](api/openapi.json)：GET /api/v1/theme 提供公开快照，
-/api/v1/admin/themes 提供库操作，PUT /api/v1/admin/themes/active 启用或恢复默认。
-写操作需要管理员会话、CSRF 和更新版本。启用时同时提交 theme_version（已预览的库版本）与 version（启用状态版本）。任一版本过期时返回 409。
+See [material-teal.json](themes/material-teal.json) for an example package. `schema_version` is fixed at 1, and unknown fields are rejected.
+See [OpenAPI](api/openapi.json) for the API: GET /api/v1/theme provides the public snapshot,
+/api/v1/admin/themes provides library operations, and PUT /api/v1/admin/themes/active enables a theme or restores defaults.
+Write operations require an administrator session, CSRF, and an up-to-date version. When enabling, submit both theme_version (the previewed library version) and version (the enabled-state version). If either version is stale, the API returns 409.
 
-第六条 expand 迁移新增 themes 与 theme_settings，不修改旧表。现有部署先执行 `sloray migrate up`。
-主题与启用快照在 Postgres，备份包含全部记录，不在磁盘写入主题文件或修改 config.json。
-启用/恢复在同一事务内生成 CDN purge outbox，由 worker 消费。文章 HTML 的 ETag 包含最终主题样式。
+The sixth expand migration adds themes and theme_settings without modifying old tables. Existing deployments run `sloray migrate up` first.
+Themes and activation snapshots are in Postgres; backups include all records, no theme files are written to disk, and config.json is not modified.
+Enabling/restoring generates a CDN purge outbox in the same transaction, which a worker consumes. The ETag of post HTML includes the final theme styles.
 
-## 背景与模糊度
+## Background and blur
 
-在主题工作台的“背景与玻璃效果”填背景图片地址，留空使用纯色。
-图片地址支持同源 `/` 路径和 HTTPS，可粘贴媒体库中的图片公开地址。
-背景模糊和面板模糊分别为 0–40px。背景遮罩为 0–100%，数值越高背景越淡。
-修改即时预览，保存后再启用才影响公开站点。背景随主题导入、导出与备份。
-图片由读者浏览器直接加载，后台和登录页保持内置纯色。
-首次打开、整页刷新或更换壁纸时，图片解码后原位淡入 500ms。站内切页和前进后退复用同图背景，文章可立即阅读。
-减少动态效果、关闭 JavaScript 和主题预览均使用静态背景。图片读取失败时显示主题底色。
-主题包的可选字段示例：
+In the theme workbench’s **Background and glass effects** (背景与玻璃效果), enter the background image URL. Leave it blank to use a solid color.
+Image URLs support same-origin `/` paths and HTTPS; you can paste the public image URL from the media library.
+Background blur and panel blur each range from 0–40px. The background overlay ranges from 0–100%; higher values make the background lighter.
+Changes preview immediately; they affect the public site only after you save and then enable them. Backgrounds are included with theme import, export, and backups.
+Readers’ browsers load images directly; the Admin and login page keep the built-in solid color.
+On first open, full-page refresh, or wallpaper change, the image fades in place over 500ms after decoding. In-site page switches and back/forward reuse the same image background, so posts are immediately readable.
+Reduce motion (减少动态效果), disabled JavaScript, and theme preview all use a static background. If image loading fails, the theme’s base color is shown.
+Example optional field in a theme package:
 
 ```json
 "background": {"image_url":"https://cdn.example/wallpaper.webp","blur":12,"overlay":70,"panel_blur":24}
 ```
 
-旧主题省略 background 时默认纯色、背景模糊 0、遮罩 70%、面板模糊 24px。
+When an old theme omits background, the defaults are a solid color, background blur 0, overlay 70%, and panel blur 24px.
 
-## 首页编排与独立刷新
+## Home layout and independent refresh
 
-主题工作台的“首页编排”显示纵向区块，可上移、下移、移除引言，或添加组件域。
-文章列表必须保留，且只能出现一次。最多一个引言、12 个区块，每个组件域最多 4 个小组件。
-默认小组件域提供探索标签、倒计时日历与访客留言。同一行的卡片等高对齐，内容较少的组件在多余空间内居中，不会在下方留下空白断口。自定义编排支持探索标签（`tags`）、倒计时日历（`countdown`）、访客留言（`messages`）与静态便笺（`note`）。旧的页面目录（`pages`）与订阅（`subscribe`）小组件已移除。倒计时日历可配置最多 8 个公历日程（留空默认倒数下一公历新年）。访客留言支持读者在首页提交留言，并复用全站评论的自动审核与人机验证机制。后台可在 `/admin/messages` 审核队列管理，垃圾留言可在同一队列永久删除。
-组件可向前调整顺序。没有组件的域自动移除。修改后先保存主题，再启用到全站。
+The **Home layout** (首页编排) in the theme workbench displays vertical blocks. You can move them up or down, remove the hero, or add a widget area.
+The post list must be retained and can appear only once. There can be at most one hero and 12 blocks, with at most 4 widgets per widget area.
+The default widget area provides Explore tags, countdown calendar, and guest messages. Cards in the same row align at equal height; components with less content center within the extra space and do not leave a blank gap below. Custom layout supports Explore tags (`tags`), countdown calendar (`countdown`), guest messages (`messages`), and static note (`note`). The old page directory (`pages`) and subscription (`subscribe`) widgets have been removed. The countdown calendar can be configured with up to 8 Gregorian calendar events (leave blank to count down to the next Gregorian New Year by default). Guest messages let readers submit messages on the home page and reuse the site-wide comment auto-moderation and human verification mechanisms. In the Admin, you can manage them in the review queue at `/admin/messages`; spam messages can be permanently deleted from the same queue.
+Components can be moved earlier in the order. Areas without components are removed automatically. After changes, save the theme first, then enable it site-wide.
 
-导出包的 layout.home_rows 为可选数组，结构如下。旧包不含该字段时，继续按 home_blocks 排列。
+`layout.home_rows` in an export package is an optional array with the following structure. If an old package does not contain this field, it continues to use the `home_blocks` arrangement.
 
 ```json
 [
   {"kind":"hero","title":"","widgets":[]},
-  {"kind":"widgets","title":"随手探索","widgets":[
-    {"kind":"tags","title":"探索标签","text":""},
-    {"kind":"countdown","title":"倒计时日历","text":"","items":[{"title":"新年","date":"2027-01-01"}]},
-    {"kind":"messages","title":"留言","text":"欢迎留下你的足迹。"}
+  {"kind":"widgets","title":"Explore","widgets":[
+    {"kind":"tags","title":"Explore tags","text":""},
+    {"kind":"countdown","title":"Countdown calendar","text":"","items":[{"title":"New Year","date":"2027-01-01"}]},
+    {"kind":"messages","title":"Messages","text":"Leave a trace of your visit."}
   ]},
-  {"kind":"posts","title":"文字档案","widgets":[]}
+  {"kind":"posts","title":"Archive","widgets":[]}
 ]
 ```
 
-首页按公开文章中的共现关系分组展示标签。每组标题取自组内一对常一起出现的标签，
-组内标签链接使用相同的外观，各自指向对应归档。读者可以同时展开多个主题，刷新小组件时会保留已展开的组。
-完整标签目录位于 `/tags`，每页最多 48 个标签。主题展开、归档访问和目录翻页均支持无脚本浏览。
+The home page groups and displays tags by co-occurrence in public posts. Each group title comes from a pair of tags in the group that often appear together,
+tag links in the group use the same appearance and each points to its corresponding archive. Readers can expand multiple topics at once, and expanded groups are retained when the widget refreshes.
+The complete tag directory is at `/tags`, with up to 48 tags per page. Expanding topics, visiting archives, and paging through the directory all support script-free browsing.
 
-探索标签与倒计时日历随首屏同步渲染。访客留言与便笺首次使用 Astro 的服务端群岛。便笺在占位区直接显示配置文字，
-访客留言在占位区预留列表空间，并支持展开写留言表单。右上角刷新只重新读取本卡片，焦点留在按钮上。
-读取失败时保留原有内容。启用动效时，新内容淡入 150ms。
-想恢复旧 home_blocks 布局，可以编辑“首页区块顺序”，该操作会清空新编排设置。
+Explore tags and the countdown calendar render synchronously with the first screen. Guest messages and notes use Astro server islands on first load. The note displays its configured text directly in the placeholder,
+guest messages reserve list space in the placeholder and support expanding a write-message form. The refresh control in the upper-right only rereads this card, and focus remains on the button.
+If reading fails, the existing content is retained. When motion is enabled, new content fades in over 150ms.
+To restore the old home_blocks layout, edit **Home block order** (首页区块顺序); this clears the new layout settings.
 
-Mermaid 图表接近视口外 1000px 时，在页面完成加载后的空闲时间逐个准备沙盒并执行引擎。
-接近 200px 时，才发送源码并绘图。预热不改变图框尺寸，远处图表不提前加载，隐藏标签页暂停预热队列。
-主题变化复用原沙盒及引擎。离页或替换预览时释放实例。图表源码继续作为错误与无脚本回退。
+When a Mermaid diagram comes within 1000px of the viewport, prepare sandboxes one by one and run the engine during idle time after the page finishes loading.
+Only when it comes within 200px is the source sent and drawn. Prewarming does not change the diagram frame size; distant diagrams are not loaded early, and hidden tabs pause the prewarming queue.
+Theme changes reuse the original sandbox and engine. Leaving the page or replacing the preview releases the instance. The diagram source continues to serve as the error and script-free fallback.
 
-## 站点名称、Favicon 与阅读体验
+## Site name, favicon, and reading experience
 
-在 `/admin/settings` 的“站点标识”设置名称和 Favicon，使用独立保存按钮。
-名称同步到浏览器标题和 RSS。Dock 内的主页按钮使用配置的 Favicon，并在悬停时显示站点名称。
-Favicon 填同源绝对路径或 HTTPS 图片地址，可从媒体库复制公开图片 URL。留空使用内置图标。
-设置保存到 Postgres，带版本冲突提示。更新不会改动数据库或对象存储部署配置。
-已有部署须先应用第八条迁移 `sloray migrate up`。
+In **Site identity** (站点标识) at `/admin/settings`, set the name and favicon using a separate save button.
+The name syncs to the browser title and RSS. The home button in the Dock uses the configured favicon and shows the site name on hover.
+For the favicon, enter a same-origin absolute path or HTTPS image URL; you can copy a public image URL from the media library. Leave it blank to use the built-in icon.
+Settings are saved to Postgres with version conflict prompts. Updates do not change the database or object storage deployment configuration.
+Existing deployments must first apply the eighth migration, `sloray migrate up`.
 
-手机 Dock 的主页、搜索与文章点赞/评论始终留在底栏原位。展开按钮先离开底栏移至右侧，再以单列展开原先隐藏的导航和操作。这些额外入口不重复常用图标。长列表在侧栏内滚动，收起按钮始终可见。Escape 或点击非链接的外部区域可收起。切页、刷新和断点往返保留展开选择。展开与深浅外观偏好仅保存在读者浏览器。
-文章和独立页面在标题下显示摘要并保留目录。文章显示无背景的主色阅读进度条，独立页面无进度条。
-编辑器提供格式工具及实时字数，Ctrl/⌘+S 保存。
-文章 Dock 提供点赞、评论和有权限时的编辑入口。已审核评论显示在正文下方。写评论时，工具栏的引用菜单列出本页评论的昵称和正文摘要，选中的引用显示为可移除的标签。点击笑脸打开颜文字面板，选中的颜文字插入光标处。[Material 菜单](https://material-web.dev/components/menu/)、[输入标签](https://material-web.dev/components/chip/)。
-搜索图标打开黑色遮罩弹窗，确认后进入 `/search`。未提交评论就离开时会提示放弃，取消后保留内容。
-后台编辑页的保存、发布、媒体、预览、删除入口集中在 Dock。自定义页面编辑器可选择内置 Material 图标。
-局部切页保留 Dock 节点及动效时间，正文原位失焦淡出、聚焦淡入，使用 MD3 缓动且无位移或缩放。
-Dock 新操作滑移淡入，消失的操作在 160ms 内快速模糊溶解，胶囊表面同步形变。手机侧栏展开不移动已有底栏图标。减少动态效果时立即切换布局。图片按正文中的宽高属性占位，解码后由模糊聚焦至清晰并淡出色块。
+The home, search, and post like/comment controls in the mobile Dock always stay in their original positions in the bottom bar. The expand button first leaves the bottom bar and moves to the right, then expands the previously hidden navigation and actions in a single column. These extra entries do not duplicate common icons. Long lists scroll within the sidebar, and the collapse button remains visible. Press Escape or click a non-link area outside to collapse. Page switches, refreshes, and breakpoint round-trips preserve the expanded selection. The expanded state and light/dark appearance preferences are stored only in the reader’s browser.
+Posts and pages show the summary below the title and retain the table of contents. Posts show a backgroundless primary-color reading progress bar; pages have no progress bar.
+The editor provides formatting tools and a live word count; press Ctrl/⌘+S to save.
+The post Dock provides like, comment, and edit entry points when you have permission. Approved comments appear below the article body. When writing a comment, the quote menu in the toolbar lists the nicknames and article body summaries of comments on this page; a selected quote appears as a removable chip. Click the smiley face to open the emoticon panel; the selected emoticon is inserted at the cursor. [Material menu](https://material-web.dev/components/menu/), [input chip](https://material-web.dev/components/chip/).
+The search icon opens a black overlay dialog; after you confirm, you go to `/search`. If you leave without submitting a comment, a discard prompt appears; canceling keeps the content.
+The save, publish, media, preview, and delete entry points on the Admin edit page are grouped in the Dock. The custom page editor can select built-in Material icons.
+Partial page switches preserve the Dock nodes and animation timing; the article body fades out in place while losing focus and fades in while gaining focus, using MD3 easing with no translation or scaling.
+New Dock actions slide and fade in; disappearing actions quickly blur and dissolve within 160ms, and the pill surface morphs in sync. Expanding the mobile sidebar does not move existing bottom bar icons. When Reduce motion is enabled, the layout switches immediately. Images reserve space according to the width and height attributes in the article body; after decoding, they go from blurred to focused and clear, fading out the color block.
 
-Dock 链接与按钮共用悬停状态层：`--dock-hover-opacity` 默认 `.08`，按下/键盘焦点的
-`--dock-pressed-opacity` 默认 `.12`。选中项也保留相同反馈。悬停的颜色与状态层使用
-`--dock-hover-duration`（200ms）和 `--dock-hover-easing`（MD3 standard），图标不再各自旋转。
-按住时按钮缩至 `--dock-press-scale`（`.9`），按下/松开时长分别由
-`--dock-press-duration`（100ms）和 `--dock-release-duration`（200ms）控制。Dock 不叠加扩散涟漪。
-切页的胶囊与按钮位置统一使用缓起步的 MD3 standard 曲线，保留表面真实宽高形变以维持圆角与阴影。
-布局测量先于退出副本的批量插入，避免按钮较多时逐个触发重排。减少动态效果时取消缩放与过渡。
-后台顶部 Tab 持久保留在正文动画之外。旧正文完全退出后，新正文才入场。
-正文直接参与动画并跳过浏览器快照，主题小组件与预览保持实际尺寸，避免过渡中叠画或压缩。
-操作提醒与错误使用彩色 Toast。图片尺寸读取失败时允许保存正文，恢复连接后再补齐。
-章节随滚动高亮当前位置。桌面显示为右侧随动列表，手机为覆盖正文的可展开菜单。点击章节自动收起，Escape 返回菜单。
-当前标题始终保留在手机菜单的“章节”后方，展开或收起时位置不变。阅读到前后章节时，当前标题在原位以滚动计数器的方式切换。
-编号按渲染后的标题级别计算：H1 不编号，H2 从 `1` 开始，H3/H4 为 `1.1`/`1.1.1`。缺少父级时保留 `0`，例如 `0.1`、`2.0.1`。
-展开列表沿用左侧标题与层级缩进。父子标题以稍粗、低对比度的评论树式圆角连线连接。较小、弱化亮度的 JetBrains Mono 编号紧跟标题，随文字自然换行。
-手机章节容器宽度不超过 300px 时隐藏编号，优先保留标题空间。桌面侧栏宽 256px，以较紧凑的树缩进保留标题后的编号。
-每个标题前有空心圆，圆心对齐高亮胶囊左端的圆心，标题紧随其后。圆圈与连线共用 2px 线宽，当前章节的圆圈随高亮适度提亮。
-连线从父圆圈下缘延伸到行底，并连续接入子圆圈左缘，支持多行标题。最后一条分支只保留圆角弯线，避免直线重叠形成突出末端。
-当前标题滚动区和展开列表的上下边缘使用渐变遮罩，强制高对比度模式下关闭遮罩。
-章节、Markdown 折叠、修订差异、上传详情与 Dock 二级列表共用 MD3 进入减速/退出加速曲线。展开和收起分别读取 350ms/200ms 的时长 token。
-目录使用清洗后正文的同一组标题与锚点，关闭 JavaScript 也保留列表。
-超宽屏文章区域最大 1120px，正文最大 760px。其他公开列表按主题内容宽度（最高 1600px）限制。
-所有动效尊重系统“减少动态效果”偏好。浏览器不支持 backdrop-filter 时使用实色表面。
+Dock links and buttons share a hover state layer: `--dock-hover-opacity` defaults to `.08`, and for press/keyboard focus
+`--dock-pressed-opacity` defaults to `.12`. Selected items also retain the same feedback. Hover colors and state layers use
+`--dock-hover-duration` (200ms) and `--dock-hover-easing` (MD3 standard), and icons no longer rotate individually.
+While holding, buttons shrink to `--dock-press-scale` (`.9`); press/release durations are controlled respectively by
+`--dock-press-duration` (100ms) and `--dock-release-duration` (200ms). The Dock does not stack expanding ripples.
+Pill and button positions on page switch uniformly use a slow-start MD3 standard curve, retaining real surface width/height morphing to maintain rounded corners and shadows.
+Layout measurement occurs before batch insertion of exiting copies, avoiding one-by-one reflows when there are many buttons. When Reduce motion is enabled, scaling and transitions are disabled.
+The top tabs in the Admin remain persistent outside the article body animation. The new article body enters only after the old one has fully exited.
+The article body participates directly in the animation and skips browser snapshots; theme widgets and previews retain their actual size to avoid overlapping or compression during the transition.
+Operation notices and errors use colored toasts. If reading image dimensions fails, you can still save the article body and fill them in after the connection recovers.
+**Chapters** (章节) highlight the current position as you scroll. On desktop, they appear as a follow-along list on the right; on mobile, as an expandable menu overlaying the article body. Clicking a chapter collapses the menu automatically; press Escape to return to the menu.
+The current title always remains after **Chapters** in the mobile menu and does not move when expanded or collapsed. When you read into the previous or next chapter, the current title switches in place like a scrolling counter.
+Numbering is calculated from rendered heading levels: H1 is not numbered, H2 starts at `1`, and H3/H4 use `1.1`/`1.1.1`. When a parent level is missing, retain `0`, for example `0.1` and `2.0.1`.
+The expanded list keeps the heading and hierarchy indentation on the left. Parent and child headings are connected by slightly thicker, lower-contrast comment-tree-style rounded lines. Smaller, dimmed JetBrains Mono numbers follow the heading and wrap naturally with the text.
+When the mobile chapter container is no wider than 300px, numbering is hidden to prioritize space for headings. The desktop sidebar is 256px wide and uses tighter tree indentation to retain numbering after headings.
+Each heading has a hollow circle before it, with its center aligned to the center of the highlighted pill’s left end, and the heading follows immediately. Circles and connecting lines share a 2px line width; the current chapter’s circle brightens moderately with the highlight.
+Lines extend from the lower edge of the parent circle to the bottom of the row and connect continuously to the left edge of child circles, supporting multi-line headings. The last branch keeps only the rounded bend to avoid overlapping straight lines forming a protruding end.
+The top and bottom edges of the current title scroll area and the expanded list use gradient masks; masks are disabled in forced high-contrast mode.
+Chapters, Markdown collapses, revision diffs, upload details, and Dock secondary lists share the MD3 enter decelerate/exit accelerate curve. Expand and collapse read 350ms/200ms duration tokens respectively.
+The table of contents uses the same set of headings and anchors from the sanitized article body, and the list remains even with JavaScript disabled.
+On ultra-wide screens, the post area is at most 1120px and the article body is at most 760px. Other public lists are limited by the theme content width (up to 1600px).
+All animations respect the system Reduce motion preference. When the browser does not support `backdrop-filter`, solid surfaces are used.

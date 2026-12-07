@@ -1,32 +1,29 @@
-# ADR-0035：原位模糊聚焦与持久正文衬底形变
+# ADR-0035: In-place blur focus and persistent body-surface morph
 
-- 状态：已接受
-- 第 4 项的独立形变时间线与始终形变策略：Superseded by ADR-0036。
-- 日期：2026-11-16
-- Supersedes ADR-0034 的入场曲线与位移。100ms 退出、200ms 进入及串行交接继续适用。
-- Supersedes ADR-0026 第 1 项的正文位移与 main 绘制范围，改为正文内容和持久衬底分层。
+- **Status:** Accepted
+- Item 4's independent morph timeline and always-morph policy: Superseded by ADR-0036.
+- **Date:** 2026-11-16
+- Supersedes the enter curve and translation in ADR-0034. The 100ms exit, 200ms enter, and serial handoff still apply.
+- Supersedes the body translation and main paint range in item 1 of ADR-0026, replacing them with layered body content and a persistent surface.
 
-维护者观察到上一版切页正文阶跃出现，要求加入平滑模糊聚焦，并明确取消滑移，让内容在原位切换。
-正文衬底须保持可见，直接从旧页尺寸形变为新页尺寸，只有内容参与失焦/聚焦。
-`standard-decelerate` 的起始斜率没有上界。在 200ms 动画的前 10ms，不透明度已经达到约 31%，
-首个 60Hz 帧约为 41%。直接将该曲线同时用于位移和淡入，会让文字过早清晰可见。
+The maintainer observed the body step in the previous page transition and asked for smooth blur focus, explicitly cancelling sliding so content switches in place.
+The body surface must stay visible and morph directly from the old page size to the new page size; only the content takes part in defocus/focus.
+`standard-decelerate` has no upper bound on its initial slope. In the first 10ms of a 200ms animation, opacity already reaches about 31%, and the first 60Hz frame is about 41%. Using this curve for both translation and fade-in would make text clearly visible too early.
 
-1. 入场改用 Material 3 standard `cubic-bezier(.2,0,0,1)`，起始斜率为零。
-   前 10ms 的不透明度约为 3%，首个 60Hz 帧约为 10%。退出保留 standard-accelerate。
-2. `main` 保留布局、阅读地标及跳转焦点。内部 `#page-content` 在退出时从原有滤镜附加到 8px 模糊并淡出，进入时从 8px 模糊逐渐恢复原有滤镜并淡入。
-   使用同一个 Web Animation 同步透明度与滤镜，不创建截图副本。
-   小范围模糊用于整块正文，避免套用图片控件较大的 24px 聚焦半径。
-   前进与返回都只在原位失焦/聚焦，不设置 transform，不移动或缩放正文。
-3. 进入动画排到文档替换后的绘制帧，排队期间正文保持透明并预备合成层。
-   新导航、减少动态效果和 pagehide 同时清理等待帧、动画及临时样式。结束后恢复原有滤镜。
-4. 空的 `#page-surface` 承接主题正文背景，由 Astro 持久化同一个节点，不参与透明度或滤镜动画。
-   替换前读取正在显示的衬底矩形，替换后、首帧绘制前启动 200ms standard 尺寸/位置插值。
-   仅形变衬底的实际宽高，不缩放内容，也不让动画宽高参与页面排版。结束后恢复随 `main` 自然铺满。
-   动态群岛在形变中改变布局，或窗口滚动/缩放时，从当前绘制尺寸重新衔接目标。下一次导航加载期间允许形变完成，
-   若交接时尚未结束，则从当前显示矩形继续。减少动态效果和 pagehide 清理衬底动画、观察器及临时定位。
-5. 浏览器回归采样整个时间线，验证透明度和模糊单调变化、位置恒定、首段缓起步、交接透明、取消恢复与真实中间帧。
-   衬底另验持久节点、全程可见、长短/宽窄尺寸单调形变、群岛加载与连续导航衔接、结束归位和减少动态效果。
-   Chromium 和 Zen 均验证聚焦效果，动态群岛、持久 Dock/Tab、长正文与兼容导航继续覆盖。
+1. Switch the enter animation to Material 3 standard `cubic-bezier(.2,0,0,1)`, whose initial slope is zero.
+   Opacity is about 3% in the first 10ms and about 10% at the first 60Hz frame. Exit retains standard-accelerate.
+2. `main` retains layout, reading landmarks, and jump focus. The inner `#page-content` transitions from the original filter to an added 8px blur and fades out on exit; on entry, it fades in while gradually restoring the original filter from the 8px blur.
+   Use a single Web Animation to synchronize opacity and filter; do not create screenshot copies.
+   Use a small-range blur on the whole body block instead of applying the larger 24px focus radius of image controls.
+   Both forward and back only defocus/focus in place; do not set transform or move or scale the body.
+3. Queue the enter animation to the paint frame after document replacement. While queued, keep the body transparent and prepare the compositing layer.
+   A new navigation, reduced motion, and pagehide all clear the waiting frame, animation, and temporary styles. Restore the original filter when it ends.
+4. An empty `#page-surface` carries the themed body background. Astro persists the same node, and it does not take part in opacity or filter animations.
+   Read the rectangle of the currently displayed surface before replacement. After replacement and before the first-frame paint, start a 200ms standard size/position interpolation.
+   Morph only the surface's actual width and height; do not scale content, and do not let the animated width and height participate in page layout. After it ends, restore natural fill with `main`.
+   If dynamic islands change layout during the morph, or the window scrolls/zooms, reconnect to the target from the current painted size. Allow the morph to finish while the next navigation loads; if it has not ended at handoff, continue from the currently displayed rectangle. Reduced motion and pagehide clear the surface animation, observers, and temporary positioning.
+5. Browser regression samples the whole timeline and verifies monotonic opacity and blur changes, constant position, a gentle start in the first segment, transparency at handoff, cancellation recovery, and real intermediate frames.
+   The surface separately verifies the persistent node, full visibility throughout, monotonic morph of long/short and wide/narrow sizes, island load and continuous-navigation handoff, end settling, and reduced motion.
+   Verify focus in both Chromium and Zen. Dynamic islands, persistent Dock/Tab, long body content, and compatible navigation remain covered.
 
-不增加依赖、数据库迁移或新路由器。入场仍使用 Material 的工具型标准曲线，
-依据 [Material Components Motion](https://github.com/material-components/material-components-android/blob/master/docs/theming/Motion.md#curves-easing--duration)。
+No new dependencies, database migrations, or router. The enter animation still uses Material's utility standard curve, based on [Material Components Motion](https://github.com/material-components/material-components-android/blob/master/docs/theming/Motion.md#curves-easing--duration).

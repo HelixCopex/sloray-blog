@@ -1,41 +1,17 @@
-# ADR-0039：Dock 轻量搜索、评论形变与 Standard 收回动效
+# ADR-0039: Dock lightweight search, comment morph, and Standard retract motion
 
-- 状态：已接受
-- Superseded by ADR-0046：评论框的入口形变及其展开、收回曲线。
-- 日期：2026-11-18
-- 取代：ADR-0038 的评论框实现与 Toast 退出曲线，ADR-0030/0031 的收回曲线及 ADR-0032 的收回阶段/操作退出时长。其余源码复制与 Toast 决定继续适用
+- **Status:** Accepted
+- Superseded by ADR-0046: Comment box entry morph and its expand and retract curves.
+- **Date:** 2026-11-18
+- **Supersedes**: ADR-0038's comment box implementation and Toast exit curve, ADR-0030/0031's retract curves, and ADR-0032's retract phase/action exit durations. The remaining source copy and Toast decisions continue to apply.
 
-搜索是阅读中的轻量工具，打开时应保留正文、滚动位置与其它入口，不能通过全屏模态遮罩
-打断阅读。评论需要较多输入和草稿保护，继续使用原生模态对话框。两者均使用维护者指定的
-[Material 3 Token Spec](https://m3.material.io/styles/motion/easing-and-duration/tokens-specs) 的 CSS easing/duration 值。
-原收回动作在末段加速显得生硬，维护者同时要求试用 Standard easing set，让返回入口的尾段减速落稳。
+Search is a lightweight tool for reading. When opened, it must preserve the body content, scroll position, and other entry points; it must not interrupt reading with a full-screen modal overlay. Comments require more input and draft protection, so they continue to use a native modal dialog. Both use the CSS easing/duration values from the maintainer-specified [Material 3 Token Spec](https://m3.material.io/styles/motion/easing-and-duration/tokens-specs). The original retract motion accelerated in its final segment and felt abrupt. The maintainer also requested trialing the Standard easing set so the final segment decelerates and settles on return to the entry point.
 
-1. 搜索归属持久 Dock，桌面从搜索按钮向右展开横向胶囊，手机在 Dock 主栏上方居中显示。
-   使用无模态、无遮罩的 manual popover。无支持的浏览器使用同一固定定位表单。
-   原始搜索链接保留 `/search`，禁用脚本时仍能进入完整搜索页。输入后回车查询，按钮也可提交。
-2. 桌面展开使用 medium2 = 300ms / standard `cubic-bezier(.2,0,0,1)`，收回使用
-   short4 = 200ms / standard。手机进入使用 medium1 = 250ms / standard.decelerate
-   `cubic-bezier(0,0,0,1)`，退出使用 short3 = 150ms / standard
-   `cubic-bezier(.2,0,0,1)`。文字不随胶囊缩放。Esc、收起按钮恢复入口焦点。点击外部或
-   Tab 离开收起，但不抢回焦点。resize/软键盘视口变化重新定位，不关闭搜索。
-3. 评论使用 `DialogMotion` 控制原生 dialog。框体几何与图标共用时间线，从实际入口的
-   位置、尺寸、圆角和颜色，变为对话框与标题图标的最终状态。只对视觉代理做 transform，
-   避免逐帧改变定位/宽高引起 CLS。表单内容单独淡入/淡出，不缩放。
-   展开使用 medium4 = 400ms / emphasized.decelerate `cubic-bezier(.05,.7,.1,1)`。
-   收回使用 short4 = 200ms / standard `cubic-bezier(.2,0,0,1)`。
-   表单展开淡入的延迟/时长均为 short4。退出淡出使用 short2 = 100ms / standard。
-4. 评论的黑色 40% 遮罩与 8px backdrop blur 同步过渡。模态期间保持 Dock 状态，避免
-   表单操作让入口移动。关闭按钮、Esc、原生 cancel 与遮罩点击共用返回动画，结束后才调用
-   原生 close，以保留焦点约束，再恢复入口与焦点。取消不清空草稿，提交中禁止关闭。
-5. 查询前继续检查评论和编辑器的离开保护，通过后收起并由 Astro 导航。拒绝离开时保留
-   草稿和页面。搜索/评论代理均在导航和断开时清理。中断从当前状态继续，不跳回第一帧。
-   缺失评论入口时直接显示原生框体，resize 或 reduced-motion 切换时收敛到目标状态。
-   减少动态效果偏好跳过形变与过渡。评论仍保留静态模糊/暗色遮罩。
+1. Search belongs to the persistent Dock. On desktop, it expands horizontally as a pill from the search button toward the right; on mobile, it appears centered above the Dock main bar. Use a manual popover with no modality and no overlay. Unsupported browsers use the same fixed-position form. Keep the original search link at `/search`; with scripts disabled, users can still open the full search page. Press Enter after entering a query to search; the button also submits.
+2. Desktop expansion uses medium2 = 300ms / standard `cubic-bezier(.2,0,0,1)`; retraction uses short4 = 200ms / standard. Mobile entry uses medium1 = 250ms / standard.decelerate `cubic-bezier(0,0,0,1)`; exit uses short3 = 150ms / standard `cubic-bezier(.2,0,0,1)`. Text does not scale with the pill. Esc and the collapse button restore focus to the entry point. Clicking outside or tabbing away collapses it without taking focus back. Viewport changes from resize or the soft keyboard reposition it without closing search.
+3. Comments use `DialogMotion` to control the native dialog. The frame geometry and icon share a timeline, morphing from the actual entry point's position, size, corner radius, and color to the final state of the dialog and title icon. Apply transforms only to the visual proxy to avoid CLS from changing position, width, and height frame by frame. Form content fades in and out separately and does not scale. Expansion uses medium4 = 400ms / emphasized.decelerate `cubic-bezier(.05,.7,.1,1)`. Retraction uses short4 = 200ms / standard `cubic-bezier(.2,0,0,1)`. The delay and duration of the form's expand fade-in are both short4. The exit fade-out uses short2 = 100ms / standard.
+4. The comment's black 40% overlay and 8px backdrop blur transition in sync. Keep the Dock state during the modal so form interactions do not move the entry point. The close button, Esc, native cancel, and overlay click share the return animation; call native close only after it ends to preserve focus constraints, then restore the entry point and focus. Cancel does not clear the draft, and closing is disabled during submission.
+5. Before searching, continue to check the leave guards for comments and the editor; after they pass, collapse and navigate with Astro. If leaving is rejected, keep the draft and page. Search and comment proxies are both cleaned up on navigation and disconnect. Interruptions continue from the current state and do not jump back to the first frame. If the comment entry point is missing, show the native dialog directly; when resize or reduced-motion changes occur, converge to the target state. The reduced-motion preference skips morphs and transitions. Comments still retain the static blur and dark overlay.
+6. Search, comments, the table of contents/body collapse area, the Dock, and Toast all use Standard `cubic-bezier(.2,0,0,1)` for retract/close, replacing final-segment acceleration with deceleration and settling. Each Dock retract phase and the blur exit of removal actions use short4 = 200ms, removing the previous 160ms special case. Keep the existing expansion-direction curves; page navigation that already uses the Standard easing set is unchanged.
 
-6. 搜索、评论、目录/正文折叠区、Dock 与 Toast 的收回/关闭统一使用 Standard
-   `cubic-bezier(.2,0,0,1)`，以减速落稳代替末段加速消失。Dock 各收回阶段及移除动作的
-   模糊退出均使用 short4 = 200ms，移除原来的 160ms 特例。保留现有展开方向的曲线，
-   已使用 Standard easing set 的页面导航不变。
-
-通过既有 `--md-*` 别名读取上述 token，不改写数值，不引入弹簧或过冲近似曲线。规范依据
-是官方 CSS 与 duration 表格，不混用当前 Android motion physics 的值。无新依赖、数据或部署变更。
+Read the above tokens through the existing `--md-*` aliases. Do not rewrite the values or introduce spring or overshoot approximation curves. Base the specification on the official CSS and duration tables; do not mix in current Android motion physics values. No new dependencies, data, or deployment changes.

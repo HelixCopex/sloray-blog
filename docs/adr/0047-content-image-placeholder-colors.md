@@ -1,11 +1,11 @@
-# ADR-0047：正文图片占位色随 Markdown 保存
+# ADR-0047: Content image placeholder colors saved with Markdown
 
-- 状态：已接受
-- 日期：2026-11-23
-- 扩展 [ADR-0024](0024-material-motion-and-content-image-dimensions.md) 的图片内容属性
+- **Status:** Accepted
+- **Date:** 2026-11-23
+- Extends the image content attributes of [ADR-0024](0024-material-motion-and-content-image-dimensions.md).
 
-渐进解码的图片可能在未收到数据的区域显示大片亮色。深色主题下尤其明显。读者打开文章时，占位层需要在图片网络请求和解码完成前就能绘制。
+Progressively decoded images can show large areas of bright color in regions that have not received data. This is especially noticeable in dark themes. When a reader opens a post, the placeholder layer must be able to paint before the image network request and decoding are complete.
 
-1. 在原有宽高属性内追加可选的 `placeholder=#206090,#102030`，记录图片上下两部分的平均色。色值随 Markdown 进入正文、修订和备份，便于渲染器首屏直接使用，省去读者端的额外图像请求。
-2. 编辑器在保存时尽力取色。浏览器无法读取跨域像素、取色超时或正文缺少色值时使用主题渐变。服务端不为取色请求图片。渲染器校验两个六位十六进制色值，然后结合主题表面色生成不透明渐变。
-3. 图片完整解码后，渐变与光带和图片聚焦同步退场。减少动态效果时保留静态遮罩，解码完成后直接显示图片。禁用 JavaScript 时使用浏览器原生图片显示。
+1. Add the optional `placeholder=#206090,#102030` within the existing width and height attributes, recording the average colors of the upper and lower parts of the image. The color values are saved with Markdown in the post body, revisions, and backups, so the renderer can use them directly on the first screen and avoid an additional image request on the reader side.
+2. The editor makes a best effort to sample colors when saving. Use the theme gradient when the browser cannot read cross-origin pixels, color sampling times out, or the post body lacks color values. The server does not request the image for color sampling. The renderer validates the two six-digit hexadecimal color values, then combines them with the theme surface color to generate an opaque gradient.
+3. After the image fully decodes, the gradient exits in sync with the light band and image focus. With reduced motion, retain a static mask and show the image directly after decoding completes. When JavaScript is disabled, use native browser image display.

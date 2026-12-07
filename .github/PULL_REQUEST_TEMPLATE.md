@@ -1,37 +1,37 @@
-## 变更摘要
+## Summary of changes
 
-<!-- 说明这次改动解决了什么问题，以及为什么这样改。 -->
+<!-- Explain what problem this change solves and why you made it this way. -->
 
-## 关联 issue
+## Related issue
 
-<!-- 例如 Closes #123；没有就写「无」。 -->
+<!-- For example, Closes #123; write "None" if there is none. -->
 
-## 改动类型
+## Type of change
 
-- [ ] 功能
-- [ ] 修复
-- [ ] 文档
-- [ ] 依赖或 CI
-- [ ] 安全加固（不包含未修复漏洞的公开细节）
+- [ ] Feature
+- [ ] Fix
+- [ ] Documentation
+- [ ] Dependencies or CI
+- [ ] Security hardening (no public details of unfixed vulnerabilities)
 
-## 验证
+## Verification
 
-<!-- 贴出实际执行的命令和输出摘要。要求见 AGENTS.md 第 5.1 节。 -->
+<!-- Paste the commands you actually ran and a summary of the output. See section 5.1 of AGENTS.md for requirements. -->
 
 ```bash
 cargo fmt --all -- --check
 # ...
 ```
 
-## 兼容性与安全
+## Compatibility and security
 
-- [ ] 没有提交密钥、token、Cookie 或个人数据
-- [ ] 涉及依赖变更时说明了许可证与公告检查结果
-- [ ] 涉及数据库迁移时遵守 expand / contract，且只追加迁移
-- [ ] 涉及架构决策时更新了 `docs/adr/`
-- [ ] 涉及安全问题时确认不会公开未修复漏洞的细节
+- [ ] No secrets, tokens, cookies, or personal data are committed
+- [ ] Dependency changes document the license and advisory check results
+- [ ] Database migrations follow expand / contract, and migrations are append-only
+- [ ] Architecture decision records are updated in `docs/adr/`
+- [ ] Security issues do not disclose details of unfixed vulnerabilities
 
-## 分支与提交
+## Branch and commits
 
-- [ ] 目标分支是 `dev`，提交历史线性（没有 merge commit）
-- [ ] 提交标题符合 `type(scope): summary`
+- [ ] The target branch is `dev` and the commit history is linear (no merge commits)
+- [ ] Commit titles follow `type(scope): summary`

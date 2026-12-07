@@ -1,13 +1,13 @@
-# 备份与恢复
+# Backup and recovery
 
-逻辑备份和 PITR 解决不同的恢复目标。数据库、公开成品、运行时配置与运维凭据都要有受限的异机副本。仍使用的旧私有桶按需另存。恢复前选定时间点，先在隔离环境演练。验证后才由运维切换入口。仓库测试不接触生产数据库目录。
+Logical backups and PITR address different recovery objectives. The database, public artifacts, runtime configuration, and operational credentials all need restricted off-host copies. Old private buckets still in use are stored separately as needed. Before recovery, choose a point in time and rehearse in an isolated environment first. Operations switch the entry point only after verification. Repository tests do not touch the production database directory.
 
-## 逻辑备份
+## Logical backups
 
-`deploy/scripts/backup-postgres.sh` 从环境读取 SLORAY_DATABASE_URL。脚本使用的 pg_dump 客户端大版本不低于服务器。BACKUP_DIR 默认 /var/backups/sloray，目录权限 0700、文件权限 0600。RETAIN_DAYS 默认 14，且必须是正整数。
-密码只传入子进程环境。PGPASSWORD 不应由日志或监控采集。
+`deploy/scripts/backup-postgres.sh` reads SLORAY_DATABASE_URL from the environment. The pg_dump client used by the script must have a major version no lower than the server's. BACKUP_DIR defaults to /var/backups/sloray, with directory permissions 0700 and file permissions 0600. RETAIN_DAYS defaults to 14 and must be a positive integer.
+The password is passed only into the child process environment. PGPASSWORD must not be collected by logs or monitoring.
 
-运维可通过 transient systemd 服务使用受限的环境文件：
+Operations can use a restricted environment file through a transient systemd service:
 
 ```bash
 sudo systemd-run --wait --collect \
@@ -15,28 +15,28 @@ sudo systemd-run --wait --collect \
   /srv/sloray/current/deploy/scripts/backup-postgres.sh
 ```
 
-由 cron 或既有调度器定期执行相同操作。仅使用 JSON 配置的部署需从该私有文件读取 database_url 到备份进程环境。不要把密码复制到命令行、日志或公开配置。备份脚本支持 URI 常用的 sslmode/sslrootcert/sslcert/sslkey 等参数。未知参数失败关闭。
+Run the same operation periodically from cron or an existing scheduler. Deployments that use only JSON configuration must read database_url from that private file into the backup process environment. Do not copy the password to the command line, logs, or public configuration. The backup script supports common URI parameters such as sslmode/sslrootcert/sslcert/sslkey. Unknown parameters fail closed.
 
-产物先写临时文件。只有 pg_dump 成功，并且 pg_restore --list 可读，才命名为完成文件。脚本另生成 SHA-256 清单。配置 SLORAY_BACKUP_BUCKET 时必须有 rclone 或 aws：`SLORAY_BACKUP_UPLOADER=rclone|aws` 可显式选择。rclone 使用已配置的 remote:路径，aws 使用 s3://bucket/prefix 与主机自己的 endpoint/凭据配置。转储与 SHA-256 均上传成功后才清理过保留期的本站旧文件。远端失败保留旧备份。不能把"本地转储成功"报告成"远端备份完成"。对象存储版本保留与异机生命周期需另配置。
+The artifact is first written to a temporary file. Only when pg_dump succeeds and pg_restore --list can read it is it named as a completed file. The script also generates a SHA-256 manifest. When SLORAY_BACKUP_BUCKET is configured, rclone or aws is required: `SLORAY_BACKUP_UPLOADER=rclone|aws` can select one explicitly. rclone uses the configured remote:path, and aws uses s3://bucket/prefix with the host's own endpoint/credential configuration. Local old files past the retention period are cleaned up only after both the dump and the SHA-256 have been uploaded successfully. A remote failure preserves old backups. Do not report "local dump succeeded" as "remote backup completed". Object storage version retention and off-host lifecycle must be configured separately.
 
-校验目录与 hash 不能代替恢复：在新数据库（不要用生产库名）执行：
+Verifying the directory and hash cannot replace recovery. Run the following in a new database (do not use the production database name):
 
 ```bash
 cd /var/backups/sloray
-sha256sum --check <文件>.dump.sha256
+sha256sum --check <file>.dump.sha256
 createdb --template=template0 --encoding=UTF8 sloray_restore_drill
 pg_restore --exit-on-error --no-owner --no-privileges \
-  --dbname=sloray_restore_drill <文件>.dump
+  --dbname=sloray_restore_drill <file>.dump
 ```
 
-连接凭据使用受限的 .pgpass/PGSERVICE 配置或子进程环境。核对 users、posts、revisions、comments、media、outbox、会话与迁移记录，再启动隔离 Axum 验证读取。演练复制的会话与 setup token 是秘密。恢复对外服务前，轮换部署凭据并撤销旧会话。对象操作 worker 先保持停止，避免演练重放生产删除或 CDN 清理任务。
+Use restricted .pgpass/PGSERVICE configuration or a child process environment for connection credentials. Check users, posts, revisions, comments, media, outbox, sessions, and migration records, then start an isolated Axum instance to verify reads. The sessions and setup token copied during the rehearsal are secrets. Before restoring external service, rotate deployment credentials and revoke old sessions. Keep object operation worker stopped first to avoid the rehearsal replaying production deletion or CDN cleanup tasks.
 
-`scripts/smoke-backup.py` 创建两个临时数据库，真实转储和恢复，并逐表核对全部 32 张表，包括标签历史链接、独立页面修订、友链申请、站长绑定与主题页脚链接。
-`test-backup.sh` 验证上传失败不清理旧备份、密码不进入转储参数、成功清理与非法配置拒绝。
+`scripts/smoke-backup.py` creates two temporary databases, performs a real dump and restore, and checks all 32 tables one by one, including tag history links, page revisions, friend link applications, site owner relationship, and theme footer links.
+`test-backup.sh` verifies that an upload failure does not clean up old backups, that the password does not enter dump parameters, and that cleanup succeeds and invalid configuration is rejected.
 
-## 公开媒体成品
+## Public media artifacts
 
-用独立对象备份任务复制公开桶的 `media/` 前缀，保留原对象键和 `Content-Type: image/webp`。备份目标使用受限读写权限和独立保留期。在同一次恢复演练中，核对选定的数据库快照及对象清单。对象备份保留每次复制的字节校验结果。旧 `v1` 成品以对象备份的校验和为准。`v2` 档位的字节数和 SHA-256 记录在 `media.renditions`。可导出后对恢复的文件执行 `sha256sum --check`。
+Use a separate object backup job to copy the `media/` prefix of the public bucket, preserving the original object keys and `Content-Type: image/webp`. The backup target uses restricted read/write permissions and an independent retention period. In the same recovery rehearsal, verify the selected database snapshot and object manifest. The object backup retains the byte checksum result of each copy. For old `v1` artifacts, the checksum from the object backup is authoritative. The byte count and SHA-256 for the `v2` rendition are recorded in `media.renditions`. After export, you can run `sha256sum --check` against the restored files.
 
 ```sql
 SELECT part->>'sha256' || '  media/' || media.id || '/v2/' || (part->>'name') || '.webp'
@@ -44,27 +44,27 @@ FROM media CROSS JOIN LATERAL jsonb_array_elements(media.renditions) part
 WHERE media.deleted_at IS NULL AND media.verified;
 ```
 
-先把校验通过的对象放回原有键，再把独立站点接入恢复的数据库，抽查封面、正文图和灯箱。目录、域名和旧 `v1` 对象键随原站点记录一起保留。确认恢复成功后再恢复生产 worker。
+First put the objects that pass verification back under their original keys, then connect an independent site to the restored database and spot-check covers, article body images, and lightboxes. Directories, domain names, and old `v1` object keys are retained with the original site records. Restore the production worker only after confirming that recovery succeeded.
 
 ## PITR
 
-pg_dump 不包含 WAL 恢复需要的物理状态。PITR 必须有目标之前的物理基础备份，以及从基础备份开始到目标的完整 WAL 链。缺少归档段时不能恢复。
-[PostgreSQL 连续归档与 PITR 手册](https://www.postgresql.org/docs/18/continuous-archiving.html)
-是宿主配置的依据。文档与服务器选择相同大版本。
+pg_dump does not include the physical state required for WAL recovery. PITR requires a physical base backup before the target and a complete WAL chain from the base backup to the target. You cannot recover when archived segments are missing.
+The [PostgreSQL continuous archiving and PITR manual](https://www.postgresql.org/docs/18/continuous-archiving.html)
+is the basis for host configuration. Choose the same major version for the documentation and the server.
 
-运维需要落实：
+Operations must implement the following:
 
-1. 启用 replica 或更高 wal_level、archive_mode，选择可持久化的异机归档目录/服务。归档器成功才返回零，拒绝覆盖不同内容的已有归档。不能仅复制到同一故障磁盘。
-2. 验证归档可恢复后，用 pg_basebackup 取得基础备份，并用 pg_verifybackup 校验。同时保存 PostgreSQL 配置、角色/权限与恢复凭据，避免混用不同集群的 WAL。
-3. 持续关注归档失败、积压与磁盘容量。按基础备份链清理 WAL，不能直接套用逻辑备份的天数清理。
-4. 在隔离实例恢复基础备份，配置 restore_command、recovery_target_time 和 recovery_target_action。创建 recovery.signal，使用不同端口，并禁用生产 worker。
-5. 检查目标之前记录存在、之后记录不存在。确认数据库已经完成恢复，再决定切换。
+1. Set wal_level to replica or higher, enable archive_mode, and choose a persistent off-host archive directory or service. The archiver returns zero only on success and refuses to overwrite existing archives with different content. Do not copy only to the same failing disk.
+2. After verifying that the archive is recoverable, take a base backup with pg_basebackup and verify it with pg_verifybackup. Also save the PostgreSQL configuration, roles and permissions, and recovery credentials to avoid mixing WAL from different clusters.
+3. Continuously monitor archive failures, backlog, and disk capacity. Clean up WAL according to the base backup chain; do not directly apply the day-based cleanup used for logical backups.
+4. Restore the base backup on an isolated instance and configure restore_command, recovery_target_time, and recovery_target_action. Create recovery.signal, use a different port, and disable the production worker.
+5. Check that records before the target exist and records after the target do not exist. Confirm that the database has completed recovery before deciding to switch.
 
-生产连续归档和保留策略由主机运维管理。仓库不自动重写现有 PostgreSQL 配置。
-`scripts/smoke-pitr.py` 使用两个临时集群、物理基础备份、本地 WAL 归档和时间点恢复，验证 base/keep 被保留、discard 被排除及恢复后提升。它证明恢复流程可执行，但不能证明生产异机归档、对象存储备份或季度调度已经配置。
+Host operations manages production continuous archiving and retention policies. The repository does not automatically rewrite existing PostgreSQL configuration.
+`scripts/smoke-pitr.py` uses two temporary clusters, a physical base backup, local WAL archiving, and point-in-time recovery to verify retention of base/keep, exclusion of discard, and promotion after recovery. It proves that the recovery procedure is executable, but it cannot prove that production off-host archiving, object storage backups, or a quarterly schedule have been configured.
 
-演练等待指定 WAL 段的完整归档和归档成功标记，再等待 `pg_is_in_recovery()` 为 false。等待上限设为 60 秒，数据库查询另有 5 秒超时。可接受只读连接不代表恢复和提升已经完成。失败时输出主库/恢复库日志尾部，保存完整日志、目标时间、所需 WAL 和最后恢复状态。CI 把它们上传为 `pitr-diagnostics`。本地可通过 `SLORAY_PITR_LOG_DIR` 指定日志目录。未指定时，失败日志保存在终端显示的独立临时目录。临时数据库内容仍会清理。
+The rehearsal waits for the complete archiving of the specified WAL segment and the archive success marker, then waits for `pg_is_in_recovery()` to be false. The wait limit is set to 60 seconds, and database queries have a separate 5-second timeout. Accepting read-only connections does not mean that recovery and promotion have completed. On failure, output the tail of the primary and recovery database logs, and save the complete logs, target time, required WAL, and final recovery state. CI uploads them as `pitr-diagnostics`. Locally, you can specify the log directory with `SLORAY_PITR_LOG_DIR`. If not specified, failure logs are saved in a separate temporary directory displayed in the terminal. Temporary database contents are still cleaned up.
 
-## 演练记录
+## Rehearsal records
 
-每季度至少一次，记录备份时间、目标时间、hash、数据库/工具版本、恢复耗时、逐表核对与页面读写结果。RPO/RTO 以主机实测与备份频率确定，不从本地小数据集推断。本次隔离执行输出见 [verification.md](verification.md)。
+At least once per quarter, record the backup time, target time, hash, database and tool versions, recovery duration, table-by-table verification, and page read/write results. Determine RPO/RTO from host measurements and backup frequency; do not infer them from a small local dataset. See [verification.md](verification.md) for the output of this isolated run.

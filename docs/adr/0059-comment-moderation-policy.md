@@ -1,11 +1,11 @@
-# ADR-0059　按站点规则决定新评论的初始可见性
+# ADR-0059: Site rules decide the initial visibility of new comments
 
-- 状态　已接受
-- 日期　2026-11-29
-- 部分取代 ADR-0055、ADR-0057 对访客和 GitHub 评论统一待审的决定
+- **Status:** Accepted
+- **Date:** 2026-11-29
+- Partially supersedes the decision in ADR-0055 and ADR-0057 to put guest and GitHub comments uniformly into pending review.
 
-两台 API 需要使用同一份规则。站长可以在审核页修改 Postgres 中带版本的单行设置。默认关闭自动放行，升级后保留原队列和历史评论状态。修改规则须携带读取时的版本，避免两个页面相互覆盖。
+The two APIs must use the same set of rules. The site owner can edit a versioned single-row setting in Postgres on the moderation page. Automatic approval is off by default, and the upgrade preserves the existing queue and historical comment states. A rule change must carry the version read at the time of reading, so two pages do not overwrite each other.
 
-新评论完成原有身份校验、限流、访客票据核销及引用校验后，在同一事务内读取规则、写入评论并决定是否公开。本站账号直接发布。其他身份须被明确选中，并同时满足正文长度、HTTP(S) 地址标记数量和引用数量限制。昵称或正文包含留审词时转人工。留审词按字面匹配并忽略大小写。选择这些可解释的条件，便于站长判断过于严格的设置，也适用于无需外部服务的部署。自动规则只决定放行或留审。垃圾状态由人工设置。
+After the existing identity verification, rate limiting, guest ticket redemption, and quote validation for a new comment, read the rules, write the comment, and decide whether to publish it, all in the same transaction. Accounts on this site publish directly. Other identities must be explicitly selected and also meet the limits on body length, HTTP(S) address marker count, and quote count. If the nickname or body contains a hold-for-review word, the comment is sent to manual moderation. Hold-for-review word matching is literal and case-insensitive. These explainable conditions let the site owner identify settings that are too strict, and they work for deployments that require no external services. The automatic rule decides only whether to approve or hold for review. Spam status is set manually.
 
-每条新评论保留提交时的判定原因，使用规则时一并保存版本。人工更改状态不覆盖这份记录。原因仅在有权处理该评论的审核队列展示，规则详情仅站长可读写。使用现有审核通过事务触发头像与缓存任务。回滚旧程序后，新提交的访客与 GitHub 评论恢复人工待审。
+Each new comment retains the decision reason from submission time, and when a rule is used, the version is saved with the comment. Manual status changes do not overwrite this record. Only moderation queues authorized to handle that comment display the reason, and only the site owner can read or write rule details. Use the existing approval transaction to trigger avatar and cache tasks. After a rollback to the old program, newly submitted guest and GitHub comments return to manual pending review.

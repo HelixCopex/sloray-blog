@@ -1,31 +1,30 @@
-# ADR-0019：线性历史与 dev 驱动的人工批准发布
+# ADR-0019: Linear history and dev-driven manually approved releases
 
-* 状态：已接受。发布前完整 CI 的要求由 [ADR-0070](0070-ci-scoped-checks-and-main-release-gate.md) 部分修订。
-* 日期：2026-10-09
+**Status:** Accepted. The requirement for full CI before release is partially amended by [ADR-0070](0070-ci-scoped-checks-and-main-release-gate.md).
+**Date:** 2026-10-09
 
-## 约束
+## Constraints
 
-项目维护者要求日常开发提交到 `dev`，主分支只保存获准发布的版本。
-版本递增与发布时机由维护者决定，不能由 CI 或编码代理自行决定。
-全部分支需要线性历史。主分支发布提交必须与开发分支通过 CI 的提交一致。
-现有 CI 的 push 触发范围没有包含 `dev`，无法提供这一发布前提的验证证据。
+The project maintainer requires day-to-day development commits to go to `dev`; the main branch stores only approved release versions.
+The maintainer decides version increments and release timing; CI or coding agents must not decide them independently.
+All branches require linear history. The release commit on the main branch must be identical to the commit on the development branch that passed CI.
+The existing CI push trigger scope does not include `dev`, so it cannot provide verification evidence for this release precondition.
 
-## 决策
+## Decision
 
-使用 `dev` 集成开发，`main` 作为发布分支。所有分支禁止 merge commit，共享的 `dev` / `main` 禁止重写历史。临时分支在集成前整理成可快进的提交链。
-CI 增加 `dev` 的 push 触发和真实源分支的线性历史检查。
+Use `dev` for integration development and `main` as the release branch. Merge commits are prohibited on all branches, and history rewrites are prohibited on the shared `dev` / `main` branches. Temporary branches are arranged into a fast-forwardable commit chain before integration.
+CI adds a push trigger for `dev` and a linear history check on the actual source branch.
 
-维护者先批准发布与目标版本号，版本变更仍提交到 `dev`。包含版本变更的
-最新提交必须重新通过完整 push CI，并记录获准 SHA、版本号与 CI run。
-每个版本将 `main` 一次以 `--ff-only` 推进至该 SHA，随后建立对应版本标签。
-发布后继续在 `dev` 开发。紧急修复遵循相同流程。
+The maintainer first approves the release and the target version number; the version change is still committed to `dev`. The latest commit containing the version change must pass the full push CI again, and the approved SHA, version number, and CI run are recorded.
+For each release, advance `main` once with `--ff-only` to that SHA, then create the corresponding version tag.
+Continue development on `dev` after the release. Urgent fixes follow the same process.
 
-不使用 squash/rebase merge 发布，因为它们会改变已验证提交的 SHA。不使用 merge commit，因为它会破坏线性历史。
+Do not use squash/rebase merges for releases, because they change the SHA of verified commits. Do not use merge commits, because they break linear history.
 
-## 后果
+## Consequences
 
-贡献者和编码代理必须在 `dev` 提交后续更改，CI 成功不构成发布授权。
-快进失败、开发分支新增提交或 CI 未全部成功时，发布必须重新协调与确认。
-仓库文档和 CI 保存工作流约定。远程访问控制仍需维护者配置 GitHub 规则。不要把本地 Git 配置或文档声明误当作已生效的托管平台保护。
+Contributors and coding agents must commit subsequent changes to `dev`; a successful CI run does not constitute release authorization.
+When fast-forward fails, the development branch has new commits, or CI has not fully succeeded, the release must be re-coordinated and re-confirmed.
+Repository documentation and CI record the workflow conventions. Remote access control still requires the maintainer to configure GitHub rules. Do not mistake local Git configuration or documentation claims for hosted platform protection that is in effect.
 
-具体操作与验证要求见 [贡献指南](../../CONTRIBUTING.md)。
+For specific procedures and verification requirements, see the [contributing guide](../../CONTRIBUTING.md).

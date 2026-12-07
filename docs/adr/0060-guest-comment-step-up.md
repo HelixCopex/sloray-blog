@@ -1,12 +1,12 @@
-# ADR-0060　访客无感验证按需补验
+# ADR-0060: On-demand step-up verification for guest invisible verification
 
-- 状态　已接受，扩展 ADR-0057 的访客验证流程
-- 日期　2026-11-29
+- **Status:** Accepted, extends the guest verification flow in ADR-0057
+- **Date:** 2026-11-29
 
-在固定语料上，FCaptcha 1.53.0 的基础评分与 Rust 移植逐条吻合。21 条无感自动化记录全部低于原拒绝线，其中部分与人工记录同分。仅调整拒绝线，无法区分这些同分记录。自动填充、密码管理器和键盘导航也会呈现部分与自动化相似的特征。
+On the fixed corpus, the base scores from FCaptcha 1.53.0 match those of the Rust port item by item. All 21 invisible automation records fall below the original rejection threshold, and some score the same as human records. Adjusting only the rejection threshold cannot separate these tied records. Autofill, password managers, and keyboard navigation also show some features similar to automation.
 
-本站保留上游基础分，另对访客评论采用分级验证。表单输入、选择和滚动的组合证据，采用上游在两组配对采集中复核过的观察项。命中完整组合时，服务端消耗本次无感挑战，要求完成一次新的复选框验证。用户可以保留草稿，并继续匿名发言。采集字段缺失或只出现部分证据时，仍走基础评分。明确拒绝和限流优先于补验。本站账号和已验证邮箱的读者沿用原身份流程。
+This site retains the upstream base score and applies tiered verification to guest comments. The combined evidence from form input, selection, and scrolling uses observation items that upstream rechecked in two paired capture sets. When the full combination matches, the server consumes the current invisible challenge and requires a new checkbox verification. Users can keep their draft and continue commenting anonymously. When capture fields are missing or only partial evidence is present, the base score still applies. Explicit rejection and rate limiting take precedence over step-up verification. Readers who have an account on this site and a verified email address use the existing identity flow.
 
-这项观察在上游仅用于研究。本站用它触发可恢复的补验，分别统计无感未签发、追加验证和硬拒。复选框按原协议独立验证。成功票据仍受来源绑定、有效期及单次核销约束。数据库继续只记录原有的评分与短期验证状态。
+Upstream uses this observation for research only. This site uses it to trigger recoverable step-up verification and tracks three outcomes separately: invisible verification not issued, additional verification, and hard rejection. The checkbox is verified independently under the original protocol. Successful tickets remain subject to origin binding, validity period, and single-use redemption constraints. The database continues to record only the existing scores and short-term verification state.
 
-固定语料覆盖了部分辅助输入场景，尚缺真实读屏、语音和开关控制的无感样本。扩大补验或拒绝范围前，应在独立采集的真人与自动化样本上复测。[上游配对采集](https://github.com/WebDecoy/FCaptcha/blob/a6f4ac33c4eb7f0b149810344d8cafa0455e3dd3/bench/capture/EXTERNAL_CDP.md) · [辅助输入覆盖](https://github.com/WebDecoy/FCaptcha/blob/a6f4ac33c4eb7f0b149810344d8cafa0455e3dd3/bench/capture/ACCESSIBILITY_OBSERVATION.md)
+The fixed corpus covers some assistive input scenarios but still lacks invisible verification samples from real screen readers, voice input, and switch control. Before expanding the scope of step-up verification or rejection, retest on independently collected human and automation samples. [Upstream paired capture](https://github.com/WebDecoy/FCaptcha/blob/a6f4ac33c4eb7f0b149810344d8cafa0455e3dd3/bench/capture/EXTERNAL_CDP.md) · [Assistive input coverage](https://github.com/WebDecoy/FCaptcha/blob/a6f4ac33c4eb7f0b149810344d8cafa0455e3dd3/bench/capture/ACCESSIBILITY_OBSERVATION.md)

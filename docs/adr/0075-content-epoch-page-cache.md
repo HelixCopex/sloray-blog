@@ -1,118 +1,79 @@
-# ADR-0075　公开页面按内容纪元缓存，重复访问走条件请求
+# ADR-0075: Cache public pages by content epoch and use conditional requests for repeat visits
 
-- 状态　已接受
-- 日期　2026-12-06
-- 部分取代 [ADR-0014](0014-content-contract-and-ssr-build.md) 的「动态页面一律 `public, no-cache` 且不共享缓存」与 [ADR-0003](0003-ssr-with-http-caching.md) 的 `s-maxage` 方案（两者都不是当前实现）
+- **Status:** Accepted
+- **Date:** 2026-12-06
+- Partially supersedes the "dynamic pages are always `public, no-cache` and never share caches" rule in [ADR-0014](0014-content-contract-and-ssr-build.md) and the `s-maxage` approach in [ADR-0003](0003-ssr-with-http-caching.md) (neither is the current implementation).
 
-## 背景
+## Context
 
-v1.1.3 的首页对每个读者都重新做六次数据库往返：站点标识、主题快照、站长信息、
-导航页面、文章列表、标签网络。这些查询在两次请求之间通常一行都没变。
-一次匿名 `GET /` 的实测构成（发布二进制、隔离数据库、本机回环）：
+The v1.1.3 home page performs six database round trips for every reader: site identity, theme snapshot, site owner information, navigation pages, post list, and tag network. These queries usually do not change a single row between two requests. The measured composition of one anonymous `GET /` (release binary, isolated database, local loopback):
 
-| 项目 | 数值 |
+| Item | Value |
 |---|---|
-| 处理器耗时 p50 | 1.088 ms |
-| SQL 语句 | 6.00 条/请求 |
-| 响应体 | 75,659 B（gzip 后 19,525 B） |
-| gzip 压缩耗时 | 约 2.7 ms（比处理器本身还长） |
-| `Cache-Control` | `no-store`，无 `ETag`，无法 304 |
+| Handler time p50 | 1.088 ms |
+| SQL statements | 6.00 per request |
+| Response body | 75,659 B (19,525 B after gzip) |
+| gzip compression time | About 2.7 ms (longer than the handler itself) |
+| `Cache-Control` | `no-store`, no `ETag`, no 304 possible |
 
-`no-store` 是 [ADR-0014](../adr/0014-content-contract-and-ssr-build.md) 在 CDN purge 尚未验证时
-的保守选择。代价是每个读者、每次刷新都付全额成本，而博客的读写比极高。
+`no-store` was the conservative choice in [ADR-0014](../adr/0014-content-contract-and-ssr-build.md) while CDN purge remained unverified. The cost is that every reader pays the full cost on every refresh, even though the blog's read-to-write ratio is very high.
 
-同时，Lighthouse 的 `render-blocking` 与 LCP 都指向同一件事：**首屏字节到达得越早越好**。
-服务端已经只剩 1 ms，能压缩的是"重复付这份钱"，不是"把这一次做得更快"。
+At the same time, Lighthouse's `render-blocking` and LCP both point to the same thing: **the sooner the first-screen bytes arrive, the better**. The server already takes only 1 ms; what can be compressed is "paying this cost repeatedly", not "making this one request faster".
 
-## 决定
+## Decision
 
-1. **Postgres 是唯一的失效权威。** 新增 `content_epoch` 单行表，由语句级触发器在
-   任何影响公开 HTML 的写入后 `epoch + 1`，并在同一事务里 `NOTIFY sloray_content`。
-   触发器只加一（不按行），且刻意**不**监视 `post_stats`、`post_view_daily`、`likes`：
-   浏览与点赞是高频写入，却不改变公开 HTML 的字节。
-2. **进程内缓存以纪元为键。** 每个实例持有一份 64 MiB 上限的字节缓存，纪元一变整段丢弃。
-   不逐条失效：那需要一张 URL 依赖图，漏一条边就会发过期页面；博客写入稀少，
-   "全部作废"既最简单也最难写错。缓存不落盘、不进第二个存储，重启后第一次请求回源
-   （符合 AGENTS.md 3.2 / 3.3）。
-3. **纪元通过 `LISTEN/NOTIFY` 同步到内存，命中时不查数据库。** 监听连接断开即降级为
-   "每请求查一次纪元"；再失败则完全绕过缓存。宁可慢，不能因为断线把过期页面一直发出去。
-4. **只有匿名请求进入共享缓存。** 判断依据是"没有任何会话 Cookie"。只带 CSRF Cookie 的
-   读者看到的字节与匿名读者完全相同（CSRF Cookie 从不用于*读*页面），因此仍可命中。
-   带会话 Cookie 的请求走完整渲染并返回 `private, no-store`，管理员导航与编辑入口
-   不可能被发给别人。
-5. **响应改为可重验证。** 成功的公开页面返回 `public, no-cache`、
-   `Vary: Cookie, Accept-Encoding` 与覆盖最终字节的强 `ETag`；`If-None-Match` 命中返回
-   304 且无响应体。错误与降级状态（503/404/422）保持 `no-store`，一旦上游恢复即可自愈。
-6. **gzip 成品随缓存一起保存。** 压缩在未命中时做一次，命中时直接发送已压缩字节。
-   `ETag` 始终覆盖未压缩字节，符合 RFC 9110 对内容协商的校验要求。
+1. **Postgres is the sole invalidation authority.** Add a single-row `content_epoch` table. A statement-level trigger runs `epoch + 1` after any write that affects public HTML and issues `NOTIFY sloray_content` in the same transaction. The trigger increments only once (not per row), and deliberately does **not** watch `post_stats`, `post_view_daily`, or `likes`: views and likes are high-frequency writes that do not change the bytes of public HTML.
+2. **The in-process cache is keyed by epoch.** Each instance holds a byte cache capped at 64 MiB, discarded wholesale whenever the epoch changes. There is no per-entry invalidation: that would require a URL dependency graph, and missing one edge would serve a stale page. Blog writes are rare, so "invalidate everything" is both the simplest and the hardest to get wrong. The cache is not written to disk and does not go into a second store; after a restart, the first request goes back to the origin (consistent with AGENTS.md 3.2 / 3.3).
+3. **The epoch is synchronized to memory through `LISTEN/NOTIFY`, and a cache hit does not query the database.** If the listening connection drops, the system degrades to "query the epoch once per request"; if that also fails, it bypasses the cache entirely. Better slow than to keep serving stale pages because of a dropped connection.
+4. **Only anonymous requests enter the shared cache.** The criterion is "no session cookie of any kind". A reader carrying only a CSRF cookie sees exactly the same bytes as an anonymous reader (the CSRF cookie is never used to *read* a page), so it can still hit the cache. Requests with a session cookie go through full rendering and return `private, no-store`; admin navigation and edit entry points can never be sent to anyone else.
+5. **Responses become revalidatable.** Successful public pages return `public, no-cache`, `Vary: Cookie, Accept-Encoding`, and a strong `ETag` covering the final bytes; an `If-None-Match` hit returns 304 with no response body. Error and degraded states (503/404/422) stay `no-store`, so they self-heal as soon as the upstream recovers.
+6. **The gzip artifact is stored alongside the cache.** Compression happens once on a miss; on a hit, the already-compressed bytes are sent directly. The `ETag` always covers the uncompressed bytes, meeting RFC 9110's validation requirements for content negotiation.
 
-## 降级渲染不入缓存
+## Degraded renders stay out of the cache
 
-一次渲染可能"成功但残缺"：首页的标签网络或文章列表读失败时，页面仍会返回 200，
-把该区域换成占位提示。这种字节**不进缓存**，响应头为 `no-store`，下一次请求重新渲染。
+A render can "succeed but be incomplete": if the home page's tag network or post list fails to read, the page still returns 200, with that region replaced by a placeholder notice. Those bytes **do not enter the cache**, the response header is `no-store`, and the next request renders again.
 
-理由是纪元只在内容写入时前进。若把残缺页面按纪元缓存，一次瞬时的数据库错误就会
-被固定下来，直到站长下次发布才恢复 —— 读者看到的是"服务暂时不可用"，而服务其实早已恢复。
-区分"完整"与"残缺"由渲染器报告（`Rendered::complete` / `Rendered::degraded`），
-缓存层只负责据此决定是否存储。
+The reason is that the epoch only advances on content writes. If an incomplete page were cached by epoch, a transient database error would be frozen in place until the site owner next published; readers would see "service temporarily unavailable" while the service had in fact recovered long ago. The renderer reports whether a render is complete or incomplete (`Rendered::complete` / `Rendered::degraded`), and the cache layer only decides whether to store based on that.
 
-缓存命中时则相反：命中意味着上次渲染是完整的，此时即使底层读取此刻失败，
-也会继续发送那份完整字节。读者宁可看到几秒前的正确内容，也不该看到一个坏掉的小组件。
-两条路径都由 `web/scripts/tag-network-browser.mjs` 覆盖：先验证命中时保留上一份完整页面，
-再让纪元前进（模拟内容写入）后验证占位提示出现且不被缓存。
+On a cache hit, the reverse applies: a hit means the previous render was complete, so even if the underlying read fails at this moment, those complete bytes continue to be sent. Readers would rather see correct content from a few seconds ago than a broken widget. Both paths are covered by `web/scripts/tag-network-browser.mjs`: first verify that a hit preserves the previous complete page, then advance the epoch (simulating a content write) and verify that the placeholder notice appears and is not cached.
 
-## 取舍
+## Tradeoffs
 
-- 多了一次"纪元读取"，但只在缓存未命中或监听断线时发生。
-- 整段丢弃意味着一次文章发布会让所有页面的缓存作废，包括与该文章无关的页面。
-  对博客规模这是正确取舍：重建 20 个页面比维护一张依赖图便宜得多。
-- 多实例下每个实例各自缓存。纪元经 `NOTIFY` 广播，因此失效仍然是全局的，
-  不需要实例间共享内存。
-- `no-cache` 不是"不缓存"。共享缓存（CDN）仍需回源验证，但验证是 304，
-  带宽成本从 19.5 KB 降到约 200 B。没有 purge 也能安全启用，因为每次都要验证。
+- There is one extra "epoch read", but it happens only on a cache miss or when the listener is disconnected.
+- Wholesale discard means one post publication invalidates the cache for all pages, including pages unrelated to that post. At blog scale this is the right tradeoff: rebuilding 20 pages is much cheaper than maintaining a dependency graph.
+- With multiple instances, each instance keeps its own cache. The epoch is broadcast through `NOTIFY`, so invalidation is still global and no shared memory between instances is needed.
+- `no-cache` does not mean "do not cache". A shared cache (CDN) still has to go back to the origin to validate, but validation is a 304, cutting bandwidth cost from 19.5 KB to about 200 B. It can be enabled safely without purge because every request is validated.
 
-## 验收
+## Acceptance
 
-实测（同一台机器、同一隔离数据库、发布二进制，重复 3 轮）：
+Measured (same machine, same isolated database, release binary, 3 repeated rounds):
 
-| 并发 | 改前 | 改后 | 倍数 |
+| Concurrency | Before | After | Multiple |
 |---|---|---|---|
-| 1（新建连接） | 819 req/s，p50 1.088 ms | 3,045 req/s，p50 0.293 ms | 3.7× |
-| 8（新建连接） | 2,865 req/s | 5,120 req/s | 1.8× |
-| 32（新建连接） | 2,960 req/s | 4,866 req/s | 1.6× |
-| 1（keep-alive + gzip，浏览器实际形态） | — | 11,515 req/s，p50 0.16 ms | — |
-| 重复访问（条件请求） | 200 + 75,659 B | 304 + 0 B | — |
+| 1 (new connection) | 819 req/s, p50 1.088 ms | 3,045 req/s, p50 0.293 ms | 3.7× |
+| 8 (new connection) | 2,865 req/s | 5,120 req/s | 1.8× |
+| 32 (new connection) | 2,960 req/s | 4,866 req/s | 1.6× |
+| 1 (keep-alive + gzip, the browser's actual shape) | — | 11,515 req/s, p50 0.16 ms | — |
+| Repeat visit (conditional request) | 200 + 75,659 B | 304 + 0 B | — |
 
-新建连接的那几档受 TCP 与 gzip 之外的固定开销支配，收益被摊薄；keep-alive 的
-11,515 req/s 才是浏览器实际拿到的吞吐，相对改前 819 req/s 约 14 倍。
+The new-connection tiers are dominated by fixed overhead beyond TCP and gzip, which dilutes the gain; the keep-alive figure of 11,515 req/s is the throughput a browser actually gets, roughly 14× the 819 req/s before the change.
 
-样式与脚本侧的配套改动（同一轮，均以同 fixture 的 A/B 对照确认）：
+Supporting changes on the style and script side (same round, all confirmed by A/B comparison with the same fixture):
 
-| 页面（手机） | 改前 | 改后 |
+| Page (mobile) | Before | After |
 |---|---:|---:|
-| 文章 | 84 | 90 |
-| 相册 | 85 | 89 |
-| 图片灯箱 | 85 | 92 |
-| 评论补验 | 84 | 86 |
-| 首页 | 91 | 94 |
+| Post | 84 | 90 |
+| Album | 85 | 89 |
+| Image lightbox | 85 | 92 |
+| Comment step-up verification | 84 | 86 |
+| Home | 91 | 94 |
 
-改动为：样式全部内联（渲染阻塞请求 4 → 0，重复访问靠本文的 `ETag` 只付一次 304）、
-Mermaid 引擎不再无条件预取、首页专用样式从共享布局移出。改回外链样式后文章页
-从 93 掉回 85，证实内联是收益来源。评论类页面剩余的 1–4 分由交互脚本执行占据，
-与样式无关，记入 [KI-0005](../known-issues.md)。
+The changes were: inline all styles (render-blocking requests 4 → 0; repeat visits pay only one 304 thanks to the `ETag` in this ADR), stop unconditionally prefetching the Mermaid engine, and move home-page-specific styles out of the shared layout. Reverting to external styles dropped the post page from 93 back to 85, confirming that inlining is the source of the gain. The remaining 1–4 points on comment pages come from interaction script execution, unrelated to styles, and are recorded in [KI-0005](../known-issues.md).
 
-正确性由以下测试守护：`scripts/smoke-native-home.py`（304、发布即失效、
-会话隔离、匿名页面不含管理导航）、`scripts/smoke-native-tags.py`、
-`scripts/smoke-native-search.py`、`scripts/smoke-tag-links.py`，
-以及 `crates/web/src/page_cache.rs` 的单元测试（纪元丢弃、按 URL 分键、超大条目、
-压缩成品可解码）。
+Correctness is guarded by these tests: `scripts/smoke-native-home.py` (304, invalidation on publish, session isolation, no admin navigation in anonymous pages), `scripts/smoke-native-tags.py`, `scripts/smoke-native-search.py`, `scripts/smoke-tag-links.py`, and the unit tests in `crates/web/src/page_cache.rs` (epoch discard, per-URL keying, oversized entries, compressed artifacts are decodable).
 
-## 未采纳
+## Not adopted
 
-- **`s-maxage` + `stale-while-revalidate`**（ADR-0003 的原方案）：撤回文章后，
-  共享缓存会在 TTL 内继续发旧页面。`no-cache` + 强 `ETag` 用一次 304 换同样的带宽收益，
-  却没有"看到已撤回内容"的窗口。
-- **Redis 或独立缓存进程**：ADR-0008 的触发条件仍未满足。纪元是单行、单次读取、
-  可重建的派生数据，进程内保存即可。
-- **渲染结果持久化进 Postgres**：那会把"渲染"变成第二个需要迁移、备份与回滚的数据源，
-  而它完全可以从既有数据重建。
+- **`s-maxage` + `stale-while-revalidate`** (the original approach in ADR-0003): after a post is retracted, the shared cache would keep serving the old page for the TTL. `no-cache` + a strong `ETag` buys the same bandwidth benefit with one 304, without a window in which retracted content is visible.
+- **Redis or a separate cache process**: the trigger conditions in ADR-0008 are still unmet. The epoch is single-row, single-read, rebuildable derived data, so keeping it in-process is enough.
+- **Persisting render results into Postgres**: that would turn "rendering" into a second data source requiring migration, backup, and rollback, when it can be rebuilt entirely from existing data.

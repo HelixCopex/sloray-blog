@@ -1,13 +1,13 @@
-# ADR-0037：无变更文章保存保持当前版本
+# ADR-0037: No-change post saves keep the current version
 
-- 状态：已接受
-- 日期：2026-11-17
-- Supersedes ADR-0027 中“每次成功保存仍记录完整标题与正文快照”的无条件保存规则。五版保留、相邻差异和正文恢复继续适用。
+- **Status:** Accepted
+- **Date:** 2026-11-17
+- **Supersedes**: The unconditional save rule in ADR-0027 that "each successful save still records a full title and body snapshot." Five-version retention, adjacent diffs, and body restore continue to apply.
 
-维护者要求相对于上一次保存没有任何变更时，不计为一个保存版本。重复点击保存会挤掉五版保留窗口中的有效历史。单靠浏览器跳过请求，不能约束直接 API 调用或并发提交。
+The maintainer requires that a save with no changes relative to the previous save does not count as a saved version. Repeated save clicks can push valid history out of the five-version retention window. Relying on the browser alone to skip the request cannot constrain direct API calls or concurrent submissions.
 
-在内容业务层的保存事务中锁住文章行。先验证权限和期望版本，再比较所有可编辑字段：地址、标题、摘要、正文、状态、发布时间、封面、语言及标签集合。标签顺序和重复值不构成变化。已发布文章省略发布时间时，沿用当前时间戳。编辑器保留未修改时间的完整精度及文章语言。
+Lock the post row in the content business layer's save transaction. Verify permissions and expected version first, then compare all editable fields: address, title, excerpt, body, status, publish time, cover, language, and tag set. Tag order and duplicate values do not constitute a change. When a published post omits publish time, retain the current timestamp. The editor preserves the full precision of unmodified times and preserves the post language.
 
-无变更请求返回当前文章。它不更新 version / updated_at，不写修订、标签、搜索派生或 purge outbox。旧期望版本仍返回 409。任何字段真实变化，继续在同一事务内更新文章、记录快照并裁剪到五版。摘要或标签变化也计为一版。沿用既有快照只包含标题和正文的契约。
+A no-change request returns the current post. It does not update version / updated_at, and it does not write revisions, tags, search-derived data, or the purge outbox. An old expected version still returns 409. If any field actually changes, continue to update the post, record a snapshot, and trim to five versions in the same transaction. Changes to the excerpt or tags also count as a version. The existing contract that snapshots contain only the title and body continues to apply.
 
-不更改 schema、依赖或响应 DTO。回滚二进制后旧程序仍可读写，只会重新产生重复保存版本。
+Do not change the schema, dependencies, or response DTO. After a binary rollback, the old program can still read and write; it will only produce duplicate saved versions again.

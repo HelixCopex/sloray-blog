@@ -1,16 +1,15 @@
-# ADR-0028：在阅读端隔离渲染 Mermaid
+# ADR-0028: Isolate Mermaid rendering in the reader
 
-- 状态：已接受（源码展示方式 Superseded by ADR-0038）
-- 日期：2026-11-15
+**Status:** Accepted (source code display method superseded by ADR-0038)
+**Date:** 2026-11-15
 
-文章、独立页面和后台编辑器需要显示作者在 Markdown 围栏内绘制的图。图表可以包含未公开的草稿文字。公开页依赖可缓存的 SSR 正文，后台预览复用同一份清洗结果。窄屏读者也需要能读清节点。
+Posts, standalone pages, and the admin editor need to display diagrams that authors draw inside Markdown fences. Diagrams can contain unpublished draft text. Public pages depend on a cacheable SSR body, and the admin preview reuses the same sanitized result. Readers on narrow screens also need to read the nodes clearly.
 
-1. Postgres 中的 `body_md` 保存 Mermaid 源码。共用 Markdown 管线只把清洗后的 `language-mermaid` 代码块包进原生源码折叠区。首次响应就能读到代码。渲染成功后默认收起。语法错误或禁用脚本时，源码仍可阅读和复制。
-2. 浏览器在图表接近视口时加载随站点分发的官方 `@mermaid-js/tiny` 图表引擎。Tiny 使用 Dagre 布局，支持流程图和时序图等常用图形。它省略了 mindmap、architecture、KaTeX 和完整包自带的 ELK 引擎，减少每次首次绘图的下载和执行开销。
-3. 每幅图在带 `allow-scripts` 的独立沙盒 iframe 内绘制，不授予同源权限。页面从同源地址读取一次引擎，通过消息把引擎文件与图表源码分别传给沙盒。Mermaid 使用 strict 模式。帧的 CSP 只允许应用提供的脚本，限制表单、连接和外部内容。正文、草稿和作者提供的 SVG/CSS 均无需发送给第三方服务。
-4. 图表使用当前主题的表面色、轮廓色和文字色。宽图在自身区域滚动，SVG 保留作者提供的 `accTitle` / `accDescr`。离开页面或替换预览会释放旧的渲染实例。
+1. `body_md` in Postgres stores the Mermaid source. The shared Markdown pipeline only wraps the sanitized `language-mermaid` code block in a native source collapsible region. The code is readable in the first response. After a successful render it is collapsed by default. On syntax errors or when scripts are disabled, the source remains readable and copyable.
+2. The browser loads the official `@mermaid-js/tiny` diagram engine distributed with the site when a diagram approaches the viewport. Tiny uses Dagre layout and supports common diagram types such as flowcharts and sequence diagrams. It omits mindmap, architecture, KaTeX, and the ELK engine that ships with the full package, reducing the download and execution cost of each first render.
+3. Each diagram renders inside a separate sandboxed iframe with `allow-scripts`, without granting same-origin permission. The page reads the engine once from a same-origin address and passes the engine file and the diagram source separately to the sandbox over messages. Mermaid runs in strict mode. The frame's CSP allows only scripts provided by the app and restricts forms, connections, and external content. The body, drafts, and author-provided SVG/CSS do not need to be sent to a third-party service.
+4. Diagrams use the current theme's surface, outline, and text colors. Wide diagrams scroll within their own area, and the SVG keeps the author-provided `accTitle` / `accDescr`. Leaving the page or replacing the preview releases the old render instance.
 
-升级时通过锁文件固定实际发布包，并回归公开页与后台预览的成图、源码回退、页面切换和深浅色。构建包保留原始 Mermaid 脚本及 MIT 许可证。随包第三方归属文本放在站点 `/licenses/mermaid-third-party.txt`。回滚二进制与 Web 构建后，已保存的 Mermaid 围栏仍可作为普通 Markdown 代码块阅读。
+When upgrading, pin the actual published package through the lockfile and regression-test rendered diagrams, source fallback, page switching, and light and dark themes on public pages and in the admin preview. The build package retains the original Mermaid script and the MIT license. Third-party attribution text that ships with the package is placed at `/licenses/mermaid-third-party.txt` on the site. After you roll back the binary and the web build, saved Mermaid fences remain readable as ordinary Markdown code blocks.
 
-[GitHub 上的 Mermaid 语法](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams)
-与 [Mermaid 官方 Tiny 构建说明](https://mermaid.js.org/config/usage.html#tiny-mermaid)。
+[Mermaid syntax on GitHub](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams) and [Mermaid official Tiny build documentation](https://mermaid.js.org/config/usage.html#tiny-mermaid).

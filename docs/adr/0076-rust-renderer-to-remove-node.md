@@ -1,84 +1,63 @@
-# ADR-0076　用 Rust 渲染器替换 Node 运行时
+# ADR-0076: Replace the Node runtime with a Rust renderer
 
-- 状态　已接受（分阶段实施中）
-- 日期　2026-12-06
-- 取代 [ADR-0072](0072-axum-pages-and-direct-static-assets.md) 与 [ADR-0073](0073-embed-compiler-without-astro-http.md) 中「保留私有 Node 子进程」的部分
+- **Status:** Accepted (implemented)
+- **Date:** 2026-12-06
+- This ADR supersedes the parts of [ADR-0072](0072-axum-pages-and-direct-static-assets.md) and [ADR-0073](0073-embed-compiler-without-astro-http.md) that "retain the private Node subprocess".
 
-## 背景
+## Context
 
-[ADR-0072](0072-axum-pages-and-direct-static-assets.md) 让 Axum 接管全部动态页面后，Astro 只剩构建期职责。
-但运行时仍有两处 Node 依赖：
+After [ADR-0072](0072-axum-pages-and-direct-static-assets.md) put Axum in charge of all dynamic pages, Astro retained only build-time responsibilities. At the time of this decision, the runtime still had two Node dependencies:
 
-| 位置 | 职责 | 触发频率 |
+| Location | Responsibility | Trigger frequency |
 |---|---|---|
-| `web/dist/server/render-worker.mjs` | Markdown → 成品 v1（文章、页面、评论） | 每次保存与发布 |
-| `web/dist/server/embed-worker.mjs` | TypeScript 转译与编辑器预览 | 每次独立页面预览 |
+| `web/dist/server/render-worker.mjs` | Markdown → rendered artifact v1 (posts, pages, comments) | Every save and publish |
+| `web/dist/server/embed-worker.mjs` | TypeScript transpilation and editor preview | Every standalone page preview |
 
-`crates/web/src/native_start.rs` 把这两个文件列为**启动必备**，缺一个就拒绝启动；
-`deploy/cd/package-release.sh` 因此必须下载 Node 26.13.1 与 pnpm 12.9.1 并随包分发。
+At that time, `crates/web/src/native_start.rs` listed these two files as **required at startup**; if either was missing, it refused to start. `deploy/cd/package-release.sh` therefore had to download Node 26.13.1 and pnpm 12.9.1 and ship them with the package.
 
-这带来三个具体成本：
+This creates three concrete costs:
 
-1. **发布包体积与供应链面**：读者只需要一个静态链接的二进制，却附带完整 JS 运行时。
-   Node 与 pnpm 各自有独立的 CVE 流，却都成了运行前置条件。
-2. **运行期故障面**：`src/render_process.rs:25` 与 `crates/web/src/native_pages/embed.rs:281`
-   各要拉起子进程。子进程崩溃、超时、版本漂移都是本项目独有的失败模式，
-   需要租约、重试与代际核对来兜底（ADR-0068 第 2 条）。
-3. **部署拓扑**：`systemd` 单元要为一个 JS 运行时留出路径与权限。
+1. **Release package size and supply-chain surface**: readers need only a statically linked binary, yet the package ships a complete JS runtime. Node and pnpm each have independent CVE streams, yet both became runtime prerequisites.
+2. **Runtime failure surface**: `src/render_process.rs:25` and `crates/web/src/native_pages/embed.rs:281` each spawned a subprocess. Subprocess crashes, timeouts, and version drift were failure modes unique to this project, requiring leases, retries, and generation checks as a backstop (ADR-0068 item 2).
+3. **Deployment topology**: the `systemd` unit has to reserve paths and permissions for a JS runtime.
 
-## 决定
+## Decision
 
-分三阶段把 Markdown 渲染与 TypeScript 转译迁入 Rust，**保持成品格式 1 不变**，
-Node 在迁移期间保留为可回滚的旧渲染器。
+Move Markdown rendering and TypeScript transpilation into Rust in three phases, **keeping rendered artifact format 1 unchanged**. Node remains during the migration as a legacy renderer you can roll back to.
 
-### 阶段划分
+### Phases
 
-1. **评论**（先做）。`web/src/lib/comment-markdown.ts` 是一个封闭的白名单渲染器：
-   只有 16 个节点类型能产生标记，无图片管线、无高亮、无数学公式、无 Mermaid。
-   输出面最小，且已有 `docs/verification.md` 记录的语料。先做它能以最低风险
-   打通「Rust 渲染器 + 成品写入 + 影子对照」的整条链路。
-2. **页面**。保留设计区块索引与 `page:{i+1}:` 锚点前缀，逐区块复用缓存。
-3. **文章**。风险最高：Shiki `css-variables` 的逐 token 标记、KaTeX MathML、
-   GFM alerts 的中文标签与 SVG 图标、脚注 DOM、Mermaid 占位指纹、
-   相册与媒体槽位、编辑器源码位置，全部要逐字节对齐。
+1. **Comments** (do first). `web/src/lib/comment-markdown.ts` is a closed allowlist renderer: only 16 node types can produce markup, with no image pipeline, no highlighting, no math, and no Mermaid. The output surface is the smallest, and `docs/verification.md` already records a corpus. Doing it first gets the full chain of Rust renderer + rendered artifact writes + shadow comparison working end to end at the lowest risk.
+2. **Pages**. Keep the design block index and the `page:{i+1}:` anchor prefix, and reuse the cache block by block.
+3. **Posts**. Highest risk: Shiki `css-variables` per-token markup, KaTeX MathML, the Chinese labels and SVG icons of GFM alerts, footnote DOM, the Mermaid placeholder fingerprint, album and media slots, and editor source positions all have to align byte for byte.
 
-### 硬约束
+### Hard constraints
 
-- **成品格式 1 不变**。格式 1 已经存了正确的稳定边界（HTML 字符串 + 带类型的媒体槽
-  + 分节标记 + 标题），困难在渲染器对齐，不在 JSON 外壳。新增格式 2 只会同时
-  引入两个变量，让对照失去意义。
-- **影子对照**。Rust 渲染器先以候选渲染器版本产出，与 Node 输出逐条比对；
-  语义 JSON 差异为零、HTML 差异仅为已批准的白名单项（属性顺序、MathML 注解空白）
-  才允许切换。切换后 Node 与上一代成品保留一个版本用于回滚。
-- **渲染器指纹继续版本化**。当前指纹是渲染器源码与配置的 SHA-256
-  （`web/integrations/server-artifacts.mjs:55-72`）；换实现后仍按同一规则计算，
-  使成品与渲染器版本的对应关系不变。
+- **Rendered artifact format 1 remains unchanged**. Format 1 already stores the correct stable boundary (HTML string + typed media slots + section markers + headings). The difficulty is renderer alignment, not the JSON envelope. Adding format 2 would introduce two variables at once and make comparison meaningless.
+- **Shadow comparison**. The Rust renderer first produces output as a candidate renderer version, and you compare it item by item against Node output. Allow the switch only when the semantic JSON diff is zero and the HTML diff consists solely of approved allowlist items (attribute order, MathML annotation whitespace). After the switch, keep Node and the previous generation of rendered artifacts for one version for rollback.
+- **The renderer fingerprint continues to be versioned**. The current fingerprint is the SHA-256 of the renderer source and config (`web/integrations/server-artifacts.mjs:55-72`); after you replace the implementation, compute it by the same rule so the mapping between rendered artifacts and renderer versions stays unchanged.
 
-### 实施顺序与验收
+### Implementation order and acceptance
 
-每一步都必须先满足上一阶段的全部门禁，再进入下一阶段。切换一个 kind 时，
-该 kind 的影子差异必须为零，其余 kind 继续走 Node。
+Each step must meet all gates from the previous phase before you start the next phase. When you switch one kind, that kind's shadow diff must be zero, and the remaining kinds continue to run on Node.
 
-## 代价
+## Costs
 
-- 新增约 1,500–2,500 行 Rust 渲染器（按 500 行上限拆分）、约 150–300 行运行时接线、
-  约 500–1,000 行金标语料测试。
-- 需要新增依赖：Markdown 解析、语法高亮、数学公式、HTML 清洗。
-  `cargo deny` 的许可证与公告检查是准入门槛，不是事后补办。
-- 迁移期间两套渲染器并存，成品表要能同时容纳两个渲染器版本的输出。
+- About 1,500–2,500 new lines of Rust renderer (split at a 500-line cap), about 150–300 lines of runtime wiring, and about 500–1,000 lines of golden corpus tests.
+- New dependencies: Markdown parsing, syntax highlighting, math formulas, and HTML sanitization. The `cargo deny` license and advisory checks are the entry gate, not something you handle after the fact.
+- Two renderers coexist during the migration, and the rendered artifact table must hold output from both renderer versions at the same time.
 
-## 不做什么
+## Out of scope
 
-- **不做服务端 Mermaid 预渲染**。[KI-0006](../known-issues.md) 已确认：发布包没有浏览器，
-  而 Dagre 布局依赖真实字体度量，纯 Node 算出的 `viewBox` 会明显错误。
-  Mermaid 继续在浏览器端渲染。
-- **不引入无头浏览器**。那是部署拓扑变更，且会让发布包重新背上比 Node 更重的依赖。
+- **No server-side Mermaid pre-rendering**. [KI-0006](../known-issues.md) already confirmed that the release package has no browser, and that Dagre layout depends on real font metrics, so a `viewBox` computed in pure Node would be clearly wrong. Mermaid continues to render in the browser.
+- **No headless browser**. That is a deployment topology change and would again burden the release package with a dependency heavier than Node.
 
-## 当前进展
+## Current status
 
-- 可行性研究已完成，报告在 `.dev-cache/markdown-spike/report.md`，含逐项能力对照、
-  风险排序、两套迁移策略的取舍与原型输出（`sample-rust.html`、`sample-comrak.html`）。
-- 结论：`pulldown-cmark` 0.13.6 覆盖 CommonMark/GFM 事件流，但**不做**裸 URL 自动链接；
-  `comrak` 的 GFM 输出更接近站点现状。`katex-rs` 0.4.0 的 MathML 在 7 个样本中
-  有 6 个逐字节一致。`syntect` 无法复现 Shiki 的作用域边界，需要自建映射。
-- 渲染器本体尚未开始实现。本 ADR 记录的是决定与顺序，不是已完成的迁移。
+- **2026-12-06, feasibility study.** The report is at `.dev-cache/markdown-spike/report.md` and includes a capability-by-capability comparison, risk ranking, the tradeoffs between two migration strategies, and prototype output (`sample-rust.html`, `sample-comrak.html`). Conclusion: `pulldown-cmark` 0.13.6 covers the CommonMark/GFM event stream but does **not** do bare-URL autolinking; `comrak`'s GFM output is closer to the site's current state. `katex-rs` 0.4.0's MathML is byte-identical in 6 of 7 samples. `syntect` cannot reproduce Shiki's scope boundaries, so you need to build your own mapping.
+- **2026-12-07, phase 1 (comments) landed.** `crates/content/src/comment_markdown.rs` renders comments with the closed allowlist, and `crate::render::artifact` uses it for comment artifacts. No Node process participates in comment rendering.
+- **2026-12-07, preview and embeds are native.** `crates/web/src/native_pages/embed/` transpiles author TypeScript in-process with oxc (transpile-only, target ES2022) and assembles the same CSP-nonce, base64 data URL iframe `srcdoc`. The diagnostic text stays `TypeScript 语法错误（第 N 行，第 M 列）：…`. Preview media is hydrated with a direct Postgres query (`uploads::published_batch`, batches of 100) instead of the old loopback media HTTP lookup.
+- **2026-12-07, startup contract.** Axum no longer spawns any Node child and does not read `NODE_BIN`. Startup requires `client/_astro`, `server/native-shell/`, `render-worker.version`, `render-reader.format`, and the vendored `/licenses/typescript.txt` and `/licenses/typescript-third-party.txt`; it does not require `render-worker.mjs` or `embed-worker.mjs`. A package missing either TypeScript licence file is refused at startup.
+- **2026-12-07, limits unchanged.** 512 KB for embed and comment input, 2.1 MB for editor and page previews, 20 comment sources, and 32 page blocks.
+- **2026-12-07, renderer artifacts complete.** The native renderer in `crates/content/src/rich_render/` and the format-1 compiler in `crates/content/src/render/` now produce posts, pages, and comments in-process. The differential gate `python3 scripts/test-render-parity.py` passed 20 jobs, 5 preview frames (embed, comment, and page), and 2 editor goldens; 1 malformed-raw-HTML case is a documented deviation, and 9 cases differ only in approved MathML attribute order. Across a 43-job corpus there were no visible text differences. Node remains a build-time oracle and front-end build tool; a signed node-free package ships no `.mjs` worker or `chunks/`.
+- **2026-12-07, rollback transition.** A node-free release does not need Node. While the retained previous release is a v1.1.x package, the resident worker still drives that release's own `render-worker.mjs` to keep its artifacts covered for rollback, exactly as the old worker drove older releases. Once both retained releases are native, no Node process participates. Rolling back to a v1.1.x package still requires Node on the host.

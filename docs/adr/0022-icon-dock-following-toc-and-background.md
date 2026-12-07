@@ -1,26 +1,26 @@
-# ADR-0022：纯图标 Dock、随动目录与主题背景
+# ADR-0022: Icon-only dock, following table of contents, and theme background
 
-- 状态：已接受
-- 手机展开布局部分 Superseded by [ADR-0031](0031-continuous-dock-and-mobile-side-rail.md)。
-- 品牌入口与最小触控尺寸部分 Superseded by [ADR-0023](0023-contextual-dock-and-action-dialogs.md)。
-- 日期：2026-10-10
-- 部分取代 ADR-0021 的 Dock 可见文字和阅读目录布局，以及 ADR-0020 的预览图片资源限制。
+- **Status:** Accepted
+- The mobile expanded layout portion is superseded by [ADR-0031](0031-continuous-dock-and-mobile-side-rail.md).
+- The brand entry and minimum touch target portion is superseded by [ADR-0023](0023-contextual-dock-and-action-dialogs.md).
+- **Date:** 2026-10-10
+- Partially supersedes ADR-0021's dock visible text and reading table of contents layout, and ADR-0020's preview image asset restrictions.
 
-## 背景与约束
+## Context and constraints
 
-维护者进一步指定圆形纯图标 Dock、高对比度、Starlight 风格的随动目录和超宽屏限制。维护者还要求移除默认渐变，参考 BewlyCat 提供背景与模糊度设置。内容和主题仍以 Postgres 为权威，不能为壁纸引入浏览器持久缓存或本地文件存储。目录必须与清洗后的正文标题一致。JavaScript 不可用时，目录仍可阅读和跳转。
+The maintainer further specified a circular icon-only dock, high contrast, a Starlight-style following table of contents, and an ultra-wide-screen limit. The maintainer also required removing the default gradients and providing background and blur settings modeled on BewlyCat. Content and themes remain authoritative in Postgres; you must not introduce a persistent browser cache or local file storage for wallpapers. The table of contents must match the cleaned body headings. When JavaScript is unavailable, the table of contents must remain readable and navigable.
 
-## 决策
+## Decision
 
-1. Dock 使用无可见文字的圆形图标目标，保留 aria-label、title、焦点和 48px 最小尺寸。活动项使用前景/表面反色及局部泛光。桌面为纵向胶囊，手机为底部横向胶囊并可展开。站点品牌仍是返回首页的链接，不新增独立首页按钮。Rust 设置页同步采用图标导航。Dock 尊重减少动态效果和强制颜色偏好，不使用持续装饰动画。
-2. 文章和独立页面共用 SSR 目录。Astro 的同一次 Markdown 渲染给出标题文本、深度和唯一锚点。桌面右侧列表 sticky、内部可滚动，正文最多 760px，整篇区域最多 1120px。手机使用 sticky details 菜单，选择章节自动收起，Escape 收起并返回菜单焦点。requestAnimationFrame 同步当前标题，ResizeObserver 处理图片/字号变化，MutationObserver 处理正文标题更新。局部换页时清理全部监听器。
-3. 默认使用纯色背景，去除全页和引言渐变，保留受控玻璃表面与局部泛光。ThemePackage 增加可选 background：image_url、blur（0–40px）、overlay（0–100%）、panel_blur（0–40px）。旧包未提供时使用纯色、零背景模糊、70% 遮罩和 24px 面板模糊。图片只接受同源绝对路径或 HTTPS 地址，可使用已有媒体库公开派生图。图片由浏览器加载，不在服务端抓取、缓存或复制。主题库保存、启用快照、版本与 purge 流程保持一致。背景丢失仍有纯色表面。正文使用 95% 表面遮罩保证可读性，专注阅读隐藏背景。
-4. 主题预览继续使用无权限 sandbox、无脚本和独立 CSP，图片资源只额外放行配置的背景 URL。其他外部 CSS、字体和连接仍禁用。HTML 与 CSS 字符串分别转义，不能利用 URL 闭合样式。配置留空即可恢复纯色，不需要改源码或数据库迁移。
+1. The dock uses circular icon targets with no visible text, retaining aria-label, title, focus, and a 48px minimum size. The active item uses foreground/surface inversion and a local glow. Desktop uses a vertical pill; mobile uses a horizontal pill at the bottom that can expand. The site brand remains a link back to the home page; do not add a separate home button. The Rust settings page also adopts icon navigation. The dock respects reduced-motion and forced-colors preferences and uses no continuous decorative animation.
+2. Posts and standalone pages share an SSR table of contents. The same Astro Markdown render produces heading text, depth, and unique anchors. On desktop, the right-hand list is sticky and scrolls internally; body text is at most 760px, and the whole article area is at most 1120px. On mobile, use a sticky details menu. Selecting a section collapses the menu automatically. Escape collapses the menu and returns focus to it. requestAnimationFrame keeps the current heading in sync, ResizeObserver handles image and font-size changes, and MutationObserver handles body heading updates. Clear all listeners on partial page navigation.
+3. Default to a solid-color background, remove the full-page and intro gradients, and keep the controlled glass surfaces and local glow. ThemePackage adds an optional background: image_url, blur (0–40px), overlay (0–100%), panel_blur (0–40px). When an old package does not provide it, use a solid color, zero background blur, a 70% overlay, and 24px panel blur. Images accept only same-origin absolute paths or HTTPS addresses; you can use existing public derived images from the media library. The browser loads images; the server does not fetch, cache, or copy them. Theme library save, enable snapshot, version, and purge flows remain consistent. If the background is missing, the solid-color surface remains. Body text uses a 95% surface overlay to preserve readability; focus reading hides the background.
+4. Theme preview continues to use a sandbox without permissions or scripts and a separate CSP; for image resources, allow only the configured background URL in addition. Other external CSS, fonts, and connections remain disabled. HTML and CSS strings are escaped separately, so a URL cannot be used to close the style. Leaving the configuration empty restores the solid color; no source change or database migration is needed.
 
-## 兼容与回滚
+## Compatibility and rollback
 
-背景作为已有 JSON 主题的可选字段，不新增表或依赖，不改变部署拓扑。回滚到不识别 background 的旧程序前，先恢复默认，或启用无该字段的旧主题。自定义 CSS 仍由可信管理员负责。后台、登录和 setup 不应用公开主题或背景。
+The background is an optional field on the existing JSON theme; it adds no tables or dependencies and does not change the deployment topology. Before rolling back to an older program that does not recognize background, restore the default first, or enable an old theme without the field. Custom CSS remains the responsibility of trusted administrators. The admin area, login, and setup do not apply the public theme or background.
 
-参考：[Starlight](https://starlight.astro.build/)、
-[BewlyCat 背景](https://github.com/keleus/BewlyCat/blob/main/src/components/AppBackground.vue)、
-[BewlyCat Dock](https://github.com/keleus/BewlyCat/blob/main/src/components/Dock/Dock.vue)。
+References: [Starlight](https://starlight.astro.build/),
+[BewlyCat background](https://github.com/keleus/BewlyCat/blob/main/src/components/AppBackground.vue),
+[BewlyCat Dock](https://github.com/keleus/BewlyCat/blob/main/src/components/Dock/Dock.vue).

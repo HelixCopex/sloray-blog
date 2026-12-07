@@ -1,9 +1,9 @@
-# ADR-0050：在编辑器中显式生成正文图片缩略图
+# ADR-0050: Generate article body image thumbnails explicitly in the editor
 
-- 状态：已接受
-- 日期：2026-11-26
-- 调整 [ADR-0048](0048-deferred-article-image-originals.md) 和 [ADR-0049](0049-cross-origin-article-thumbnails.md) 的单篇文章生成时机
+- **Status:** Accepted
+- **Date:** 2026-11-26
+- Adjusts the per-article generation timing in [ADR-0048](0048-deferred-article-image-originals.md) and [ADR-0049](0049-cross-origin-article-thumbnails.md).
 
-自动生成会延长保存流程，也让作者难以在保存前检查或替换生成结果。文章编辑页通过 Dock 的独立操作补齐缺少的缩略图，并把结果写入编辑区。保存和发布继续使用现有的提交入口。已有的 `thumbnail` 值由作者控制。显式生成和批量补全都会将其保留。
+Automatic generation lengthens the save flow and also makes it difficult for authors to inspect or replace generated results before saving. The article edit page fills in missing thumbnails through a separate action in the Dock and writes the results into the editor area. Saving and publishing continue to use the existing submission entry point. Existing `thumbnail` values are controlled by the author. Explicit generation and batch fill both preserve them.
 
-长 Base64 仅在编辑器中折叠。预览、保存、复制和修订使用完整的 Markdown。灯箱等待原图时可以立即关闭。关闭会结束当前加载，并还原正文中的缩略图和焦点。
+Long Base64 strings are collapsed only in the editor. Preview, save, copy, and revision use the complete Markdown. You can close the lightbox immediately while it waits for the original image. Closing it ends the current load and restores the thumbnail and focus in the article body.

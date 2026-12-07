@@ -1,10 +1,10 @@
-# 本地验证记录
+# Local verification record
 
-日期：2026-10-09（Asia/Shanghai）。以下是本次实际执行结果。这些结果不表示远程 CI 已部署，也不表示目标 VPS 已部署。环境：Rust stable 1.98.1，以及实际安装验证的 MSRV 1.94.1。Node 24.19.0、pnpm 12.9.1、PostgreSQL 18.6。Nginx 1.30.5、ShellCheck 0.11.0、actionlint 1.7.12。Playwright 1.62.1 对应 Chromium 151.0.7922.34，axe-core 4.11.1。系统 Node 20 不满足要求，因此本次前端使用独立 Node 24。
+Date: 2026-10-09 (Asia/Shanghai). The following are the actual execution results from this run. These results do not mean that remote CI is deployed, nor that the target VPS is deployed. Environment: Rust stable 1.98.1 and MSRV 1.94.1, verified by actual installation. Node 24.19.0, pnpm 12.9.1, PostgreSQL 18.6. Nginx 1.30.5, ShellCheck 0.11.0, actionlint 1.7.12. Playwright 1.62.1 corresponds to Chromium 151.0.7922.34, axe-core 4.11.1. System Node 20 does not meet the requirements, so this frontend run used a separate Node 24.
 
-## 1. 贡献指南门禁
+## 1. Contribution guide gates
 
-实际执行：
+Executed:
 
 ```bash
 cargo fmt --all -- --check
@@ -17,13 +17,13 @@ pnpm run check
 pnpm run build
 ```
 
-fmt 退出 0，无输出。clippy 退出 0，最后输出：
+fmt exited 0 with no output. clippy exited 0. Final output:
 
 ```text
 Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.20s
 ```
 
-Rust 单元/HTTP 测试合计 **53 passed / 0 failed**。各非空测试组实际输出摘录：
+Rust unit/HTTP tests total **53 passed / 0 failed**. Actual output excerpt for each non-empty test group:
 
 ```text
 test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
@@ -35,7 +35,7 @@ test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
 test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
 ```
 
-架构与依赖门禁输出：
+Architecture and dependency gate output:
 
 ```text
 == 单文件行数上限：500 行（*.rs 与 *.sh） ==
@@ -46,7 +46,7 @@ advisories ok, bans ok, licenses ok, sources ok
 结果：全部通过
 ```
 
-另以独立目标目录实际验证最低 Rust 版本：
+Also, we actually verified the minimum Rust version with a separate target directory:
 
 ```bash
 CARGO_TARGET_DIR=target/msrv cargo +1.94.1 check --locked --offline --workspace --all-targets
@@ -57,7 +57,7 @@ Checking sloray v0.1.0
 Finished `dev` profile [unoptimized + debuginfo] target(s) in 39.11s
 ```
 
-OpenAPI 生成文件与 Rust 输出逐字节相同。TS api:check 退出 0。astro check：
+The OpenAPI-generated file is byte-for-byte identical to the Rust output. TS api:check exited 0. astro check:
 
 ```text
 Result (27 files):
@@ -66,20 +66,18 @@ Result (27 files):
 - 0 hints
 ```
 
-生产 build 成功，额外以首次发布的空 SLORAY_PUBLIC_SITE_URL 构建也成功：
+The production build succeeded. In addition, a build with the empty SLORAY_PUBLIC_SITE_URL from the first release also succeeded:
 
 ```text
 [build] Server built in 1.01s
 [build] Complete!
 ```
 
-build 仍有 **5 条第三方空字符串 MODULE_LEVEL_DIRECTIVE 警告**，来自 MDX/hast 的打包。
-这是实际存在的构建警告，未屏蔽，不能把 build 报告为“零警告”。发布包移至无 node_modules
-目录后，SSR/Markdown/SEO 与浏览器流程通过。
+The build still has **5 third-party empty-string MODULE_LEVEL_DIRECTIVE warnings** from MDX/hast bundling. These are actual build warnings. We did not suppress them. Do not report the build as “zero warnings.” After moving the release package to a directory without node_modules, the SSR/Markdown/SEO and browser flows passed.
 
-## 2. 真实 Postgres 集成与恢复
+## 2. Real Postgres integration and recovery
 
-使用回环临时 PG。每个测试创建一个 UUID 命名的 UTF8 数据库，并在结束时删除。这些测试不使用生产库。运行命令（连接串仅为本地示例）：
+Use a temporary Postgres instance on loopback. Each test creates a UTF8 database named with a UUID and deletes it when the test ends. These tests don't use a production database. Run this command (the connection string is a local example only):
 
 ```bash
 export SLORAY_TEST_DATABASE_URL=postgres://sloray@127.0.0.1:55432/sloray
@@ -93,7 +91,7 @@ python3 scripts/smoke-backup.py
 python3 scripts/smoke-pitr.py
 ```
 
-实际输出摘录：
+Actual output excerpt:
 
 ```text
 PASS 损坏配置下 setup-token 可用；16 个并发创建共享一个私有 token
@@ -118,9 +116,9 @@ PASS 0600 逻辑备份、SHA-256 校验、空库完整恢复，17 张表内容�
 PASS 物理基础备份 + WAL 归档 + recovery_target_time 恢复并提升；保留目标前记录，排除目标后记录
 ```
 
-媒体测试仅连接本机 S3/CDN 协议模拟器。测试验证私有 bucket 无匿名读取，公开 bucket 无原图，只有完整 SHA-256 校验后才公开 URL。测试故意制造 CDN 500，日志出现一次预期 WARN，随后重试成功。检索压力测试使用本机小数据集和应用分词模式，共 100 请求量。该结果不能代表目标 VPS 容量或生产 SLO。pg_jieba 上游递归子模块 + CMake 在 PG 18 开发头文件下编译成功。该扩展未安装到宿主，也未在线上验证扩展。
+The media tests connect only to a local S3/CDN protocol simulator. The tests verify that a private bucket has no anonymous reads, a public bucket has no original image, and a URL becomes public only after full SHA-256 verification. The test intentionally causes a CDN 500. One expected WARN appears in the log. The retry then succeeds. The retrieval stress test uses a small local dataset and the application tokenization mode, for a total of 100 requests. These results don't represent target VPS capacity or a production SLO. The pg_jieba upstream recursive submodule + CMake compiled successfully with PG 18 development headers. The extension wasn't installed on the host, and the extension wasn't verified online.
 
-## 3. 浏览器、a11y 与 SEO
+## 3. Browsers, a11y, and SEO
 
 ```bash
 cd web && pnpm exec playwright install chromium
@@ -128,17 +126,18 @@ cd web && pnpm exec playwright install chromium
 python3 scripts/smoke-browser.py
 ```
 
-临时同源代理连接真实 API、SSR 和本地对象模拟器，不访问线上账户。
-Chromium 实际输出：
+A temporary same-origin proxy connects to the real API, SSR, and the local object emulator. It does not access online accounts.
+Actual Chromium output:
 
 ```text
 PASS 浏览器局部导航、前进后退、评论提交、中文搜索、SEO 与公开页 axe 检查
 PASS HTML 登录、后台连续保存、跨域直传与封面展示、点赞、审核、删除媒体及管理页 axe 检查
 ```
 
-检查包括 window 状态跨局部导航保持、历史前进后退、动态表单绑定、真实 Cookie/CSRF、直接 PUT、封面实际加载、连续保存版本 2、审核后公开、删除封面消失、无 pageerror。axe 标签 wcag2a/wcag2aa/wcag21aa：所测公开页面与登录/设置/编辑/媒体页未发现违规。首页还检查深色模式。测试检查唯一 h1、canonical 和 JSON-LD，RSS/sitemap 由 SSR 测试核对。自动检查不替代完整的键盘/读屏人工审计，也不替代全部页面、屏幕尺寸的验收。
+The checks cover window state persistence across partial navigation, history back and forward, dynamic form binding, real cookie/CSRF, and direct PUT. They also cover actual cover loading, consecutive saving of version 2, public visibility after review, cover disappearance after deletion, and no pageerror.
+The axe checks with tags wcag2a/wcag2aa/wcag21aa found no violations on the tested public pages or on the login, settings, edit, and media pages. The home page also checks dark mode. The tests check for a unique h1, canonical, and JSON-LD. The SSR tests verify RSS/sitemap. Automated checks do not replace a full manual keyboard and screen reader audit. They also do not replace acceptance across all pages and screen sizes.
 
-## 4. 部署与 CI 设计
+## 4. Deployment and CI design
 
 ```bash
 shellcheck deploy/scripts/*.sh scripts/*.sh
@@ -152,7 +151,7 @@ python3 scripts/check-api.py --validate
 actionlint .github/workflows/ci.yml
 ```
 
-ShellCheck/actionlint 退出 0，无输出。Shell 全部通过 bash -n。发布切换/回滚 **23 个 PASS**，滚动流程 **4 个 PASS**，备份策略 **2 个 PASS**。真实 Nginx 使用临时 TLS 与隔离上游，输出：
+ShellCheck/actionlint exited 0 with no output. All shell scripts passed bash -n. Release switchover/rollback **23 PASS**, rolling process **4 PASS**, and backup policy **2 PASS**. The real Nginx run used temporary TLS and an isolated upstream. It produced this output:
 
 ```text
 PASS 发布包正常路径可接受；拒绝绝对/穿越路径、符号/硬链接、设备与校验清单越界
@@ -165,29 +164,45 @@ Ran 6 tests
 OK
 ```
 
-修复/补充的 CI 设计包括：迁移调用统一根二进制。Postgres 16/17/18 使用匹配版本工具。迁移全量 down/up/fresh，避免残留函数导致 fresh 失败。独立 SSR 包与浏览器交互。OpenAPI 漂移、引用、operationId、路径参数/请求响应引用/认证兼容性。部署与 worker 单元回滚。POST 不重放。备份远端失败保留策略与逻辑/PITR 恢复。Rust MSRV。最小 contents:read 权限、超时及并发取消。锁文件构建。空站点地址首次构建。
+The CI design fixes and additions include:
+- Migration calls use the unified root binary.
+- Postgres 16/17/18 use matching-version tools.
+- Migrations run full down/up/fresh to prevent residual functions from causing a fresh failure.
+- Independent SSR package and browser interaction.
+- OpenAPI drift, references, operationId, path parameters, request-response references, and authentication compatibility.
+- Deployment and worker unit rollback.
+- Do not replay POST.
+- Backup retention policy for remote failures and logical/PITR recovery.
+- Rust MSRV.
+- Minimum contents:read permissions, timeouts, and concurrency cancellation.
+- Lockfile builds.
+- First build with an empty site address.
 
-没有远程 GitHub Actions 运行结果。本地仅执行相同验证及 actionlint。该轮验证时仓库尚无 Git 提交。兼容性检查的历史基线需在 PR 上执行。本地 6 个独立契约样例验证了兼容性检查器，而不是伪造一次历史 diff 通过。
+No remote GitHub Actions run results exist. Locally, only the same validations and actionlint ran. At the time of this validation round, the repository had no Git commits. The historical baseline for the compatibility check must run on a PR. Locally, 6 independent contract samples validated the compatibility checker. This was not a fabricated historical diff pass.
 
-## 5. 尚属外部环境的验证
+## 5. Verification that remains external
 
-真实 Debian 初始化、systemd 权限/沙箱和 TLS 续期尚未在目标 VPS 执行。
-线上 R2 的签名/CORS/双 bucket 权限、Cloudflare purge 权限和原图异机备份仍需宿主验收。
-Postgres 16/17 矩阵已纳入 CI，本次本地使用 18.6，不声称执行了另外两个服务器版本。
-没有配置生产季度备份调度、告警、归档保留或测量 VPS 冷构建峰值。
-历史 ADR 作为历史保留 Caddy 文字，当前部署文件和依赖仅使用 Nginx。
+We have not run real Debian initialization, systemd permission and sandbox checks, or TLS renewal on the target VPS.
 
-## 6. 开发启动问题修复复验（2026-10-09）
+The host must still complete acceptance for online R2 signature, CORS, and dual-bucket permissions, Cloudflare purge permissions, and off-machine backups of original images.
 
-README 原先直接执行 createdb，但本机 5432 没有服务响应。新流程使用 `scripts/dev-db.sh` 初始化项目私有集群，实际在 127.0.0.1:55432 启动成功。默认数据目录 `.dev-cache/postgres` 已验证被 Git 忽略。测试不修改系统 PostgreSQL。
+CI includes the Postgres 16/17 matrix. This local run used 18.6. We do not claim that we executed the other two server versions.
 
-在临时 Astro 配置中恢复旧 `ssr.noExternal: true`，实际复现输出：
+We did not configure production quarterly backup scheduling, alerts, or archive retention. We did not measure the VPS cold-build peak.
+
+The historical ADR retains Caddy text as history. Current deployment files and dependencies use only Nginx.
+
+## 6. Development startup issue fix re-verification (2026-10-09)
+
+The README previously ran createdb directly, but no service responded on local port 5432. The new flow uses `scripts/dev-db.sh` to initialize the project-private cluster. The cluster started successfully on 127.0.0.1:55432. The default data directory `.dev-cache/postgres` is verified as ignored by Git. The tests do not modify the system PostgreSQL.
+
+The old `ssr.noExternal: true` was restored in a temporary Astro configuration. The actual reproduction output was:
 
 ```text
 {"message":"Failed to create the dev server app: require is not defined","label":null,"level":"error"}
 ```
 
-修复将完整依赖打包限定到 Astro build。开发模式由 Node 加载 CommonJS。真实开发服务器 /about 实际返回 HTTP 200。开发代理跟随 SLORAY_API_INTERNAL_URLS 第一项，并新增 healthz/readyz 代理。复验命令：
+The fix limits full dependency bundling to Astro build. Development mode loads CommonJS through Node. The real development server returned HTTP 200 for /about. The development proxy follows the first entry in SLORAY_API_INTERNAL_URLS. It adds healthz/readyz proxies. Re-verification command:
 
 ```bash
 python3 scripts/test-dev-db.py
@@ -196,7 +211,7 @@ SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-dev.
 SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-content.py
 ```
 
-实际输出：
+Actual output:
 
 ```text
 PASS 开发数据库首次初始化、TCP 密码连接、私有权限、重复启动与重启保留数据
@@ -207,20 +222,20 @@ PASS 无 node_modules 的 SSR 发布包、内网 API 故障切换、Markdown 清
 PASS 撤回后旧 ETag 不会返回 304；软删除后后台和公开接口不可见
 ```
 
-数据库测试还验证自定义端口在不再次指定变量时保持、密码不变、目录 0700 和密码 0600。Astro dev 测试加入 CI Postgres 矩阵。开发数据库测试加入有服务端工具的恢复 job。
+Database tests also verify that the custom port remains when the variable is not specified again, the password does not change, the directory permissions are 0700, and the password is 0600. Astro dev tests were added to the CI Postgres matrix. The development database tests include a recovery job with server-side tools.
 
-再次执行 fmt、clippy、53 项 Rust 测试、架构/依赖门禁、Astro check/build、ShellCheck、actionlint 与 23 项发布切换/回滚检查，全部通过。clippy 实际最后输出 `Finished \`dev\` profile [unoptimized + debuginfo] target(s) in 1.36s`。Astro check 仍为 27 files / 0 errors / 0 warnings / 0 hints。build 输出 `Server built in 1.31s` 和 `Complete!`，保留前述 5 条上游警告。首次公告数据库更新遇到 TLS EOF，重试成功后实际输出仍为：
+We ran fmt, clippy, 53 Rust tests, architecture/dependency gates, Astro check/build, ShellCheck, actionlint, and 23 release switch/rollback checks again. All passed. The actual final clippy output was `Finished \`dev\` profile [unoptimized + debuginfo] target(s) in 1.36s`. Astro check remains at 27 files / 0 errors / 0 warnings / 0 hints. The build output was `Server built in 1.31s` and `Complete!`. The build keeps the previous 5 upstream warnings. The first announcement database update encountered TLS EOF. After the retry succeeded, the actual output was still:
 
 ```text
 advisories ok, bans ok, licenses ok, sources ok
 结果：全部通过
 ```
 
-新的 [开发指南](development.md) 与 [部署手册](deployment.md) 补充启动顺序、端口、配置路径、.env 优先级、具体 PG 集群状态与常见错误。根 CLI 的 dotenvy 自动加载当前目录/父目录 .env，已有进程环境变量优先。旧模板中的 5432 示例密码不能当作真实凭据。新测试自动停止临时 API/SSR 和隔离集群。本次启动的项目开发集群也在验证后停止，数据保留。
+The new [development guide](development.md) and [deployment manual](deployment.md) add the startup order, ports, configuration paths, .env precedence, specific PG cluster states, and common errors. The root CLI's dotenvy automatically loads .env from the current directory and parent directories. Existing process environment variables take precedence. Do not use the 5432 example password in the old template as a real credential. New tests automatically stop the temporary API/SSR and isolated clusters. The project development cluster started in this verification was also stopped after verification. The data remains.
 
-## 7. 首版原型的许可证与提交前检查（2026-10-09）
+## 7. License and pre-submission checks for the first prototype (2026-10-09)
 
-根目录添加 MIT LICENSE。Cargo workspace 已声明 MIT，根 npm 包和 web 包同步声明 MIT。发布组装脚本将 LICENSE 随 README 放入版本目录。统一使用 cargo-deny 0.20.2，检查全部 workspace、全部功能、开发/构建依赖及传递依赖。私有 crate 不再跳过。
+We add an MIT LICENSE to the root directory. The Cargo workspace already declares MIT. The root npm package and the web package also declare MIT. The release assembly script places LICENSE with README in the version directory. We use cargo-deny 0.20.2 consistently to check all workspaces, all features, development/build dependencies, and transitive dependencies. Private crates are no longer skipped.
 
 ```bash
 cargo deny --workspace --all-features --locked check licenses
@@ -228,7 +243,7 @@ cargo deny --workspace --all-features --locked list --format json --layout crate
 ./scripts/check-architecture.sh
 ```
 
-实际输出：
+Actual output:
 
 ```text
 licenses ok
@@ -236,26 +251,26 @@ advisories ok, bans ok, licenses ok, sources ok
 结果：全部通过
 ```
 
-当前依赖图共 **399 个 crate/version**：9 个 workspace 成员和 390 个外部版本节点。
-不是将依赖重新授权为 MIT，而是依据它们的 SPDX 表达式执行许可证白名单检查。
-表达式求值与检查边界见 [cargo-deny 官方说明](https://embarkstudios.github.io/cargo-deny/checks/licenses/index.html)。
+The current dependency graph has **399 crate/version entries**: 9 workspace members and 390 external version nodes.
+We do not relicense dependencies as MIT. Instead, we run a license allowlist check based on their SPDX expressions.
+For expression evaluation and check boundaries, see [the official cargo-deny documentation](https://embarkstudios.github.io/cargo-deny/checks/licenses/index.html).
 
-r-efi 5.3.0 与 6.0.0 声明 `MIT OR Apache-2.0 OR LGPL-2.1-or-later`，本版按 MIT 使用。
-额外将当前 deny.toml 复制到临时文件，仅去除 LGPL allow 项，再以同一个 Cargo 依赖图运行：
+r-efi 5.3.0 and 6.0.0 declare `MIT OR Apache-2.0 OR LGPL-2.1-or-later`. This version uses them under MIT.
+Additionally, we copy the current deny.toml to a temporary file, remove only the LGPL allow entry, and run it with the same Cargo dependency graph:
 
 ```bash
 cargo deny --workspace --all-features --locked --config /tmp/sloray-mit-release-deny.toml check licenses
 ```
 
-同样实际输出 `licenses ok`，确认本版无需依赖 LGPL 分支满足许可策略。项目原有 LGPL 政策仍保留。我们没有修改历史治理规则，也没有添加豁免来绕过检查。
+The actual output is also `licenses ok`, which confirms that this version does not need the LGPL branch to meet the license policy. The project's existing LGPL policy remains in place. We did not modify historical governance rules and did not add exemptions to bypass the check.
 
-首版提交前再次执行 fmt、clippy、cargo test（53 passed / 0 failed）、冻结前端锁文件安装、api:check、Astro check/build、ShellCheck、actionlint 和发布切换/回滚检查，均成功。check 输出 27 files / 0 errors / 0 warnings / 0 hints。build 成功，仍有 5 条已记录的上游警告。源文件列表未包含运行时配置、setup token、数据库目录、依赖缓存或编译产物。
+Before the first submission, we reran fmt, clippy, cargo test (53 passed / 0 failed), frozen frontend lockfile install, api:check, Astro check/build, ShellCheck, actionlint, and release switchover/rollback checks. All succeeded. The check output is 27 files / 0 errors / 0 warnings / 0 hints. The build succeeds and still has 5 recorded upstream warnings. The source file list does not include runtime configuration, setup token, database directory, dependency cache, or build artifacts.
 
-## 8. dev CI 安装与 PITR 竞态修复（2026-10-09）
+## 8. Dev CI installation and PITR race condition fix (2026-10-09)
 
-针对 dev 提交 `3a260b4` 的 CI：actionlint 不在 install-action 支持列表中。回退到 cargo-binstall 后，找不到同名 Rust crate。于是改为下载官方 1.7.12 Linux amd64 发行包，按官方校验清单固定 SHA-256，再安装到 runner 的 PATH。PITR 原脚本的 `00000000*` 不匹配 timeline 1 WAL。数据库接受只读连接时，恢复可能尚未完成。于是改为核对指定 WAL 的大小与 `.done` 标记，并有界等待自动提升。失败时保留命令 stderr、目标/WAL/恢复状态和两个集群日志，CI 上传诊断文件。
+For CI on dev commit `3a260b4`, actionlint was not in the install-action supported list. After the fallback to cargo-binstall, we could not find the Rust crate with that name. We therefore downloaded the official 1.7.12 Linux amd64 release package, pinned its SHA-256 from the official checksum list, and installed it on the runner's PATH. The original PITR script's `00000000*` did not match the timeline 1 WAL. When the database accepts read-only connections, recovery may not yet be complete. We therefore checked the size of the specified WAL and the `.done` marker, and performed a bounded wait for automatic promotion. On failure, we retained the command stderr, target/WAL/recovery status, and both cluster logs. CI uploaded the diagnostic files.
 
-实际执行 CI 中的下载/校验/安装脚本与 actionlint，输出：
+The actual execution of the download/checksum/install script and actionlint in CI produced this output:
 
 ```text
 actionlint.tar.gz: OK
@@ -265,32 +280,26 @@ built with go1.26.1 compiler for linux/amd64
 PASS CI 官方 actionlint 下载、固定 SHA-256 校验、PATH 安装与流程检查
 ```
 
-执行 `python3 scripts/test-pitr.py`，5 项回归覆盖只读阶段后的提升等待、等待超时、
-错误 WAL/.backup/未完成或截断归档的拒绝、日志持久化及命令 stderr：
+We ran `python3 scripts/test-pitr.py`. The 5 regression tests cover promotion wait after the read-only phase, wait timeout, rejection of a wrong WAL or .backup and of an incomplete or truncated archive, log persistence, and command stderr:
 
 ```text
 Ran 5 tests in 0.002s
 OK
 ```
 
-PostgreSQL 18.6 隔离 PITR 连续执行三次，三次均实际输出：
+We ran isolated PITR on PostgreSQL 18.6 three times in succession. All three runs produced this actual output:
 
 ```text
 PASS 物理基础备份 + WAL 归档 + recovery_target_time 恢复并提升；保留目标前记录，排除目标后记录
 ```
 
-另在真实隔离集群中注入 0.1 秒的归档等待超时，确认抛出 TimeoutError，
-原始临时数据库清理后日志仍可读，且主库日志记录正常停止：
+We also injected a 0.1-second archive wait timeout in a real isolated cluster and confirmed that it throws TimeoutError. After the original temporary database was cleaned up, the logs remained readable, and the primary database log recorded a normal stop:
 
 ```text
 PASS 真实 PG 归档超时注入：非零失败、日志保留、原始异常可见、隔离集群停止且数据清理
 ```
 
-提交前执行 fmt、clippy（`--locked`）、workspace 测试（53 passed / 0 failed）、
-`./scripts/check-architecture.sh`、前端 api:check/check/build、ShellCheck、actionlint，
-以及发布切换/回滚、滚动发布、备份、发布包、Nginx 和开发数据库测试，均返回 0。
-本地 Nginx 测试通过 `NGINX_BIN=/tmp/nginx-1.30.5/objs/nginx` 使用已准备的二进制。
-实际门禁输出摘录：
+Before the commit, we ran fmt, clippy (`--locked`), workspace tests (53 passed / 0 failed), `./scripts/check-architecture.sh`, frontend api:check/check/build, ShellCheck, and actionlint. We also ran release switchover/rollback, rolling release, backup, release package, Nginx, and development database tests. All returned 0. The local Nginx test passed with `NGINX_BIN=/tmp/nginx-1.30.5/objs/nginx` using the prepared binary. Actual gate output excerpt:
 
 ```text
 Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.32s
@@ -306,12 +315,11 @@ PASS GET 在一个 API 返回 503 时切到健康上游
 PASS 开发数据库首次初始化、TCP 密码连接、私有权限、重复启动与重启保留数据
 ```
 
-Astro build 仍有此前记录的 5 条上游 MODULE_LEVEL_DIRECTIVE 警告，构建返回 0。
-本次只修复 CI/演练脚本和对应说明，未递增版本号。
+The Astro build still has the 5 previously recorded upstream MODULE_LEVEL_DIRECTIVE warnings. The build returned 0. This change fixes only the CI/drill scripts and corresponding documentation. It does not increment the version number.
 
-## 9. 原图上传失败诊断（2026-10-09）
+## 9. Diagnose original image upload failures (2026-10-09)
 
-本地开发上传显示“上传连接失败”。运行中的 API/Web 将输出写到终端，未保存可回溯的服务日志文件。原图 PUT 从浏览器直达 R2，也不会经过 API 服务的请求日志。只读检查实际配置的两个 bucket，并发送不创建对象的 CORS 预检，实际结果：
+Local development uploads show “Upload connection failed.” The running API/Web writes output to the terminal. It does not save a service log file that you can review later. The original image PUT goes directly from the browser to R2. It does not pass through API service request logs. The read-only checks inspected the two buckets in the actual configuration and sent CORS preflight requests that do not create objects. The actual results follow:
 
 ```text
 ListObjectsV2(max_keys=0) 原图桶 HTTP 200
@@ -320,12 +328,11 @@ OPTIONS Origin=http://localhost:4321 HTTP 403，无 Access-Control-Allow-* 响�
 OPTIONS Origin=http://127.0.0.1:4321 HTTP 403，无 Access-Control-Allow-* 响应头
 ```
 
-仅请求 content-type 的预检，以及加入 if-none-match/校验和头的预检，均被拒绝。维护者确认原图桶尚未配置 CORS，选择稍后配置，先完成报错改进。对象凭据可以读取两个桶，但不等于有修改或读取桶配置的权限。GetBucketCors 返回 403。这些只读检查未上传真实对象，也没有验证凭据的写入权限。
+The server rejected both the preflight that requested only content-type and the preflight that added if-none-match/checksum headers. The maintainer confirmed that the original image bucket does not have CORS configured yet. The maintainer chose to configure CORS later and to complete the error-reporting improvements first. Object credentials can read both buckets, but that does not mean they have permission to modify or read bucket configuration. GetBucketCors returns 403. These read-only checks did not upload a real object and did not validate write permission for the credentials.
 
-前端新增失败阶段、HTTP 状态、存储错误代码/请求编号（浏览器可读时）、上传编号、本站 Origin、仅保留 origin 的存储端点和请求头名称。状态 0 提示可能是 CORS/网络/TLS，不将隐藏的 HTTP 错误推断为已知状态。页面可展开详情，Console 记录相同的脱敏诊断。页面不打印预签名路径/查询参数、头值或存储返回的 Message/响应原文。
+The frontend now reports the failure stage, HTTP status, storage error code/request ID (when the browser can read it), upload ID, site origin, storage endpoint with only the origin retained, and header names. Status 0 indicates that CORS, network, or TLS may be the cause. The page does not infer a hidden HTTP error as a known status. The page can expand details. The Console records the same redacted diagnostics. The page does not print presigned paths/query parameters, header values, or the Message/response body returned by storage.
 
-Chromium 与隔离数据库/模拟存储实测拒绝 PUT（HTTP 403 / AccessDenied）、网络失败、
-申请许可 API 403、诊断脱敏和失败后重新上传成功，实际输出：
+Tests in Chromium with an isolated database/mock storage verified rejection of a PUT (HTTP 403 / AccessDenied), network failure, permission request API 403, redaction of diagnostics, and successful re-upload after failure. The actual output is:
 
 ```text
 PASS 浏览器局部导航、前进后退、评论提交、中文搜索、SEO 与公开页 axe 检查
@@ -333,8 +340,7 @@ PASS 上传 HTTP/S3 错误与请求编号、网络/CORS 失败、API 失败阶�
 PASS HTML 登录、后台连续保存、跨域直传与封面展示、点赞、审核、删除媒体及管理页 axe 检查
 ```
 
-提交前 fmt、clippy、workspace 测试（53 passed / 0 failed）、架构与依赖门禁、
-前端 api:check/check/build 和上述真实浏览器检查通过，实际输出摘录：
+Before submission, fmt, clippy, workspace tests (53 passed / 0 failed), architecture and dependency gates, frontend api:check/check/build, and the real browser checks above passed. The actual output excerpt is:
 
 ```text
 Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.65s
@@ -348,18 +354,17 @@ Server built in 1.32s
 Complete!
 ```
 
-build 仍有此前记录的 5 条上游 MODULE_LEVEL_DIRECTIVE 警告，返回 0。
-本次未修改 R2 CORS、运行配置、数据库 schema 或版本号。
+The build still has the 5 previously recorded upstream MODULE_LEVEL_DIRECTIVE warnings and returns 0. This change did not modify R2 CORS, runtime configuration, database schema, or version numbers.
 
-## 10. 开发 worker 启动与 PostgreSQL 18 CI（2026-10-09）
+## 10. Development worker startup and PostgreSQL 18 CI (2026-10-09)
 
-维护者成功上传原图后，页面持续显示处理中，公开桶没有派生图。检查运行进程仅有 `sloray serve`，没有 worker。只读数据库查询显示：媒体未 verified、无宽高/派生时间，media.generate 任务 attempts=0、last_error 为空。由此确认任务已入队，但从未执行。使用运行中 API 的同一份 `web/.dev-cache/runtime/config.json` 执行一次 `worker --once`，返回 0。之后媒体 verified=true、width=884、height=1920、派生时间已写入。公开 CDN 的 640px WebP HEAD 返回 `HTTP/2 200`、`content-type: image/webp`。维护者刷新媒体管理页后确认已恢复显示。未修改桶权限、CORS、凭据或原图。
+After the maintainer successfully uploaded the original image, the page continued to show processing, and the public bucket had no derived images. A check of running processes found only `sloray serve` and no worker. A read-only database query showed that the media was not verified and had no width, height, or derived time; the media.generate task had attempts=0 and an empty last_error. This confirmed that the task was enqueued but never ran. Using the same `web/.dev-cache/runtime/config.json` as the running API, the maintainer ran `worker --once` once, which returned 0. After that, the media had verified=true, width=884, height=1920, and the derived time was written. A HEAD request to the public CDN for the 640px WebP returned `HTTP/2 200` and `content-type: image/webp`. After the maintainer refreshed the media admin page, they confirmed that the display had recovered. The maintainer did not change bucket permissions, CORS, credentials, or the original image.
 
-新增 `scripts/dev-start.sh` 管理独立 API/Astro/worker。它等待 API 就绪后启动 worker，并共用同一绝对配置路径。脚本复用先前在 web 下创建的配置。两份配置同时存在时，它要求明确选择。日志位于私有开发缓存目录。Ctrl+C 或子进程失败时清理本次进程组，但保留数据库。页面等待/超时提示明确原图已经上传，并提醒检查 worker。开发文档将 worker 从“可选”改为媒体、定时发布和 outbox 的必要进程，说明存储配置修改后的重启要求。
+A new `scripts/dev-start.sh` manages the standalone API/Astro/worker. It waits for the API to be ready, then starts the worker, and uses the same absolute configuration path. The script reuses the configuration previously created under web. When both configurations exist at the same time, it requires an explicit choice. Logs are in the private development cache directory. On Ctrl+C or a subprocess failure, it cleans up this process group but preserves the database. The page wait/timeout prompt states that the original image has already been uploaded and reminds the user to check the worker. The development documentation changes the worker from "optional" to a required process for media, scheduled publishing, and the outbox. It also explains the restart requirement after storage configuration changes.
 
-CI 迁移/集成作业只使用 PostgreSQL 18 与 18 客户端，移除 16/17 的重复作业。全部原有集成测试和隔离 PITR 保留，并加入开发启动器的进程回归与真实媒体联动测试。运行时 PostgreSQL ≥16 的兼容要求保持不变。
+The CI migration/integration job uses only PostgreSQL 18 and the 18 client, and removes the duplicate 16/17 jobs. All original integration tests and isolated PITR remain, and the job adds development launcher process regression tests and real media linkage tests. The runtime PostgreSQL ≥16 compatibility requirement remains unchanged.
 
-执行 `python3 scripts/test-dev-start.py`，临时目录中的真实 HTTP/进程组实测输出：
+Run `python3 scripts/test-dev-start.py`. The measured output for the real HTTP/process group in the temporary directory is:
 
 ```text
 PASS 旧 web 配置复用、API 就绪后启动 worker、Ctrl+C 清理进程及孙进程、日志私有权限
@@ -367,15 +372,15 @@ PASS 相对路径共用配置、worker 失败停止全部服务、未输出配�
 PASS 端口冲突及两份配置时明确拒绝启动，不接管既有进程
 ```
 
-在 PostgreSQL 18.6 上使用隔离测试数据库、本地模拟对象存储执行
-`python3 scripts/smoke-dev-start.py`，实际调用统一启动脚本：
+On PostgreSQL 18.6, using an isolated test database and local mock object storage, run
+`python3 scripts/smoke-dev-start.py`, and actually call the unified startup script:
 
 ```text
 PASS 统一启动真实 API/Astro/worker、同源代理、自动消费媒体任务及公开 WebP 可访问
 PASS 统一启动器 Ctrl+C 停止真实服务，API / Astro 端口均释放
 ```
 
-执行 `python3 scripts/smoke-browser.py`，Chromium 上传与封面回归输出：
+Run `python3 scripts/smoke-browser.py`. The Chromium upload and cover regression output is:
 
 ```text
 PASS 浏览器局部导航、前进后退、评论提交、中文搜索、SEO 与公开页 axe 检查
@@ -383,9 +388,7 @@ PASS 上传 HTTP/S3 错误与请求编号、网络/CORS 失败、API 失败阶�
 PASS HTML 登录、后台连续保存、跨域直传与封面展示、点赞、审核、删除媒体及管理页 axe 检查
 ```
 
-提交前执行 fmt、clippy、workspace 测试（53 passed / 0 failed）、架构/依赖门禁、
-前端 api:check/check/build、ShellCheck、actionlint、发布切换/回滚及 `git diff --check`，
-均返回 0。输出摘录：
+Before committing, run fmt, clippy, workspace tests (53 passed / 0 failed), architecture/dependency gates, frontend api:check/check/build, ShellCheck, actionlint, release switch/rollback, and `git diff --check`. All returned 0. Output excerpt:
 
 ```text
 Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.23s
@@ -399,16 +402,14 @@ Server built in 877ms
 Complete!
 ```
 
-build 仍有已记录的 5 条上游 MODULE_LEVEL_DIRECTIVE 警告，返回 0。
-本次未递增版本号，也未推进 main。
+The build still has the 5 documented upstream MODULE_LEVEL_DIRECTIVE warnings and returned 0. This work did not increment the version number or advance main.
 
-## 11. 后台页面管理、Markdown 预览与媒体选择器（2026-10-09）
+## 11. Admin page management, Markdown preview, and media picker (2026-10-09)
 
-普通页面改为 Postgres `pages` 内容，新增第五条 expand 迁移，默认 about 迁入数据库。管理员可创建/编辑/发布/撤回/改址/删除页面，设置导航显示和排序，sitemap 包含已发布页面。访客的两处写作入口均移除。直接访问 /login 登录后显示管理后台，后台按角色统一导航。文章与页面共用编辑器和服务端 Markdown 清洗。它们支持分栏预览、明确保存状态、快捷保存、未保存离开保护，并支持通过媒体选择器上传/复用/复制 Markdown。封面从图片库选择和移除。
+Regular pages now use Postgres `pages` content. Added a fifth expand migration. The default about page moves into the database. Admins can create, edit, publish, unpublish, change the URL of, and delete pages. They can set navigation visibility and order. The sitemap includes published pages. Removed both visitor writing entry points. Signing in after direct access to /login shows the admin console. The admin console uses unified navigation by role. Articles and pages share the editor and server-side Markdown sanitization. They support split preview, explicit save status, quick save, and unsaved-leave protection. They also support uploading, reusing, and copying Markdown through the media picker. You can select and remove the cover from the image library.
 
-执行 fmt、clippy（`--locked`）、workspace 测试、架构/依赖门禁、前端
-api:check/check/build、OpenAPI 引用/兼容性与生成漂移、actionlint、发布切换/回滚、
-`git diff --check`。workspace 共 54 项测试通过，实际门禁输出摘录：
+Ran fmt, clippy (`--locked`), workspace tests, architecture/dependency gates, frontend api:check/check/build, OpenAPI reference/compatibility and generation drift, actionlint, release switch/rollback,
+`git diff --check`. In total, 54 workspace tests passed. Excerpt of actual gate output:
 
 ```text
 Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.87s
@@ -424,9 +425,9 @@ Server built in 1.13s
 Complete!
 ```
 
-在仅监听回环的临时 PostgreSQL 18.6 集群运行独立数据库测试：
-`smoke-pages.py`、`smoke-migrations.py`、`smoke-content.py`、`smoke-backup.py`，
-每项创建/删除隔离数据库。实际输出：
+Ran independent database tests on a temporary PostgreSQL 18.6 cluster listening only on loopback:
+`smoke-pages.py`, `smoke-migrations.py`, `smoke-content.py`, `smoke-backup.py`.
+Each test creates and deletes an isolated database. Actual output:
 
 ```text
 PASS 页面管理员权限/CSRF、保留地址、版本冲突、游标、发布/改址/撤回/删除、导航和 sitemap
@@ -439,7 +440,7 @@ PASS 撤回后旧 ETag 不会返回 304；软删除后后台和公开接口不�
 PASS 0600 逻辑备份、SHA-256 校验、空库完整恢复，18 张表内容与迁移记录逐表一致
 ```
 
-执行 `smoke-browser.py`，Chromium 与真实 API/独立 SSR、本地模拟对象存储和 worker 完成端到端操作，移动宽度 390px 无横向溢出。公开页面、编辑器、媒体对话框与页面管理执行 axe，未发现所测 WCAG 标签范围的违规。浏览器返回与站内链接离开时，取消提示会保留正文。定时发布要求日期，切到立即发布会清除未来日期。实际输出：
+Ran `smoke-browser.py`. Chromium completed end-to-end operations with the real API/standalone SSR, local mock object storage, and worker. Mobile width 390px has no horizontal overflow. Ran axe on public pages, the editor, the media dialog, and page management. It found no violations in the tested WCAG tag scope. When you leave via browser back or an in-site link, canceling the prompt retains the body. Scheduled publishing requires a date. Switching to publish now clears the future date. Actual output:
 
 ```text
 PASS 浏览器局部导航、前进后退、评论提交、中文搜索、SEO 与公开页 axe 检查
@@ -449,13 +450,13 @@ PASS 后台创建页面、草稿/发布/改址/导航排序/撤回/删除、页�
 PASS HTML 登录、后台连续保存、跨域直传与封面展示、点赞、审核、删除媒体及管理页 axe 检查
 ```
 
-build 仍有既有的 5 条上游 MODULE_LEVEL_DIRECTIVE 警告，返回 0。临时集群在验证后停止。我们没有对现有开发/线上数据库执行迁移，也没有使用真实对象存储。现有部署启用该功能需要先按正常发布流程执行 `sloray migrate up`。本次未递增版本号，也未发布。
+The build still has 5 existing upstream MODULE_LEVEL_DIRECTIVE warnings and returns 0. The temporary cluster stopped after verification. We did not run migrations against existing development/production databases or use real object storage. To enable this feature in an existing deployment, first run `sloray migrate up` through the normal release process. This work did not increment the version number or publish a release.
 
-## 12. Material 3、Astro 群岛与主题包（2026-10-09）
+## 12. Material 3, Astro islands, and theme packages (2026-10-09)
 
-新增 JSON＋CSS 主题库与发布快照。第六条 expand 迁移只增加 themes / theme_settings。管理员可导入、导出、隔离预览、保存、启用、恢复和删除主题。启用时同时核对主题库版本和启用记录版本。公开站点采用可配置 Material 配色、字体、宽度、导航、列表和首页区块。后台、login、setup 复用内置 Material 样式与本地 SVG 图标。Astro 组件复用结构，原生自定义元素维护独立交互，server:defer 延迟读取主题工作台和可选页面目录。
+Added a JSON and CSS theme library and a release snapshot. The sixth expand migration adds only themes / theme_settings. Admins can import, export, preview in isolation, save, enable, restore, and delete themes. When enabling, the system checks both the theme library version and the enabled record version. The public site uses a configurable Material color scheme, fonts, width, navigation, lists, and homepage sections. The admin area, login, and setup reuse built-in Material styles and local SVG icons. Astro components reuse structure. Native custom elements maintain independent interactions. server:defer lazily reads the theme workbench and an optional page directory.
 
-以下命令实际执行：
+We actually ran the following commands:
 
 ```text
 cargo fmt --all -- --check
@@ -481,9 +482,9 @@ pnpm --dir web run build
 [build] Complete!
 ```
 
-构建仍有五个既有上游 MDX / hast-util-to-estree MODULE_LEVEL_DIRECTIVE 警告，构建退出 0。本次未添加任何 Rust/npm 依赖。Material SVG 路径与改编 symbol 附带 Apache-2.0 许可证及来源。
+The build still has five existing upstream MDX / hast-util-to-estree MODULE_LEVEL_DIRECTIVE warnings. The build exits 0. This change adds no Rust/npm dependencies. Material SVG paths and adapted symbols include the Apache-2.0 license and source.
 
-本轮 `./scripts/check-architecture.sh` 曾完整通过，实际输出为：
+This round, `./scripts/check-architecture.sh` previously passed completely. The actual output was:
 
 ```text
 == 单文件行数上限：500 行（*.rs 与 *.sh） ==
@@ -494,18 +495,16 @@ advisories ok, bans ok, licenses ok, sources ok
 结果：全部通过
 ```
 
-最终重跑时，行数和 crate 门禁通过，但 GitHub RustSec 在线更新连续遇到 TLS connect error / unexpected eof while reading，脚本退出 1。我们没有改动依赖图，也没有放宽 deny 策略。使用本轮已更新的公告库再次执行四项完整检查（缓存提交 550efd3，2026-10-08T16:47:14+02:00）：
+On the final rerun, the line count and crate gate passed. However, the GitHub RustSec online update repeatedly encountered TLS connect error / unexpected eof while reading. The script exits 1. We did not change the dependency graph or relax the deny policy. We ran the four complete checks again with the advisory database updated in this round (cache commit 550efd3, 2026-10-08T16:47:14+02:00):
 
 ```text
 cargo deny --offline --workspace --all-features --locked --log-level error check advisories bans licenses sources
 advisories ok, bans ok, licenses ok, sources ok
 ```
 
-网络失败不能视为最新在线公告检查成功。push CI 仍执行原样的在线门禁。
+A network failure is not a successful check against the latest online advisory database. Push CI still runs the online gate unchanged.
 
-在 /tmp 独立 PostgreSQL 集群的 UUID 临时数据库上，实际运行 smoke-setup / dev / dev-start /
-content / pages / themes / activity / search / media / migrations / backup，全部退出 0。
-主题和备份在最终版本检查改动后再次执行，实际输出：
+On a temporary database with a UUID in an independent PostgreSQL cluster under /tmp, we actually ran smoke-setup / dev / dev-start / content / pages / themes / activity / search / media / migrations / backup. All exit 0. We ran the theme and backup checks again after the final version-check change. The actual output was:
 
 ```text
 PASS 主题包校验、鉴权/CSRF、并发启用冲突、发布快照、SSR 布局、样式注入隔离、群岛鉴权、恢复与删除
@@ -513,11 +512,9 @@ PASS 六条迁移 Applied；down all → up、down 1 → up、fresh，20 张表�
 PASS 0600 逻辑备份、SHA-256 校验、空库完整恢复，20 张表内容与迁移记录逐表一致
 ```
 
-测试包括作者不能管理主题、过期库版本不能启用、保存已启用主题不会改动公开快照、启用使文章
-旧 HTML ETag 返回 200，以及 Rust / Astro 默认主题契约一致。备份实际包含一个启用中的主题。
-迁移、备份与 SSR 使用独立临时数据库和无 node_modules 的 dist 发布目录，不访问现有部署数据。
+The tests include the following: An author cannot manage themes. An expired library version cannot be enabled. Saving an enabled theme does not change the public snapshot. Enabling makes the old article HTML ETag return 200. The Rust / Astro default theme contracts match. The backup actually contains one enabled theme. Migration, backup, and SSR use an independent temporary database and a dist release directory without node_modules. They do not access existing deployment data.
 
-最终构建的真实 Chromium 浏览器回归输出：
+The real Chromium browser regression output from the final build was:
 
 ```text
 PASS 浏览器局部导航、前进后退、评论提交、中文搜索、SEO 与公开页 axe 检查
@@ -528,10 +525,9 @@ PASS 后台创建页面、草稿/发布/改址/导航排序/撤回/删除、页�
 PASS HTML 登录、后台连续保存、跨域直传与封面展示、点赞、审核、删除媒体及管理页 axe 检查
 ```
 
-截图审阅发现主题变量曾被基础 CSS 覆盖。修复改为 cascade layer，并加入真实颜色/列数断言。桌面、移动端与深色界面经截图审阅。移动端 iframe 预览滚动到可见区域后，检查正文实际渲染。
+Screenshot review found that base CSS previously overrode theme variables. The fix uses a cascade layer and adds real color and column-count assertions. We reviewed the desktop, mobile, and dark interfaces with screenshots. After the mobile iframe preview scrolled into the visible area, we checked that the body content actually rendered.
 
-另外实际执行 deploy/scripts/test-activate-release.sh，输出“结果：全部通过”。
-使用此前编译的 /tmp/nginx-1.30.5/objs/nginx 运行 scripts/test-nginx.py，输出：
+We also actually ran deploy/scripts/test-activate-release.sh. It output “Result: all passed.” We used the previously compiled /tmp/nginx-1.30.5/objs/nginx to run scripts/test-nginx.py. It output:
 
 ```text
 nginx: configuration file ... test is successful
@@ -541,13 +537,13 @@ PASS GET 在一个 API 返回 503 时切到健康上游
 PASS 全部上游不可用时正确返回失败
 ```
 
-新增 /admin/themes 与 /_server-islands/ThemeWorkbench 路径分流断言。actionlint 1.7.12、git diff --check 退出 0。新前端单元回归、主题 API 冒烟、主题浏览器流程及 20 表备份核对已接入 CI。这些改动尚未推送，以上结果不等于远程 CI 成功。
+We added path-routing assertions for /admin/themes and /_server-islands/ThemeWorkbench. actionlint 1.7.12 and git diff --check exit 0. The new frontend unit regression, theme API smoke test, theme browser flow, and 20-table backup check are integrated into CI. These changes are not pushed yet. The results above do not equal remote CI success.
 
-## 13. 开发启动器适配页面与主题（2026-10-09）
+## 13. Development launcher adapts pages and themes (2026-10-09)
 
-`dev-start.sh` 每次按冻结锁文件同步前端依赖，并检查 Node ≥22.12。API 数据库就绪后，它使用与 API / worker 相同的绝对配置路径执行 `migrate up`。迁移成功后启动 worker。迁移失败则停止本次 API / Astro。首次未配置或数据库不可达时，保留安装入口。迁移进程也纳入 Ctrl+C / SIGTERM 进程组清理，日志为私有 `migrate.log`。
+`dev-start.sh` syncs frontend dependencies from the frozen lockfile every time and checks for Node ≥22.12. After the API database is ready, it uses the same absolute configuration path as the API / worker to execute `migrate up`. If the migration succeeds, it starts the worker. If the migration fails, it stops this API / Astro. If no configuration exists on first run or the database is unreachable, it keeps the install entry point. The migration process is also included in Ctrl+C / SIGTERM process group cleanup, and logs are private `migrate.log`.
 
-实际执行 `python3 -u scripts/test-dev-start.py`，输出：
+Actual execution of `python3 -u scripts/test-dev-start.py`. Output:
 
 ```text
 PASS 首次依赖安装、旧 web 配置复用、等待数据库和迁移后启动 worker、私有日志及 Ctrl+C 清理
@@ -559,10 +555,10 @@ PASS 无配置首次启动保留 /setup，SIGTERM 停止全部服务
 PASS 端口冲突及两份配置时明确拒绝启动，不接管既有进程
 ```
 
-在 `/tmp` 独立 PostgreSQL 集群的 UUID 临时库上执行 `scripts/smoke-dev-start.py`。
-只将该一次性库降至四条迁移，保留既有文章，再调用真实启动器验证升级。
-重复启动等待迁移完成和 worker 启动后，核对文章、默认页面与已启用主题未被覆盖。
-实际输出：
+On the UUID temporary database of the independent PostgreSQL cluster at `/tmp`, execute `scripts/smoke-dev-start.py`.
+Downgrade only that disposable database to four migrations and keep existing articles. Then call the real launcher to verify the upgrade.
+Repeat startup. Wait for migration completion and worker startup. Then verify that articles, default pages, and enabled themes are not overwritten.
+Actual output:
 
 ```text
 PASS 自动升级四迁移旧库到六迁移/20 表、保留原有文章、页面与主题 API/SSR/群岛可用
@@ -571,7 +567,7 @@ PASS 统一启动器 Ctrl+C 停止真实服务，API / Astro 端口均释放
 PASS 已升级开发库重复启动幂等，不重建页面、不覆盖已启用主题或文章
 ```
 
-其余实际门禁：`cargo fmt --all -- --check`、`cargo clippy --locked --workspace --all-targets -- -D warnings`、`cargo test --locked --workspace` 均退出 0。Rust 各测试组实际为 9 / 10 / 7 / 4 / 11 / 7 / 11 项通过，合计 59 项。`pnpm --dir web run api:check`、`test`、`check`、`build` 均退出 0，实际输出摘录：
+The remaining actual gates: `cargo fmt --all -- --check`, `cargo clippy --locked --workspace --all-targets -- -D warnings`, and `cargo test --locked --workspace` all exit 0. The Rust test groups actually pass 9 / 10 / 7 / 4 / 11 / 7 / 11 items, 59 items total. `pnpm --dir web run api:check`, `test`, `check`, and `build` all exit 0. Actual output excerpt:
 
 ```text
 ℹ tests 8
@@ -584,8 +580,8 @@ Result (51 files):
 [build] Complete!
 ```
 
-构建仍有前节记录的五条上游 MDX/HAST `MODULE_LEVEL_DIRECTIVE` 提示。
-本次 `./scripts/check-architecture.sh` **在线执行成功**，实际输出：
+The build still has the five upstream MDX/HAST `MODULE_LEVEL_DIRECTIVE` messages recorded in the previous section.
+This time, `./scripts/check-architecture.sh` **executed successfully online**. Actual output:
 
 ```text
 == 单文件行数上限：500 行（*.rs 与 *.sh） ==
@@ -596,16 +592,14 @@ advisories ok, bans ok, licenses ok, sources ok
 结果：全部通过
 ```
 
-`deploy/scripts/test-activate-release.sh` 实际输出“结果：全部通过”。`bash -n`、Python 编译检查与 `git diff --check` 退出 0。测试完成后删除临时测试库，并停止专用测试集群。测试未访问现有开发或生产数据库。以上是本地验证，未推送，不能替代远程 CI。
+`deploy/scripts/test-activate-release.sh` actually outputs “Result: all passed”. `bash -n`, the Python compile check, and `git diff --check` exit 0. After testing, delete the temporary test database and stop the dedicated test cluster. The tests did not access any existing development or production database. The above is local verification, was not pushed, and cannot replace remote CI.
 
+## Responsive dock, homepage orchestration, and site identity (2026-10-10)
 
-## 响应式 Dock、首页编排与站点标识（2026-10-10）
+This change adds the seventh expand migration. It uses the project's existing PostgreSQL 18.6 service and tests against a temporary UUID database. The test did not run migrations, clear data, or write test articles to the development database. A sandbox process check during startup returned a false positive, which stopped the development database service. The original service was then restored, and the original data directory was reused. The test-created database and API/SSR/worker processes were cleaned up.
 
-本次新增第七条 expand 迁移，借用项目已有 PostgreSQL 18.6 服务，在 UUID 临时库上测试。测试没有对开发库执行迁移、清空或写入测试文章。启动阶段沙箱进程检查误判，导致开发数据库服务停止。随后已恢复原服务，并复用原数据目录。测试创建的数据库和 API/SSR/worker 进程均已清理。
-
-实际执行 `cargo fmt --all -- --check`、`cargo clippy --locked --workspace --all-targets -- -D warnings`、
-`cargo test --locked --workspace`，全部退出 0。Rust 各非空测试组为 9/10/9/4/11/7/11，合计 61 项。
-`pnpm --dir web run api:check`、`test`、`check`、`build` 全部退出 0。实际输出摘录：
+Ran `cargo fmt --all -- --check`, `cargo clippy --locked --workspace --all-targets -- -D warnings`, and `cargo test --locked --workspace`. All exited with status 0. The non-empty Rust test groups had 9/10/9/4/11/7/11 tests, for 61 tests total.
+`pnpm --dir web run api:check`, `test`, `check`, and `build` all exited with status 0. Actual output excerpt:
 
 ```text
 ℹ tests 9
@@ -618,8 +612,8 @@ Result (61 files):
 [build] Complete!
 ```
 
-构建仍有五条既有上游 MDX/HAST MODULE_LEVEL_DIRECTIVE 提示。
-`./scripts/check-architecture.sh` 在线执行成功，实际输出：
+The build still has five existing upstream MDX/HAST MODULE_LEVEL_DIRECTIVE warnings.
+`./scripts/check-architecture.sh` executed online successfully. Actual output:
 
 ```text
 advisories ok, bans ok, licenses ok, sources ok
@@ -628,9 +622,9 @@ advisories ok, bans ok, licenses ok, sources ok
 结果：全部通过
 ```
 
-`python3 scripts/check-api.py --validate` 和 `--base-ref HEAD`（相对本次开发前提交）均通过。
-部署切换与回滚脚本实际输出“结果：全部通过”。
-执行 smoke-migrations.py、smoke-backup.py、smoke-pages.py、smoke-themes.py、smoke-experience.py 和 smoke-dev-start.py，实际输出摘录：
+`python3 scripts/check-api.py --validate` and `--base-ref HEAD` (relative to the commit before this development) both passed.
+The actual output from the deployment switch and rollback scripts was “Result: all passed.”
+Ran smoke-migrations.py, smoke-backup.py, smoke-pages.py, smoke-themes.py, smoke-experience.py, and smoke-dev-start.py. Actual output excerpt:
 
 ```text
 PASS 七条迁移 Applied；down all → up、down 1 → up、fresh，21 张表重建成功
@@ -640,7 +634,7 @@ PASS 自动升级四迁移旧库到七迁移/21 表、保留原有文章、页�
 PASS 已升级开发库重复启动幂等，不重建页面、不覆盖已启用主题或文章
 ```
 
-真实 Chromium `scripts/smoke-browser.py` 的实际输出：
+The actual output from real Chromium `scripts/smoke-browser.py`:
 
 ```text
 PASS Dock 展开/Escape、360/768/1440 布局/axe、减少动态效果、群岛独立刷新、字号持久化、专注阅读与目录
@@ -654,17 +648,16 @@ PASS 后台创建页面、草稿/发布/改址/导航排序/撤回/删除、页�
 PASS HTML 登录、后台连续保存、跨域直传与封面展示、点赞、审核、删除媒体及管理页 axe 检查
 ```
 
-审计覆盖 360/768/1440px、深浅模式、手机折叠及展开状态和减少动态效果。
-截图使用隔离测试站点内容。以上为本地验收，未执行远程 push CI 或生产发布。
+The audit covered 360/768/1440px, light and dark modes, collapsed and expanded states on mobile, and reduced motion.
+The screenshots used isolated test site content. The results above are from local acceptance testing. No remote push CI or production release was run.
 
+## Icon-only Dock, follow-along table of contents, and background settings (2026-10-10)
 
-## 纯图标 Dock、随动目录与背景设置（2026-10-10）
+Created a temporary UUID database using the existing PostgreSQL service. The tests did not run migrations against or write test content to the existing development database. This change adds no database migrations or dependencies. smoke_support cleaned up both the test processes and the temporary database.
 
-使用已有 PostgreSQL 服务创建 UUID 临时库。测试没有对现有开发库执行迁移或写入测试内容。本次不增加数据库迁移或依赖。测试进程与临时库均由 smoke_support 清理。
+The actual run executed fmt, clippy (workspace/all-targets, -D warnings), workspace test, architecture gates, frontend api:check/test/check/build, OpenAPI validate/backward compatibility check, and git diff --check. All commands exited 0.
 
-实际执行 fmt、clippy（workspace/all-targets，-D warnings）、workspace test、架构门禁、
-前端 api:check/test/check/build、OpenAPI validate/向后兼容检查、git diff --check，全部退出 0。
-Rust 非空测试组为 9/10/10/4/11/7/11，合计 62 项。实际输出摘录：
+Rust non-empty test groups were 9/10/10/4/11/7/11, for a total of 62 tests. Excerpt from the actual output:
 
 ```text
 ℹ tests 11
@@ -681,12 +674,11 @@ PASS OpenAPI 本地引用与唯一 operationId
 PASS OpenAPI 向后兼容性检查
 ```
 
-构建仍有五条既有 MDX/HAST MODULE_LEVEL_DIRECTIVE 提示。
-部署切换/回滚脚本退出 0，实际输出“结果：全部通过”。
-smoke-themes.py 使用最新 Rust 二进制验证背景 URL/数值边界、鉴权/CSRF、并发版本、
-保存与启用快照、SSR/CSS、ETag 和恢复删除，退出 0。
+The build still reports five existing MDX/HAST MODULE_LEVEL_DIRECTIVE warnings.
+The deployment switch/rollback script exited 0 and printed “Result: all passed”.
+smoke-themes.py used the latest Rust binary to verify background URL and numeric boundaries, authentication/CSRF, concurrent versions, save and enable snapshots, SSR/CSS, ETag, and deletion restoration. It exited 0.
 
-真实 Chromium smoke-browser.py 最终完整执行退出 0，实际输出摘录：
+The real Chromium smoke-browser.py completed a full run and exited 0. Excerpt from the actual output:
 
 ```text
 PASS 文章/页面 SSR 目录、桌面随动/章节高亮、手机展开/锚点焦点/Escape、动态标题重载、3840px 宽度与无 JS 目录
@@ -696,20 +688,17 @@ PASS 背景/遮罩/背景模糊/面板模糊预览与保存启用、导出导入
 PASS HTML 登录、后台连续保存、跨域直传与封面展示、点赞、审核、删除媒体及管理页 axe 检查
 ```
 
-浏览器回归也通过站点标识保存、Markdown/媒体/剪贴板、首页编排与主题导入导出、页面创建/发布/撤回/删除。深色、浅色、减少动态效果和宽主题 Dock 间距均覆盖。验证中修复了锚点小数像素高亮边界，以及 Astro 自定义元素 hidden=false 的 SSR 隐藏问题，并为可横向滚动的代码块增加键盘焦点。以上为本地验证，未执行远程 push CI 或生产发布。
+The browser regression suite also passed checks for site identity save, Markdown/media/clipboard, homepage composition and theme import/export, and page create/publish/unpublish/delete. Coverage included dark mode, light mode, reduced motion, and wide theme Dock spacing. During verification, fixes addressed the fractional-pixel anchor highlight boundary and the Astro custom element SSR hidden issue when hidden=false. The update also added keyboard focus to horizontally scrollable code blocks. The preceding results are from local verification. No remote push CI or production release ran.
 
-## 页面上下文 Dock 与动作弹窗（2026-10-10）
+## Page-context Dock and action dialog (2026-10-10)
 
-本次按 ADR-0023 合并 Favicon 主页入口、内置页面图标、文章/后台编辑操作集、
-搜索与评论 dialog、摘要和持久切页。第八条 expand 迁移只增加 pages.dock_icon，
-旧页面及省略字段的旧客户端使用 article。测试使用现有 Postgres 的 UUID 临时库，
-没有给开发库写入测试内容或应用迁移。
+Following ADR-0023, this change consolidates the Favicon homepage entry, built-in page icons, article/admin edit action set, search and comment dialog, summary, and persistent page switching. The eighth expand migration adds only pages.dock_icon. Old pages and old clients that omit the field use article. The tests used a temporary UUID database on the existing Postgres instance. The tests did not write test content to the development database or apply migrations to it.
 
-实际执行并退出 0：
-`cargo fmt --all -- --check`、`cargo clippy --locked --workspace --all-targets -- -D warnings`、
-`cargo test --locked --workspace`（63 项，0 失败）、`./scripts/check-architecture.sh`、
-`pnpm run api:check`、`test`、`check`、`build`（web 目录）、`git diff --check`。
-OpenAPI 本地引用、与 HEAD 契约兼容检查及 6 项契约检查器测试均通过。实际输出：
+The following ran with exit code 0:
+`cargo fmt --all -- --check`, `cargo clippy --locked --workspace --all-targets -- -D warnings`,
+`cargo test --locked --workspace` (63 items, 0 failures), `./scripts/check-architecture.sh`,
+`pnpm run api:check`, `test`, `check`, `build` (web directory), `git diff --check`.
+OpenAPI local references, the HEAD contract compatibility check, and the 6 contract-checker tests all passed. Actual output:
 
 ```text
 ℹ tests 11
@@ -724,7 +713,7 @@ advisories ok, bans ok, licenses ok, sources ok
 结果：全部通过
 ```
 
-构建仍显示既有上游 MDX/HAST MODULE_LEVEL_DIRECTIVE 提示。本次没有新增依赖。`deploy/scripts/test-activate-release.sh` 退出 0，输出“结果：全部通过”。先构建当前 Rust 二进制与 Astro SSR，再实际执行（统一设置 SLORAY_TEST_DATABASE_URL）：
+The build still shows the existing upstream MDX/HAST MODULE_LEVEL_DIRECTIVE warning. This change added no new dependencies. `deploy/scripts/test-activate-release.sh` exited 0 and output “结果：全部通过” (Result: all passed). First build the current Rust binary and Astro SSR, then run the following (with SLORAY_TEST_DATABASE_URL set consistently):
 
 ```text
 python3 scripts/smoke-migrations.py
@@ -744,17 +733,17 @@ PASS 浏览器局部导航、前进后退、评论提交、中文搜索、SEO �
 PASS 后台创建页面、草稿/发布/改址/导航排序/撤回/删除、页面 axe 与退出后隐藏管理入口
 ```
 
-浏览器同时通过深浅主题、减少动态效果、320/360/768/1440/3840px 布局、随动目录、群岛刷新、Markdown/媒体/剪贴板、后台连续保存、点赞/审核及主题与背景配置。自定义页面选择 palette 后，公开 Dock 显示对应图标。评论取消历史返回时，URL、弹窗与输入均保留。确认放弃后，可以正常前进/后退。搜索打开 400ms 后仍停留原文章。对新旧动画移动路径都检查同一 Dock/主页节点，并校验原动画已播放时间没有归零。人工查看文章、搜索与评论截图，确认摘要、黑色遮罩和 Dock 布局符合当前要求。部署已有环境须先应用第八条迁移，或重新启动统一开发脚本完成自动迁移。本地通过不等于远程 CI。
+The browser passed the following at the same time: light and dark themes, reduced motion, 320/360/768/1440/3840px layouts, scroll-following table of contents, island refresh, Markdown/media/clipboard, consecutive admin saves, likes/moderation, and theme and background configuration. After a custom page selects a palette, the public Dock shows the corresponding icon. When you cancel back navigation in comments, the URL, dialog, and input are all preserved. After you confirm discard, forward/back navigation works normally. After search opens for 400 ms, the page remains on the original article. For both the old and new animation movement paths, check the same Dock/homepage node, and verify that the original animation's elapsed playback time does not reset to zero. Manually review article, search, and comment screenshots to confirm that the summary, black overlay, and Dock layout meet current requirements. To deploy an existing environment, apply the eighth migration first, or restart the unified development script to complete automatic migration. Passing locally does not mean passing in remote CI.
 
-## MD3 切页、Dock 新动作与图像聚焦（2026-10-10）
+## MD3 page transitions, new Dock actions, and image focus (2026-10-10)
 
-本次按 ADR-0024 移除正文缩放，采用 MD3 曲线的滑出淡出/滑入淡入。新增 Dock 操作仅在首次可见时缓动入场。Markdown 图片宽高作为正文属性保存，媒体库提供尺寸，编辑器在保存前读取外部图片缺失尺寸。文章和页面使用同一个清洗后加载控件。本次没有新增依赖或数据库迁移。真实数据库测试使用 UUID 临时库，不给开发库写入测试内容。
+This change follows ADR-0024 to remove body zoom. It uses MD3 curves for slide-out/fade-out and slide-in/fade-in. New Dock actions ease in only when first visible. Markdown image width and height are saved as body attributes. The media library provides dimensions. The editor reads missing dimensions for external images before saving. Articles and pages use the same sanitized loading control. This change adds no dependencies or database migrations. Real database tests use a temporary UUID database and do not write test content to the development database.
 
-实际执行并退出 0：`cargo fmt --all -- --check`、
-`cargo clippy --locked --workspace --all-targets -- -D warnings`、
-`cargo test --locked --workspace`（63 项，0 失败）、`./scripts/check-architecture.sh`、
-web 目录的 `pnpm run api:check`、`test`、`check`、`build`，以及 `git diff --check`。
-实际输出摘录：
+The following commands ran and exited with code 0: `cargo fmt --all -- --check`,
+`cargo clippy --locked --workspace --all-targets -- -D warnings`,
+`cargo test --locked --workspace` (63 items, 0 failures), and `./scripts/check-architecture.sh`. The commands `pnpm run api:check`, `test`, `check`, and `build` in the web directory also ran, as did `git diff --check`.
+
+Actual output excerpt:
 
 ```text
 ℹ tests 13
@@ -769,8 +758,8 @@ advisories ok, bans ok, licenses ok, sources ok
 结果：全部通过
 ```
 
-构建仍显示既有上游 MDX/HAST MODULE_LEVEL_DIRECTIVE 提示。
-先构建当前 Rust 二进制和 Astro SSR，再设置 SLORAY_TEST_DATABASE_URL 实际执行：
+The build still reports the existing upstream MDX/HAST MODULE_LEVEL_DIRECTIVE warning.
+The run first built the current Rust binary and Astro SSR. It then set SLORAY_TEST_DATABASE_URL and ran:
 
 ```text
 python3 scripts/smoke-pages.py
@@ -784,17 +773,17 @@ PASS Markdown 预览/分栏/清洗、未保存离开提示、移动布局、媒�
 PASS HTML 登录、后台连续保存、跨域直传与封面展示、点赞、审核、删除媒体及管理页 axe 检查
 ```
 
-完整浏览器回归还通过随动目录、320/360/768/1440/3840px 布局、深浅主题、主题与背景配置、首页编排/群岛刷新、搜索/评论弹窗、历史导航、自定义页面图标及无 JS 阅读。新增断言检查真实 CSS 关键帧的退出/进入曲线与方向，原有 Dock 操作不重新入场。延迟图片响应时，横图按 2:1 原始比例占位，加载完成前后容器高度及下方正文位置误差小于 0.1px。人工查看棋盘纹理的占位、聚焦中间帧和最终截图，模糊消失、色块淡出，最终透明度为 1。失败的竖图保留 1:2 比例，减少动态效果关闭模糊/渐变，无 JS 图片仍可见。媒体库复制携带 400×200 原图尺寸。手工去除属性后的外部链接在保存时恢复该派生图的真实解码宽高，并通过 API 验证正文和修订历史都保留属性。没有执行远程 push CI 或发布。
+The full browser regression also passed checks for scroll-following table of contents, 320/360/768/1440/3840px layouts, light and dark themes, theme and background configuration, home page composition and island refresh, search and comment modals, history navigation, custom page icons, and no-JS reading. New assertions check the exit and enter curves and direction of real CSS keyframes. Existing Dock actions do not re-enter. When image responses are delayed, landscape images reserve space at the original 2:1 ratio. The container height and the position of the body text below it have an error of less than 0.1px before and after loading completes. Manual review covered the checkerboard-texture placeholder, the focused intermediate frame, and the final screenshot. The blur disappears, the color blocks fade out, and the final opacity is 1. Failed portrait images keep the 1:2 ratio. Reduced motion turns off blur and gradient. Images remain visible without JS. Copying in the media library carries the 400×200 original image dimensions. An external link with manually removed attributes restores the actual decoded width and height of that derived image on save. API verification confirms that both the body and revision history retain the attributes. The run did not perform a remote push, run CI, or create a release.
 
-## 后台持久 Tab、Zen 过渡与统一 Toast（2026-10-10）
+## Persistent background tabs, Zen transitions, and unified toast (2026-10-10)
 
-按 ADR-0025 将后台 Tab 放入 main 外的持久 chrome，取消 page-content 快照的默认尺寸插值，保持自动高度、contain 和顶部对齐。管理 Dock 使用服务器图标。独立页面不渲染阅读进度，文章进度轨道透明。Astro 与 Rust 登录/设置页共享彩色 Toast。弹窗开启时，通知进入弹窗的 DOM 子树并在顶层显示，保证关闭按钮可点击且不夺取输入焦点。本次没有新增依赖、数据库字段或迁移。
+Following ADR-0025, this change places background tabs in persistent chrome outside main. It removes the default size interpolation for page-content snapshots. It keeps automatic height, contain, and top alignment. The Admin Dock uses the server icon. Standalone pages do not render reading progress. The article progress track is transparent. Astro and Rust login/settings pages share colored toasts. When a dialog opens, notifications enter the dialog's DOM subtree and display in the top layer. This keeps the close button clickable and does not steal input focus. This change added no dependencies, database fields, or migrations.
 
-在上述 MD3 验证后追加并实际执行，命令均退出 0：
-`cargo fmt --all -- --check`、`cargo clippy --locked --workspace --all-targets -- -D warnings`、
-`cargo test --locked --workspace`（63 项，0 失败）、`./scripts/check-architecture.sh`，
-以及 web 的 `pnpm run api:check`、`test`、`check`、`build` 与 `git diff --check`。
-实际输出摘录：
+We appended and ran the following commands after the MD3 verification above. All commands exited 0:
+`cargo fmt --all -- --check`, `cargo clippy --locked --workspace --all-targets -- -D warnings`,
+`cargo test --locked --workspace` (63 items, 0 failures), `./scripts/check-architecture.sh`,
+and the web commands `pnpm run api:check`, `test`, `check`, `build`, and `git diff --check`.
+Actual output excerpt:
 
 ```text
 ℹ tests 13
@@ -809,10 +798,10 @@ advisories ok, bans ok, licenses ok, sources ok
 结果：全部通过
 ```
 
-重新构建 Rust 二进制和 Astro SSR 后，使用 UUID 隔离数据库执行
-`python3 scripts/smoke-pages.py` 与 `SLORAY_TEST_ZEN=1 python3 scripts/smoke-browser.py`，
-每次只向临时库写入测试内容并自动清理。数据库连接通过 SLORAY_TEST_DATABASE_URL 提供。
-完整 Chromium/axe、内容/API 与原生 Zen 输出包括：
+After we rebuilt the Rust binary and Astro SSR, we ran
+`python3 scripts/smoke-pages.py` and `SLORAY_TEST_ZEN=1 python3 scripts/smoke-browser.py`
+against a UUID-isolated database. Each run wrote test content only to the temporary database and cleaned up automatically. The database connection came from SLORAY_TEST_DATABASE_URL.
+The full Chromium/axe, content/API, and native Zen output includes:
 
 ```text
 PASS 页面 SSR 与 Markdown 预览一致、脚本/危险链接清洗、预览认证与长度限制、purge outbox、Dock 图标默认/持久化/白名单校验
@@ -823,28 +812,26 @@ PASS HTML 登录、后台连续保存、跨域直传与封面展示、点赞、�
 PASS Zen 1.23.1b 媒体/主题切页快照无拉伸、后台 Tab 保持节点、Toast 顶层显示/弹窗内可点击
 ```
 
-媒体保存回归主动阻断派生图片的网络请求，缺失属性仍从媒体元数据补齐为原图 400×200，并经 API 检查正文及修订均保留尺寸。封面保存不依赖新的图片下载。另创建不可达的正文图片，验证保存成功、正文不丢失、完整导航后显示黄色警告 Toast。这取代上一节“重新测量派生图尺寸”的保存策略。文章及图片 MD3 动效、零布局漂移、无 JS 阅读、手机 Dock/目录、历史与评论草稿保护等回归继续通过。
+The media save regression actively blocks network requests for derived images. The save still fills missing attributes from media metadata to the original 400×200 image. An API check confirms that the body and revision both keep the dimensions. Cover saves do not depend on new image downloads. We also created an unreachable body image. We verified that the save succeeded, the body was not lost, and a yellow warning toast appeared after a full navigation. This replaces the "remeasure derived image dimensions" save strategy in the previous section. Article and image MD3 animations, zero layout shift, no-JS reading, mobile Dock/table of contents, history and comment draft protection, and other regressions continued to pass.
 
-Zen 使用本机安装的 1.23.1b、原生 WebDriver BiDi 和独立临时 profile，截取媒体/主题进入动画中的帧，人工确认字体、表单和预览比例正常。截图位于 `/tmp/sloray-zen-media-transition.png` 与 `/tmp/sloray-zen-themes-transition.png`。可用 `SLORAY_TEST_ZEN=only` 单独执行 Zen 回归。该脚本仅关闭自己启动的测试浏览器。构建仍有既有上游 MDX/HAST MODULE_LEVEL_DIRECTIVE 提示，未执行远程 push CI 或发布。
+Zen used the locally installed 1.23.1b, native WebDriver BiDi, and a separate temporary profile. It captured frames during media/theme entrance animations. Manual review confirmed that fonts, forms, and preview proportions were correct. Screenshots are at `/tmp/sloray-zen-media-transition.png` and `/tmp/sloray-zen-themes-transition.png`. You can use `SLORAY_TEST_ZEN=only` to run the Zen regression separately. The script closes only the test browser it starts. The build still has the existing upstream MDX/HAST MODULE_LEVEL_DIRECTIVE warning. We did not run remote push CI or a release.
 
-## 切页叠画与 Zen 压缩回归修复（2026-10-10）
+## Page transition overlay and Zen compression regression fix (2026-10-10)
 
-上一节的 Zen 验证不足：没有断言截图时动画确实暂停在中间位置，BiDi 截图也不能证明浏览器快照层的实际绘制。先前“切页快照无拉伸”的结论不能覆盖维护者报告的故障。重查原生动画发现旧、新快照同时可见。未指定 both 填充，新内容在延迟期提前显示，旧内容退出后又恢复可见。延迟加载的主题群岛还使快照高度与实际正文不一致。
+The previous section's Zen verification was insufficient: it did not assert that the animation was actually paused at an intermediate position when the screenshot was taken, and BiDi screenshots cannot prove what the browser snapshot layer actually paints. The earlier conclusion that "page transition snapshots have no stretching" cannot cover the failures reported by maintainers. Rechecking native animations found that old and new snapshots were visible at the same time. Because both fill was not specified, new content appeared early during the delay period, and old content became visible again after exiting. The lazy-loaded theme islands also made the snapshot height inconsistent with the actual body text.
 
-按 ADR-0026 改用真实 main 的串行动画：加载成功后 200ms 滑出淡出，替换后 350ms
-滑入淡入，保持 MD3 曲线、前进/返回方向与无缩放。跳过原生快照层，Dock 与后台 Tab
-继续持久化。退出和进入分别保持端点状态，中止导航恢复可见正文。
+Per ADR-0026, use serial animations on the real main element: after successful loading, slide out and fade out over 200 ms; after replacement, slide in and fade in over 350 ms. Keep the MD3 curve, forward/back direction, and no scaling. Skip the native snapshot layer; Dock and background Tab continue to persist. Exit and enter each hold their endpoint states, and aborting navigation restores the visible body text.
 
-新的 Chromium 回归冻结真实 Web Animations API 动画，断言时间、playState、MD3 曲线、交接透明度及旧正文断开。Zen 1.23.1b 使用独立临时 profile，将退出和进入分别暂停于 120ms，并从 PNG 像素验证 240×64 标记保持原尺寸、未出现另一页的标记。标记的实际颜色也必须处于淡出或淡入状态，防止把最终页面误当中间帧。覆盖首页到文章、长文章返回首页、主题到账号、账号到主题、主题到媒体。主题群岛加载后仍保持预览高度。Dock 和后台 Tab 保持同一节点。人工查看主题退出及进入的原生截图，字体、表单和预览比例正常。
+The new Chromium regression freezes real Web Animations API animations and asserts timing, playState, MD3 curve, handoff opacity, and disconnection of the old body text. Zen 1.23.1b uses a separate temporary profile, pauses exit and enter at 120 ms each, and verifies from PNG pixels that the 240×64 marker keeps its original size and that no marker from the other page appears. The marker's actual color must also be in the fade-out or fade-in state, to prevent mistaking the final page for an intermediate frame. Coverage includes home to article, long article back to home, theme to account, account to theme, and theme to media. Theme islands still keep the preview height after loading. Dock and background Tab keep the same node. Manual review of native screenshots for theme exit and enter showed normal fonts, forms, and preview proportions.
 
-跳过快照会按规范拒绝 ready Promise。在跳过前注册拒绝处理，避免未处理的“Transition was skipped”。实际 updateCallbackDone 仍由 Astro 观察，未隐藏换页错误。连续导航回归另覆盖没有原生 View Transitions 的兼容路径、退出/进入期间取消、减少动态效果，以及网络失败转完整导航前恢复正文。保留原生 API 的独立验证也通过同样的取消与失败恢复断言，pageerror 为 0，没有用测试拦截器处理原生 ready Promise。
+Skipping the snapshot rejects the ready Promise per the specification. Register a rejection handler before skipping to avoid an unhandled "Transition was skipped". Astro still observes the actual updateCallbackDone, so page transition errors are not hidden. The consecutive navigation regression also covers the compatibility path without native View Transitions, cancellation during exit/enter, reduced motion, and restoring the visible body text before a network failure turns into a full navigation. Independent verification that keeps the native API also passes the same cancellation and failure recovery assertions, with pageerror at 0, without using a test interceptor to handle the native ready Promise.
 
-实际执行并退出 0：`cargo fmt --all -- --check`、
-`cargo clippy --locked --workspace --all-targets -- -D warnings`、
-`cargo test --locked --workspace`（各 crate 合计 63 项，0 失败）、
-`./scripts/check-architecture.sh`、web 的 `pnpm run api:check`、`test`、`check`、`build`，
-以及 `git diff --check`。本次没有 Rust、依赖或数据库迁移变更。
-实际输出摘录：
+Actual execution and exit 0: `cargo fmt --all -- --check`,
+`cargo clippy --locked --workspace --all-targets -- -D warnings`,
+`cargo test --locked --workspace` (63 items combined across the crates, 0 failures),
+`./scripts/check-architecture.sh`, web's `pnpm run api:check`, `test`, `check`, `build`,
+and `git diff --check`. This change has no Rust, dependency, or database migration changes.
+Actual output excerpt:
 
 ```text
 ℹ tests 13
@@ -859,9 +846,9 @@ advisories ok, bans ok, licenses ok, sources ok
 结果：全部通过
 ```
 
-在最终构建上使用 UUID 隔离数据库执行
-`SLORAY_TEST_ZEN=1 python3 scripts/smoke-browser.py`，退出 0。
-完整 Chromium/axe 与原生 Zen 回归实际输出包括：
+Executed on the final build using a UUID-isolated database
+`SLORAY_TEST_ZEN=1 python3 scripts/smoke-browser.py`, exit 0.
+Actual output from the full Chromium/axe and native Zen regressions includes:
 
 ```text
 PASS 正文真实中间帧、串行退出/进入/交接无叠画、跳过快照、MD3 前进/返回无缩放、Dock 入场、图片聚焦/零漂移/减少动态效果/无 JS
@@ -877,20 +864,20 @@ PASS Zen serial themes-media: departing 240×64, arriving 240×64, no stale pixe
 PASS Zen 1.23.1b 公众/后台切页真实中间帧无重叠/压缩、长短正文原尺寸、后台 Tab/Dock 保持节点、Toast 顶层显示/弹窗内可点击
 ```
 
-Zen 截图为 `/tmp/sloray-zen-{home-post,long-post-home,themes-users,users-themes,themes-media}-{departing,arriving}.png`。标记和长正文填充仅由测试注入。构建仍有既有上游 MDX/HAST MODULE_LEVEL_DIRECTIVE 提示。未执行远程 push CI 或发布。
+The Zen screenshot is `/tmp/sloray-zen-{home-post,long-post-home,themes-users,users-themes,themes-media}-{departing,arriving}.png`. The marker and long body text fill are injected only by tests. The build still has the existing upstream MDX/HAST MODULE_LEVEL_DIRECTIVE warning. Remote push CI and release were not run.
 
-## 多图上传与 Material 控件整理（2026-10-11）
+## Multiple-image uploads and Material control cleanup (2026-10-11)
 
-阅读项目架构、媒体、后台、主题与贡献文档，并核对 Material 官方按钮、图标按钮、卡片、连接式按钮组及无障碍指南。全站按操作强调程度显式使用填充、色调、描边、文字按钮。卡片使用填充、描边、抬升三种样式，取消重复的外框与悬浮缩放。编辑器切换使用连接式按钮组，保留 `aria-pressed`。操作目标至少 48px，保留键盘焦点与减少动态效果设置。规范来源列在 [主题文档](themes.md#控件与卡片)。
+Reviewed the project architecture, media, backend, theme, and contributing documentation. Checked the official Material buttons, icon buttons, cards, connected button groups, and accessibility guidelines. The site explicitly uses filled, tonal, outlined, and text buttons according to action emphasis. Cards use three styles: filled, outlined, and elevated. Removed duplicate outer borders and hover scaling. The editor switch uses a connected button group. Preserved `aria-pressed`. Interactive targets are at least 48px. Preserved keyboard focus and reduced-motion settings. The sources for the specifications are listed in [theme documentation](themes.md#controls-and-cards).
 
-媒体上传支持一次选择多张，每张独立校验和报告状态，全部原图先完成直传、登记，再等待派生图。单张失败不阻断后续图片，重试只包含失败项。已登记但处理超时的图片保留在媒体库。缩略图只显示图片与浅蓝色正方形底色，移除外框及可见复制标签，保留复制操作的无障碍名称。更新列表复用图片节点，避免重复解码和丢失键盘焦点。删除后的迟到轮询响应不能恢复已删除项。
+Media upload supports selecting multiple images at once. It validates each image independently and reports its status. All original images complete direct upload and registration first, then wait for derived images. A single failure does not block later images. Retry includes only the failed items. Registered images that time out during processing remain in the media library. Thumbnails show only the image and a light blue square background. Removed the outer border and visible copy label. Preserved the accessible name for the copy action. The updated list reuses image nodes to avoid duplicate decoding and loss of keyboard focus. A late polling response after deletion must not restore deleted items.
 
-实际执行并退出 0：`cargo fmt --all -- --check`、
-`cargo clippy --locked --workspace --all-targets -- -D warnings`、
-`cargo test --locked --workspace`（合计 63 项，0 失败）、
-`./scripts/check-architecture.sh`、`cargo build --locked --bin sloray`、web 的
-`pnpm run api:check`、`test`、`check`、`build`，以及 `git diff --check`。
-实际输出摘录：
+The following commands ran and exited 0: `cargo fmt --all -- --check`,
+`cargo clippy --locked --workspace --all-targets -- -D warnings`,
+`cargo test --locked --workspace` (63 items total, 0 failures),
+`./scripts/check-architecture.sh`, `cargo build --locked --bin sloray`, the web project's
+`pnpm run api:check`, `test`, `check`, `build`, and `git diff --check`.
+Actual output excerpt:
 
 ```text
 ℹ tests 17
@@ -905,14 +892,13 @@ advisories ok, bans ok, licenses ok, sources ok
 结果：全部通过
 ```
 
-最终构建使用 UUID 隔离数据库分别执行
-`python3 scripts/smoke-browser.py` 和
-`SLORAY_TEST_ZEN=only python3 scripts/smoke-browser.py`，均通过
-`SLORAY_TEST_DATABASE_URL` 提供本机 PostgreSQL 连接并退出 0。
-Chromium 回归覆盖三图上传中第二张失败、只重试失败项、图片节点及焦点保留、
-迟到轮询与删除竞态、键盘复制、桌面/手机布局和浅深色 axe 检查。
-另有单元测试覆盖处理轮询失败、轮询次数上限及离开页面后停止批次。
-完整已有浏览器回归继续通过，实际输出包括：
+The final build uses UUID-isolated databases to run
+`python3 scripts/smoke-browser.py` and
+`SLORAY_TEST_ZEN=only python3 scripts/smoke-browser.py` separately. Both use
+`SLORAY_TEST_DATABASE_URL` to provide a local PostgreSQL connection and exit 0.
+Chromium regression covers the second-image failure in a three-image upload, retrying only the failed item, image nodes and focus retention, late polling and the deletion race, keyboard copy, desktop and mobile layouts, and light and dark axe checks.
+Additional unit tests cover processing polling failure, the polling attempt limit, and stopping the batch after leaving the page.
+The full existing browser regression continues to pass. Actual output includes:
 
 ```text
 PASS 多图上传、单张失败不中断、仅重试失败项、焦点/解码节点保留、删除轮询竞态、图片方形无边框与浅深色/手机 axe 检查
@@ -921,20 +907,22 @@ PASS HTML 登录、后台连续保存、跨域直传与封面展示、点赞、�
 PASS Zen 1.23.1b 公众/后台切页真实中间帧无重叠/压缩、长短正文原尺寸、后台 Tab/Dock 保持节点、Toast 顶层显示/弹窗内可点击
 ```
 
-人工检查 `/tmp/sloray-media-{desktop,dark,mobile}.png`、`/tmp/sloray-media-picker.png`、`/tmp/sloray-media-picker-mobile.png` 和首页截图，确认图片无外框、操作层级与响应布局。浏览器使用隔离测试对象服务，未验证真实 R2。本次没有依赖、数据库迁移或部署改动。构建仍有既有上游 MDX/HAST MODULE_LEVEL_DIRECTIVE 提示。未执行远程 push CI 或发布。
+Manual inspection of `/tmp/sloray-media-{desktop,dark,mobile}.png`, `/tmp/sloray-media-picker.png`, `/tmp/sloray-media-picker-mobile.png`, and homepage screenshots confirmed that images have no outer border and verified the action hierarchy and responsive layout. The browser used an isolated test object service. Real R2 was not verified. This update made no dependency, database migration, or deployment changes. The build still has the existing upstream MDX/HAST MODULE_LEVEL_DIRECTIVE warning. No remote push CI or release ran.
 
-## Toast、登录与设置页设计统一（2026-10-11）
+## Unify Toast, sign-in, and settings page design (2026-10-11)
 
-Toast 复用共享圆角、语义色填充表面与抬升阴影，去掉外框，关闭按钮使用本地 Material 图标与 48px 点击目标。保留 ADR-0025 的四类通知、最多四条、顶层显示、6/12 秒时长、悬停或聚焦暂停及关闭后焦点恢复。没有改成单条底部 Snackbar。浅深色均使用不透明表面，长通知在视口安全区内滚动。
+Toast reuses the shared rounded corners, semantic-color-filled surface, and elevation shadow. It removes the outer border. The close button uses a local Material icon and a 48px tap target. It keeps the ADR-0025 four notification types, maximum of four, top-layer display, 6/12-second durations, pause on hover or focus, and focus restoration after close. It does not change to a single bottom Snackbar. Both light and dark modes use opaque surfaces. Long notifications scroll within the viewport safe area.
 
-登录与设置页复用 `forms.css`，默认配色对齐后台内置蓝色，读取同一浏览器浅深色偏好。登录使用窄幅填充卡片。设置按职责分组，桌面部分字段双列，手机单列。帮助文字关联字段，密码和已保存密钥不回显。站点标识的独立保存结果页与安装页也使用共享排版。手机设置导航在启用 JS 时默认折叠，键盘可展开，跨断点恢复桌面导航。无 JS 时保留展开导航。鉴权、配置校验、原子保存及秘密留空保持的业务逻辑未改动。
+The sign-in and settings pages reuse `forms.css`. The default color scheme aligns with the built-in admin blue and reads the same browser light/dark preference. Sign-in uses a narrow filled card. Settings are grouped by responsibility. Some desktop fields use two columns; mobile uses one column. Help text is associated with fields. Passwords and saved keys are not echoed. The standalone save result page and install page for site identity also use shared typography. The mobile settings navigation collapses by default when JS is enabled, expands with the keyboard, and restores desktop navigation across breakpoints. Without JS, it keeps expanded navigation. The business logic for authentication, configuration validation, atomic save, and leaving secrets blank is unchanged.
 
-实际执行并退出 0：`cargo fmt --all -- --check`、
-`cargo clippy --locked --workspace --all-targets -- -D warnings`、
-`cargo test --locked --workspace`（合计 63 项，0 失败）、
-`./scripts/check-architecture.sh`、`cargo build --locked --bin sloray`、web 的
-`pnpm run api:check`、`test`、`check`、`build`，以及 `git diff --check`。
-实际输出摘录：
+Actual execution exited 0:
+`cargo fmt --all -- --check`,
+`cargo clippy --locked --workspace --all-targets -- -D warnings`,
+`cargo test --locked --workspace` (63 total, 0 failed),
+`./scripts/check-architecture.sh`, `cargo build --locked --bin sloray`, web
+`pnpm run api:check`, `test`, `check`, `build`, and `git diff --check`.
+
+Actual output excerpt:
 
 ```text
 ℹ tests 17
@@ -949,7 +937,7 @@ advisories ok, bans ok, licenses ok, sources ok
 结果：全部通过
 ```
 
-真实 Chromium 使用最终构建和 UUID 隔离数据库执行 `python3 scripts/smoke-browser.py`，退出 0。覆盖浅深色与 320/390/1280px axe，错误登录保留邮箱且不回显密码、无 JS 登录错误文本、浏览器外观偏好、运行时设置原生保存、站点标识独立保存及后续媒体上传。Toast 检查四类表面、纯文本内容、48px 关闭和键盘焦点恢复。设置导航检查初始折叠、键盘展开、同断点保留手动选择、回桌面展开和无 JS 可用。完整已有媒体、主题、公开阅读和后台 CRUD 回归均继续通过。实际输出包括：
+A real Chromium run used the final build and a UUID-isolated database to execute `python3 scripts/smoke-browser.py`. It exited 0. It covered light and dark modes and axe at 320/390/1280px. It covered failed sign-in retaining the email and not echoing the password, no-JS sign-in error text, browser appearance preference, native save of runtime settings, standalone save of site identity, and subsequent media upload. Toast checks covered four surface types, plain-text content, the 48px close control, and keyboard focus restoration. Settings navigation checks covered initial collapse, keyboard expansion, retaining the manual selection at the same breakpoint, desktop expansion on return, and availability without JS. The full existing media, theme, public reading, and admin CRUD regressions continued to pass. Actual output includes:
 
 ```text
 PASS 登录页浅深色/320/390/1280px axe、错误保留邮箱不回显密码、无 JS 反馈、Toast 四类表面/48px关闭/纯文本与键盘焦点恢复
@@ -958,18 +946,17 @@ PASS 设置页站点名称/Favicon 保存、页面标题/导航/RSS 同步与恢
 PASS HTML 登录、后台连续保存、跨域直传与封面展示、点赞、审核、删除媒体及管理页 axe 检查
 ```
 
-Toast 最终样式另经 `SLORAY_TEST_ZEN=only python3 scripts/smoke-browser.py` 验证，
-退出 0，实际输出：
+The final Toast styles also passed verification with `SLORAY_TEST_ZEN=only python3 scripts/smoke-browser.py` and exited 0. Actual output:
 
 ```text
 PASS Zen 1.23.1b 公众/后台切页真实中间帧无重叠/压缩、长短正文原尺寸、后台 Tab/Dock 保持节点、Toast 顶层显示/弹窗内可点击
 ```
 
-人工检查登录、设置的桌面/手机浅深色截图，以及四种 Toast 表面。截图位于 `/tmp/sloray-{login,settings}-{light,dark}-{1280,390}.png` 和 `/tmp/sloray-toasts-{light,dark}.png`。测试使用隔离 PostgreSQL 和对象服务，未验证真实 R2。本次没有依赖、数据库迁移或部署改动。构建仍有既有上游 MDX/HAST MODULE_LEVEL_DIRECTIVE 提示。未执行远程 push CI 或发布。
+Manual review covered desktop and mobile light and dark screenshots of sign-in and settings, and the four Toast surfaces. Screenshots are at `/tmp/sloray-{login,settings}-{light,dark}-{1280,390}.png` and `/tmp/sloray-toasts-{light,dark}.png`. Tests used isolated PostgreSQL and an object service. They did not verify real R2. This work has no dependency, database migration, or deployment changes. The build still has existing upstream MDX/HAST MODULE_LEVEL_DIRECTIVE warnings. The work did not run remote push CI or release.
 
-## 设置页浏览器 CI 断点竞态修复（2026-10-11）
+## Settings page browser CI breakpoint race fix (2026-10-11)
 
-`dev` 提交 `147d2c1baa5d2067655755220f6e1e20c74dc296` 的 [push CI #7](https://github.com/HelixCopex/sloray-blog/actions/runs/38102354503) 共八个作业，七个通过。失败发生在迁移作业的“浏览器交互与无障碍审计”步骤。迁移 up/down/up 和此前的真实数据库、SSR 验证均已通过。实际失败日志：
+`dev` commit `147d2c1baa5d2067655755220f6e1e20c74dc296`: [push CI #7](https://github.com/HelixCopex/sloray-blog/actions/runs/38102354503) had eight jobs. Seven passed. The failure occurred in the "Browser interaction and accessibility audit" step of the migration job. The migration up/down/up and the earlier real database and SSR verification passed. Actual failure log:
 
 ```text
 AssertionError [ERR_ASSERTION]: settings navigation must collapse on mobile
@@ -978,15 +965,14 @@ at responsive (.../web/scripts/forms-browser.mjs:9:16)
 at async testSettingsDesign (.../web/scripts/forms-browser.mjs:99:3)
 ```
 
-测试在 `setViewportSize()` 返回后立即读取 `details.open`，而设置页通过 `matchMedia('change')` 异步同步桌面/手机导航状态。完整本地回归也在同一断言失败，读取到手机切换前的 `true`。修复仅让测试通过 `waitForFunction` 等待目标展开状态，返回桌面后再等待导航链接可见。修复保留键盘、同一手机断点内用户选择、无 JS 和 axe 断言，不增加固定延时，不修改产品代码、Toast、依赖、数据库或部署。
+The test read `details.open` immediately after `setViewportSize()` returned. The settings page asynchronously synchronized the desktop/mobile navigation state through `matchMedia('change')`. The full local regression also failed at the same assertion and read `true` before the mobile toggle. The fix only makes the test use `waitForFunction` to wait for the target expanded state. After returning to desktop, the test waits for the navigation link to be visible. The fix preserves keyboard, user selection within the same mobile breakpoint, no-JS, and axe assertions. It does not add fixed delays or change product code, Toast, dependencies, the database, or deployment.
 
-实际执行并退出 0：`cargo fmt --all -- --check`、
-`cargo clippy --locked --workspace --all-targets -- -D warnings`、
-`cargo test --locked --workspace`、`./scripts/check-architecture.sh`，web 的
-`pnpm run api:check`、`test`、`check`、`build`，以及
-`node --check web/scripts/forms-browser.mjs` 和 `git diff --check`。
-使用隔离 PostgreSQL 与对象服务执行 `python3 scripts/smoke-browser.py`，退出 0，
-完整登录/设置/媒体/主题/公开阅读/后台 CRUD 回归通过。实际输出摘录：
+The following commands ran and exited 0: `cargo fmt --all -- --check`,
+`cargo clippy --locked --workspace --all-targets -- -D warnings`,
+`cargo test --locked --workspace`, `./scripts/check-architecture.sh`, and the web's
+`pnpm run api:check`, `test`, `check`, `build`, as well as
+`node --check web/scripts/forms-browser.mjs` and `git diff --check`.
+The verification ran `python3 scripts/smoke-browser.py` with isolated PostgreSQL and object service. It exited 0, and the full login/settings/media/theme/public reading/admin CRUD regression passed. Actual output excerpt:
 
 ```text
 Rust tests: 63 passed; 0 failed
@@ -1003,19 +989,19 @@ PASS 设置页浅深色/320/390/1280px axe、手机导航折叠/键盘展开/断
 PASS HTML 登录、后台连续保存、跨域直传与封面展示、点赞、审核、删除媒体及管理页 axe 检查
 ```
 
-另用真实页面同步脚本与修复后的等待函数执行 100 次隔离断点切换。等待前有 99 次读取到旧状态，等待后全部通过，键盘切换、手机内保留手动状态和桌面可见性均正常。构建保留既有上游 MDX/HAST 提示。本节记录本地修复验证，远程修复 CI 结果以新提交的 GitHub Actions run 为准。
+Separately, the verification ran 100 isolated breakpoint switches with the real page synchronization script and the fixed wait function. Before waiting, 99 reads returned the old state. After waiting, all passed. Keyboard switching, manual state retention within mobile, and desktop visibility all worked correctly. The build retained existing upstream MDX/HAST warnings. This section records local fix verification. The CI result for the remote fix depends on the GitHub Actions run for the new commit.
 
-## 五版本修订历史与正文恢复（2026-10-11）
+## Five-version revision history and body recovery (2026-10-11)
 
-本地环境：Cargo 1.98.1、Node 26.11.1、pnpm 12.11.2、PostgreSQL 18.6。
-实际执行并退出 0：`cargo fmt --all -- --check`、
-`cargo clippy --locked --workspace --all-targets -- -D warnings`、
-`cargo test --locked --workspace`（63 项）、`cargo build --locked --bin sloray`、
-`./scripts/check-architecture.sh`、web 的 `pnpm run api:check`、`test`、`check`、`build`，
-两个浏览器脚本的 `node --check` 和 `git diff --check`。
-另比较 CLI OpenAPI 与已提交契约，执行 `scripts/check-api.py --validate`、
-`--base-ref HEAD` 和 `scripts/test-api-contract.py`（6 项），全部通过且契约未变化。
-实际输出摘录：
+Local environment: Cargo 1.98.1, Node 26.11.1, pnpm 12.11.2, PostgreSQL 18.6.
+The following ran and exited 0: `cargo fmt --all -- --check`,
+`cargo clippy --locked --workspace --all-targets -- -D warnings`,
+`cargo test --locked --workspace` (63 items), `cargo build --locked --bin sloray`,
+`./scripts/check-architecture.sh`, the web commands `pnpm run api:check`, `test`, `check`, `build`,
+and the two browser scripts `node --check` and `git diff --check`.
+We also compared the CLI OpenAPI with the committed contract and ran `scripts/check-api.py --validate`,
+`--base-ref HEAD`, and `scripts/test-api-contract.py` (6 items). All passed, and the contract did not change.
+Actual output excerpt:
 
 ```text
 ℹ tests 22
@@ -1029,10 +1015,10 @@ advisories ok, bans ok, licenses ok, sources ok
 结果：全部通过
 ```
 
-真实隔离数据库执行 `scripts/smoke-migrations.py`、`smoke-revisions.py`、
-`smoke-content.py`、`smoke-dev-start.py`，全部退出 0。
-`deploy/scripts/test-activate-release.sh` 退出 0，失败切换仍可回到前版。
-实际输出摘录：
+We ran `scripts/smoke-migrations.py`, `smoke-revisions.py`,
+`smoke-content.py`, and `smoke-dev-start.py` against a real isolated database. All exited 0.
+`deploy/scripts/test-activate-release.sh` exited 0, and a failed switchover can still return to the previous version.
+Actual output excerpt:
 
 ```text
 PASS 九条迁移 Applied；旧修订裁剪/同时间排序/重放、down all → up、down 2 → up、fresh，21 张表重建成功
@@ -1041,163 +1027,126 @@ PASS SSR 首次修订加载失败不阻断编辑器或改变文章正文
 PASS 自动升级四迁移旧库到九迁移/21 表、保留原有文章、页面与主题 API/SSR/群岛可用
 ```
 
-完整 `python3 scripts/smoke-browser.py` 回归及最终
-`SLORAY_TEST_REVISIONS=only python3 scripts/smoke-browser.py` 专项验证均退出 0。
-覆盖五卡片/相邻差异、SSR 与刷新后的纯文本 XSS 防护、仅正文重置及一次撤销、
-预览/字数同步、未保存离开拦截、保存和删除期间禁用、成功刷新/裁剪、读取失败重试、
-409 时保留正文与撤销，以及浅深色、390px/1280px、减少动态效果及 axe。
-人工检查截图 `/tmp/sloray-revisions-desktop.png` 和
-`/tmp/sloray-revisions-dark-mobile.png`。实际输出：
+The full `python3 scripts/smoke-browser.py` regression and the final
+`SLORAY_TEST_REVISIONS=only python3 scripts/smoke-browser.py` targeted verification both exited 0.
+Coverage includes five-card/adjacent diff, plain-text XSS protection after SSR and refresh, body-only reset and one undo,
+preview/word-count sync, unsaved-leave interception, disabling during save and delete, successful refresh/trim, retry on read failure,
+retain body and undo on 409, and light and dark themes, 390px/1280px, reduced motion, and axe.
+We manually checked screenshots `/tmp/sloray-revisions-desktop.png` and
+`/tmp/sloray-revisions-dark-mobile.png`. Actual output:
 
 ```text
 PASS 修订五版本/相邻差异/XSS、仅正文重置/撤销/预览/字数/离开检查、保存禁用/自动刷新/失败重试/409、深色移动端 axe
 PASS HTML 登录、后台连续保存、跨域直传与封面展示、点赞、审核、删除媒体及管理页 axe 检查
 ```
 
-首次沙箱内启动数据库时，因进程隔离未识别宿主机已有进程，启动尝试使开发库停止。已在宿主机恢复，后续数据库验证均使用自动清理的隔离库。依赖审计在宿主机执行，以允许更新 RustSec 缓存。构建保留既有 MDX/HAST MODULE_LEVEL_DIRECTIVE 提示。新数据迁移未对日常开发库或生产库执行，已裁剪修订不会由 down 或二进制回滚恢复。未执行推送、远程 CI 或发布。
+The first database start attempt in the sandbox stopped the development database because process isolation did not recognize an existing host process. We recovered it on the host. Subsequent database verification used isolated databases that clean up automatically. We ran the dependency audit on the host to allow updating the RustSec cache. The build retains the existing MDX/HAST MODULE_LEVEL_DIRECTIVE warning. We did not run the new data migration against the regular development database or the production database. A down migration or binary rollback will not restore trimmed revisions. We did not push, run remote CI, or release.
 
-## 后台导航、Markdown 与移动端 Lighthouse（2026-11-15）
+## Admin navigation, Markdown, and mobile Lighthouse (2026-11-15)
 
-在本机以 Astro 生产构建和更新依赖后重新编译的同源 API 运行 Lighthouse 13.6.0。Chromium 151 使用默认移动端模拟（412 × 823、4 倍 CPU 限速）。首页、原有文章和关于页使用开发库的当前公开主题及背景。[测试 Markdown](markdown-sample.md) 的发布和登录后台审计使用隔离 PostgreSQL 库。
+I ran Lighthouse 13.6.0 on the local machine against a same-origin API recompiled after an Astro production build and dependency update. Chromium 151 used default mobile emulation (412 × 823, 4× CPU throttling). The home page, existing article, and About page used the current public theme and background from the development library. I used an isolated PostgreSQL database to publish [Test Markdown](markdown-sample.md) and to run the admin login audit.
 
-| 页面 | 性能 | 无障碍 | 最佳实践 | SEO |
+| Page | Performance | Accessibility | Best practices | SEO |
 |---|---:|---:|---:|---:|
-| 首页 | 100 | 100 | 100 | 100 |
-| 原有文章 `/posts/hello` | 100 | 100 | 100 | 100 |
-| 关于页 | 99 | 100 | 100 | 100 |
-| GFM 测试文章 | 94 | 100 | 100 | 100 |
-| 后台评论页 | 96 | 100 | 100 | 100 |
-| 含样稿的文章编辑页 | 100 | 100 | 100 | 100 |
+| Home page | 100 | 100 | 100 | 100 |
+| Existing article `/posts/hello` | 100 | 100 | 100 | 100 |
+| About page | 99 | 100 | 100 | 100 |
+| GFM test article | 94 | 100 | 100 | 100 |
+| Admin comments page | 96 | 100 | 100 | 100 |
+| Article edit page with sample draft | 100 | 100 | 100 | 100 |
 
-原有文章优化前性能 86、CLS 0.266。最终构建连续三次性能均为 100、CLS 0.006。
-移动目录在首次绘制前收起，启用交互后复用服务端已经生成的目录链接。
+Before optimization, the existing article had a performance score of 86 and a CLS of 0.266. The final build had a performance score of 100 and a CLS of 0.006 in three consecutive runs.
+The mobile table of contents collapses before first paint. After interaction is enabled, it reuses the table of contents links that the server already generated.
 
-Chromium 在 320px 暗色与 1280px 浅色下验证了样稿的表格、任务列表、长代码、脚注往返和
-键盘展开详情，正文 axe 的 WCAG 2.0/2.1 A/AA 违规数均为 0。预览、公开文章和独立页面生成相同正文。
-`SLORAY_TEST_ZEN=1 python3 scripts/smoke-browser.py` 退出 0，覆盖后台高亮的横移、窄屏换行、
-减少动态效果，以及 Chromium 和 Zen 中的页面交接。
+Chromium verified the sample draft's tables, task lists, long code, footnote round trips, and keyboard-expanded details at 320px in dark mode and 1280px in light mode. Axe reported 0 WCAG 2.0/2.1 A/AA violations in the body. Preview, public article, and standalone page generated the same body.
+`SLORAY_TEST_ZEN=1 python3 scripts/smoke-browser.py` exited 0 and covered horizontal scrolling of admin highlights, line wrapping on narrow screens, reduced motion, and page handoff in Chromium and Zen.
 
-更新 Cargo.lock 后，架构门禁输出 `advisories ok, bans ok, licenses ok, sources ok`。
-Rust 工作区 63 项测试通过，Clippy 与 Rust 1.94.1 全目标检查通过。新二进制在临时 PostgreSQL
-库通过 setup、content、search 和 media 回归，覆盖多实例会话、中文索引重建、预签名上传和
-WebP 派生。前端测试输出 `25 pass, 0 fail`，Astro 输出 `0 errors, 0 warnings, 0 hints`。
+After updating Cargo.lock, the architecture gate output `advisories ok, bans ok, licenses ok, sources ok`.
+The Rust workspace passed 63 tests. Clippy and the Rust 1.94.1 all-target check passed. The new binary passed setup, content, search, and media regressions in a temporary PostgreSQL database. These regressions covered multi-instance sessions, Chinese index rebuild, presigned uploads, and WebP derivation. Frontend tests output `25 pass, 0 fail`, and Astro output `0 errors, 0 warnings, 0 hints`.
 
-## 目录、引用、GitHub 提示块与 Mermaid（2026-11-15）
+## Table of contents, blockquotes, GitHub alerts, and Mermaid (2026-11-15)
 
-[测试 Markdown](markdown-sample.md) 包含一组嵌套引用、五类 GitHub 提示块，以及带中文标题和描述的
-流程图、时序图。Chromium 在开发服务器上打开这篇文章，首屏未下载 Mermaid，滚动至图表后两幅图
-共用一次本地引擎请求。390px 视口可完整显示流程图，320px 视口下宽图在组件内部滚动。
+[Test Markdown](markdown-sample.md) includes a set of nested blockquotes, five GitHub alert types, and a flowchart and sequence diagram with Chinese titles and descriptions. Chromium opened this article on the development server. The initial viewport did not download Mermaid. After scrolling to the charts, the two charts shared one local engine request. At a 390px viewport, the flowchart displays in full. At a 320px viewport, wide charts scroll inside the component.
 
-浏览器回归使用隔离 PostgreSQL 库，把同一份样稿发布到公开页，并在登录后的编辑器中修改预览。
-检查涵盖目录链接、嵌套引用、五种提示、图表、深色、无 JavaScript 阅读及代码回退。
-前端单测 `28 pass, 0 fail`，Astro `0 errors, 0 warnings, 0 hints`，Chromium 与 Zen 回归通过。
+The browser regression used an isolated PostgreSQL database. It published the same sample document to a public page and modified the preview in the editor after sign-in. Checks covered table of contents links, nested blockquotes, five alert types, charts, dark mode, reading without JavaScript, and code fallback. The following checks passed: frontend unit tests `28 pass, 0 fail`, Astro `0 errors, 0 warnings, 0 hints`, and Chromium and Zen regressions.
 
-使用同源 API 和 Astro 生产构建运行 Lighthouse 13.6.0，沿用默认移动端模拟。
-六个页面的无障碍、最佳实践、SEO 每轮均为 100。性能实测如下。
+Lighthouse 13.6.0 ran with the same-origin API and the Astro production build, using default mobile emulation. Accessibility, best practices, and SEO scored 100 in every round on all six pages. The following table lists measured performance.
 
-| 页面 | 性能（各轮） |
+| Page | Performance (each round) |
 |---|---|
-| 首页 | 98 |
-| 开发库文章 `/posts/hello`，含站点背景与样稿 | 88、95、99（中位数 95） |
-| 关于页 | 100 |
-| 隔离库中的公开样稿 | 100 |
-| 后台评论页 | 96 |
-| 含完整样稿的编辑页 | 89、95、97（中位数 95） |
+| Home page | 98 |
+| Development database article `/posts/hello`, with site background and sample document | 88, 95, 99 (median 95) |
+| About page | 100 |
+| Public sample document in the isolated database | 100 |
+| Admin comments page | 96 |
+| Editor page with the full sample document | 89, 95, 97 (median 95) |
 
-编辑页的屏外预览块延迟排版，进入预览前恢复完整布局。开发库文章和编辑页的首轮性能低于 90，
-总阻塞时间分别为 480ms 和 430ms。两页均在滚动到图表附近时才下载图表引擎。
+The editor page's off-screen preview block defers layout. It restores the full layout before preview. The development database article and editor page scored below 90 in the first round. Their total blocking times were 480ms and 430ms, respectively. Both pages downloaded the chart engine only after scrolling near the charts.
 
-## LaTeX 公式与冷启动首屏（2026-11-16）
+## LaTeX formulas and cold-start first screen (2026-11-16)
 
-[测试文章](markdown-sample.md) 用同一组鸟类观测数据演示行内下标、分数、求和以及按数量加权。
-服务器直接输出 5 个行内 MathML 和 2 个独立 MathML。移动端 412px 可完整看到两道公式，
-320px 时长公式在公式栏内滚动，键盘可以聚焦该栏。关闭 JavaScript 后公式仍可阅读。
-在同一移动视口下对比生产构建修改前后的截图，文章标题、摘要、目录、首段、引用，以及编辑页
-顶栏和表单的位置、尺寸均一致。
+The [Test article](markdown-sample.md) uses the same set of bird observation data to demonstrate inline subscripts, fractions, summation, and weighting by quantity. The server directly outputs 5 inline MathML instances and 2 standalone MathML instances. At 412px on mobile, both formulas are fully visible. At 320px, long formulas scroll within the formula bar, and the keyboard can focus that bar. With JavaScript disabled, formulas remain readable. We compared screenshots before and after the production build changes in the same mobile viewport. The article title, summary, TOC, first paragraph, quote, and edit page top bar and form positions and sizes all match.
 
-Lighthouse 13.6.0 使用 Chromium 151 的默认移动端模拟，412 × 823、4 倍 CPU 限速。
-每轮启动新的 Chromium 进程、临时浏览器配置和 Astro 生产服务，监听就绪后直接审计目标 URL。
-公开页使用开发库文章 `/posts/hello` 及其站点背景。编辑页在隔离库中通过正常登录与写作 API
-还原相同的标题、标签、正文和最近五份修订，确认每轮都到达真实编辑表单。
+Lighthouse 13.6.0 uses Chromium 151's default mobile emulation, 412 × 823, and 4× CPU throttling. Each round starts a new Chromium process, a temporary browser profile, and an Astro production service. After the service is ready and listening, it audits the target URL directly. The public page uses development-library article `/posts/hello` and its site background. The edit page in an isolated library restores the same title, tags, body, and five most recent revisions through normal login and the writing API. Confirm that each run reaches the real edit form.
 
-| 页面 | 第一次性能 | 第二次性能 | 第三次性能 | 各轮 LCP（秒） | 各轮总阻塞时间（毫秒） |
+| Page | First performance | Second performance | Third performance | LCP per run (s) | Total blocking time per run (ms) |
 |---|---:|---:|---:|---|---|
-| 公开测试文章 | 100 | 99 | 99 | 1.51 / 1.96 / 1.86 | 25 / 0 / 0 |
-| 已登录的文章编辑页 | 98 | 98 | 98 | 1.82 / 1.82 / 1.82 | 0 / 0 / 99 |
+| Public test article | 100 | 99 | 99 | 1.51 / 1.96 / 1.86 | 25 / 0 / 0 |
+| Signed-in article edit page | 98 | 98 | 98 | 1.82 / 1.82 / 1.82 | 0 / 0 / 99 |
 
-六份报告的无障碍、最佳实践和 SEO 均为 100，最大 CLS 为 0.0061。
+All six reports score 100 for accessibility, best practices, and SEO. The maximum CLS is 0.0061.
 
-阅读页单独加载目录样式，媒体选择器只在使用它的页面加载样式。较大的样式表使用可缓存的独立资源。
-同一篇文章的冷启动对照中，独立样式表将首份 HTML 从约 98 KB 降至 57 KB。长文按章节延迟屏外排版，
-目录滚动时只测量当前及相邻标题。默认无衬线主题优先匹配本机已安装的简体中文字体，公式与正文均无须下载字体。
-编辑页在每个请求中复用一次会话查询，并行读取文章与修订，只在恢复正文时解析修订原文。
-在 320、412 和 1200px 视口对比了长文首屏。在开启和关闭 JavaScript 的 Chromium 中，
-浏览器自带的查找均能定位到末尾脚注，脚注链接可以往返，打印时展开全文。移动端初次读取 Chromium
-无障碍树时只枚举附近章节，键盘操作、焦点跳转或滚动会恢复全文布局。
-编辑页修订区保留同样的 266 行差异，DOM 元素由 1,077 减至 811，412px 和 1200px 的差异区截图逐像素一致。
+The reading page loads TOC styles separately. Media selectors load styles only on pages that use them. Larger stylesheets use separate cacheable resources. In a cold-start comparison of the same article, the separate stylesheet reduces the first HTML from about 98 KB to 57 KB. For long articles, off-screen layout is deferred by section. When the TOC scrolls, it measures only the current and adjacent headings. The default sans-serif theme prefers locally installed Simplified Chinese fonts. Formulas and body text do not download fonts. The edit page reuses one session query per request, reads the article and revisions in parallel, and parses the original revision text only when restoring the body. We compared the long-article first screen at 320, 412, and 1200px viewports. In Chromium with JavaScript enabled and disabled, the browser's built-in find locates the footnote at the end. Footnote links work in both directions, and printing expands the full text. On mobile, the first read of the Chromium accessibility tree enumerates only nearby sections. Keyboard operation, focus jumps, or scrolling restore the full-text layout. The edit page revision area keeps the same 266-line diff. DOM elements drop from 1,077 to 811. Screenshots of the diff area at 412px and 1200px are pixel-identical.
 
-前端单测输出 `32 pass, 0 fail`，Astro 检查 `0 errors, 0 warnings, 0 hints`。OpenAPI 契约检查、
-生产构建、Chromium 与 Zen 浏览器回归通过。Rust 工作区 63 项测试通过，格式、Clippy、架构门禁及发布回滚测试通过。
-`cargo deny` 输出 `advisories ok, bans ok, licenses ok, sources ok`。对比更改前后的锁文件，
-`pnpm audit --prod` 返回同样的 12 个既有公告编号，公式依赖采用已修复的 KaTeX 0.19.1。
+Front-end unit tests output `32 pass, 0 fail`. Astro check `0 errors, 0 warnings, 0 hints`. OpenAPI contract check, production build, and Chromium and Zen browser regressions pass. The Rust workspace passes 63 tests. Formatting, Clippy, architecture gates, and release rollback tests pass. `cargo deny` outputs `advisories ok, bans ok, licenses ok, sources ok`. Comparing lockfiles before and after the change, `pnpm audit --prod` returns the same 12 existing announcement numbers. The formula dependency uses fixed KaTeX 0.19.1.
 
-## Mermaid 聚焦、展开动效与字体（2026-11-16）
+## Mermaid focus, expansion animations, and fonts (2026-11-16)
 
-Mermaid 使用无外描边的圆角填充表面，节点、文字、连线与当前主题的语义色一致。
-延迟同源引擎响应时，图表由模糊占位转为清晰绘图，显示区域高度和后续正文位置均保持不变。
-412 × 823px 视口的显示区域实测始终为 448px，包含源码摘要的组件始终为 512px。
-宽图和高图在区域内滚动，读者主动展开源码时正文增加源码所需空间。加载中打开的源码在成图后保留展开状态。
+Mermaid uses rounded, filled surfaces with no outer stroke. Nodes, text, and connectors match the semantic colors of the current theme.
+When a same-origin engine response is delayed, the chart transitions from a blurred placeholder to a clear drawing. The display area height and the position of the following body text stay unchanged.
+In a 412 × 823px viewport, the display area always measures 448px, and the component containing the source summary always measures 512px.
+Wide and tall charts scroll within the area. When the reader expands the source, the body text gains the space that the source needs. Source opened during loading stays expanded after the chart renders.
 
-浏览器回归验证手机目录和 Dock 的展开中间帧，展开时组件尺寸位于起始值与最终值之间。
-关闭、快速反向点击、Escape、断点变化、减少动态效果与局部导航均清理动画。
-目录链接立即收起目录并交接标题焦点，保留原生锚点定位。关闭 JavaScript 时保留原生目录和图表源码。
+Browser regression verifies intermediate expansion frames for the mobile table of contents and Dock. During expansion, the component size is between the start value and the end value.
+Close, rapid reverse click, Escape, breakpoint change, reduced motion, and local navigation all clear animations.
+A table of contents link collapses the table of contents immediately and hands off heading focus while preserving native anchor positioning. With JavaScript disabled, the native table of contents and chart source remain available.
 
-本机 Chromium 的字形检查确认普通公式变量使用 `TimesNewRomanPS-ItalicMT`，数字和运算符使用
-`TimesNewRomanPSMT`。显式特殊数学字母继续保留其数学语义，缺少 Times New Roman 时使用衬线回退。
-Google Fonts 的 CSS 与字体文件均实测返回 HTTP 200，代码和编辑器使用 JetBrains Mono 并保留默认连字。
-在线字体在页面加载后请求，`font-display: optional` 避免较慢字体响应替换正在阅读的文字。
+Glyph checks in local Chromium confirm that regular formula variables use `TimesNewRomanPS-ItalicMT` and numbers and operators use `TimesNewRomanPSMT`. Explicit special math letters retain their math semantics. When Times New Roman is missing, use the serif fallback.
+The Google Fonts CSS and font files both measured HTTP 200. Code and the editor use JetBrains Mono and keep default ligatures.
+Online fonts are requested after page load. `font-display: optional` prevents slower font responses from replacing text that the reader is reading.
 
-编辑预览中的 Mermaid 已有稳定显示区域，取消该组件重复的屏外尺寸估计。修订恢复按钮的读屏名称
-包含完整的可见按钮文字和版本时间。
+Edit preview Mermaid has a stable display area. Remove the component's duplicate offscreen size estimate. The screen reader name of the revision restore button includes the full visible button text and the version time.
 
-最终生产构建使用 Lighthouse 13.6.0 的默认移动端模拟（412 × 823px、4 倍 CPU 限速）。
-每轮重新启动 Chromium、临时浏览器配置与 Astro 服务。公开页使用开发库的 `/posts/hello`，
-编辑页在隔离库中还原同一份正文和最近五份修订。连续六份报告的性能如下。
+The final production build uses Lighthouse 13.6.0 default mobile emulation (412 × 823px, 4× CPU throttling).
+Each round restarts Chromium, a temporary browser profile, and the Astro server. The public page uses `/posts/hello` from the development library. The edit page restores the same body text and the five most recent revisions in an isolated library. The performance of six consecutive reports follows.
 
-| 页面 | 第一次性能 | 第二次性能 | 第三次性能 | 各轮 LCP（秒） | 各轮总阻塞时间（毫秒） |
+| Page | First performance | Second performance | Third performance | LCP per round (s) | Total blocking time per round (ms) |
 |---|---:|---:|---:|---|---|
-| 公开测试文章 | 99 | 97 | 98 | 1.96 / 1.97 / 1.97 | 43 / 142 / 122 |
-| 已登录的文章编辑页 | 94 | 97 | 98 | 1.82 / 1.81 / 1.81 | 239 / 121 / 8 |
+| Public test article | 99 | 97 | 98 | 1.96 / 1.97 / 1.97 | 43 / 142 / 122 |
+| Signed-in article edit page | 94 | 97 | 98 | 1.82 / 1.81 / 1.81 | 239 / 121 / 8 |
 
-六轮 CLS 均为 0，无障碍与 SEO 均为 100。前两轮文章的最佳实践为 100，其余四份为 96。
-后四轮出现 Google Fonts DNS 解析失败、网络变化或连接关闭，第三轮文章的外部站点背景也发生连接关闭。
-这些网络错误按报告原样保留，字体不可达时使用系统等宽回退。
+All six rounds had CLS 0. Accessibility and SEO were both 100. The article had Best Practices 100 in the first two rounds. The other four reports had 96.
+The last four rounds had Google Fonts DNS resolution failures, network changes, or connection closures. The external site background in the third article round also had a connection closure.
+These network errors remain as reported. When fonts are unreachable, use the system monospace fallback.
 
-最终浏览器回归退出 0，覆盖 Chromium 和 Zen 1.24.2b。前端输出 `32 pass, 0 fail`，
-Astro 检查 `0 errors, 0 warnings, 0 hints`，OpenAPI 检查与生产构建通过。
-Rust 工作区输出 63 项测试通过，格式、Clippy 与架构门禁通过，
-`cargo deny` 输出 `advisories ok, bans ok, licenses ok, sources ok`。
+The final browser regression exited 0 and covered Chromium and Zen 1.24.2b. The frontend output `32 pass, 0 fail`. The Astro check `0 errors, 0 warnings, 0 hints`. The OpenAPI check and production build passed.
+The Rust workspace output 63 passing tests. The format, Clippy, and architecture gates passed. `cargo deny` output `advisories ok, bans ok, licenses ok, sources ok`.
 
-## 连续 Dock、手机侧边竖列与切页形变（2026-11-16）
+## Continuous Dock, mobile side column, and page-transition morph (2026-11-16)
 
-生产构建在隔离 PostgreSQL 18 库与真实 Chromium 中验证。桌面导航、页面操作和工具等距单列排列。
-手机收起时居中横排。展开后移至右侧 66px 宽的单列胶囊。320 × 320px 视口注入 16 个额外导航项后，
-列表在栏内滚动，收起按钮仍留在视口中。Escape、外部点击、焦点恢复、断点切换和无脚本导航通过。
+We verified the production build in an isolated PostgreSQL 18 database and real Chromium. Desktop navigation, page actions, and tools use an evenly spaced single-column layout.
 
-冻结真实动画时间线，确认文章切入时栏体高度位于起止值之间，新按钮透明度介于 0 与 1。
-切出时原操作立即退出交互与无障碍树，保留带 SVG 图标、无重复 ID 的 inert 绘制副本渐隐。
-原有节点不重复入场。同样的操作集切换文章，不产生布局动画。快速反向时从当前绘制几何继续。
-滚动区外的选项不生成退出副本。减少动态效果时没有形变动画或残留副本。禁用 moveBefore 的旧浏览器路径保留节点及既有时间线。
+When collapsed on mobile, they form a centered horizontal row. When expanded, they move to a 66px-wide single-column capsule on the right. After you inject 16 additional navigation items in a 320 × 320px viewport, the list scrolls within the column, and the collapse button remains in the viewport. Escape, outside click, focus restoration, breakpoint switching, and no-script navigation pass.
 
-执行 `SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-browser.py` 退出 0，
-覆盖公开页、正文动效、目录、评论、后台编辑与修订、媒体、主题及 WCAG 2.0/2.1 A/AA 审计。专项实际输出：
+We froze the real animation timeline and confirmed that when an article enters, the column body height is between the start and end values, and the new button opacity is between 0 and 1. When it exits, the original action immediately leaves the interaction and accessibility trees, and an inert painted copy with SVG icons and no duplicate IDs fades out. Existing nodes do not re-enter. Switching articles with the same action set does not produce a layout animation. On a rapid reversal, it continues from the current painted geometry. Options outside the scroll area do not generate exit copies. With reduced motion, there is no morph animation or residual copy. The legacy browser path with moveBefore disabled keeps the node and the existing timeline.
+
+Running `SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-browser.py` exits 0 and covers public pages, article animations, the table of contents, comments, admin editing and revisions, media, themes, and the WCAG 2.0/2.1 A/AA audit. Actual output for the focused tests:
 
 ```text
 PASS Dock 连续单列、手机右侧展开、按钮进出/栏体中间帧、快速反向/切页、320px 长栏滚动/焦点、减少动态效果与旧浏览器持久化
 ```
 
-格式与 Clippy 检查退出 0，Rust 工作区合计 63 项测试通过。OpenAPI 契约检查、前端 32 项测试、
-Astro 检查、生产构建、架构门禁与 `git diff --check` 通过。实际输出摘录：
+Formatting and Clippy checks exit 0, and the Rust workspace passes 63 tests in total. The OpenAPI contract check, the 32 frontend tests, Astro check, production build, architecture gate, and `git diff --check` pass. Actual output excerpt:
 
 ```text
 ℹ pass 32
@@ -1210,30 +1159,21 @@ advisories ok, bans ok, licenses ok, sources ok
 结果：全部通过
 ```
 
-生产打包仍有上游 MDX 模块的 `MODULE_LEVEL_DIRECTIVE` 警告，构建成功。本次未添加依赖。
-以上为本地验证，没有执行远程 push CI 或发布。
+The production bundle still has an upstream MDX module `MODULE_LEVEL_DIRECTIVE` warning, and the build succeeds. This change adds no dependencies. The above is local validation; we did not run remote push CI or publish.
 
-## 固定手机底栏、分阶段侧栏与模糊溶解（2026-11-16）
+## Fixed mobile bottom bar, staged sidebar, and blur dissolve (2026-11-16)
 
-在生产构建与隔离 PostgreSQL 18 库中运行 Chromium。390 × 844px 的主页和文章页均逐项比较底栏图标的
-坐标与尺寸，展开全过程变化小于 0.1px。展开按钮先用 220ms 脱离底栏并移动到右侧，此阶段额外选项保持隐藏。
-按钮到达后再用 350ms 展开侧栏。侧栏不包含主页、搜索或文章点赞/评论的副本，桌面保持原有导航顺序。
+We run Chromium against the production build and an isolated PostgreSQL 18 database. For the home page and article page at 390 × 844px, we compare the coordinates and size of each bottom-bar icon item by item. The change during the entire expansion is less than 0.1px. The expand button first detaches from the bottom bar and moves to the right in 220ms. During this stage, extra options stay hidden. After the button arrives, the sidebar expands in 350ms. The sidebar does not contain copies of the home page, search, or article like/comment controls. Desktop keeps the original navigation order.
 
-冻结两个阶段的真实时间线，检查按钮在途位置、侧栏高度中间值与底栏表面释放槽位的宽度。
-操作退出在 160ms 内从清晰变为 24px 模糊并溶解至透明，中间帧同时具有模糊与部分透明，位置没有向上滑移。
-退出副本保留 SVG 图标、inert 与 aria-hidden。滚动裁切仍有效，完整可见项保留模糊边缘。
+We freeze the actual timelines of both stages and check the button's in-transit position, the intermediate sidebar height value, and the width of the released slot on the bottom-bar surface. The exit operation changes from clear to a 24px blur and dissolves to transparent within 160ms. Intermediate frames are both blurred and partially transparent, and the position does not slide upward. The exit copy retains the SVG icon, inert, and aria-hidden. Scroll clipping still works, and fully visible items keep blurred edges.
 
-快速反向、在途切页、Escape、外部点击、减少动态效果和断点变化均通过。旧阶段没有稍后重新展开侧栏。
-320 × 320px 视口注入 16 个导航项，验证独立侧栏滚动、收起按钮可见、隐藏操作立即不可聚焦及焦点恢复。
-完整整站回归覆盖原有公众/后台、编辑与修订、主题预览、媒体、无脚本与旧浏览器持久节点检查，最终退出 0。
-专项实际输出：
+Rapid reversal, page switching in transit, Escape, outside click, reduced motion, and breakpoint changes all pass. The old stage did not re-expand the sidebar later. A 320 × 320px viewport injects 16 navigation items and verifies independent sidebar scrolling, that the collapse button is visible, that hidden actions are immediately unfocusable, and focus restoration. The full site-wide regression covers existing public/admin, editing and revision, theme preview, media, no-script, and legacy-browser persistent node checks, and exits 0 at the end. Targeted actual output:
 
 ```text
 PASS Dock 快速模糊溶解、手机底栏图标原位、按钮先移动后展开额外侧栏、分阶段中间帧/反向/切页取消、长栏滚动/焦点及减少动态效果
 ```
 
-格式、Clippy、63 项 Rust 测试、OpenAPI、32 项前端测试、Astro 检查、生产构建与架构门禁通过。
-实际输出摘录：
+Formatting, Clippy, 63 Rust tests, OpenAPI, 32 frontend tests, Astro check, production build, and architecture gates pass. Actual output excerpt:
 
 ```text
 ℹ pass 32
@@ -1246,24 +1186,15 @@ advisories ok, bans ok, licenses ok, sources ok
 结果：全部通过
 ```
 
-## 设置统一绑定与手机侧栏记忆（2026-11-16）
+## Unified settings binding and mobile sidebar memory (2026-11-16)
 
-设置字段清单见 [settings.md](settings.md)。公网设置页已接入 Astro 公共后台布局，
-浏览器实测从文章列表进入设置以及增强保存后，window 标记、Dock 与后台 Tab 均为原有实例。
-手机侧栏在局部切页、刷新、手机宽度调整和桌面/手机断点往返时保留展开选择。
-原有分阶段展开、底栏图标原位、快速模糊溶解、长栏滚动、焦点和减少动态效果回归通过。
+See [settings.md](settings.md) for the settings field list. The public settings page now uses the Astro public admin layout. In browser tests, after entering settings from the article list and after an enhanced save, the window marker, Dock, and admin Tab remained the original instances. The mobile sidebar retains the expanded selection during partial page navigation, refreshes, mobile width adjustments, and round trips across the desktop/mobile breakpoint. The existing regression tests pass for staged expansion, bottom bar icons staying in place, fast blur dissolve, long column scrolling, focus, and reduced motion.
 
-隔离 PostgreSQL 18 库验证管理员/作者/访客权限、CSRF、读取脱敏、空密钥保留、CDN 显式移除、
-非法配置和真实不可达的新数据库均不改动配置、站点标识并发提交一成功一冲突。
-无 `node_modules` 的独立 SSR 包通过无脚本运行配置保存和旧 `/admin/settings/site` 表单路径，
-并验证新发 CSRF Cookie 转交、原样校验提交值及已选健康上游的单次写入。
+An isolated PostgreSQL 18 database validates administrator, author, and visitor permissions, CSRF, read redaction, empty key retention, and explicit CDN removal. Invalid configuration and a real unreachable new database both leave the configuration unchanged. Concurrent submissions of the site identifier produce one success and one conflict. An independent SSR bundle without `node_modules` passes scriptless configuration saving and the legacy `/admin/settings/site` form path. It also verifies handoff of a newly issued CSRF Cookie, validation of the submitted value as-is, and a single write to the selected healthy upstream.
 
-本机编译的 Nginx 1.30.5 加载仓库生产配置，在临时证书和随机本地 TLS 端口上连接真实 Astro/API。
-公网 Host 带端口，客户端注入错误转发协议、Host 和 Port。Nginx 覆盖/清除后合法来源可保存，
-恶意 Origin 与错误 CSRF 均返回 403 且配置不变，CSRF Cookie 带 Secure。
-Origin 检查保持开启。升级需同步主机的 Nginx 配置。发布脚本不会代替此步骤。
+A locally compiled Nginx 1.30.5 loads the repository production configuration and connects to the real Astro/API using a temporary certificate and a random local TLS port. The public Host includes a port. The client injects an incorrect forwarded protocol, Host, and Port. After Nginx overrides or clears them, a legitimate origin can save. A malicious Origin and an incorrect CSRF both return 403, and the configuration remains unchanged. The CSRF Cookie has the Secure flag set. Origin checks remain enabled. Upgrades require synchronizing the host's Nginx configuration. The release script does not replace this step.
 
-实际执行以下命令（数据库连接串由项目开发库提供，测试各自创建并删除隔离库）：
+The following commands were run (the project development database provides the database connection string; each test creates and deletes its own isolated database):
 
 ```bash
 cargo fmt --all -- --check
@@ -1283,9 +1214,7 @@ deploy/scripts/test-activate-release.sh
 git diff --check
 ```
 
-以上命令均退出 0。Rust 工作区合计 65 项测试通过，契约兼容性检查的 6 项样例通过。
-重新运行 `sloray openapi` 的内容与登记契约逐字节一致。使用 CI 固定版本和校验和取得的
-actionlint 1.7.12 检查工作流退出 0。实际输出摘录：
+All commands above exited 0. The Rust workspace passed 65 tests in total. The 6 samples in the contract compatibility check passed. Re-running `sloray openapi` produced content byte-for-byte identical to the registered contract. actionlint 1.7.12, obtained using the CI-pinned version and checksum, checked the workflows and exited 0. Actual output excerpt:
 
 ```text
 ℹ tests 34
@@ -1306,74 +1235,51 @@ PASS Astro 设置统一布局/Dock/Tab/切页绑定、浅深色与手机 axe、�
 PASS Nginx 配置、API/安装/登录与 Astro 设置 GET/POST 分流、Host 保留及 IP/协议/转发来源头覆盖
 ```
 
-完整 Chromium 回归还覆盖正文/历史导航、评论、Markdown/公式/图表、编辑与五版本修订、媒体直传与复用、
-主题预览/启用、独立页面和 WCAG 2.0/2.1 A/AA 审计。人工检查手机浅色与桌面深色设置截图，
-字段和帮助文字布局正常，保存的私密输入为空。构建仍有既有上游 MDX 的 `MODULE_LEVEL_DIRECTIVE` 警告，
-生产打包成功。未新增依赖。此次为本地验证，未执行远程 push CI 或发布。
+The full Chromium regression also covers content/history navigation, comments, Markdown/formulas/charts, editing and five-version revisions, direct media upload and reuse, theme preview/enable, standalone pages, and WCAG 2.0/2.1 A/AA audits. Manual inspection of mobile light and desktop dark settings screenshots showed normal field and help text layout and an empty saved private input. The build still has the existing upstream MDX `MODULE_LEVEL_DIRECTIVE` warning, and the production package succeeded. No dependencies were added. This was local verification. No remote push CI or release ran.
 
-## 快速切页与整站 Lighthouse（2026-11-16）
+## Fast page transitions and sitewide Lighthouse (2026-11-16)
 
-依据 [ADR-0034](adr/0034-fast-standard-navigation-motion.md)，正文切页改用 Material 3
-standard-accelerate / standard-decelerate，退出 100ms、进入 200ms，位移从 48px 缩短为 24px。
-总时长由 550ms 降至 300ms，缩短约 45%。时间与曲线从 CSS token 读取，同时兼容生产压缩后的
-`.1s` 与未压缩的 `100ms`。Chromium 与 Zen 在时长的一半冻结真实动画，验证部分透明、单一正文、
-退出结束与进入开始均透明、前进/返回方向、取消/失败恢复、持久 Dock/Tab、减少动态效果与无脚本阅读。
-人工检查了退出和进入的中间帧截图，正文没有重叠或缩放。
+Based on [ADR-0034](adr/0034-fast-standard-navigation-motion.md), content page transitions now use Material 3 standard-accelerate / standard-decelerate. Exit is 100ms, enter is 200ms, and distance is reduced from 48px to 24px. Total duration drops from 550ms to 300ms, about 45% shorter. Timing and curves are read from CSS tokens and are compatible with both production-minified `.1s` and unminified `100ms`. Chromium and Zen freeze the real animation at half the duration. This verifies partial transparency, a single content body, transparency at both the end of exit and the start of enter, forward/back direction, cancel/failure recovery, persistent Dock/Tab, reduced motion, and no-script reading. I manually checked mid-frame screenshots of exit and enter. The content body had no overlap or scaling.
 
-基线中主题工作台移动端性能为 86、CLS 为 0.2413，最大移动来自异步工作台推走首屏页脚。
-现在加载区域预留一屏高度，保持延迟群岛，在重点复测中性能为 100、CLS 为 0.0248。
-首页小组件按父区块是否有标题选择 h2/h3，独立刷新保持同样层级和字号。修复前无障碍为 98。
-Rust 自包含登录/安装页增加描述与内嵌 favicon，避免浏览器请求不存在的 `/favicon.ico`。
+In the baseline, theme workbench mobile performance was 86 and CLS was 0.2413. The largest shift came from the asynchronous workbench pushing the first-screen footer. The loading area now reserves one screen height and keeps deferred islands. In the focused retest, performance was 100 and CLS was 0.0248. Home page widgets select h2/h3 based on whether the parent section has a heading. Standalone refresh keeps the same hierarchy and font size. Accessibility was 98 before the fix. The Rust self-contained login/install pages add a description and an inline favicon to prevent the browser from requesting a nonexistent `/favicon.ico`.
 
-Lighthouse 13.6.0 使用 Chromium 151，手机保留默认 412 × 823、4 倍 CPU 与移动网络模拟，
-桌面使用原生 desktop preset。每份报告启动新的 Astro 生产进程、Chromium 和临时配置，不预热目标 URL，
-不关闭审计、不复用缓存。公开页在隔离库启用从当前开发站点读取的主题包，包括外部背景、19px 背景模糊与
-14px 面板模糊。正文使用完整 Markdown 样稿。隔离库通过正常 API 创建封面、五份修订、独立页面、待审评论、
-作者、主题和三张真实上传并派生的图片，已登录审计通过同源代理携带临时会话，核对最终 URL 与实际表单内容。
-不改动开发库文章、账号或主题。
+Lighthouse 13.6.0 uses Chromium 151. Mobile keeps the default 412 × 823, 4x CPU throttling, and mobile network emulation. Desktop uses the native desktop preset. Each report starts a new Astro production process, Chromium instance, and temporary configuration. It does not warm target URLs, disable audits, or reuse cache. For public pages, the isolated database enables a theme package read from the current development site. This package includes an external background, 19px background blur, and 14px panel blur. The content body uses a full Markdown sample. Through the normal API, the isolated database creates a cover, five revisions, a standalone page, a pending comment, an author, a theme, and three real uploaded and derived images. Logged-in audits carry a temporary session through a same-origin proxy and verify the final URL and actual form content. This does not change development database articles, accounts, or themes.
 
-登录和安装页原有 `noindex, nofollow` 保留，原始 SEO 分数单独披露，前三项仍按 90 分门槛。
-Lighthouse 拒绝给真实 404 文档评分，因此单独检查其状态与正文。旧 `/admin/settings/site` GET
-继续核验 303 到 `/admin/settings`，不将目的页当成新的审计成绩。RSS、sitemap、JSON API 和 HTML 片段
-属于非完整页面，沿用功能回归，不列 Lighthouse 评分。
+The login and install pages keep the existing `noindex, nofollow`. Raw SEO scores are disclosed separately. The first three categories still use the 90-point threshold. Lighthouse refuses to score real 404 documents, so check their status and body separately. The old `/admin/settings/site` GET continues to verify the 303 redirect to `/admin/settings`. Do not treat the destination page as a new audit result. RSS, sitemap, JSON API, and HTML fragments are not full pages. They remain covered by functional regression and are excluded from Lighthouse scores.
 
-同一生产构建共取得 42 份有效报告，手机分批执行，桌面执行完整批次。
-汇总逐份重新校验报告文件、四项原始分数、目标 URL、HTTP 200、设备类型、冷缓存及 noindex 例外，实际输出：
+The same production build produced 42 valid reports. Mobile ran in batches. Desktop ran the full batch. The summary revalidated each report file, the four raw scores, target URL, HTTP 200, device type, cold cache, and noindex exception. Actual output:
 
 ```text
 PASS 42 份报告，38 份四项 >=90，4 份 noindex 页面前三项 >=90；6 项 HTTP 响应检查通过
 ```
 
-| 页面 | 手机：性能 / 无障碍 / 最佳实践 / SEO | 桌面：性能 / 无障碍 / 最佳实践 / SEO |
+| Page | Mobile: Performance / Accessibility / Best practices / SEO | Desktop: Performance / Accessibility / Best practices / SEO |
 |---|---|---|
-| 首页 | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 公开文章 | 97 / 100 / 100 / 100 | 99 / 100 / 100 / 100 |
-| 关于页 | 100 / 100 / 100 / 100 | 99 / 100 / 100 / 100 |
-| 独立页面 | 99 / 100 / 100 / 100 | 99 / 100 / 100 / 100 |
-| 标签页 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 搜索入口 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 搜索有结果 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 搜索无结果 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 登录（noindex） | 100 / 100 / 100 / 60 | 100 / 100 / 100 / 60 |
-| 安装（noindex） | 99 / 100 / 100 / 60 | 100 / 100 / 100 / 60 |
-| 文章列表 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 新建文章 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 编辑文章 | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 页面列表 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 新建页面 | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 编辑页面 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 评论审核 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 媒体库 | 100 / 98 / 100 / 100 | 91 / 98 / 100 / 100 |
-| 主题工作台 | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 账号管理 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 设置 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Home | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Public article | 97 / 100 / 100 / 100 | 99 / 100 / 100 / 100 |
+| About page | 100 / 100 / 100 / 100 | 99 / 100 / 100 / 100 |
+| Standalone page | 99 / 100 / 100 / 100 | 99 / 100 / 100 / 100 |
+| Tag page | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Search entry | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Search with results | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Search without results | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Login (noindex) | 100 / 100 / 100 / 60 | 100 / 100 / 100 / 60 |
+| Install (noindex) | 99 / 100 / 100 / 60 | 100 / 100 / 100 / 60 |
+| Post list | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| New post | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Edit post | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Page list | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| New page | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Edit page | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Comment moderation | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Media library | 100 / 98 / 100 / 100 | 91 / 98 / 100 / 100 |
+| Theme workbench | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Account management | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Settings | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 
-手机最大 CLS 为 0.0579。桌面媒体库首次填入缩略图列表的 CLS 为 0.1566、性能为 91，
-为本轮最低性能分，仍超过门槛。登录/安装页 SEO 为 60，唯一剩余 SEO 扣分项是有意的禁止收录。
-汇总及逐页原始 HTML/JSON 报告保存在 `.dev-cache/lighthouse-20261116/final/summary.json` 和同目录。
+The maximum mobile CLS was 0.0579. On desktop, the media library had a CLS of 0.1566 when the thumbnail list first populated and a performance score of 91. This is the lowest performance score in this round, and it still exceeds the threshold. Login/install pages have an SEO score of 60. The only remaining SEO deduction is intentional noindex. The summary and per-page raw HTML/JSON reports are saved in `.dev-cache/lighthouse-20261116/final/summary.json` and the same directory.
 
-复现完整矩阵可执行以下命令。不传 `--theme` 时使用内置默认主题。
-此次主题包和原始报告保存在忽略目录 `.dev-cache/lighthouse-20261116/`。
+To reproduce the full matrix, run the following command. If you do not pass `--theme`, the built-in default theme is used. The theme package and raw reports from this run are saved in ignored directory `.dev-cache/lighthouse-20261116/`.
 
 ```bash
 SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/lighthouse.py \
@@ -1381,7 +1287,7 @@ SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/lighthouse
   --output .dev-cache/lighthouse-20261116/final
 ```
 
-实际执行的其它门禁：
+Other gates actually run:
 
 ```bash
 cargo fmt --all -- --check
@@ -1396,7 +1302,7 @@ SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" SLORAY_TEST_ZEN=1 python3 
 git diff --check
 ```
 
-Rust 合计 65 项测试通过。实际输出摘录：
+Rust: 65 tests passed in total. Actual output excerpt:
 
 ```text
 ℹ tests 34
@@ -1413,32 +1319,17 @@ PASS 无原生 View Transitions 的 AJAX 单一正文、连续导航取消退出
 PASS Zen 1.24.2b 公众/后台切页真实中间帧无重叠/压缩、长短正文原尺寸、后台 Tab/Dock 保持节点、Toast 顶层显示/弹窗内可点击
 ```
 
-生产构建保留既有上游 MDX 的 `MODULE_LEVEL_DIRECTIVE` 警告，打包成功。
-本次未新增依赖、数据库迁移、版本或标签，未推送、运行远程 CI 或发布。
+The production build retains the existing upstream MDX `MODULE_LEVEL_DIRECTIVE` warning and the build succeeds. This run added no dependencies, database migrations, versions, or tags. It did not push, run remote CI, or publish.
 
-## 原位聚焦与持久衬底形变（2026-11-16）
+## In-place focus and persistent backdrop deformation (2026-11-16)
 
-依据 [ADR-0035](adr/0035-smooth-page-focus-motion.md)，切页取消正文滑移与缩放，
-改为原位 8px 失焦/聚焦和淡出/淡入，保留 100ms 退出加 200ms 进入。
-入场使用起始斜率为零的 Material standard 曲线：前 10ms 不透明度为 0.0285，
-首个 60Hz 帧为 0.0995，避免原 standard-decelerate 首帧约 41% 的阶跃观感。
+Based on [ADR-0035](adr/0035-smooth-page-focus-motion.md), page transitions no longer slide or scale body text. They use an in-place 8 px defocus/focus and fade-out/fade-in, keeping 100 ms exit plus 200 ms enter. Entry uses the Material standard curve with zero starting slope: opacity is 0.0285 for the first 10 ms and 0.0995 on the first 60 Hz frame. This avoids the roughly 41% step at the first frame of the original standard-decelerate curve.
 
-`main` 保留自然布局、跳转焦点及阅读地标。`#page-content` 独立处理聚焦。
-主题的正文背景由持久的空 `#page-surface` 承接，在交接时保持可见，用 200ms standard 曲线
-从旧矩形变成新矩形，不缩放文字或参与内容排版。形变中的群岛尺寸变化及下一次导航从当前绘制尺寸衔接。
-结束后恢复随正文自然铺满。两个背景层统一置于 body 的隔离层内，保持页脚、Dock 和后台 Tab 在前景。
-主题工作台的无脚本预览使用相同结构和样式。减少动态效果、pagehide、取消导航和失败恢复均清理临时状态。
+`main` preserves the natural layout, jump focus, and reading landmarks. `#page-content` handles focus independently. A persistent empty `#page-surface` carries the theme's body background. It stays visible during the handoff and changes from the old rectangle to the new rectangle with the 200 ms standard curve. It does not scale text or participate in content layout. Island size changes during deformation and the next navigation continue from the current painted size. After completion, it returns to filling naturally with the body content. Both background layers sit together in the isolated layer on body, keeping the footer, Dock, and background tabs in the foreground. The theme workbench's no-script preview uses the same structure and styles. Reduced motion, pagehide, canceled navigation, and failure recovery all clear temporary state.
 
-Chromium 覆盖原生与兼容路由，逐段采样透明度/模糊半径/正文坐标。新页首帧前再次导航不会启动过期动画。
-衬底专项验证 640×754 → 900×8124 与 640×12732 → 900×727 的单调尺寸变化，
-保持同一节点与不变的透明度/滤镜。群岛增高和连续切页无尺寸跳变，结束后无多余滚动条。
-最终无暂停播放取得 14 帧，最大帧间隔 16.8ms，正文不移动、聚焦单调、衬底持续可见。
-这是本机浏览器采样结果。逐帧暂停测试另行验证完整曲线的端点与单调性。
-Zen 1.24.2b 在首页/文章、长文/首页、主题/账号、账号/主题、主题/媒体的真实中间帧中验证
-原位聚焦、持久衬底形变、动态岛屿原尺寸、Dock/Tab 节点保留及结束清理。
-人工检查浅色衬底收缩截图及 Zen 深色进入截图，确认页脚没有被衬底覆盖，文字无叠画或压缩。
+Chromium covers native and compatibility routing and samples opacity, blur radius, and body coordinates segment by segment. Navigating again before the first frame of a new page does not start a stale animation. The backdrop-specific verification checks monotonic size changes for 640×754 → 900×8124 and 640×12732 → 900×727. It keeps the same node and unchanged opacity/filter. Island height increases and consecutive page changes have no size jumps, and no extra scrollbar remains after completion. Final unpaused playback captures 14 frames with a maximum frame interval of 16.8 ms. Body text does not move, focus is monotonic, and the backdrop remains visible. These are local browser sampling results. Separate frame-by-frame pause tests verify the endpoints and monotonicity of the full curve. Zen 1.24.2b verifies in-place focus, persistent backdrop deformation, original dynamic island size, Dock/Tab node retention, and end cleanup in real intermediate frames for Home/Article, Long article/Home, Theme/Account, Account/Theme, and Theme/Media. Manual checks of the light backdrop shrink screenshot and the Zen dark entry screenshot confirm that the backdrop does not cover the footer and that text has no overdraw or compression.
 
-实际执行：
+Actual execution:
 
 ```bash
 cargo fmt --all -- --check
@@ -1453,9 +1344,7 @@ SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" SLORAY_TEST_ZEN=1 python3 
 SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" SLORAY_TEST_MOTION=only SLORAY_TEST_ZEN=1 python3 scripts/smoke-browser.py
 ```
 
-全站交互回归通过。最终背景层级调整后再次执行聚焦/衬底与 Zen 专项。
-设置页的键盘回归先等待断点事件稳定两帧，消除初跑时媒体查询恢复 Dock 偏好与按键的竞态。
-Rust 共 65 项、前端共 34 项测试通过。实际输出摘录：
+The site-wide interaction regression passes. After the final background-layer adjustment, the focus/backdrop and Zen checks ran again. The settings-page keyboard regression first waits for the breakpoint event to stabilize for two frames. This removes the race in the initial run between the media query restoring the Dock preference and the keypress. Rust passes 65 tests in total, and the frontend passes 34 tests in total. Actual output excerpt:
 
 ```text
 Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.64s
@@ -1475,44 +1364,38 @@ PASS real focus playback: 14 frames, max interval 16.8ms, stationary text / visi
 PASS Zen stationary focus themes-media: blur 2.98px → 0.98px, persistent opaque surface morph, no movement or stale pixels
 ```
 
-沿用上一节的 Lighthouse 13.6.0、隔离数据库、真实认证及当前主题包，最终生产构建重新取得完整的手机/桌面矩阵。
-不预热、不禁用审计，404 与 303 保留真实响应，登录/安装页保留 noindex 并披露原始 SEO 分数。
-实际输出：
+Using Lighthouse 13.6.0, an isolated database, real authentication, and the current theme package from the previous section, the final production build again produced the full mobile/desktop matrix. The run does not warm up or disable audits. The 404 and 303 responses remain real, and the login/install pages keep noindex and disclose the original SEO scores. Actual output:
 
 ```text
 PASS 42 份报告，评分门槛 90，0 份未达标；登录/安装页保留 noindex，SEO 单列
 PASS 42 份原始报告与汇总一致；38 份四项 >=90，4 份 noindex 页面前三项 >=90；6 项 HTTP 检查通过
 ```
 
-| 页面 | 手机：性能 / 无障碍 / 最佳实践 / SEO | 桌面：性能 / 无障碍 / 最佳实践 / SEO |
+| Page | Mobile: Performance / Accessibility / Best Practices / SEO | Desktop: Performance / Accessibility / Best Practices / SEO |
 |---|---|---|
-| 首页 | 96 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 公开文章 | 98 / 100 / 100 / 100 | 95 / 100 / 100 / 100 |
-| 关于页 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 独立页面 | 99 / 100 / 100 / 100 | 99 / 100 / 100 / 100 |
-| 标签页 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 搜索入口 | 98 / 100 / 100 / 100 | 99 / 100 / 100 / 100 |
-| 搜索有结果 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 搜索无结果 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 登录（noindex） | 100 / 100 / 100 / 60 | 100 / 100 / 100 / 60 |
-| 安装（noindex） | 100 / 100 / 100 / 60 | 100 / 100 / 100 / 60 |
-| 文章列表 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 新建文章 | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 编辑文章 | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 页面列表 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 新建页面 | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 编辑页面 | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 评论审核 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 媒体库 | 100 / 98 / 100 / 100 | 93 / 98 / 100 / 100 |
-| 主题工作台 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 账号管理 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 设置 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Home | 96 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Public article | 98 / 100 / 100 / 100 | 95 / 100 / 100 / 100 |
+| About page | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Standalone page | 99 / 100 / 100 / 100 | 99 / 100 / 100 / 100 |
+| Tag page | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Search entry | 98 / 100 / 100 / 100 | 99 / 100 / 100 / 100 |
+| Search with results | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Search with no results | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Login (noindex) | 100 / 100 / 100 / 60 | 100 / 100 / 100 / 60 |
+| Install (noindex) | 100 / 100 / 100 / 60 | 100 / 100 / 100 / 60 |
+| Article list | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| New article | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Edit article | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Page list | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| New page | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Edit page | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Comment moderation | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Media library | 100 / 98 / 100 / 100 | 93 / 98 / 100 / 100 |
+| Theme workbench | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Account management | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Settings | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 
-手机最低性能 96、桌面最低性能 93。无障碍最低 98、最佳实践均为 100、可收录页 SEO 均为 100。
-登录和安装页 SEO 仍为 60，其余三项均达到门槛，未为评分改变收录策略。
-手机最大 CLS 0.1212（首页）、桌面最大 CLS 0.1566（媒体库），分别对应性能 96 和 93。
-原始 HTML/JSON 报告、逐页汇总与响应检查保存在 `.dev-cache/page-focus/lighthouse/`。
-构建及浏览器日志保存在 `.dev-cache/page-focus/`。复现最终矩阵：
+Mobile minimum performance is 96, and desktop minimum performance is 93. Minimum accessibility is 98, all Best Practices scores are 100, and SEO for indexable pages is 100. Login and install pages still have an SEO score of 60. Their other three categories meet the threshold. No indexing policy changed for scores. Mobile maximum CLS is 0.1212 (Home), and desktop maximum CLS is 0.1566 (Media library). These correspond to performance 96 and 93, respectively. Original HTML/JSON reports, per-page summaries, and response checks are saved in `.dev-cache/page-focus/lighthouse/`. Build and browser logs are saved in `.dev-cache/page-focus/`. To reproduce the final matrix:
 
 ```bash
 SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/lighthouse.py \
@@ -1521,22 +1404,15 @@ SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/lighthouse
 git diff --check
 ```
 
-构建成功，保留既有上游 MDX 的 `MODULE_LEVEL_DIRECTIVE` 警告。未新增依赖、数据库迁移或版本更改。
-本轮为本地验证，未推送、执行远程 CI 或发布。
+The build succeeds and keeps the existing upstream MDX `MODULE_LEVEL_DIRECTIVE` warning. No new dependencies, database migrations, or version changes were added. This round is local verification. No push, remote CI run, or release occurred.
 
-## 背景与聚焦同步、过大形变淡化（2026-11-16）
+## Synchronized background and focus, oversized morph fade (2026-11-16)
 
-依据 [ADR-0036](adr/0036-synchronized-surface-and-focus.md)，after-swap 只准备背景旧状态，
-下一绘制帧同时启动背景与内容聚焦，两者使用相同的 `startTime`、standard 曲线及 200ms 时长。
-动态群岛在第 100ms、180ms 改变布局时，只花费剩余的 100ms、20ms，不重新开始完整时长。
-背景与聚焦结束时清理临时层，恢复正文的自然背景。
+Based on [ADR-0036](adr/0036-synchronized-surface-and-focus.md), after-swap prepares only the old background state. The next paint frame starts both background and content focus. Both use the same `startTime`, standard curve, and 200ms duration. When the dynamic islands change layout at 100ms and 180ms, they use only the remaining 100ms and 20ms. They do not restart the full duration. At the end of background and focus, clean up temporary layers and restore the natural background of the body content.
 
-宽度或高度的双向倍率大于 2 时改用交叉淡化，恰好 2 倍保留形变。
-淡化中的旧、新背景各自保持原尺寸，仅改变空绘制层的透明度。正文仍原位聚焦，不缩放或挤压文字。
-连续切页保留当前各层的绘制矩形和透明度，避免中断交叉淡化时跳到端点。
-减少动态效果、进入等待帧取消及 pagehide 均清理临时状态。首次 SSR 的布局和主题预览结构没有变化。
+When the bidirectional scale for width or height is greater than 2, switch to a cross-fade. A scale of exactly 2 keeps the morph. During the fade, the old and new backgrounds each keep their original size. Only the opacity of the empty paint layer changes. Body content still focuses in place. Text does not scale or squeeze. Continuous page changes preserve the current paint rectangles and opacity of each layer. This avoids jumping to an endpoint when a cross-fade is interrupted. Reduced motion, cancellation on entering a wait frame, and pagehide all clear temporary state. The first SSR layout and theme preview structure do not change.
 
-实际执行以下门禁和全站浏览器回归。测试使用隔离库，不更改开发库内容：
+The actual run covers the following gates and the site-wide browser regression. Tests use an isolated database and do not change development database content:
 
 ```bash
 cargo fmt --all -- --check
@@ -1551,14 +1427,9 @@ SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" SLORAY_TEST_MOTION=only SL
 SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" SLORAY_TEST_ZEN=1 python3 scripts/smoke-browser.py
 ```
 
-Rust 65 项、前端 34 项测试通过。Chromium 检查原生及兼容路由，逐段采样真实动画，
-验证共同起点/终点、2 倍边界、宽度/高度大变化、正反长短页、剩余时间衔接和中断淡化。
-无暂停播放中，普通形变与大比例淡化均取得 14 帧，最大帧间隔分别为 16.7ms、16.8ms。
-每一帧的背景/聚焦阶段一致，正文坐标恒定。这是本机采样结果，曲线和时间戳另作精确断言。
-Zen 1.24.2b 检查 5 组公开/后台切页的真实中间帧，并核对共同开始时间与 200ms 结束时间。
-人工检查了大比例淡化中间帧截图，正文未拉伸，Dock 保持清晰。
+65 Rust tests and 34 frontend tests pass. Chromium checks native and compatibility routes. It samples real animations segment by segment. It verifies the common start/end, the 2× boundary, large width/height changes, long and short pages in forward and reverse directions, remaining-time continuity, and interrupted fades. With no playback pauses, normal morphs and large-scale fades each reach 14 frames. The maximum frame intervals are 16.7ms and 16.8ms, respectively. The background/focus phase is consistent in every frame. Body coordinates stay constant. These are local sampling results. Curves and timestamps have separate precise assertions. Zen 1.24.2b checks real intermediate frames for 5 groups of public/background page changes. It verifies the common start time and the 200ms end time. Manual checks of intermediate-frame screenshots for large-scale fades show body content is not stretched. The Dock stays sharp.
 
-实际输出摘录：
+Actual output excerpt:
 
 ```text
 Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.83s
@@ -1579,25 +1450,22 @@ PASS real synchronized fade: 14 frames, max interval 16.8ms, shared start/end an
 PASS Zen stationary focus themes-media: blur 2.98px → 0.98px, synchronized surface morph/fade, no movement or stale pixels
 ```
 
-上一轮完整的 21 页手机/桌面矩阵见前节。本轮改动只在切页期间创建绘制层，重点复查首页、文章、媒体库与主题工作台，
-使用相同当前主题、冷缓存和默认限速，取得 8 份 Lighthouse 13.6.0 报告，四项均达到 90 分门槛：
+The previous section contains the full 21-page mobile/desktop matrix from the prior round. This round's changes create paint layers only during page changes. The recheck focuses on the home page, articles, media library, and theme workbench. Using the same current theme, cold cache, and default throttling, the recheck obtains 8 Lighthouse 13.6.0 reports. All four scores meet the 90-point threshold:
 
-| 页面 | 手机：性能 / 无障碍 / 最佳实践 / SEO | 桌面：性能 / 无障碍 / 最佳实践 / SEO |
+| Page | Mobile: Performance / Accessibility / Best Practices / SEO | Desktop: Performance / Accessibility / Best Practices / SEO |
 |---|---|---|
-| 首页 | 96 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 公开文章 | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 媒体库 | 100 / 98 / 100 / 100 | 92 / 98 / 100 / 100 |
-| 主题工作台 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Home page | 96 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Public article | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Media library | 100 / 98 / 100 / 100 | 92 / 98 / 100 / 100 |
+| Theme workbench | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 
-实际校验输出：
+Actual verification output:
 
 ```text
 PASS 8 份报告，四项评分全部 >=90；原始报告与汇总一致
 ```
 
-本轮最低性能为桌面媒体库 92，最低无障碍 98，最佳实践及 SEO 均为 100。
-原始 HTML/JSON 报告和汇总保存在 `.dev-cache/page-sync/lighthouse/`。其余检查输出保存在 `.dev-cache/page-sync/`。
-复现重点审计：
+This round's lowest performance score is 92 for the desktop media library. The lowest accessibility score is 98. Best practices and SEO are both 100. The raw HTML/JSON reports and summary are in `.dev-cache/page-sync/lighthouse/`. The remaining check output is in `.dev-cache/page-sync/`. Key audit for reproduction:
 
 ```bash
 SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/lighthouse.py \
@@ -1606,22 +1474,15 @@ SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/lighthouse
 git diff --check
 ```
 
-构建成功，保留既有上游 MDX 的 `MODULE_LEVEL_DIRECTIVE` 警告。未新增依赖、数据库迁移或版本更改。
-本轮为本地验证，未推送、执行远程 CI 或发布。
+The build succeeds. It keeps the existing upstream MDX `MODULE_LEVEL_DIRECTIVE` warning. No new dependencies, database migrations, or version changes. This round is local verification only. No push, remote CI run, or publication occurred.
 
-## 正文导航样式、标题字重与展开栏（2026-11-16）
+## Body navigation styles, heading weight, and disclosure panels (2026-11-16)
 
-Mermaid 样式由 `MarkdownBody.astro` 随页面提供，避免局部导航移除仅由客户端模块注入的样式后，
-已缓存的模块不再重新注入。图表宽度按正文可用空间等比缩小。原先至少保留原宽 85% 的规则，
-在 412px 手机窗口中会让约 440px 的图表超出 348px 可用宽度。
-现在首页进入、历史返回/前进及直接刷新均保留模糊聚焦、稳定占位和适合正文的图宽。
+Mermaid styles ship with the page via `MarkdownBody.astro`. This avoids a situation where local navigation removes styles injected only by a client-side module, and the cached module does not inject them again. Chart width scales proportionally to the available body width. The previous rule to keep at least 85% of the original width made a chart about 440px wide overflow the 348px available width in a 412px phone window. Homepage entry, history back/forward, and direct refresh now retain blurred focus, a stable placeholder, and a body-appropriate chart width.
 
-Markdown 一级、二级标题对应正文 `h2`、`h3`，字重从 400 调整为 500（Medium）。
-普通展开栏、Mermaid 源码栏与目录共用展开高度和内容淡入动画。保留原生 `details`、
-键盘操作、无脚本阅读及减少动态效果。收起动画期间内容不能接收焦点，结束后交由原生隐藏机制处理，
-避免永久设置 `inert` 影响浏览器查找。
+Markdown H1 and H2 headings correspond to body `h2` and `h3`. Their font weight changes from 400 to 500 (Medium). Regular disclosure panels, the Mermaid source panel, and the table of contents share the expanded height and content fade-in animation. The implementation preserves native `details`, keyboard operation, no-script reading, and reduced motion. During the collapse animation, content cannot receive focus. After the animation ends, the native hidden mechanism handles it. This avoids permanently setting `inert` and affecting browser find.
 
-实际执行的门禁及隔离数据库浏览器回归：
+Gates actually run and isolated-database browser regression:
 
 ```bash
 cargo fmt --all -- --check
@@ -1638,12 +1499,9 @@ SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-brow
 git diff --check
 ```
 
-Rust 65 项、前端 35 项测试通过。新增的浏览器回归从全新首页会话开始，延迟图表引擎下载，
-检查模糊占位到清晰成图的真实 CSS 过渡、320/768/1280px 图宽、标题计算字重、局部导航及历史往返。
-展开栏和目录均采样展开/收起的中间帧，检查键盘反向操作、减少动态效果、动态编辑预览及无 JS 阅读。
-同一导航回归分别运行在生产 SSR 和 Astro dev，完整 Chromium/axe 回归覆盖站点其余交互。
+65 Rust tests and 35 frontend tests pass. The new browser regression starts from a fresh homepage session and delays chart engine download. It checks the actual CSS transition from a blurred placeholder to a clear chart, 320/768/1280px chart widths, computed heading font weight, local navigation, and history back/forward. It samples intermediate frames as both disclosure panels and the table of contents expand and collapse. It checks reverse keyboard operation, reduced motion, dynamic edit preview, and no-JS reading. The same navigation regression runs in production SSR and Astro dev separately. The full Chromium/axe regression covers the remaining site interactions.
 
-实际输出摘录：
+Actual output excerpt:
 
 ```text
 ℹ tests 35
@@ -1660,21 +1518,15 @@ PASS 样稿 GitHub 提示、嵌套引用、两种 Mermaid 图、LaTeX 行内及�
 PASS Astro dev 实际页面、同源 API/登录/探针代理、设置公共布局/原生提交、Markdown 清洗与内容即时更新
 ```
 
-构建保留既有上游 MDX 的 `MODULE_LEVEL_DIRECTIVE` 警告。本轮未新增依赖、迁移或版本更改，
-未推送、执行远程 CI 或发布。
+The build retains the existing upstream MDX `MODULE_LEVEL_DIRECTIVE` warning. This round adds no dependencies, migrations, or version changes. It does not push, run remote CI, or publish.
 
-## Bold 标题、细长标签与背景岛屿（2026-11-16）
+## Bold headings, slim labels, and background islands (2026-11-16)
 
-正文前两级标题、文章标题及脚注标题采用 700 字重。标签改为无描边的圆角填色胶囊，
-可见高度 32px，完整链接仍有 48px 点击高度，并支持长标签换行和键盘焦点。
+Use font weight 700 for the first two heading levels in body text, article titles, and footnote headings. Labels use borderless, rounded, filled pills with a visible height of 32px. The full link still has a 48px click height. Long labels wrap, and labels support keyboard focus.
 
-正文使用浅层圆角背景，脚注、评论及评论条目使用不同深度的表面色，页脚成为独立背景岛屿。
-删除这些区域之间的分割线，Markdown 水平分隔保留语义并以留白显示。
-后台内容列表、编辑器、编排工具栏、上传条目、修订和设置页尾也改用填色分层。
-表格通过表头和交替行背景区分，嵌套引文采用圆角底色。控件焦点及强制配色的可识别边界仍保留。
-手机 Dock 的底部避让放在页脚外侧，避免页脚背景被拉成大块空白。
+Body text uses a shallow, rounded background. Footnotes, comments, and comment entries use surface colors at different depths. The footer becomes an independent background island. Remove dividers between these areas. Markdown horizontal rules keep their semantics and display as whitespace. The admin content list, editor, orchestration toolbar, upload items, revisions, and settings page footer also use filled layers. Tables use header and alternating row backgrounds for distinction. Nested quotes use a rounded background color. Identifiable boundaries remain for control focus and forced colors. The mobile Dock bottom inset sits outside the footer. This prevents the footer background from stretching into a large blank area.
 
-实际执行：
+Implementation:
 
 ```bash
 cargo fmt --all -- --check
@@ -1691,14 +1543,11 @@ SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-dev.
 git diff --check
 ```
 
-Rust 65 项、前端 35 项测试及全站 Chromium/axe 回归通过。既有导航回归将标题字重断言提高到 700，
-继续验证 Mermaid 聚焦/缩放、目录与正文展开栏动画、历史导航和无 JS 阅读。
-另在隔离库创建带标签、嵌套引文、表格、脚注和已审核评论的文章，检查 1280px 浅色、412px 浅/深色和
-320px 深色四种布局。全部无横向溢出、无 WCAG AA 违规，相关岛屿边框计算值均为 0。
-人工查看桌面浅色全文和手机深色页尾截图，截图保存在 `.dev-cache/island-surfaces/`，
-全站浏览器输出保存在 `.dev-cache/island-surfaces-browser.log`。
+All 65 Rust tests, 35 frontend tests, and the full-site Chromium/axe regression pass. The existing navigation regression raises the heading font-weight assertion to 700. It continues to verify Mermaid focus/zoom, table of contents and body expand bar animations, history navigation, and no-JS reading.
+We also created an article in an isolated database with labels, nested quotes, a table, footnotes, and an approved comment. We checked four layouts: 1280px light, 412px light/dark, and 320px dark. All layouts have no horizontal overflow and no WCAG AA violations. The computed border values for the related islands are all 0.
+We manually reviewed the desktop light full-text screenshot and the mobile dark footer screenshot. The screenshots are saved at `.dev-cache/island-surfaces/`. The full-site browser output is saved at `.dev-cache/island-surfaces-browser.log`.
 
-实际输出摘录：
+Actual output excerpt:
 
 ```text
 ℹ tests 35
@@ -1714,20 +1563,15 @@ PASS 首页局部导航/历史往返/刷新后的 Mermaid 模糊聚焦、稳定�
 PASS island appearance {"width":320,"scheme":"dark","weights":["700","700","700","700"],"touch":48,"capsule":32,"radius":"999px","surfaces":[{"selector":".reading-content > .prose","fill":"color(srgb 0.0845098 0.0923529 0.111961)","borders":["0px","0px","0px","0px"]},{"selector":".prose .footnotes","fill":"rgb(30, 32, 37)","borders":["0px","0px","0px","0px"]},{"selector":".discussion","fill":"rgb(30, 32, 37)","borders":["0px","0px","0px","0px"]},{"selector":"footer.site","fill":"color(srgb 0.0845098 0.0923529 0.111961)","borders":["0px","0px","0px","0px"]}],"overflow":false}
 ```
 
-构建保留既有上游 MDX 的 `MODULE_LEVEL_DIRECTIVE` 警告。本轮无依赖、迁移和版本变更，未推送或发布。
+The build retains the existing upstream MDX `MODULE_LEVEL_DIRECTIVE` warning. This round has no dependency, migration, or version changes. We did not push or publish.
 
-## Mermaid 显式拖拽与紧凑图框（2026-11-17）
+## Mermaid explicit drag and compact diagram frame (2026-11-17)
 
-图表区域默认不接收 iframe 指针输入，也不阻断页面滚动。仅当图形超出可视高度时，
-左下角显示“拖动图表”手柄，支持鼠标、触摸拖拽、局部滚轮、方向键、Home/End 和翻页键。
-松开、取消或窗口失焦会释放指针捕获，离开页面会清理监听和观察器。图形仍保留独立沙盒、源码回退、主题重绘及模糊聚焦。
+The diagram area does not receive iframe pointer input by default. It does not block page scrolling. The lower-left corner shows a “Drag diagram” handle only when the graphic exceeds the visible height. The handle supports mouse, touch drag, local wheel, arrow keys, Home/End, and Page Up/Page Down. The pointer capture releases when the pointer is released, the drag is canceled, or the window loses focus. Leaving the page cleans up listeners and observers. The graphic still retains an independent sandbox, source fallback, theme redraw, and blurred focus.
 
-图框按绘图比例计算高度，移除原先至少 18rem 的固定占位，长图仍限制可视高度。
-412px 手机样稿的时序图实测绘图高约 221px、外框 253px，仅有上下各 16px 留白。
-约 2087px 的长图显示在 448px 窗口内，手柄位于窗口外的左下角，拖动时保持可见。
-截图已人工查看，保存在 `.dev-cache/mermaid-pan/`。
+The frame height uses the drawing ratio. It removes the previous fixed placeholder of at least 18rem. Long diagrams still limit the visible height. On the 412px phone mockup, the sequence diagram measured a drawing height of about 221px and an outer frame of 253px. It has only 16px of whitespace at the top and bottom. A long diagram of about 2087px displays in a 448px window. The handle is outside the window at the lower-left corner and remains visible while dragging. Screenshots were manually reviewed and saved in `.dev-cache/mermaid-pan/`.
 
-实际执行：
+Actual execution:
 
 ```bash
 cargo fmt --all -- --check
@@ -1745,14 +1589,11 @@ SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-brow
 git diff --check
 ```
 
-Rust 65 项、前端 35 项测试及架构/依赖门禁通过。浏览器回归验证普通滚轮、Chromium CDP 原生触摸事件
-滚动页面而不移动图形，手柄拖动只移动图形，键盘/手柄滚轮、取消捕获、历史重连、主题重绘及可见手柄的 axe 审计。
-既有阅读回归改为断言实际图形与高度上限，检查 320/768/1280px 无多余空白，继续覆盖预览、错误源码及无 JS 阅读。
+65 Rust tests, 35 frontend tests, and architecture/dependency gates passed. Browser regression testing verified that a standard wheel and Chromium CDP native touch events scroll the page without moving the diagram. It verified that handle dragging moves only the diagram. It also covered keyboard and handle-wheel input, pointer capture cancellation, history reconnection, theme redraw, and an axe audit of the visible handle. The existing reading regression now asserts the actual diagram and height cap. It checks 320/768/1280px for no extra whitespace. It continues to cover preview, error source, and no-JS reading.
 
-并行运行构建/开发复核时，既有背景动画测试曾出现一次 `island resize extended the focus deadline` 断言失败。
-随后同一代码串行完整重跑通过，未修改该动画实现或断言。最终完整输出位于 `.dev-cache/mermaid-pan-browser.log`。
+When build/development checks ran in parallel, the existing background animation test had one `island resize extended the focus deadline` assertion failure. A full serial rerun of the same code then passed. We did not modify the animation implementation or assertion. The final full output is in `.dev-cache/mermaid-pan-browser.log`.
 
-实际输出摘录：
+Actual output excerpt:
 
 ```text
 ℹ tests 35
@@ -1767,22 +1608,15 @@ PASS 首页局部导航/历史往返/刷新后的 Mermaid 模糊聚焦、内容�
 PASS Mermaid 桌面滚轮/手机真实触摸穿透页面、左下角鼠标/触摸拖拽、滚轮/方向键平移、取消捕获、历史重连、主题重绘与 axe
 ```
 
-触摸回归在 Chromium 手机模拟环境运行，未在实体手机上测试。构建保留既有上游 MDX 警告。
-本轮未新增依赖、迁移或版本更改，未推送或发布。
+Touch regression ran in a Chromium mobile emulation environment. It was not tested on a physical phone. The build retains existing upstream MDX warnings. This round added no new dependencies, migrations, or version changes. We did not push or publish.
 
-## 提交前整站 Lighthouse 门槛（2026-11-18）
+## Pre-commit site-wide Lighthouse thresholds (2026-11-18)
 
-`AGENTS.md` 与 `CONTRIBUTING.md` 新增每次提交前的整站手机/桌面审计要求，
-Performance、Accessibility、Best Practices、SEO 各项须 ≥90。维护者确认保留原有例外：
-仅登录/安装页经确认设置 `noindex` 时豁免 SEO 门槛，原始分数与原因仍须单列，其他三项不能豁免。
-脚本同时拒绝缺失/无效评分、低于 90 的门槛参数，使用原始值比较以免低分被四舍五入为通过。
+`AGENTS.md` and `CONTRIBUTING.md` add a site-wide mobile and desktop audit requirement before each commit. Performance, Accessibility, Best Practices, and SEO must each be ≥90. Maintainers confirmed that they kept the existing exception: only the login and setup pages are exempt from the SEO threshold when `noindex` is confirmed set. The original score and reason must still appear separately. The other three categories cannot be exempted. The script also rejects missing or invalid scores and threshold parameters below 90. It compares raw values so a low score cannot be rounded up to a pass.
 
-实际重新构建 Rust 二进制和 Astro 生产产物，使用 Lighthouse 13.6.0、Chromium 151、Node 26.13.1，
-在隔离测试数据库中启用内置默认主题，生成完整 Markdown、封面、修订、独立页面、评论、媒体及后台账号。
-手机保留默认模拟限速，桌面使用 desktop preset。每页使用冷 SSR 进程和冷浏览器，后台通过真实会话访问。
-完整运行取得 21 个页面/状态 × 两种设备，共 42 份原始 HTML/JSON 报告和 6 项 HTTP 响应检查。
+We rebuilt the Rust binary and Astro production artifacts. We used Lighthouse 13.6.0, Chromium 151, and Node 26.13.1. We enabled the built-in default theme in an isolated test database. We generated complete Markdown, covers, revisions, standalone pages, comments, media, and admin accounts. Mobile kept the default simulated throttling, and desktop used the desktop preset. Each page used a cold SSR process and a cold browser. We accessed the admin pages through a real session. The full run produced 21 pages/states × two devices, for 42 raw HTML/JSON reports and 6 HTTP response checks.
 
-审计命令等价于以下参数（本轮通过本地包装脚本注入测试连接串）：
+The audit command is equivalent to the following parameters (this round injected the test connection string through a local wrapper script):
 
 ```bash
 cargo build --locked --bin sloray
@@ -1795,16 +1629,13 @@ python3 .dev-cache/lighthouse-20261118/verify-policy.py
 git diff --check
 ```
 
-完整采集进程启动时尚未保留 SEO 豁免，实际以四份 SEO 低分退出 1。维护者确认保留豁免后，
-使用最终脚本的评分函数逐份复核相同原始报告，退出 0。复核同时检查页面/设备矩阵完整性、
-最终 URL、工具版本、冷缓存、报告文件、`noindex` 证据及六项响应记录，没有重写原始评分。
-实际复核输出：
+The full collection process did not yet retain the SEO exemption when it started. It actually exited 1 with four low SEO scores. After maintainers confirmed the exemption, we rechecked the same raw reports one by one with the final script's scoring function, and it exited 0. The recheck also checked the completeness of the page/device matrix, final URLs, tool versions, cold cache, report files, `noindex` evidence, and the six response records. It did not rewrite the raw scores. The actual recheck output was:
 
 ```text
 PASS 42 份报告按最终规则复核：38 份四项 >=90，4 份登录/安装页 SEO 原始分数 60 单列、其余三项 >=90；6 项 HTTP 响应检查通过；0 份未达标
 ```
 
-| 页面/状态（脚本名称） | 手机：性能 / 无障碍 / 最佳实践 / SEO | 桌面：性能 / 无障碍 / 最佳实践 / SEO |
+| Page/state (script name) | Mobile: Performance / Accessibility / Best Practices / SEO | Desktop: Performance / Accessibility / Best Practices / SEO |
 |---|---|---|
 | home | 92 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 | article | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
@@ -1814,8 +1645,8 @@ PASS 42 份报告按最终规则复核：38 份四项 >=90，4 份登录/安装�
 | search | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 | search-results | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 | search-empty | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| login（SEO 豁免） | 100 / 100 / 100 / 60 | 100 / 100 / 100 / 60 |
-| setup（SEO 豁免） | 100 / 100 / 100 / 60 | 100 / 100 / 100 / 60 |
+| login (SEO exempt) | 100 / 100 / 100 / 60 | 100 / 100 / 100 / 60 |
+| setup (SEO exempt) | 100 / 100 / 100 / 60 | 100 / 100 / 100 / 60 |
 | posts | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 | post-new | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 | post-edit | 97 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
@@ -1828,41 +1659,21 @@ PASS 42 份报告按最终规则复核：38 份四项 >=90，4 份登录/安装�
 | users | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 | settings | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 
-两种设备上的登录/安装页 SEO 扣分项均只有 `is-crawlable`（有意禁止收录）。
-其余适用评分最低为手机首页性能 92。桌面媒体页性能 93、无障碍 98。
-两类真实 404 与旧设置路径的 303 分别在两种设备下通过响应核验，不伪造 Lighthouse 成绩。
+The SEO deductions for the login and setup pages on both devices are only `is-crawlable` (intentional noindex). The lowest other applicable score is mobile home Performance 92. Desktop media Performance is 93, and Accessibility is 98. The two types of real 404 and the 303 for the old settings path passed response verification on both devices. We did not fabricate Lighthouse scores.
 
-原始报告与采集汇总 `summary.json` 保留在 `.dev-cache/lighthouse-20261118/`。
-最终规则的复核汇总为 `summary-current-policy.json`，复核程序与输出分别是
-`verify-policy.py`、`policy-check.log`，响应检查为 `response-checks.json`。
-评分函数的 136 个针对性校验通过，`git diff --check` 退出 0。构建成功且保留既有上游 MDX 警告。
-Chrono 继续使用，停止维护及依赖门禁影响记录在 [已知问题](known-issues.md)，本轮未修改依赖或添加公告豁免。
-本次是本地验证，没有远程 CI 或发布结果。
+Raw reports and collection summaries `summary.json` are kept in `.dev-cache/lighthouse-20261118/`. The recheck summary for the final rule is `summary-current-policy.json`. The recheck program and output are `verify-policy.py` and `policy-check.log`, respectively. The response check is `response-checks.json`. The scoring function's 136 targeted validations passed, and `git diff --check` exited 0. The build succeeded and retained the existing upstream MDX warnings. We continue to use Chrono. The impact of maintenance stopping and the dependency gate is recorded in [Known issues](known-issues.md). This round did not modify dependencies or add announcement exemptions. This was local verification; there were no remote CI or release results.
 
+## Home page stable placeholders and Mermaid engine warm-up (2026-11-18)
 
-## 首页稳定占位与 Mermaid 引擎预热（2026-11-18）
+The home page continues to use server:defer. The placeholder and final component share the title, icon, and configuration text. Notes and RSS show known content directly. Tags and the page table of contents reserve a one-row 48px action area and vertical margins. Dynamic lists grow naturally when they exceed one row and do not clip content. When JavaScript is disabled, static text, subscription links, and the dynamic table of contents description remain. At 320, 412, and 1280px, real island responses were delayed. Both the default theme and a custom theme with a page table of contents verified that notes/subscription dimensions were unchanged before and after loading, dynamic lists did not fall below the reserved row, there was no horizontal overflow, and request failure and no-script fallback worked.
 
-首页继续使用 server:defer。占位与最终组件共用标题、图标和配置文字。便笺与 RSS 直接显示
-已知内容，标签和页面目录预留一行 48px 操作区域及上下边距。动态列表超过一行时自然增长，
-不裁切内容。禁用 JavaScript 时保留静态文字、订阅链接和动态目录说明。
-在 320、412、1280px 下延迟真实岛响应，默认主题和含页面目录的自定义主题均验证了
-便笺/订阅加载前后尺寸不变、动态列表不低于预留行、无横向溢出、请求失败及无脚本回退。
+After a chart enters the 1000px range outside the viewport, Mermaid waits for page load and idle time, creates opaque-origin sandboxes one by one, and runs the chart engine. It sends source and draws only after the chart enters the original 200px range. Downloaded bytes are shared, and execution instances remain isolated per chart. A browser-specific check confirmed that after warm-up, mermaid.render exists and the engine script runs only once, while SVG has not yet been generated. No iframe was created for distant charts, and placeholder dimensions remained unchanged. Theme redraws preserve the original iframe and execution engine, drawing is handled serially, and leaving the page clears queues, instances, and message listeners. Hidden pages pause warm-up. Engine failure or timeout releases the queue.
 
-Mermaid 在图表进入视口外 1000px 后，等待页面 load 和空闲时间逐个建立 opaque-origin 沙盒，
-执行图表引擎。进入原有 200px 范围才发送源码并绘图。下载字节共享，执行实例仍逐图隔离。
-浏览器专项检查确认预热后 mermaid.render 已存在、引擎脚本仅执行一次，而 SVG 尚未生成。
-远处图表没有创建 iframe，占位尺寸不变。主题重绘保留原 iframe 和执行引擎，绘图串行处理，
-离页清理队列、实例和消息监听。隐藏页面暂停预热，引擎失败或超时释放队列。
+This round evaluated using a limited SVG filter area to reduce the blur range for long articles, but the experimental browser did not run successfully, so the benefits of continuous interpolation and actual drawing could not be confirmed. A candidate custom property-driven approach also had a risk of per-frame redraws, so it was not included in this version. In-place page/section blur remains. Chromium and Zen regressions confirmed that existing animations, persistent Dock/Tab, cancellation, and reduced motion work correctly.
 
-本轮评估过通过有限 SVG filter 区域缩小长文模糊范围，但实验浏览器未成功运行，无法确认
-连续插值与实际绘制收益。候选的自定义属性驱动方案也存在逐帧重绘风险，因此未纳入本版。
-仍保留原位页面/章节模糊。Chromium 与 Zen 回归确认现有动画、持久 Dock/Tab、取消和减少动态效果正常。
+Under explicit maintainer authorization, the existing section tree/numbering/highlighting and current heading interaction, mobile table of contents overlay layout, Dock press and expand curves, secondary collapse animation, and the pre-commit site-wide Lighthouse gate documentation and check logic were committed together. Chrono is exempt only from RUSTSEC-2026-0543. See deny.toml and known issue KI-0001 for the reason and the review/removal conditions.
 
-按维护者明确授权，一并提交已有的章节树/编号/高亮与当前标题交互、手机目录覆盖布局、
-Dock 按压与展开曲线、二级折叠动效，以及提交前整站 Lighthouse 门禁文档和检查逻辑。
-Chrono 仅豁免 RUSTSEC-2026-0543，理由与复查/移除条件见 deny.toml 及已知问题 KI-0001。
-
-实际执行并通过：
+The following ran and passed:
 
 ```text
 cargo fmt --all -- --check
@@ -1880,28 +1691,18 @@ SLORAY_TEST_ZEN=only python3 scripts/smoke-browser.py
 python3 scripts/lighthouse.py --profiles mobile desktop --minimum 90
 ```
 
-本轮浏览器、开发服务和 Lighthouse 命令由忽略目录中的 run-validation.py 注入独立 PostgreSQL
-测试实例连接串（55440），每次创建并删除隔离测试库。准备阶段沙盒进程隔离导致开发库脚本误判，
-影响进程锁并使原实例短暂退出。已恢复原 55432 实例并确认 PostgreSQL 18.7 正常，后续验证使用独立实例。
-验证使用 Rust 1.98.1、Node 26.13.1、pnpm 12.21.0、Lighthouse 13.6.0、Chromium 151 和 Zen 1.24.2b。
-构建仍保留上游 MDX 的 MODULE_LEVEL_DIRECTIVE 警告，退出状态为 0。
+This round, run-validation.py in an ignored directory injected an independent PostgreSQL test instance connection string (55440) for the browser, development server, and Lighthouse commands, creating and deleting an isolated test database each time. During preparation, sandbox process isolation caused the development database script to misjudge, which affected the process lock and briefly stopped the original instance. The original 55432 instance was restored, PostgreSQL 18.7 was confirmed normal, and later validation used the independent instance. Validation used Rust 1.98.1, Node 26.13.1, pnpm 12.21.0, Lighthouse 13.6.0, Chromium 151, and Zen 1.24.2b. The build still includes the upstream MDX MODULE_LEVEL_DIRECTIVE warning, and the exit status was 0.
 
-最终生产构建共审计 21 个页面/状态 × 手机和桌面。每份报告使用冷 SSR 与冷浏览器，
-保留默认手机网络/4 倍 CPU 模拟及 desktop preset，后台使用真实会话。
-默认主题、完整 Markdown/封面/五份修订/媒体等 fixture 与本日稍早报告一致。
-手机首页对比此前的单次原始报告：性能 92 → 100，CLS 0.1810 → 0.0216，
-本轮 LCP 1060ms、TBT 0ms。此对比不代表真实用户统计或多轮平均。
-手机性能最低 97，最大 LCP 1658ms、最大 TBT 25ms。桌面性能最低 93，最大 LCP 853ms、TBT 均为 0。
-桌面媒体库 CLS 仍为 0.1553，是已有独立问题。分类分数达标不代表全部 Core Web Vitals 达标。
+The final production build audited 21 page/state combinations × mobile and desktop. Each report used cold SSR and a cold browser, retained the default mobile network/4× CPU emulation and desktop preset, and used a real session in the background. The default theme and fixtures such as full Markdown, cover, five revisions, and media match the report from earlier today. Mobile home compared with the previous single raw report: Performance 92 → 100, CLS 0.1810 → 0.0216; this round LCP is 1060ms and TBT is 0ms. This comparison does not represent real-user statistics or a multi-run average. Mobile performance was at least 97, with a maximum LCP of 1658ms and a maximum TBT of 25ms. Desktop performance was at least 93, with a maximum LCP of 853ms and TBT of 0 in all cases. Desktop media library CLS remains 0.1553, which is an existing separate issue. Meeting category scores does not mean that all Core Web Vitals pass.
 
-实际汇总输出：
+Actual summary output:
 
 ```text
 PASS 42 份报告，评分门槛 90，0 份未达标（含缺失或无效评分）；登录/安装页保留 noindex，SEO 单列
 PASS 42 份原始报告：38 份四项 >=90，4 份 noindex 登录/安装页前三项 >=90、原始 SEO 60；6 项 HTTP 响应检查。
 ```
 
-| 页面/状态 | 手机：性能 / 无障碍 / 最佳实践 / SEO | 桌面：性能 / 无障碍 / 最佳实践 / SEO |
+| Page/state | Mobile: Performance / Accessibility / Best Practices / SEO | Desktop: Performance / Accessibility / Best Practices / SEO |
 |---|---|---|
 | home | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 | article | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
@@ -1925,25 +1726,15 @@ PASS 42 份原始报告：38 份四项 >=90，4 份 noindex 登录/安装页前�
 | users | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 | settings | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 
-登录/安装页的原始 SEO 60 仅因有意 noindex，其他三项均为 100。真实 404 与旧设置路径 303
-单独检查状态、正文或目标，不使用目标页或伪造错误页评分。
-原始 HTML/JSON、summary.json 与 response-checks.json 位于
-`.dev-cache/performance-20261118/lighthouse/`，其余日志与逐份核对输出位于同级验证目录。
-逐份核对了报告存在、原始四项评分、设备、冷缓存、默认模拟、noindex 例外及完整页面矩阵。
-未递增版本，未推进 main、创建发布标签或执行远程 push CI。
+The raw SEO score of 60 for the login/setup pages is only because of intentional noindex; the other three categories are 100. The real 404 and the old settings path 303 were checked separately for status, body, or target; the target page or a forged error page was not used for scoring. Raw HTML/JSON, summary.json, and response-checks.json are in `.dev-cache/performance-20261118/lighthouse/`. The remaining logs and per-report verification output are in the sibling validation directory. Each report was checked for existence, the four raw scores, device, cold cache, default emulation, the noindex exception, and the full page matrix. No version was incremented; main was not advanced; no release tag was created; and no remote push CI was run.
 
+## Body source copying and toast/comment animations (2026-11-18)
 
-## 正文源码复制与 Toast/评论动效（2026-11-18）
+Code blocks, display math, and Mermaid diagrams reuse the upper-right `code_xml` source copy button. The button is muted by default. It shows a button background on hover and keyboard focus, and stays visible on touch screens. Inline math does not get a button. Mermaid removes the source collapse area. Without scripts, the source is shown. If diagram rendering fails, copying still works. After preview replaces content, copy and diagram events rebind automatically.
 
-代码块、独立公式与 Mermaid 复用右上角 `code_xml` 源码复制按钮。默认弱化，悬停和键盘聚焦时
-呈现按钮背景，触屏保持可见。行内公式不添加按钮。Mermaid 移除源码折叠区。无脚本时显示
-源码，绘图失败时仍可复制。预览替换内容后，复制与图表事件自动重新绑定。
+Copy results reuse the existing toast. Success and general notices stay for 2500ms. Warnings and errors stay for 6000ms. Hover or focus pauses automatic dismissal. Toasts and comment boxes enter with Material 3 emphasized-decelerate (350ms) and exit with emphasized-accelerate (200ms). Reduced-motion support remains. See ADR-0038 for the interaction decision.
 
-复制结果复用已有 Toast。成功/普通提示停留 2500ms，警告/错误停留 6000ms，悬停或聚焦暂停
-自动关闭。Toast 和评论框使用 Material 3 emphasized-decelerate（350ms）进入、
-emphasized-accelerate（200ms）退出，保留 reduced-motion 支持。交互决定见 ADR-0038。
-
-实际执行通过：
+The following actual execution passed:
 
 ```text
 cargo fmt --all -- --check
@@ -1969,11 +1760,9 @@ SLORAY_TEST_MARKDOWN=only python3 scripts/smoke-browser.py
   PASS 代码/独立公式/Mermaid 源码复制、行内公式无按钮、成功 Toast 2.5s 自动关闭、Toast 与评论框 MD3 进入/退出曲线
 ```
 
-浏览器回归使用隔离数据库和真实登录，另覆盖 Mermaid 沙盒、桌面/手机图表拖动、320/768/1280px
-宽度、深色主题、预览、错误图表源码复制、无脚本阅读、目录/正文折叠区与 axe 审计。
-日志保存在 `.dev-cache/source-copy-20261118/`。
+Browser regression testing uses an isolated database and real login. It also covers the Mermaid sandbox, desktop/mobile diagram dragging, 320/768/1280px widths, dark theme, preview, source copying for failed diagrams, no-script reading, table of contents/body collapse areas, and axe audits. Logs are saved in `.dev-cache/source-copy-20261118/`.
 
-开发服务验收也实际访问运行中的 4321 端口，确认：
+Development server acceptance also accessed the running port 4321 and confirmed:
 
 ```text
 /posts/hello HTTP 200
@@ -1982,15 +1771,11 @@ SLORAY_TEST_MARKDOWN=only python3 scripts/smoke-browser.py
 MarkdownBody script HTTP 200
 ```
 
-本次写文件期间，组件曾先引用尚未创建的 CSS，现有 Astro/Vite 开发进程缓存了失败的 SSR
-模块加载。文件补齐后，通过触发 MarkdownBody.astro 重新编译恢复文章页面，未重启用户的
-开发进程。后续添加新模块时先创建依赖文件，再更新导入者，避免同类热更新窗口。
+During this file write, a component first referenced CSS that had not yet been created. The existing Astro/Vite development process cached the failed SSR module load. After the files were complete, triggering a recompile of MarkdownBody.astro restored the article page. The user's development process was not restarted. When adding new modules later, create dependency files first, then update importers to avoid the same type of hot-update window.
 
-本轮工具版本为 Rust 1.98.1、Node 26.13.1、pnpm 12.21.0、Lighthouse 13.6.0、Chromium 151。
-最终生产构建的全量手机/桌面审计保留冷缓存与默认网络/CPU 模拟。独立测试库通过真实会话
-覆盖后台。登录/安装页继续保留 noindex，仅 SEO 评分按既定规则豁免。404 与 303 响应单列验证。
+The tool versions for this round are Rust 1.98.1, Node 26.13.1, pnpm 12.21.0, Lighthouse 13.6.0, and Chromium 151. The full mobile and desktop audit of the final production build retains a cold cache and default network/CPU emulation. The separate test database covers the admin area through real sessions. Login and setup pages continue to keep noindex. Only the SEO score is exempt under the established rule. The 404 and 303 responses are verified as separate line items.
 
-实际最终全量命令与输出：
+Actual final full command and output:
 
 ```text
 python3 scripts/lighthouse.py --profiles mobile desktop --minimum 90 --output .dev-cache/lighthouse-source-copy-final-20261118
@@ -1998,7 +1783,7 @@ PASS 42 份报告，评分门槛 90，0 份未达标（含缺失或无效评分�
 PASS 42 份原始报告：38 份四项 >=90，4 份 noindex 登录/安装页前三项 >=90、原始 SEO 60；6 项 HTTP 响应检查。
 ```
 
-| 页面/状态 | 手机：性能 / 无障碍 / 最佳实践 / SEO | 桌面：性能 / 无障碍 / 最佳实践 / SEO |
+| Page/state | Mobile: Performance / Accessibility / Best Practices / SEO | Desktop: Performance / Accessibility / Best Practices / SEO |
 |---|---|---|
 | home | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 | article | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
@@ -2022,31 +1807,17 @@ PASS 42 份原始报告：38 份四项 >=90，4 份 noindex 登录/安装页前�
 | users | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 | settings | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 
-登录/安装页原始 SEO 均为 60，仅因有意 noindex 单列。其余适用项逐页、逐设备达标。
-桌面媒体库 CLS 0.1553 是既有独立问题，本次评分通过不代表所有 Core Web Vitals 达标。
-完整 HTML/JSON、summary.json 与 response-checks.json 保存在
-`.dev-cache/lighthouse-source-copy-final-20261118/`，逐份核对了完整页面矩阵、报告存在、实际四项
-分数、冷缓存及默认限速。未递增版本，未推进 main 或执行远程 push CI。
+Login and setup pages have raw SEO scores of 60. They are listed separately only because of intentional noindex. The other applicable items meet the target page by page and device by device. The desktop media library CLS of 0.1553 is a separate existing issue. Passing this score does not mean all Core Web Vitals pass. Complete HTML/JSON, summary.json, and response-checks.json are saved in `.dev-cache/lighthouse-source-copy-final-20261118/`. Each file was checked for the full page matrix, report existence, the actual four scores, cold cache, and default throttling. The version was not incremented. Main was not advanced, and remote push CI was not run.
 
+## Dock lightweight search and comment entry transitions (2026-11-18)
 
-## Dock 轻量搜索与评论入口形变（2026-11-18）
+Desktop search expands horizontally from the Dock button into a capsule input field. Mobile search sits above the Dock main bar. Search is a nonmodal form. It does not change body position or scrolling and does not dim or blur reading content. Press Enter or the Search button to run the query. Press Esc or the Collapse button to restore focus to the entry point. Click outside or press Tab to leave and close without stealing focus. Canceling keeps the query. Comments remain modal. The entry icon or frame expands and reverses on collapse. The background uses 40% dark and 8px blur. Form text does not scale.
 
-桌面搜索从 Dock 按钮横向展开为胶囊输入框，手机搜索位于 Dock 主栏上方。搜索是非模态
-表单，不改变正文位置或滚动、不遮暗或模糊阅读内容。回车/搜索按钮查询，Esc 或收起按钮
-恢复入口焦点，点击外部或 Tab 离开关闭而不抢焦点。取消后保留查询。评论保留模态框，
-入口图标/框体展开并反向收回，背景 40% 暗色与 8px 模糊，表单文字不缩放。
+Motion values follow the CSS table in the official Token Spec: desktop search 300ms/200ms standard; mobile search 250ms standard.decelerate / 150ms standard; comment expand 400ms emphasized.decelerate / collapse 200ms standard. All values read from motion tokens. They support reduced motion, resize and soft keyboard viewport changes, navigation cleanup, and draft protection. The comment visual proxy uses transform. This avoids layout shift from per-frame width, height, or position changes. Closing comments, search, table of contents/body collapse, Dock, and Toast all use Standard `cubic-bezier(.2,0,0,1)`. The Dock collapse phase and action dissolve use short4 = 200ms. See ADR-0039 for the decision.
 
-动效按官方 Token Spec 的 CSS 表格取值：桌面搜索 300ms/200ms standard，手机搜索
-250ms standard.decelerate / 150ms standard，评论展开 400ms
-emphasized.decelerate / 收回 200ms standard。都通过 motion token 读取，
-支持 reduced-motion、resize/软键盘视口变化、导航清理和草稿保护。评论视觉代理使用
-transform，避免逐帧改变宽高/定位造成布局位移。评论、搜索、目录/正文折叠、Dock 和 Toast 的关闭均使用 Standard `cubic-bezier(.2,0,0,1)`。Dock 收回阶段和操作溶解改用 short4 = 200ms。决定见 ADR-0039。
+The actual development article request returned `HTTP 200`. Targeted browsers verified search at 1280/412/320px and comments at 1280/412px. Coverage included first, middle, and last frames of expand/collapse; zero body displacement; modal/nonmodal states; Enter; Esc interruption; click outside; focus restoration; draft retention; resize; the no-JS search link; history traversal; and axe.
 
-实际开发文章请求返回 `HTTP 200`。定向浏览器已验证 1280/412/320px 搜索和 1280/412px
-评论，覆盖展开/收回首中末帧、正文零位移、模态/非模态状态、回车、Esc 中断、点击外部、
-焦点恢复、保留草稿、resize、无 JS 搜索链接、历史往返及 axe。
-
-实际执行通过的代码门禁：
+The following code gates passed execution:
 
 ```text
 cargo fmt --all -- --check
@@ -2067,13 +1838,9 @@ pnpm --dir web run build
   [build] Complete!
 ```
 
-最终全量 Lighthouse 清单新增 `search-open`、`comment-open`，总计 23 个页面/状态 × 手机和桌面。
-两种展开状态在冷加载时点击真实入口，由标准 Accessibility gatherer 的扩展验证打开状态，
-额外保存 `.state.json`（搜索非模态、评论模态），其余标准审计与分类权重保持不变。
-自定义 gatherer 继续使用 Lighthouse 默认手机参数或完整桌面 preset。逐份检查真实设备类型、
-冷缓存与默认网络/CPU 模拟，不以普通文章页评分替代展开状态。
+The final full Lighthouse list adds `search-open` and `comment-open`, for a total of 23 pages/states × mobile and desktop. For both expanded states, the test clicks the real entry point on cold load. The standard Accessibility gatherer extension verifies the open state and additionally saves `.state.json` (search nonmodal, comment modal). Other standard audits and category weights remain unchanged. The custom gatherer continues to use Lighthouse default mobile parameters or the full desktop preset. Each report is checked for real device type, cold cache, and default network/CPU throttling. Expanded-state scores are not replaced with regular article page scores.
 
-实际完整浏览器与最终定向回归均通过：
+The actual full browser run and the final targeted regression both passed:
 
 ```text
 python3 scripts/smoke-browser.py
@@ -2087,15 +1854,11 @@ SLORAY_TEST_DIALOGS=only python3 scripts/smoke-browser.py
   PASS 412px 评论 400ms/200ms MD3 曲线、图标与容器首/中/末帧、返回入口和焦点、背景模糊、草稿保留、Esc 中断、点击遮罩、resize、减少动态效果与 axe
 ```
 
-定向回归还验证了缺失 Popover API 时的普通固定定位表单，以及禁用 JavaScript 的 `/search`
-链接回退。拒绝编辑器离开确认后，搜索仍然展开且保留输入焦点。评论草稿的离开确认继续生效。
-原始测试日志与截图保存在 `.dev-cache/dock-search-20261118/`。
+The targeted regression also verified the plain fixed-position form when the Popover API is missing and the `/search` link fallback when JavaScript is disabled. After declining the editor leave confirmation, search stays expanded and retains input focus. The comment draft leave confirmation remains in effect. Original test logs and screenshots are in `.dev-cache/dock-search-20261118/`.
 
-工具版本：Rust 1.98.1、Node 26.13.1、pnpm 12.21.0、Lighthouse 13.6.0、Chromium 151。
-展开状态审计配置不修改默认分类审计和权重，打开状态记录与原始报告一并保留。登录/安装页
-有意 noindex 的原始 SEO 分数按既定规则单列，其余适用评分不降低门槛。
+Tool versions: Rust 1.98.1, Node 26.13.1, pnpm 12.21.0, Lighthouse 13.6.0, Chromium 151. The expanded-state audit configuration does not modify default category audits and weights. Open-state records are retained with the original reports. The original SEO scores for login/setup pages with intentional noindex are listed separately under the established rule. The remaining applicable scores do not lower the threshold.
 
-实际最终全量命令与输出：
+The actual final full command and output:
 
 ```text
 python3 scripts/lighthouse.py --profiles mobile desktop --minimum 90 --output .dev-cache/lighthouse-dock-search-standard-final-20261118
@@ -2103,7 +1866,7 @@ PASS 46 份报告，评分门槛 90，0 份未达标（含缺失或无效评分�
 PASS 46 份原始报告：42 份四项 >=90，4 份 noindex 登录/安装页前三项 >=90、原始 SEO 60；4 份展开状态证明，6 项 HTTP 响应检查。
 ```
 
-| 页面/状态 | 手机：性能 / 无障碍 / 最佳实践 / SEO | 桌面：性能 / 无障碍 / 最佳实践 / SEO |
+| Page/state | Mobile: Performance / Accessibility / Best practices / SEO | Desktop: Performance / Accessibility / Best practices / SEO |
 |---|---|---|
 | home | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 | article | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
@@ -2129,18 +1892,13 @@ PASS 46 份原始报告：42 份四项 >=90，4 份 noindex 登录/安装页前�
 | users | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 | settings | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 
-登录/安装页原始 SEO 均为 60，仅因有意 noindex 单列。其余适用项逐页、逐设备达标。
-桌面媒体库已有 CLS 0.1553，分类评分通过不代表所有 Core Web Vitals 达标。
-完整 HTML/JSON、summary.json、4 份展开状态 `.state.json` 与 response-checks.json 保存在
-`.dev-cache/lighthouse-dock-search-standard-final-20261118/`。
-未递增版本，未推进 main 或执行远程 push CI。
+Login/setup pages have an original SEO score of 60. They are listed separately only because of intentional noindex. All other applicable items meet the target for each page and device. The desktop media library already has CLS 0.1553. Passing category scores does not mean all Core Web Vitals pass. Full HTML/JSON, summary.json, four expanded-state `.state.json`, and response-checks.json are stored in
+`.dev-cache/lighthouse-dock-search-standard-final-20261118/`.
+No version was incremented. Main was not advanced, and no remote push CI was run.
 
+## Markdown editor split-pane synchronization (2026-11-18)
 
-## Markdown 编辑器分栏联动（2026-11-18）
-
-编写区和预览共用一体式布局，按 Markdown 块双向滚动。预览高亮跟随正文光标，
-16 个带名称的格式图标支持常用 Markdown 插入。宽度不超过 600px 时上下排列。
-后台“文章”导航继续处理返回列表和未保存确认。
+The writing area and preview share a unified layout. They scroll in sync in both directions by Markdown block. Preview highlighting follows the body cursor. 16 named formatting icons support common Markdown insertion. At widths of 600px or less, they stack vertically. The backend "Articles" navigation continues to handle return-to-list and unsaved-changes confirmation.
 
 ```text
 ℹ pass 38
@@ -2151,19 +1909,13 @@ PASS 文章编辑分栏无缝排列、双向按块滚动、键入后高亮、字
 PASS 编辑器新建/编辑入口与退出聚焦动画、持久 Dock/Tab、未保存链接/搜索/历史取消、前进后退与减少动态效果
 ```
 
-Rust 65 项测试、格式检查、Clippy、架构门禁、生产构建、API 契约与完整 Chromium/axe 回归
-通过。最终生产构建复测 Markdown 和编辑器交互通过。Astro check 为 0 errors、0 warnings，
-有一条原生文本撤销 API 的弃用提示。日志与截图位于 `.dev-cache/editor-sync-20261118/`。
+Rust 65 tests, format checks, Clippy, architecture gates, the production build, API contracts, and the full Chromium/axe regression pass. The final production build retest passes Markdown and editor interactions. Astro check reports 0 errors and 0 warnings, with one deprecation notice for the native text undo API. Logs and screenshots are at `.dev-cache/editor-sync-20261118/`.
 
-按维护者更新后的验证规则，中止全量 Lighthouse。已保存 42 份报告，适用评分均达标。
-这些报告是部分结果，位于 `.dev-cache/lighthouse-editor-sync-20261118/`。
+Under the maintainer's updated verification rules, stop the full Lighthouse run. 42 reports were saved, and all applicable scores meet the threshold. These reports are partial results and are at `.dev-cache/lighthouse-editor-sync-20261118/`.
 
-## 摄影相册与成品直传（2026-11-27）
+## Photo albums and direct upload of final files (2026-11-27)
 
-本轮使用 Rust 1.98.1、Node 26.13.1、pnpm 12.21.0、PostgreSQL 18.7、
-Playwright 1.62.1、Chromium 151 和 Lighthouse 13.6.0。
-对象存储和 CDN 请求使用本地协议模拟器。浏览器使用独立生产构建和临时测试库。
-另用 Nginx 1.30.5 验证 HTTPS 设置保存，并通过 22 张表的逻辑备份恢复与发布回滚测试。
+This round used Rust 1.98.1, Node 26.13.1, pnpm 12.21.0, PostgreSQL 18.7, Playwright 1.62.1, Chromium 151, and Lighthouse 13.6.0. Object storage and CDN requests used a local protocol simulator. The browser used a separate production build and a temporary test database. We also used Nginx 1.30.5 to verify that HTTPS settings save. We passed restore and release rollback tests with a logical backup of 22 tables.
 
 ```text
 advisories ok, bans ok, licenses ok, sources ok
@@ -2177,23 +1929,18 @@ PASS 选片重开保留、键盘调序、光标插入与单次撤销、混排、
 PASS 8 份报告，评分门槛 90，0 份未达标（含缺失或无效评分）；登录/安装页保留 noindex，SEO 单列
 ```
 
-桌面 1280 px 与手机 390 px 的浏览器测试分别选中 `display-320.webp` 和 `display-640.webp`。
-两种视口打开灯箱前的高清档请求数均为 0，打开后只请求当前照片。
-带方向标记的 JPEG 生成 1600 × 2600 的竖幅，全部档位合计 309190 B。
-带 Display P3 的渐变与细线样片生成全部档位合计 326932 B。
-样片的肤色块转成 sRGB 后实测 RGB 为 149、78、54，并与源画布的 sRGB 读数比较。
+Browser tests at desktop 1280 px and mobile 390 px selected `display-320.webp` and `display-640.webp`, respectively. The high-resolution file request count was 0 in both viewports before the lightbox opened. After the lightbox opened, the page requested only the current photo. The orientation-tagged JPEG produced a 1600 × 2600 portrait. The total across all tiers was 309190 B. The Display P3 gradient and thin-line sample had a total of 326932 B across all tiers. After conversion of the sample's skin-tone block to sRGB, the measured RGB values were 149, 78, and 54. We compared these values with the sRGB readings from the source canvas.
 
-以下是针对性 Lighthouse 结果，依次列出性能、无障碍、最佳实践与 SEO。
+The following targeted Lighthouse results list performance, accessibility, best practices, and SEO in that order.
 
-| 页面或状态 | 手机 | 桌面 |
+| Page or state | Mobile | Desktop |
 |---|---|---|
-| 相册正文 | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 相册灯箱展开 | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 文章编辑 | 96 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 媒体管理 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Album page | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Album lightbox open | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Article edit | 96 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Media management | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 
-相册正文冷启动 LCP 为手机 1659 ms、桌面 603 ms。原始 HTML/JSON、分数汇总和灯箱状态证明
-保存在 `.dev-cache/gallery-lighthouse-final/`。在仓库根用以下参数复测。
+The album page cold-start LCP was 1659 ms on mobile and 603 ms on desktop. The raw HTML/JSON, score summary, and lightbox state evidence are saved in `.dev-cache/gallery-lighthouse-final/`. Retest at the repository root with the following parameters.
 
 ```bash
 SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" \
@@ -2201,25 +1948,25 @@ SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" \
   --profiles mobile desktop --minimum 90 --output .dev-cache/gallery-lighthouse-final
 ```
 
-## 访客评论无感验证与复选框补验（2026-11-29）
+## Visitor comment invisible verification and checkbox fallback verification (2026-11-29)
 
-固定 FCaptcha 提交 `a6f4ac33c4eb7f0b149810344d8cafa0455e3dd3`，对同一批记录分别运行原规则和新规则。
-语料共 95 条，其中 47 条通过无感端点采集。测试逐条对照 Rust 与上游基础分，并核验完整语料指纹。
-表中的「补验」表示服务端暂不签发评论票据，访客可以继续完成复选框。
+Use the fixed FCaptcha commit `a6f4ac33c4eb7f0b149810344d8cafa0455e3dd3`. Run the original rule and the new rule separately on the same record set.
+The corpus has 95 entries, and the invisible endpoint collected 47 of them. The test compares the Rust results with the upstream base scores entry by entry and verifies the full corpus fingerprint.
+In the table, “fallback verification” means that the server does not yet issue a comment ticket, and the visitor can continue to complete the checkbox.
 
-| 无感采集场景 | 自动化样本 | 原规则直接拒绝 | 新规则要求补验 | 新规则直接拒绝 | 真人样本 | 真人补验 / 直接拒绝 |
+| Invisible collection scenario | Automated samples | Original rule direct rejections | New rule fallback verification required | New rule direct rejections | Human samples | Human fallback verification / direct rejections |
 |---|---:|---:|---:|---:|---:|---:|
-| 表单 | 15 | 0 | 10 | 0 | 20 | 0 / 0 |
-| 独立无感验证 | 6 | 0 | 1 | 0 | 6 | 0 / 0 |
-| 合计 | 21 | 0 | 11（52.4%） | 0 | 26 | 0 / 0 |
+| Form | 15 | 0 | 10 | 0 | 20 | 0 / 0 |
+| Standalone invisible verification | 6 | 0 | 1 | 0 | 6 | 0 / 0 |
+| Total | 21 | 0 | 11 (52.4%) | 0 | 26 | 0 / 0 |
 
-旧规则的拒绝线为 0.5，这批自动化样本最高为 0.1456，其中 5 条与真人样本同分。旧门禁检查评分移植一致性和真人误拒，允许自动化检出数为零。新门禁增加了各组样本数、自动化补验数下限和真人补验数断言。
-另有独立的复选框语料，原规则和新规则均直接拒绝 9/24 条自动化记录、0/24 条真人记录。
-47 条无感记录没有逐条对应的第二轮作答，无法从中计算补验后的最终拦截率。这批数据用于制定并回归验证规则，线上误判率还需独立样本估计。
+The old rule rejection threshold is 0.5. The highest score in this automated sample set is 0.1456. Five of these entries have the same score as human samples. The old gate checks score port consistency and human false rejections. It allows an automated detection count of zero. The new gate adds assertions for the sample count in each group, the lower bound of the automated fallback verification count, and the human fallback verification count.
+A separate checkbox corpus exists. Both the original rule and the new rule directly reject 9/24 automated records and 0/24 human records.
+The 47 invisible records do not have a corresponding second-round response for each entry, so the final block rate after fallback verification cannot be calculated from them. This data set is used to define and regression-test the rules. The online false positive rate still requires an independent sample estimate.
 
-本地又为每条无感记录启动了独立测试库和 API，按官方协议获取新挑战并核对实际签票。47 次 HTTP 请求全部完成，自动化签票 10 条，真人签票 26 条，其余 11 条均返回补验且未签票。双实例回归验证了补验成功后的票据可以在另一实例提交评论。浏览器回归覆盖脚本和请求超时、迟到响应、键盘操作、返回编辑、票据到期，以及补验完成后手动提交一次。
+The local test also started an independent test database and API for each invisible record. It obtains a new challenge according to the official protocol and checks actual ticket issuance. All 47 HTTP requests completed. Ten automated entries received tickets, 26 human entries received tickets, and the remaining 11 returned fallback verification and received no ticket. A two-instance regression verified that a ticket issued after successful fallback verification can be used to submit a comment in another instance. Browser regression covers script and request timeouts, late responses, keyboard operation, returning to edit, ticket expiration, and one manual submission after fallback verification completes.
 
-在仓库根目录执行，`FCAPTCHA_CHECKOUT` 指向上述固定提交的本地检出目录。
+Run this from the repository root. `FCAPTCHA_CHECKOUT` points to the local checkout directory for the fixed commit above.
 
 ```bash
 node scripts/check-comment-scoring.mjs "$FCAPTCHA_CHECKOUT"
@@ -2227,20 +1974,20 @@ SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" \
   python3 scripts/smoke-comment-captcha.py "$FCAPTCHA_CHECKOUT"
 ```
 
-Lighthouse 13.6.0 在生产构建上检查新增的 `comment-step-up-open` 状态。隔离代理固定返回补验裁决，页面实际运行官方无感客户端，展示未勾选的官方复选框，并保留评论正文。手机性能低于 90 分门槛，阻塞时间为 786 ms。最终手机 trace 中耗时最长的主线程任务约 391 ms，发生在固定版本客户端同步采集浏览器环境时。
+Lighthouse 13.6.0 checks the newly added `comment-step-up-open` state on the production build. The isolated proxy always returns a fallback verification verdict. The page runs the real official invisible client, displays the official checkbox in an unchecked state, and preserves the comment body. Mobile performance is below the 90-point threshold, and blocking time is 786 ms. In the final mobile trace, the longest main-thread task takes about 391 ms. It occurs when the fixed-version client synchronously collects the browser environment.
 
-| 设备 | 性能 | 无障碍 | 最佳实践 | SEO | CLS |
+| Device | Performance | Accessibility | Best practices | SEO | CLS |
 |---|---:|---:|---:|---:|---:|
-| 手机 | 77 | 100 | 100 | 100 | 0.0010 |
-| 桌面 | 92 | 100 | 100 | 100 | 0.0002 |
+| Mobile | 77 | 100 | 100 | 100 | 0.0010 |
+| Desktop | 92 | 100 | 100 | 100 | 0.0002 |
 
-真实接口的逐条结果位于 `.dev-cache/comment-invisible-http-20261129-194346/`。Lighthouse 的最终报告、状态记录和 trace 位于 `.dev-cache/lighthouse-comment-step-up-shadow-20261129/`。
+The per-entry results for the live API are in `.dev-cache/comment-invisible-http-20261129-194346/`. The final Lighthouse report, state record, and trace are in `.dev-cache/lighthouse-comment-step-up-shadow-20261129/`.
 
-## 评论者网站、评论帮助与颜文字（2026-11-29）
+## Commenter website, comment help, and kaomoji (2026-11-29)
 
-访客与 GitHub 验证读者可逐条选填个人网站。回归覆盖了旧客户端省略字段、空值、非法地址、带凭据地址、蜜罐、CSRF、网址计数恰好达限和超限、审核通过及撤审。新表单遇到旧 API 时可继续编辑并重试。第 17 条迁移保留原有行，旧二进制在迁移后的数据库读写正常。[接口与回滚回归](../scripts/smoke-comment-policy.py)
+Visitors and GitHub-verified readers can optionally enter a personal website for each item. Regression covered old clients that omit the field, empty values, invalid addresses, addresses with credentials, the honeypot, CSRF, URL counts exactly at the limit and over the limit, approval, and withdrawal of approval. When the new form encounters the old API, it can continue editing and retry. Migration 17 preserves existing rows. The old binary reads and writes normally after migration. [API and rollback regression](../scripts/smoke-comment-policy.py)
 
-生产构建在 320、390 和 1280 px 的浅深两种主题通过 Chromium 和 axe 检查。测试从评论标题和编辑器分别打开帮助，检查回焦、选区和草稿，验证阅读帮助产生零验证码请求。首页与后台审核页省去评论编辑器，文章上首次打开选择器才下载 48 项目录。长度测试包括 4000 个汉字和 4000 个辅助平面字符。头像跳转、GitHub 授权往返、补验返回编辑和回滚重试均使用同一份草稿。GitHub 使用本地身份提供方夹具，软键盘空间使用缩小的可视区域测试。[交互回归](../web/scripts/discussion-browser.mjs) · [帮助与选择器](../web/scripts/comment-tools-browser.mjs)
+The production build passed Chromium and axe checks at 320, 390, and 1280 px in both light and dark themes. Tests opened help from the comment title and from the editor. They checked focus return, selection, and draft. They verified that reading help generated zero CAPTCHA requests. The home page and admin moderation page omit the comment editor. On articles, the selector downloads the 48-item catalog only on first open. Length tests include 4000 Han characters and 4000 supplementary-plane characters. Avatar redirect, GitHub authorization round trip, supplemental-verification return to editing, and rollback retry all use the same draft. GitHub uses a local identity-provider fixture. The soft-keyboard space test uses a reduced viewport. [Interactive regression](../web/scripts/discussion-browser.mjs) · [Help and selector](../web/scripts/comment-tools-browser.mjs)
 
 ```text
 PASS 真实旧 API 拒绝网站外层（422，新增 0 行），裸请求 202 且网址为空
@@ -2250,54 +1997,54 @@ PASS 阅读与编辑帮助、焦点/草稿、48 项颜文字分类搜索、键�
 advisories ok, bans ok, licenses ok, sources ok
 ```
 
-在基线提交 `688f890` 的源码归档和本轮评分代码上运行相同的固定 95 条输入，输出每条的 ID、基础分与裁决。两个 JSON 文件逐字节相同，SHA-256 均为 `1359f165571d4bf4985367c47a4f647b55b0f87b44f64ae8f45d487c04ef8a06`。无感阶段 11/21 条自动化要求补验（52.4%），10/21 条直接放行，26 条标记为真人的记录全部直接放行。独立复选框组直接拒绝 9/24 条自动化，真人 24/24 条通过。两组记录之间没有可配对的第二阶段作答，无法推算这 21 条自动化的最终拦截率。
+The same fixed 95 inputs ran on the source archive for baseline commit `688f890` and on this round's scoring code. The output lists each input's ID, base score, and verdict. The two JSON files are byte-identical. Both have SHA-256 `1359f165571d4bf4985367c47a4f647b55b0f87b44f64ae8f45d487c04ef8a06`. In the no-friction stage, 11/21 automated records required supplemental verification (52.4%). 10/21 automated records were directly allowed. All 26 records labeled human were directly allowed. An independent checkbox group directly rejected 9/24 automated records. 24/24 human records passed. No pairable stage-2 answers exist between the two groups. The final block rate for these 21 automated records cannot be calculated.
 
-原始采集记录使用整理提交标题前的本地编号 `1c6c913`。两者对应同一 Git tree `691372e58cf6eb9a8362883e097a09c17b1b8212`。
+The original collection record uses local number `1c6c913` from before the commit titles were cleaned up. Both correspond to the same Git tree `691372e58cf6eb9a8362883e097a09c17b1b8212`.
 
 ```bash
 SLORAY_CAPTCHA_RESULTS=/tmp/comment-scores.json node scripts/check-comment-scoring.mjs "$FCAPTCHA_CHECKOUT"
 SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-comment-captcha.py "$FCAPTCHA_CHECKOUT"
 ```
 
-同轮还跑了隔离 HTTP 验证。95 次 API 的评分与离线终版逐条相差小于 `1e-8`，95 次签票、补验或拒绝的裁决相同。HTTP 记录见 `.dev-cache/comment-performance-20261129/corpus.jsonl`。该轮仅在末尾记录了二进制摘要，版本间的逐条比较以上述两个独立源码构建的离线输出为准。
+The same round also ran isolated HTTP verification. For the 95 API calls, scores differ from the offline final version by less than `1e-8` per record. The 95 verdicts for token issuance, supplemental verification, or rejection are the same. HTTP records are in `.dev-cache/comment-performance-20261129/corpus.jsonl`. That round recorded binary digests only at the end. Per-record comparison between versions uses the offline outputs from the two independent source builds above as the source of truth.
 
-六次隔离分段计时前，用官方源码和 esbuild 0.28.2 重建 FCaptcha 1.53.0，确认与仓库内发布文件逐字节一致，再向诊断副本加入时钟读数。未限速 Chromium 上，同步环境采集耗时 127–136 ms。异步采集耗时 137–142 ms，与连续十帧的 125–222 ms 观察窗口重叠。表单和输入分析各低于 1 ms，序列化约 0.1 ms，摘要 0.2–0.3 ms，工作量证明 26–439 ms，验证 HTTP 12–15 ms。其中一次快速键盘提交还需等待 1879 ms 才满足最短采集时间。旧手机报告在默认移动端模拟下的最长任务约 391 ms，与未限速分段耗时不能直接相减。
+Before the six isolated segment timings, we rebuilt FCaptcha 1.53.0 from the official source and esbuild 0.28.2. We confirmed it was byte-identical to the published files in the repository. We then added clock readings to a diagnostic copy. On unthrottled Chromium, synchronous environment collection took 127–136 ms. Asynchronous collection took 137–142 ms, overlapping the 125–222 ms observation window for ten consecutive frames. Form analysis and input analysis each took less than 1 ms. Serialization took about 0.1 ms. Digest took 0.2–0.3 ms. Proof of work took 26–439 ms. Verification HTTP took 12–15 ms. One fast keyboard submission still had to wait 1879 ms to meet the minimum collection time. An old phone report under default mobile emulation showed a longest task of about 391 ms. This value cannot be directly subtracted from the unthrottled segment timings.
 
-同步采集中的主要慢项各执行一次，连续帧和工作量证明都产生验证证据。此次测量没有找到结果已得到后仍重复执行的昂贵操作，也没有验证拆开同步探针仍能得到等价的时序证据。生产构建沿用官方客户端，文件 SHA-256 为 `0ddd3ce8aaf4a035df589de8abf21f9ebe0d1dad1e12806682106bcde81f546f`。分段记录在 `.dev-cache/comment-performance-20261129/stage-profiles.jsonl`，固定语料的对照在 `.dev-cache/comment-features-20261129/scoring-{baseline,final}.json`。
+Each major slow item in synchronous collection ran once. Both consecutive frames and proof of work produced verification evidence. This measurement found no expensive operation that repeated after its result was available. It also did not verify that splitting the synchronous probe still yields equivalent timing evidence. The production build uses the official client. The file SHA-256 is `0ddd3ce8aaf4a035df589de8abf21f9ebe0d1dad1e12806682106bcde81f546f`. Segment records are in `.dev-cache/comment-performance-20261129/stage-profiles.jsonl`. Fixed-corpus comparison is in `.dev-cache/comment-features-20261129/scoring-{baseline,final}.json`.
 
-### 实际提交与补验等待
+### Actual submissions and supplemental verification wait
 
-同一台主机的 Chromium 151.0.7922.34 交替运行冻结的基线与终版。键盘、触屏、粘贴、浏览器原生自动填充和既有自动化表单五种方式，每种各测立即提交与停留 8 秒再提交。两版各 10 次均由实际 API 拒绝，数据库均未签票。输入方式由浏览器自动化驱动，真人误判率仍使用前述 26 条带真人标签的记录。复选框时延另用只指定补验裁决的隔离夹具测量，计时终点是官方控件可见且取得键盘焦点。以下均为未限速本机实测。
+Chromium 151.0.7922.34 on the same host alternately ran the frozen baseline and the final version. We tested five input methods: keyboard, touch, paste, browser-native autofill, and the existing automated form. For each method, we tested immediate submission and submission after waiting 8 seconds. Each version ran 10 times. The actual API rejected all runs. The database issued no token in any run. Browser automation drove the input methods. The human false-positive rate still uses the 26 records with human labels described above. We measured checkbox latency separately with an isolated fixture that specified only the supplemental-verification verdict. Timing ended when the official control was visible and had keyboard focus. All values below are unthrottled local measurements.
 
-| 从点击提交开始计时 | 基线 | 终版 | 每版次数 |
+| Timing starts at submit click | Baseline | Final version | Runs per version |
 |---|---:|---:|---:|
-| 立即提交，到表单恢复操作 | 1943 ms | 2088 ms | 5，中位数 |
-| 已填写 8 秒，到表单恢复操作 | 425 ms | 415 ms | 5，中位数 |
-| 立即用键盘提交，到补验框可操作 | 2284 ms | 2528 ms | 1 |
-| 已填写 8 秒，原生自动填充后提交，到补验框可操作 | 599 ms | 438 ms | 1 |
+| Immediate submission to form operable again | 1943 ms | 2088 ms | 5, median |
+| Filled for 8 s to form operable again | 425 ms | 415 ms | 5, median |
+| Immediate keyboard submission to supplemental-verification box operable | 2284 ms | 2528 ms | 1 |
+| Filled for 8 s, submitted after native autofill, to supplemental-verification box operable | 599 ms | 438 ms | 1 |
 
-另测终版填写个人网站的两次提交，使用粘贴和原生自动填充的流程都保留了公开网址，隐藏蜜罐为空，实际 API 仍拒绝自动化。两种补验路径的耗时变化方向不同，样本不足以确认终版更快。26 次逐次浏览器记录、两版构建摘要见 `.dev-cache/comment-performance-20261129/paired.jsonl` 和 `versions.sha256`。可用[本地计时方法](development.md#5-本地验证)复测。
+We also tested two final-version submissions with a personal website filled in. The paste flow and the native-autofill flow both kept the public URL. The hidden honeypot was empty. The actual API still rejected the automation. The two supplemental-verification paths changed timing in different directions. The sample is insufficient to confirm that the final version is faster. See `.dev-cache/comment-performance-20261129/paired.jsonl` and `versions.sha256` for the 26 per-run browser records and the build digests for both versions. You can retest with the [local timing method](development.md#5-local-verification).
 
-原始手机 77 分报告中，总阻塞时间为 785.6 ms，在满分 30 分的 TBT 项扣了 18.9 分。LCP、首次内容绘制和速度指数分别扣了 3.0、1.1 和 0.3 分，CLS 为 0.001，该项满分。终版普通评论三次手机 TBT 均为 0 ms，补验三次分别为 423、470 和 376 ms，CLS 三次均约为 0.001。三次分数高于原来的单次 77 分，但仍未满足逐次 90 分的门槛，且不同挑战的工作量证明耗时会波动。
+In the original mobile 77-point report, total blocking time was 785.6 ms. This deducted 18.9 points from the TBT item, which has a maximum of 30 points. LCP, First Contentful Paint, and Speed Index deducted 3.0, 1.1, and 0.3 points, respectively. CLS was 0.001 and received full points for that item. For the final version, three mobile TBT runs for normal comments were all 0 ms. Three supplemental-verification runs were 423, 470, and 376 ms. CLS was about 0.001 for all three runs. The three scores were higher than the original single 77-point score. They still did not meet the per-run 90-point threshold. Proof-of-work time varies across challenges.
 
-### 最终构建的 Lighthouse 结果
+### Lighthouse results for final build
 
-Lighthouse 13.6.0、Chromium 151、冷缓存及默认网络和 CPU 模拟。每格依次列出性能、无障碍、最佳实践和 SEO。补验使用本地裁决夹具，检查真实官方复选框已显示且未勾选，评论正文仍在。三次手机补验是本轮登录前评论流程中未达标的状态。
+Lighthouse 13.6.0, Chromium 151, cold cache, and default network and CPU emulation. Each cell lists performance, accessibility, best practices, and SEO in that order. Supplemental verification used a local verdict fixture. The check confirmed that the real official checkbox was visible and unchecked and that the comment body was still present. The three mobile supplemental-verification runs are the below-threshold states in this round's logged-out comment flow.
 
-| 状态 | 次数 | 手机 | 桌面 |
+| State | Runs | Mobile | Desktop |
 |---|---:|---|---|
-| 访客评论框 | 1 | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 访客评论框 | 2 | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 访客评论框 | 3 | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 复选框补验 | 1 | 87 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 复选框补验 | 2 | 86 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 复选框补验 | 3 | 89 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 阅读评论帮助 | 1 | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 从访客编辑器打开帮助 | 1 | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 从本站账号编辑器打开颜文字 | 1 | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 从访客编辑器打开颜文字 | 1 | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Visitor comment box | 1 | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Visitor comment box | 2 | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Visitor comment box | 3 | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Checkbox supplemental verification | 1 | 87 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Checkbox supplemental verification | 2 | 86 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Checkbox supplemental verification | 3 | 89 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Read comment help | 1 | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Open help from visitor editor | 1 | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Open kaomoji from site-account editor | 1 | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Open kaomoji from visitor editor | 1 | 98 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 
-终版共 20 份报告，其中 3 份手机补验性能低于 90，所有无障碍、最佳实践和 SEO 评分均为 100。原始 HTML、JSON 以及弹窗状态证明位于 `.dev-cache/comment-features-20261129/` 下的 `lighthouse-composer/`、`lighthouse-panels/`、`lighthouse-guest-faces/`。使用生产构建复测可执行以下命令。
+The final version has 20 reports in total. Three mobile supplemental-verification reports have performance below 90. All accessibility, best practices, and SEO scores are 100. Raw HTML, JSON, and popup-state proof are in `lighthouse-composer/`, `lighthouse-panels/`, and `lighthouse-guest-faces/` under `.dev-cache/comment-features-20261129/`. To retest with the production build, run the following command.
 
 ```bash
 export SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)"
@@ -2307,55 +2054,55 @@ python3 scripts/lighthouse.py --profiles mobile desktop --pages comment-help-ope
   comment-faces-open comment-guest-faces-open --minimum 90 --output .dev-cache/comment-audit/panels
 ```
 
-## 2026-12-01 标签网络、链接名和搜索关联度
+## 2026-12-01 Tag network, link names, and search relevance
 
-本地 PostgreSQL 18.7 的隔离测试库中有 4,096 个公开标签，组成 2,048 对互不相连的标签。
-首页 API 在一次测量中用时 12.46 ms，返回的 18 个节点包含 9 条真实配对。
-对一个选择性前缀运行 `EXPLAIN ANALYZE`，默认计划使用了名称和链接名的两个 SP-GiST 索引，耗时 1.40 ms。
-同机连续 25 次 HTTP 搜索的中位数为 4.18 ms，P95 为 7.35 ms。[数据库用例](../scripts/smoke-tag-discovery.py)
+The isolated test database in local PostgreSQL 18.7 has 4,096 public tags, forming 2,048 pairs of disconnected tags.
+The homepage API took 12.46 ms in one measurement. It returned 18 nodes that contained 9 true pairs.
+For a selective prefix, `EXPLAIN ANALYZE` ran with the default plan, which used two SP-GiST indexes on names and link names. It took 1.40 ms.
+On the same machine, 25 consecutive HTTP searches had a median of 4.18 ms and a P95 of 7.35 ms. [Database use case](../scripts/smoke-tag-discovery.py)
 
-Chromium 从首页普通链接开始遍历 241 个标签的 6 页目录，逐项核对链接，无重复或遗漏。
-关闭 JavaScript 后，320、390、768 和 1440 px 四种宽度均能切换中心标签并访问归档。
-另在真实 API 上修改链接名，用新名字搜索并进入归档，验证了标签命中、共现来源和草稿隔离。
-浅色桌面与深色手机上的密集标签组件均通过 axe WCAG A/AA 检查。[布局用例](../web/scripts/tag-network-browser.mjs)，[搜索与改名用例](../web/scripts/search-tags-browser.mjs)。
+Chromium started from ordinary links on the homepage. It traversed the 6-page directory of 241 tags, checked each link, and found no duplicates or omissions.
+With JavaScript disabled, all four widths (320, 390, 768, and 1440 px) could switch the center tag and access the archive.
+On the real API, changing a link name, searching with the new name, and entering the archive verified tag hits, co-occurrence sources, and draft isolation.
+The dense tag component passed axe WCAG A/AA checks on light desktop and dark mobile. [Layout use case](../web/scripts/tag-network-browser.mjs), [Search and rename use case](../web/scripts/search-tags-browser.mjs).
 
-Lighthouse 13.6.0 对首页、公开标签目录、标签搜索结果和已登录的标签管理页分别执行一次手机和桌面冷缓存审计。
-8 份报告的 Performance、Accessibility、Best Practices、SEO 均为 100。原始报告保存于
-`.dev-cache/tag-discovery/lighthouse/`，逐页数据见其中的 `summary.json`。
+Lighthouse 13.6.0 ran one mobile cold-cache audit and one desktop cold-cache audit for each of these pages: the homepage, public tag directory, tag search results, and logged-in tag management page.
+All 8 reports scored 100 for Performance, Accessibility, Best Practices, and SEO. The raw reports are stored in
+`.dev-cache/tag-discovery/lighthouse/`. See `summary.json` for per-page data.
 
-## 2026-12-01 首页主题分组和交互动效
+## 2026-12-01 Home page topic grouping and interaction motion
 
-密集首页夹具包含 3 个主题、18 个可访问的标签和一个共 241 项的目录。Chromium 在 1440 px 浅色桌面和 390 px 深色触屏仿真中逐帧检查了开合、反向操作、按下反馈和取消。按 Esc 收起后焦点回到组标题，连续两次局部刷新均保留已展开的分组。两种环境的标签区 axe WCAG A/AA 检查均为零发现。[交互用例](../web/scripts/tag-topic-motion.mjs)
+The dense home page fixture contains 3 topics, 18 accessible tags, and one catalog with 241 items. Chromium checked opening and closing, reverse operations, press feedback, and cancellation frame by frame in 1440 px light desktop and 390 px dark touchscreen emulation. After collapsing with Esc, focus returned to the group heading. Two consecutive partial refreshes both retained the expanded groups. The tag area had zero axe WCAG A/AA findings in both environments. [Interaction test case](../web/scripts/tag-topic-motion.mjs)
 
-在 320、390、768、1440 px 四种宽度关闭 JavaScript 后，所有主题仍可展开，18 个归档链接的触控目标均至少为 48 px，页面没有横向溢出。沿目录翻过 6 页，241 个标签地址均只出现一次。[首页与目录用例](../web/scripts/tag-network-browser.mjs)
+With JavaScript disabled at the four widths 320, 390, 768, and 1440 px, all topics remained expandable. The touch targets of all 18 archive links were at least 48 px. The page had no horizontal overflow. After paging through 6 pages of the catalog, each of the 241 tag addresses appeared only once. [Home page and catalog test case](../web/scripts/tag-network-browser.mjs)
 
-真实 PostgreSQL 测试库中，4,096 个标签组成 2,048 对独立主题，首页选出了 9 组共 18 个标签，本机一次网络接口读取耗时 26.65 ms。选择性前缀查询命中名称和链接名的两个 SP-GiST 索引，25 次本地 HTTP 搜索的中位耗时为 3.22 ms、P95 为 7.72 ms。另用全部 18 篇文章都带有同一通用标签的样本验证，三个主题仍分别展示。[数据库用例](../scripts/smoke-tag-discovery.py)
+In a real PostgreSQL test database, 4,096 tags formed 2,048 pairs of independent topics. The home page selected 9 groups with 18 tags total. One local network interface read took 26.65 ms. The selective prefix query hit the two SP-GiST indexes for name and link name. The median time for 25 local HTTP searches was 3.22 ms, and the P95 was 7.72 ms. We also verified with a sample in which all 18 articles had the same generic tag; the three topics still appeared separately. [Database test case](../scripts/smoke-tag-discovery.py)
 
-在真实搜索页打开排序说明，1280 px 视口中的按钮横向与纵向位移均为 0 px。切换系统减少动态效果会立即结束展开动画，按压中的按钮也会清理水波纹。320 px 无脚本访问与按新链接名查找文章、共现标签和归档的流程均通过。[搜索回归](../web/scripts/search-tags-browser.mjs)
+Opening the sorting explanation on the real search page produced 0 px for both the button's horizontal and vertical displacement in the 1280 px viewport. Switching the system to reduced motion immediately ended the expansion animation. A button being pressed also cleared its ripple. The 320 px no-script visit and the flow for finding an article, co-occurring tags, and archives by the new link name both passed. [Search regression](../web/scripts/search-tags-browser.mjs)
 
-Lighthouse 13.6.0 对生产构建的首页、同时展开两个主题的首页、标签搜索结果页各做一次手机和桌面冷缓存审计。6 份报告的性能、无障碍、最佳实践和 SEO 均为 100。展开状态的两份报告同时核对了两组可见链接。原始结果保存在 `.dev-cache/tag-explore/lighthouse-final/`。
+Lighthouse 13.6.0 ran one mobile and one desktop cold-cache audit each for the production build's home page, the home page with two topics expanded at the same time, and the tag search results page. All 6 reports scored 100 for performance, accessibility, best practices, and SEO. The two expanded-state reports also checked the two groups of visible links. The raw results are stored in `.dev-cache/tag-explore/lighthouse-final/`.
 
-## 2026-12-01 独立页面、图标与友链申请
+## 2026-12-01 Standalone pages, icons, and friend-link requests
 
-在隔离 PostgreSQL 和生产 SSR 构建中验证了旧 Markdown 页、六种区块、整页草稿预览和修订载入。Chromium 实际执行了沙箱内的 TypeScript。匿名访客填写友链表单，管理员在 360 px 宽的审核页选组收录，访客刷新后可见新卡片。审核期间分组改动会返回 409，待审申请仍可重试。测试覆盖手机编辑和审核的 axe WCAG A/AA 检查。[页面浏览器用例](../web/scripts/page-composer-browser.mjs) · [申请与审核用例](../scripts/smoke-friend-requests.py)
+We verified legacy Markdown pages, six block types, full-page draft previews, and revision loading in an isolated PostgreSQL and production SSR build. Chromium executed the TypeScript in the sandbox. Anonymous visitors fill out the friend-link form. Administrators select a group and include the request on a 360 px wide review page. Visitors see the new card after they refresh. Changing the group during review returns 409. Pending requests can still be retried. Tests cover axe WCAG A/AA checks for mobile editing and review. [Page browser tests](../web/scripts/page-composer-browser.mjs) · [Friend request and review tests](../scripts/smoke-friend-requests.py)
 
-22 条迁移的 down、up 与 fresh 通过。已占用的 `/friends` 得以保留，新友链页使用 `/friends-2`。旧版 API 可以更新正文并保留编排及扩展图标。31 张表完成逻辑备份与恢复核对，发布切换和失败回滚脚本全部通过。
+The 22 migrations passed down, up, and fresh. The in-use `/friends` is preserved, and the new friend-link page uses `/friends-2`. The legacy API can update the body and preserve layout and extension icons. We completed logical backup and restore verification for 31 tables. The release switch and failure rollback scripts all passed.
 
-Lighthouse 13.6.0 对下列状态分别执行一次冷缓存定向审计。手机报告在 `.dev-cache/page-composer-lighthouse/`，桌面报告在 `.dev-cache/page-composer-desktop/`。
+Lighthouse 13.6.0 ran one targeted cold-cache audit for each state below. The mobile report is in `.dev-cache/page-composer-lighthouse/`. The desktop report is in `.dev-cache/page-composer-desktop/`.
 
-| 设备 | 页面状态 | Performance | Accessibility | Best Practices | SEO |
+| Device | Page state | Performance | Accessibility | Best Practices | SEO |
 |---|---|---:|---:|---:|---:|
-| 手机 | 友链 | 98 | 100 | 100 | 100 |
-| 手机 | 展开访客申请表 | 98 | 100 | 100 | 100 |
-| 手机 | 已登录管理员审核待处理申请 | 100 | 100 | 100 | 100 |
-| 桌面 | 友链 | 100 | 100 | 100 | 100 |
-| 桌面 | 展开页面修订历史 | 100 | 100 | 100 | 100 |
+| Mobile | Friend links | 98 | 100 | 100 | 100 |
+| Mobile | Expanded visitor request form | 98 | 100 | 100 | 100 |
+| Mobile | Signed-in administrator reviewing pending requests | 100 | 100 | 100 | 100 |
+| Desktop | Friend links | 100 | 100 | 100 | 100 |
+| Desktop | Expanded page revision history | 100 | 100 | 100 | 100 |
 
-## 2026-12-01 页脚链接与站长账号
+## 2026-12-01 Footer links and site administrator account
 
-Chromium 验证了主题工作台的添加、排序、删除、预览和启用操作。1280px 下两个公开链接同在一行，320px 下自动换行，点击区域高 48px。账号页的桌面浅色和手机深色均通过 axe 检查。浏览器分别使用 JavaScript 和原生表单保存头像、修改密码并重新登录。
+Chromium verified add, sort, delete, preview, and enable operations in the theme workbench. At 1280px, the two public links are on one line. At 320px, they wrap automatically. The click target is 48px high. The account page passed axe checks on desktop in light mode and on mobile in dark mode. The browser used JavaScript and the native form to save the avatar, change the password, and sign in again.
 
-隔离 PostgreSQL 的账号测试记录如下。
+The account test records for isolated PostgreSQL follow.
 
 ```text
 PASS 单站长登录、历史管理员及作者会话失效、保留原记录、拒绝增设账号
@@ -2363,45 +2110,45 @@ PASS 头像输入与 CSRF、站长评论实时切源、首字跳过下载、恢�
 PASS 当前密码校验、并发改密只有一个成功、并发旧密码登录与原有会话失效、新密码可登录
 ```
 
-GitHub 和 QQ 的公开测试账号均取回 WebP。Cravatar 已验证缺图时显示错误并保留原头像。有图的 Cravatar 邮箱未做实网验证。24 条迁移通过重建、回滚和再升级，逻辑备份恢复后逐表比对 32 张表。发布切换和回滚脚本输出 `结果：全部通过`。
+The test retrieved WebP for both the public GitHub and QQ accounts. Cravatar passed verification for the missing-image case: it shows an error and keeps the original avatar. We did not run live-network verification for a Cravatar email address with an image. The 24 migrations passed rebuild, rollback, and re-upgrade. A table-by-table comparison covered 32 tables after the logical backup restore. The release switch and rollback scripts output `结果：全部通过`.
 
-Lighthouse 13.6.0 定向审计结果如下。账号页的两个设备均使用站长会话。改密后的登录页带有既定的 noindex，原始 SEO 分数单列。报告在 `.dev-cache/account-footer-final/` 和 `.dev-cache/account-footer-audit/`。
+Targeted Lighthouse 13.6.0 audit results follow. Both devices for the account page used the site administrator session. The login page after a password change has the established noindex. The original SEO score is listed separately. The reports are at `.dev-cache/account-footer-final/` and `.dev-cache/account-footer-audit/`.
 
-| 设备 | 页面状态 | 性能 | 无障碍 | 最佳实践 | SEO |
+| Device | Page status | Performance | Accessibility | Best practices | SEO |
 |---|---|---:|---:|---:|---:|
-| 桌面 | 账号设置 | 100 | 100 | 100 | 100 |
-| 手机 | 账号设置 | 100 | 100 | 100 | 100 |
-| 手机 | GitHub 头像输入 | 97 | 100 | 100 | 100 |
-| 手机 | Cravatar 头像输入 | 100 | 100 | 100 | 100 |
-| 手机 | QQ 头像输入 | 100 | 100 | 100 | 100 |
-| 手机 | 新增页脚链接 | 100 | 100 | 96 | 100 |
-| 桌面 | 改密后的登录页 | 100 | 100 | 100 | 60（豁免） |
-| 手机 | 改密后的登录页 | 99 | 100 | 100 | 60（豁免） |
+| Desktop | Account settings | 100 | 100 | 100 | 100 |
+| Mobile | Account settings | 100 | 100 | 100 | 100 |
+| Mobile | GitHub avatar input | 97 | 100 | 100 | 100 |
+| Mobile | Cravatar avatar input | 100 | 100 | 100 | 100 |
+| Mobile | QQ avatar input | 100 | 100 | 100 | 100 |
+| Mobile | Add footer link | 100 | 100 | 96 | 100 |
+| Desktop | Login page after password change | 100 | 100 | 100 | 60 (exempt) |
+| Mobile | Login page after password change | 99 | 100 | 100 | 60 (exempt) |
 
-## v0.2.0 Markdown 公开快照与生产 SSR（2026-12-01）
+## v0.2.0 Markdown public snapshot and production SSR (2026-12-01)
 
-使用独立 PostgreSQL 数据库和 Astro standalone 运行 `scripts/smoke-render.py`。旧读路径与新读路径的文章、页面 HTML 相同。测试将正文及评论 Markdown 解析入口替换为抛错函数，冷读、并发访问、再次访问和 304 均成功。另用 `pnpm --dir web run test:render` 验证同一未命中键的并发请求共用一次加载、两次访问准入、按字节淘汰、媒体删除和分块复用。
+The test ran `scripts/smoke-render.py` with a separate PostgreSQL database and Astro standalone. The old and new read paths produced identical article and page HTML. The test replaced the Markdown parsing entry points for body and comments with functions that throw errors. Cold reads, concurrent access, repeat access, and 304 responses all succeeded. The test also used `pnpm --dir web run test:render` to verify that concurrent requests for the same missed key share one load, two-access admission, byte-based eviction, media deletion, and chunk reuse.
 
-`scripts/smoke-render-worker.py` 在真实数据库验证候选回填与切换、失败重试、旧任务晚到、worker 中止后的租约接管，以及等待公开源追平后回滚。迁移和备份冒烟分别验证 25 条迁移可重放，以及逻辑恢复后 39 张表逐表一致。可用 `scripts/measure-render.py --output /tmp/render.json` 在有测试库创建权限的目标机器上比较生产构建的两条读路径。
+`scripts/smoke-render-worker.py` verified, against a real database, candidate backfill and switchover, retry after failure, late-arriving old jobs, lease takeover after worker abort, and rollback after waiting for the public source to catch up. The migration and backup smoke tests verified, respectively, that 25 migrations can be replayed and that 39 tables are consistent table by table after logical recovery. You can use `scripts/measure-render.py --output /tmp/render.json` on a target machine with permission to create a test database to compare the two read paths of the production build.
 
-### 双核目标机器容量对照
+### Dual-core target machine capacity comparison
 
-2026-12-01 在 2 vCPU、1,973 MiB RAM 的 Debian 主机上运行 release Rust、生产 Astro standalone、Node 26.13.1、隔离 PostgreSQL 18.7、两个 API 和一个独立渲染 worker。测试使用 6,040 字节文章、8 并发、3 轮。每种模式每个场景 144 次。1,152 次回环 HTTP 请求全部返回 200。每轮切换读路径和重启 SSR，长尾场景内每个键只访问一次。下表的吞吐使用总成功数除以总时间，P95 对同一场景三轮的全部成功请求取最近秩。
+On 2026-12-01, the test ran release-build Rust, production Astro standalone, Node 26.13.1, isolated PostgreSQL 18.7, two APIs, and one dedicated rendering worker on a Debian host with 2 vCPU and 1,973 MiB RAM. The test used a 6,040-byte article, 8-way concurrency, and 3 rounds. Each mode had 144 requests per scenario. All 1,152 loopback HTTP requests returned 200. Each round switched the read path and restarted SSR. In the long-tail scenario, each key was accessed only once. Throughput in the table below uses total successful requests divided by total time. P95 uses the nearest-rank method over all successful requests in the three rounds of the same scenario.
 
-| 场景 | 请求时渲染，req/s | 读取成品，req/s | 请求时渲染 P95 | 读取成品 P95 |
+| Scenario | Render on request, req/s | Read finished output, req/s | Render on request P95 | Read finished output P95 |
 |---|---:|---:|---:|---:|
-| 热门文章 | 31.8 | 83.9 | 321.0 ms | 138.0 ms |
-| 长尾文章首次读取 | 38.7 | 73.6 | 254.6 ms | 145.2 ms |
-| 首页、文章、页面和两个 API 混合 | 89.9 | 204.4 | 211.3 ms | 87.3 ms |
-| 后台生成三篇约 72 KB 大稿期间阅读热门文章 | 33.2 | 78.7 | 309.3 ms | 130.8 ms |
+| Popular article | 31.8 | 83.9 | 321.0 ms | 138.0 ms |
+| First read of a long-tail article | 38.7 | 73.6 | 254.6 ms | 145.2 ms |
+| Mixed home page, articles, pages, and two APIs | 89.9 | 204.4 | 211.3 ms | 87.3 ms |
+| Popular article read during background generation of three large drafts of about 72 KB | 33.2 | 78.7 | 309.3 ms | 130.8 ms |
 
-混合流量的请求快慢差异很大。合并样本 P50 从 75.9 ms 降至 32.2 ms。若先计算每轮 P50 再取三轮中位数，则从 15.5 ms 升至 24.5 ms。小样本短测不足以推断该场景的典型请求延迟。成品模式混合轮次的连接池获取 P95 分别为 API 1 的 2.11–3.00 ms、API 2 的 1.24–3.75 ms。SSR 进程采样峰值为 154.1 MiB，独立 worker 加 Node 子进程为 165.8 MiB。128 MiB 是热点缓存预算，两组均保留 worker 以比较写入竞争。以上数据不包含 OpenResty、TLS 或公网延迟。
+Request latency for mixed traffic varies widely. The combined sample P50 fell from 75.9 ms to 32.2 ms. If you calculate P50 for each round first and then take the median of the three rounds, it rose from 15.5 ms to 24.5 ms. A short test with a small sample is insufficient to infer typical request latency for this scenario. Connection pool checkout P95 for mixed rounds in finished-output mode was 2.11–3.00 ms for API 1 and 1.24–3.75 ms for API 2, respectively. The sampled peak for the SSR process was 154.1 MiB. The dedicated worker plus Node child process was 165.8 MiB. The hot cache budget is 128 MiB. Both groups kept the worker to compare write contention. The preceding data does not include OpenResty, TLS, or public network latency.
 
-本机同样 1,152 次成功，热门文章从 66.5 提升到 164.6 请求/秒，P95 从 157.6 降至 57.4 ms。可在目标机器使用相同脚本复测。SV1 数据文件 SHA-256 为 `1134449889c337acc4948228fbcb671e5a09ec0008a95ab58663a02622486635`。
+The local machine also had 1,152 successful requests. Popular article throughput increased from 66.5 to 164.6 requests/s, and P95 dropped from 157.6 to 57.4 ms. You can rerun the test on the target machine with the same script. The SHA-256 of the SV1 data file is `1134449889c337acc4948228fbcb671e5a09ec0008a95ab58663a02622486635`.
 
-## v0.2.1 中英文 README、安全策略与 GitHub 安全功能（2026-12-03）
+## v0.2.1 Chinese and English README, security policy, and GitHub security features (2026-12-03)
 
-本次改动只涉及文档、社区文件与 GitHub Actions 配置。本地实际执行：
+This change affects only documentation, community files, and GitHub Actions configuration. Local execution:
 
 ```bash
 actionlint .github/workflows/*.yml
@@ -2409,9 +2156,9 @@ git diff --check
 # 另用内联 Python 检查新增 YAML 解析、相对链接和标题锚点
 ```
 
-`actionlint 1.7.12` 退出码为 0，仓库全部 6 个工作流通过检查。新增的 3 个工作流、`dependabot.yml` 和 3 个 issue 模板均能解析。README、SECURITY、CONTRIBUTING、AGENTS、部署与开发文档里的相对链接和标题锚点全部存在。`git diff --check` 无输出。
+`actionlint 1.7.12` returned exit code 0, and all 6 workflows in the repository passed checks. The 3 new workflows, `dependabot.yml`, and the 3 issue templates all parse. All relative links and heading anchors exist in README, SECURITY, CONTRIBUTING, AGENTS, and the deployment and development docs. `git diff --check` produced no output.
 
-通过 GitHub API（管理员权限）核对仓库设置，下列值均来自 API 返回值：
+We checked the repository settings through the GitHub API with administrator permissions. All the following values come from API return values:
 
 ```text
 secret_scanning=enabled secret_scanning_push_protection=enabled
@@ -2423,38 +2170,34 @@ rulesets=linear-history(dev,main) / main-publishing-authority(main, 8 required c
           / immutable-release-tags(v*)
 ```
 
-`secret_scanning_validity_checks` 与 `secret_scanning_non_provider_patterns` 属于 GitHub Secret Protection 的附加能力，当前仓库计划下不可用，保持禁用。
+`secret_scanning_validity_checks` and `secret_scanning_non_provider_patterns` are additional capabilities of GitHub Secret Protection. They are unavailable under the current repository plan and remain disabled.
 
-推送后远程执行结果：
+Remote execution results after the push:
 
-| 工作流 | 提交 | 结果 | 运行 |
+| Workflow | Commit | Result | Run |
 |---|---|---|---|
-| CI | `949c246` | 八项检查全部 success，发布作业 skipped | [46938526600](https://github.com/HelixCopex/sloray-blog/actions/runs/46938526600) |
-| CodeQL | `949c246` | Rust / JavaScript-TypeScript / Actions 三项 success | [46938526472](https://github.com/HelixCopex/sloray-blog/actions/runs/46938526472) |
+| CI | `949c246` | All eight checks: success; release job: skipped | [46938526600](https://github.com/HelixCopex/sloray-blog/actions/runs/46938526600) |
+| CodeQL | `949c246` | Rust / JavaScript-TypeScript / Actions: all three success | [46938526472](https://github.com/HelixCopex/sloray-blog/actions/runs/46938526472) |
 
-Dependency Review 只在 pull request 上运行，本次直接推送 `dev` 未触发。OpenSSF Scorecard 在 `main` 推送和每周计划时运行。文档与配置改动没有执行 Lighthouse 全量审计或本地全量测试。
+Dependency Review runs only on pull requests. This direct push to `dev` did not trigger it. OpenSSF Scorecard runs on push to `main` and on the weekly schedule. We did not run a full Lighthouse audit or full local tests for the documentation and configuration changes.
 
-## v0.2.1 发布与按路径 CI（2026-12-03）
+## v0.2.1 release and path-based CI (2026-12-03)
 
-`4004f6a` 的 dev CI 与 CodeQL 成功后，维护者批准 v0.2.1。`main` 快进到该 SHA，创建注解标签 `v0.2.1` 并原子推送。远程结果：
+After dev CI and CodeQL for `4004f6a` succeeded, maintainers approved v0.2.1. `main` fast-forwarded to that SHA, created annotated tag `v0.2.1`, and pushed atomically. Remote results:
 
-| 工作流 | 提交 | 结果 | 运行 |
+| Workflow | Commit | Result | Run |
 |---|---|---|---|
-| CI（main） | `4004f6a` | success（八项检查 + 打包 + 签署） | [46947580871](https://github.com/HelixCopex/sloray-blog/actions/runs/46947580871) |
+| CI (main) | `4004f6a` | success (eight checks + packaging + signing) | [46947580871](https://github.com/HelixCopex/sloray-blog/actions/runs/46947580871) |
 | Deploy SV1 | `4004f6a` | success | [46950403123](https://github.com/HelixCopex/sloray-blog/actions/runs/46950403123) |
-| CodeQL（main） | `4004f6a` | success | [46947580684](https://github.com/HelixCopex/sloray-blog/actions/runs/46947580684) |
-| OpenSSF Scorecard（main） | `4004f6a` | success | [46947580526](https://github.com/HelixCopex/sloray-blog/actions/runs/46947580526) |
+| CodeQL (main) | `4004f6a` | success | [46947580684](https://github.com/HelixCopex/sloray-blog/actions/runs/46947580684) |
+| OpenSSF Scorecard (main) | `4004f6a` | success | [46947580526](https://github.com/HelixCopex/sloray-blog/actions/runs/46947580526) |
 
-生产检查：`https://blog.sloray.com/` 与 `/readyz` 返回 HTTP 200，`/healthz` 返回
-`{"status":"ok","version":"0.2.1"}`。
+Production checks: `https://blog.sloray.com/` and `/readyz` returned HTTP 200. `/healthz` returned
+`{"status":"ok","version":"0.2.1"}`.
 
-随后推送按路径运行的 CI 优化提交 `b08abfa` 与 ADR 提交 `481f963`。`481f963` 包含
-`scripts/check-docs.py` 修改，分类偏保守，实际运行完整矩阵并通过：
-[CI 46949216220](https://github.com/HelixCopex/sloray-blog/actions/runs/46949216220)。
-同一提交的 [Docs 46949216484](https://github.com/HelixCopex/sloray-blog/actions/runs/46949216484)
-与 [CodeQL 46949216122](https://github.com/HelixCopex/sloray-blog/actions/runs/46949216122) 也成功。
+Maintainers then pushed the path-based CI optimization commit `b08abfa` and the ADR commit `481f963`. `481f963` included `scripts/check-docs.py` changes. The classification was conservative; it actually ran the full matrix and passed: [CI 46949216220](https://github.com/HelixCopex/sloray-blog/actions/runs/46949216220). The same commit's [Docs 46949216484](https://github.com/HelixCopex/sloray-blog/actions/runs/46949216484) and [CodeQL 46949216122](https://github.com/HelixCopex/sloray-blog/actions/runs/46949216122) also succeeded.
 
-本地实际执行：
+Local execution:
 
 ```bash
 actionlint .github/workflows/*.yml
@@ -2465,30 +2208,19 @@ python3 -m py_compile scripts/classify-changes.py scripts/check-docs.py \
 git diff --check
 ```
 
-`actionlint 1.7.12` 通过全部 7 个工作流。`check-docs.py` 检查 90 个 Markdown 文件的相对链接、
-图片路径与锚点。CD 门禁测试 4 项通过。YAML 解析与 `git diff --check` 通过。
-发布后 `main` 的“必需检查”规则由 main CI 门禁取代，ruleset 只保留 update / creation
-限制，管理员绕过仅用于恢复。
-### 按改动范围选择作业的实测
+`actionlint 1.7.12` passed all 7 workflows. `check-docs.py` checked relative links, image paths, and anchors in 90 Markdown files. The 4 CD gate tests passed. YAML parsing and `git diff --check` passed.
+After the release, the main CI gate replaced the "required checks" rule for `main`. The ruleset retains only update / creation restrictions. Administrator bypass is only for recovery.
+### Measured job selection by change scope
 
-纯文档提交 `16bc90a` 的 CI 只运行「改动范围」和「线性历史」，其余八项重作业全部
-skipped：[CI 46952893092](https://github.com/HelixCopex/sloray-blog/actions/runs/46952893092)。
-[Docs 46952892576](https://github.com/HelixCopex/sloray-blog/actions/runs/46952892576)
-success。该提交推送时 CodeQL 还没有路径忽略，额外启动的分析被后续推送按
-concurrency 取消。
+For the documentation-only commit `16bc90a`, CI ran only "change scope" and "linear history". The other eight heavy jobs were all skipped: [CI 46952893092](https://github.com/HelixCopex/sloray-blog/actions/runs/46952893092). The Docs workflow [Docs 46952892576](https://github.com/HelixCopex/sloray-blog/actions/runs/46952892576) succeeded. When this commit was pushed, CodeQL did not yet have path ignores. A subsequent push canceled the additional analysis through concurrency.
 
-CodeQL 路径忽略提交 `1a4d135` 只改工作流：CI 运行「改动范围」「线性历史」
-「部署脚本」「物理备份」四项并通过（[46953193177](https://github.com/HelixCopex/sloray-blog/actions/runs/46953193177)），
-CodeQL 自身分析 [46953193223](https://github.com/HelixCopex/sloray-blog/actions/runs/46953193223)
-success。没有文档改动，Docs 工作流不触发。此后纯文档提交由 Docs 工作流检查，
-CodeQL 不再为 Markdown 和 `docs/` 改动启动分析。
+The CodeQL path-ignore commit `1a4d135` changed only workflows: CI ran four jobs—"change scope", "linear history", "deploy scripts", and "physical backup"—and passed ([46953193177](https://github.com/HelixCopex/sloray-blog/actions/runs/46953193177)). CodeQL's own analysis [46953193223](https://github.com/HelixCopex/sloray-blog/actions/runs/46953193223) succeeded. No documentation changed, so the Docs workflow did not trigger. After this, the Docs workflow checks documentation-only commits, and CodeQL no longer starts analysis for Markdown and `docs/` changes.
 
-## 站内字体、标签回收、存储桶清理与 404 改造（2026-12-03）
+## Site fonts, tag reclamation, bucket cleanup, and 404 redesign (2026-12-03)
 
-本轮把代码字体改为随构建分发的 JetBrains Mono，删除文章时同事务回收无文章使用的标签，
-在媒体管理页增加公开桶孤儿对象清理，并按深色居中样式重做公开 404 视图。README 只保留中文。
+This update changes the code font to JetBrains Mono, which ships with the build. Deleting an article now reclaims unused tags in the same transaction. The media management page now cleans up orphan objects in the public bucket. The public 404 view now uses a dark, centered layout. The README now contains Chinese only.
 
-实际执行：
+Commands run:
 
 ```bash
 cargo fmt --all -- --check
@@ -2503,12 +2235,9 @@ python3 scripts/check-docs.py
 git diff --check
 ```
 
-结果：fmt 与 clippy 退出 0。改动范围的 38 个 Rust 测试全部通过。
-架构门禁的单文件行数、advisories / bans / licenses / sources、依赖方向与版本检查全部通过。
-Astro check 为 0 errors / 0 warnings / 5 个既有提示，前端 47 项测试、3 项渲染产物测试通过。
-OpenAPI 一致性、7 项 API 契约测试、类型生成漂移检查和 91 个 Markdown 文件的链接/锚点检查通过。
+Result: fmt and clippy exited with code 0. All 38 Rust tests in the changed scope passed. All architecture gates passed: single-file line count, advisories / bans / licenses / sources, dependency direction, and version checks. Astro check reported 0 errors, 0 warnings, and 5 existing hints. The frontend's 47 tests and 3 rendered-output tests passed. OpenAPI consistency, 7 API contract tests, the type-generation drift check, and link/anchor checks for 91 Markdown files passed.
 
-真实数据库与本地 S3 协议模拟器上的实际输出：
+Actual output on the real database and local S3 protocol emulator:
 
 ```text
 PASS 独立 404 视图保持错误状态，站点 HTML 不引用外部字体服务
@@ -2520,22 +2249,15 @@ PASS 浏览器只传 WebP，DISPLAY-P3 样块转 sRGB 149,78,54，EXIF 竖幅 16
 PASS 1280px 相册为 3 列瀑布流，选中 display-320.webp，灯箱按需载入，拍摄信息与 axe
 ```
 
-404 另用生产构建在 1094×733 的 Chromium 中核验：HTTP 404、单一 `h1`、无外部字体资源、
-无横向溢出。`/missing-page` 与 `/missing/path` 分别覆盖动态页面和静态 404 路由。
-本轮没有执行全量 Lighthouse 审计。`404` 不属于 Lighthouse 分类评分页面，
-按项目约定使用响应状态与渲染结果单独验证。
+A separate check verified the 404 page with a production build in Chromium at 1094×733: HTTP 404, a single `h1`, no external font resources, and no horizontal overflow. `/missing-page` and `/missing/path` cover the dynamic page and the static 404 route, respectively. This update did not run a full Lighthouse audit. `404` is not a Lighthouse category-scored page. By project convention, verify it separately using the response status and rendering result.
 
-完整浏览器回归（主题、后台、媒体、账号及 axe）随后也通过。首次 `dev` CI 在主题页
-的 axe 审计中命中一个正在淡出的 Toast：该元素已有退出动画，按设计不再满足对比度。
-回归脚本改为在审计前移除正在退出的 Toast，并暂停仍在显示的 Toast 计时器，
-避免把过渡帧当成稳定页面。修正后完整浏览器套件复跑通过。
+The full browser regression suite (themes, admin, media, accounts, and axe) also passed afterward. The first `dev` CI run encountered a Toast that was fading out during the axe audit on the theme page: the element already had an exit animation and, by design, no longer met contrast. The regression script now removes exiting Toasts before the audit and pauses timers for Toasts that are still displayed, so it does not treat a transition frame as a stable page. After the fix, the full browser suite passed on a rerun.
 
+## v0.2.2 home page default widget optimization, countdown calendar, guestbook, and friend-link application animation (2026-12-03)
 
-## v0.2.2 首页默认小组件优化、倒计时日历、访客留言与友链申请动效（2026-12-03）
+This release removes the `pages` and `subscribe` widgets from the home page and the theme contract. This release adds a countdown calendar with a configurable schedule (`countdown`; if left empty, it defaults to counting down to the next Gregorian New Year in the Shanghai time zone). This release also adds a Postgres-based guestbook component (`messages`) that reuses the site-wide comment moderation policy, human verification, and the `/admin/messages` moderation queue. This release optimizes the default home page component layout. This release also reworks the expand/collapse animation of the friend-link page application area using Material Design You motion, shape, and state layer tokens.
 
-本轮移除首页与主题契约中的 `pages` 和 `subscribe` 小组件。本轮新增可配置日程的倒计时日历（`countdown`，留空默认按上海时区倒数下一公历新年）。本轮也新增基于 Postgres 的访客留言组件（`messages`，复用全站评论审核策略、人机验证及 `/admin/messages` 审核队列）。本轮优化默认首页组件布局。本轮还用 Material Design You 动效/形状/状态层 token 重做友链页申请区展开收起动效。
-
-本地实际执行：
+Actual local execution:
 
 ```bash
 cargo fmt --all -- --check
@@ -2554,13 +2276,13 @@ SLORAY_TEST_DATABASE_URL="$(./scripts/dev-db.sh url)" python3 scripts/smoke-them
 git diff --check
 ```
 
-结果：fmt 与 clippy（含 `--locked`）通过。`sloray-content` 17 项单元测试通过。单文件 500 行上限、内部 crate 版本一致与离线 `cargo deny`（advisories / bans / licenses / sources）全部通过。90 个 Markdown 文档链接与锚点通过。OpenAPI 校验与对 `main` 的向后兼容检查通过。`astro check` 0 errors / 0 warnings，`web` 50 项前端单元测试与构建通过。真实数据库迁移（26 条迁移、40 张表、down all → up、fresh）、主题契约（含 `pages`/`subscribe` 拒绝）、首页动效与标签网络（含 320–1440px 无脚本和 axe A/AA 零发现）、访客留言端到端审核流以及友链页申请区 MD3 动效（350ms 展开 / 200ms 收起 / 中断反向 / 减少动效与光暗 axe A/AA 零发现）全部通过。本次未在本地执行全量 Lighthouse 审计，推送至 `dev` 后由远程 CI 继续验证。
+Results: fmt and clippy (including `--locked`) passed. `sloray-content` 17 unit tests passed. The 500-line-per-file limit, internal crate version consistency, and offline `cargo deny` (advisories / bans / licenses / sources) all passed. 90 Markdown documentation links and anchors passed. OpenAPI validation and backward compatibility checks for `main` passed. `astro check` 0 errors / 0 warnings, and `web` 50 frontend unit tests and the build passed. Real database migration (26 migrations, 40 tables, down all → up, fresh), theme contract (including `pages`/`subscribe` rejection), home page animations and tag network (including 320–1440px no-script and axe A/AA zero findings), guestbook end-to-end moderation flow, and friend-link page application area MD3 animation (350ms expand / 200ms collapse / interrupt reversal / reduced motion and light/dark axe A/AA zero findings) all passed. We did not run a full Lighthouse audit locally this time. After we push to `dev`, remote CI will continue verification.
 
-## 原生 Web 和单桶收尾（2026-12-06）
+## Native web and single-bucket closeout (2026-12-06)
 
-生产核验为只读。北京时间 00:50–10:29 的 SV1 源站访问记录共 1,243 条，无 5xx。两个 Axum 实例的首页和就绪探针均返回 200，旧 4321 端口无监听。SV1 为 Debian 13 amd64，由 OpenResty 提供 HTTPS，服务使用环境文件固定的 Node 26.13.1，而非 `/usr/bin/node`。当前与上一代各抽查一个哈希资源，响应字节与对应发布包一致。生产有两个公开独立页，暂无公开文章，因此文章和编辑器的回归使用隔离数据。25 个在用 WebP 下载到内存逐档比较，字节数和 SHA-256 均与数据库清单相符。该核查不证明生产备份已做过恢复演练。[v1.0.0 main CI](https://github.com/HelixCopex/sloray-blog/actions/runs/47538041078) · [v1.0.0 生产 CD](https://github.com/HelixCopex/sloray-blog/actions/runs/47539171576)
+Production verification is read-only. SV1 origin access logs recorded 1,243 entries from 00:50–10:29 Beijing time, with no 5xx. The home page and readiness probe returned 200 for both Axum instances. Nothing listens on old port 4321. SV1 runs Debian 13 amd64. OpenResty provides HTTPS. The service uses Node 26.13.1 pinned by the environment file, not `/usr/bin/node`. We spot-checked one hashed asset from each of the current and previous generations. The response bytes match the corresponding release packages. Production has two public standalone pages and currently has no public articles. Therefore, article and editor regression tests use isolated data. We downloaded 25 in-use WebP files into memory and compared each file. The byte counts and SHA-256 hashes match the database manifest. This verification does not prove that production backups have undergone a restore drill. [v1.0.0 main CI](https://github.com/HelixCopex/sloray-blog/actions/runs/47538041078) · [v1.0.0 production CD](https://github.com/HelixCopex/sloray-blog/actions/runs/47539171576)
 
-本地候选验证使用隔离 PostgreSQL 18.7 和 Nginx 1.30.8。正式旧包和候选隔离签名包的格式、运行及往返切换得到以下输出：
+Local candidate verification uses isolated PostgreSQL 18.7 and Nginx 1.30.8. The format, execution, and round-trip switching of the old production package and the candidate isolated signed package produced the following output:
 
 ```text
 PASS 已验证 v1.0.0 正式回滚包的 SHA-256 和构建来源
@@ -2571,19 +2293,19 @@ PASS fresh Axum setup automatically publishes Markdown, without undoing operator
 PASS 数据库与公开成品隔离恢复：原键/MIME，v1 独立摘要、v2 清单摘要，管理员与匿名读取
 ```
 
-OpenAPI 对照 `v1.0.0` 核对获准退役的两个 POST 和两处设置字段，其他兼容检查保持通过。真实 Nginx 回归覆盖两代静态资源、OAuth 回调日志、转发头、无写入重放和双实例故障切换。ShellCheck 0.11.0、actionlint 与依赖门禁均通过。审计夹具核对了真实 404、旧设置路径的 303 与草稿预览，没有生成 Lighthouse 评分。没有部署候选到 SV1，也没有运行候选的远程正式发布 CI。
+An OpenAPI comparison against `v1.0.0` checked the two POSTs and two settings fields approved for retirement. Other compatibility checks continue to pass. The real Nginx regression covered static assets from both generations, OAuth callback logs, forwarded headers, no-write replay, and dual-instance failover. ShellCheck 0.11.0, actionlint, and dependency gates all pass. Audit fixtures checked an actual 404, the 303 on the old settings path, and a draft preview. No Lighthouse score was generated. We did not deploy the candidate to SV1 or run the candidate's remote production release CI.
 
-## v1.1.2 OAuth 返回地址与垃圾内容删除（2026-12-06）
+## v1.1.2 OAuth return address and spam content deletion (2026-12-06)
 
-线上实例 `sv1` 的 `sloray@8080` 日志复现了首页授权失败：
+On production instance `sv1`, the `sloray@8080` logs reproduced the homepage authorization failure:
 
 ```text
 {"level":"DEBUG","fields":{"message":"request rejected","error":"无法开始邮箱验证","code":"bad_request"},"target":"sloray_web::error","span":{"method":"GET","path":"/api/v1/comment-auth/github"}}
 ```
 
-同期访问日志中 `GET /api/v1/comment-auth/github?return_to=%2F` 返回 400，而 `return_to=/posts/...` 返回 303。原因是授权起点只接受 `/posts/` 前缀。修复后首页留言、文章评论与独立页面都能发起授权，其他来源、`/api`、`/admin`、登录安装路径和带片段地址继续被拒绝。
+In the access logs for the same period, `GET /api/v1/comment-auth/github?return_to=%2F` returned 400, and `return_to=/posts/...` returned 303. The cause was that the authorization starting point accepted only the `/posts/` prefix. After the fix, homepage messages, article comments, and standalone pages can start authorization. Other sources, `/api`, `/admin`, the login installation path, and addresses with fragments remain rejected.
 
-本轮实际执行：
+This round ran the following:
 
 ```bash
 cargo fmt --all -- --check
@@ -2594,9 +2316,9 @@ cargo run --locked --bin sloray -- openapi
 cd web && pnpm run api:check && pnpm run check && pnpm run build && pnpm run test
 ```
 
-fmt 无差异，clippy 退出 0，`cargo deny` 输出 `advisories ok, bans ok, licenses ok, sources ok`。单文件行数、依赖方向与内部 crate 版本检查通过。`astro check` 为 0 errors / 0 warnings，前端 48 项单元测试通过，构建产出 39 个页面。`scripts/check-api.py --base-ref origin/dev` 通过。
+fmt produced no diff. clippy exited 0. The `cargo deny` output was `advisories ok, bans ok, licenses ok, sources ok`. The single-file line count, dependency direction, and internal crate version checks passed. `astro check` had 0 errors / 0 warnings. The 48 frontend unit tests passed. The build produced 39 pages. `scripts/check-api.py --base-ref origin/dev` passed.
 
-真实数据库与 HTTP 回归使用隔离 PostgreSQL 18.7 和本地 `web/dist`：
+The real database and HTTP regression used isolated PostgreSQL 18.7 and local `web/dist`:
 
 ```text
 PASS native admin pages, guestbook and comment queues preserve visibility, preview, role checks and CSRF
@@ -2605,22 +2327,22 @@ PASS 站长直接发布、历史角色快照、账号昵称和邮箱、头像任
 PASS 评论先审后发、访客单次核销、同邮箱绿勾隔离、引用撤审、CSRF 和共享限流
 ```
 
-`smoke-native-admin-queues.py` 本轮新增：垃圾分页出现 `data-delete`，待审核与已通过分页没有；删除缺少 CSRF 返回 403；未标记垃圾时返回 409；删除成功后记录消失，再次删除返回 404。`smoke-settings.py` 新增：`return_to=/`、`/posts/test`、`/about` 均返回 303，`/admin/comments`、`/api/v1/admin/messages`、跨站与协议相对地址返回 400，授权回调只回到已保存的同源页面。
+`smoke-native-admin-queues.py` added the following this round: The spam pagination showed `data-delete`. The pending-review and approved pagination pages did not show it. Deleting without CSRF returned 403. Deleting when not marked as spam returned 409. After a successful deletion, the record disappeared. Deleting again returned 404. `smoke-settings.py` added: `return_to=/`, `/posts/test`, and `/about` all returned 303. `/admin/comments`, `/api/v1/admin/messages`, cross-site and protocol-relative addresses returned 400. The authorization callback went only to the saved same-origin page.
 
-本轮未执行全量 Lighthouse 审计，也未部署候选到 SV1。
+We did not run a full Lighthouse audit this round. We did not deploy the candidate to SV1.
 
-## v1.1.2 Mermaid 引擎预取、验证按钮与页脚社交图标（2026-12-06）
+## v1.1.2 Mermaid engine prefetch, validation button, and footer social icons (2026-12-06)
 
-线上实例 `sv1` 的 `/posts/test` 复现了「图渲染过分慢」。用 Playwright 采样资源时序，问题不在绘制而在取字节：
+On production instance `sv1`, `/posts/test` reproduced “chart rendering is excessively slow.” Playwright resource timing sampling showed that the problem was not rendering but fetching bytes:
 
 ```text
 mermaid-engine.<hash>.js   start 589ms   dur 126ms
 mermaid.tiny.<hash>.js     start 1887ms  dur 5665ms   transfer 760394   decoded 3067636
 ```
 
-引擎只在图表进入 1000px 预加载范围时才开始下载，压缩后仍约 730 kB。模拟 3G（750 kbps、150ms 延迟）并降速 CPU 4 倍，从滚动到第一张图到 `data-state=ready` 需要 9719ms；不降速的桌面环境同样要等 2.9–5.7 秒传输。修复后引擎在页面加载阶段就开始取字节（`start` 由 3046ms 提前到 193ms），同一场景降到 1110ms，Slow 4G 由 4843ms 降到 809ms。首屏最大内容绘制在 prefetch 开/关下分别为 800ms 与 724ms，差异在测量噪声内。
+The engine started downloading only when a chart entered the 1000px prefetch range. The compressed size was still about 730 kB. With simulated 3G (750 kbps, 150 ms latency) and a 4x CPU slowdown, the time from scrolling to the first chart to `data-state=ready` was 9719 ms. A desktop environment without CPU slowdown also waited 2.9–5.7 seconds for transfer. After the fix, the engine starts fetching bytes during page load (`start` moved from 3046 ms to 193 ms). The same scenario dropped to 1110 ms. Slow 4G dropped from 4843 ms to 809 ms. Largest Contentful Paint (LCP) for the first screen was 800 ms with prefetch on and 724 ms with prefetch off. The difference was within measurement noise.
 
-本轮实际执行：
+This round ran the following checks:
 
 ```bash
 cargo fmt --all -- --check
@@ -2631,9 +2353,9 @@ cargo run --locked --bin sloray -- openapi
 cd web && pnpm run api:generate && pnpm run check && pnpm run build
 ```
 
-fmt 无差异，clippy 退出 0，工作区单元测试全部通过（`sloray-web` 129 项、`sloray-content` 19 项），`cargo deny` 输出 `advisories ok, bans ok, licenses ok, sources ok`，行数与依赖方向检查通过，`astro check` 为 0 errors / 0 warnings，构建产出 39 个页面。
+fmt reported no diffs. clippy exited 0. All workspace unit tests passed (`sloray-web`: 129; `sloray-content`: 19). `cargo deny` output `advisories ok, bans ok, licenses ok, sources ok`. The line count and dependency direction checks passed. `astro check` reported 0 errors / 0 warnings. The build produced 39 pages.
 
-真实数据库与浏览器回归：
+Real database and browser regression:
 
 ```text
 PASS 首页局部导航/历史往返/刷新后的 Mermaid 模糊聚焦、旧图占位稳定、320/768/1280px 自适应图宽与前两级标题字重
@@ -2644,47 +2366,37 @@ PASS 主题群岛加载、CSS/布局预览、导入导出、启用快照、恢�
 PASS 27 条迁移 Applied；旧修订裁剪、媒体清单与页面索引迁移、down all → up、回到第八版 → up、fresh，40 张表重建成功
 ```
 
-本轮新增覆盖：`smoke-themes.py` 断言社交图标渲染在页脚文字与链接之前、图标顺序与 `rel="noopener noreferrer me"`、以及未知平台/重复平台/`javascript:`/协议相对地址/多余字段被拒绝；`theme_validate` 新增两条单元测试，逐一确认 14 个平台可用并拒绝未知、重复与不安全地址；`public_footer` 新增三条渲染测试；`smoke-migrations.py` 的迁移计数更新为 27。浏览器侧确认主题编辑器会禁用已用平台、预览实时出现图标，且 `.footer-social` 的跳转地址与图标引用正确。
+New coverage this round: `smoke-themes.py` asserts that social icons render before footer text and links. It also asserts that icon order matches `rel="noopener noreferrer me"` and that an unknown platform, a duplicate platform, `javascript:`, a protocol-relative address, and extra fields are rejected. `theme_validate` adds two unit tests. These tests confirm one by one that 14 platforms are available and reject unknown, duplicate, and unsafe addresses. `public_footer` adds three rendering tests. The migration count for `smoke-migrations.py` is updated to 27. Browser testing confirmed that the theme editor disables used platforms, the preview shows icons in real time, and `.footer-social` has the correct redirect address and icon reference.
 
-同时修正了 `web/scripts/browser-test.mjs` 的一处审计假阳性：目录计数器的退场克隆 `.toc-current-ghost` 是 `aria-hidden` 的瞬时元素，只在约 200ms 的动画期间存在，axe 采样到淡出中的低对比帧会误报。现在与既有 Toast 处理方式一致，先等动画结束再移除该克隆后采样。该失败在改动前即可复现，与本次功能无关。
+This change also fixed one audit false positive in `web/scripts/browser-test.mjs`. The exit clone `.toc-current-ghost` for the table of contents counter is a transient element of `aria-hidden`. It exists only during an animation of about 200 ms. When axe samples a low-contrast frame during the fade-out, it reports a false positive. The handling now matches the existing Toast approach: wait for the animation to end, remove the clone, and then sample. The failure was reproducible before this change and is unrelated to this feature.
 
-本轮未执行全量 Lighthouse 审计，也未部署候选到 SV1。
+This round did not run a full Lighthouse audit or deploy the candidate to SV1.
 
-## v1.1.2 Lighthouse 复测与移动端首屏（2026-12-06）
+## v1.1.2 Lighthouse retest and mobile first screen (2026-12-06)
 
-按要求在最终生产构建上重跑整站 Lighthouse（13.6.0、隔离数据库、真实登录、冷缓存、默认限速），
-并对上一轮的两处改动做 A/B 对照。
+As required, I reran full-site Lighthouse on the final production build (13.6.0, isolated database, real login, cold cache, default throttling). I also ran an A/B comparison of the two changes from the previous round.
 
-第一轮结果暴露了一个由上一轮引入的回归：把引擎预取放在页面加载阶段，会让 3 MB 的
-Mermaid 引擎进入首屏带宽竞争。文章页 `total-byte-weight` 中 2996 KiB 全部是该引擎，
-手机性能从 85 掉到 84。修复方式是把预取移到 `load` 之后的 `requestIdleCallback`，
-预取不再与封面图和阻塞样式争抢带宽；同时把 14 个品牌标志从每页内联的 sprite 中拆出，
-改为只内联页面实际用到的符号（无社交链接的页面 0 个，两个链接的页面 2 个而非 14 个，
-省 10.8 KiB）。
+The first round of results exposed a regression introduced in the previous round: placing the engine prefetch during page load caused the 3 MB Mermaid engine to compete for first-screen bandwidth. On article page `total-byte-weight`, the engine accounted for all 2996 KiB. Mobile performance dropped from 85 to 84. The fix moves the prefetch to run after `load`, within `requestIdleCallback`. The prefetch no longer competes with the cover image and blocking styles for bandwidth. The fix also splits the 14 brand icons out of the per-page inline sprite and inlines only the symbols that the page actually uses (0 on pages with no social links; 2 instead of 14 on pages with two links, saving 10.8 KiB).
 
-同一台机器、同一时刻、同一 fixture 的对照（手机、文章页）：
+Comparison on the same machine, at the same time, with the same fixture (mobile, article page):
 
-| 构建 | performance | LCP | 阻塞 CSS |
+| Build | performance | LCP | Blocking CSS |
 |---|---|---|---|
-| v1.1.1 基线（独立 worktree，`9473746`） | 85 | 4056ms | 117 KiB / 4 个请求 |
-| 当前（含本轮改动） | 87 | 3832ms | 118 KiB / 4 个请求 |
+| v1.1.1 baseline (separate worktree, `9473746`) | 85 | 4056ms | 117 KiB / 4 requests |
+| Current (includes this round's changes) | 87 | 3832ms | 118 KiB / 4 requests |
 
-8 份报告的最终结果：
+Final results from the 8 reports:
 
-| 页面 | 手机：性能 / 无障碍 / 最佳实践 / SEO | 桌面：性能 / 无障碍 / 最佳实践 / SEO |
+| Page | Mobile: performance / accessibility / best practices / SEO | Desktop: performance / accessibility / best practices / SEO |
 |---|---|---|
-| 首页 | 91 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 公开文章 | **87 / 100 / 100 / 100** | 99 / 100 / 100 / 100 |
-| 媒体库 | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
-| 主题工作台 | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Home | 91 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Public article | **87 / 100 / 100 / 100** | 99 / 100 / 100 / 100 |
+| Media library | 99 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
+| Theme workbench | 100 / 100 / 100 / 100 | 100 / 100 / 100 / 100 |
 
-手机文章页 87 分未达 90 门槛。该分数不是本轮引入：v1.1.1 基线在同一环境下同样只有 85 分，
-`docs/verification.md` 记录的 99 分来自 2026-11-16 的另一环境。根因是 118 KiB 的渲染阻塞
-CSS：Lighthouse 以 `throttlingMethod: simulate` 按 1.6 Mbps 重算每个请求，4 个 `VeryHigh`
-优先级的样式请求被串行放大成约 2.4 秒，而实测 LCP 只有 221ms。可回收的未使用 CSS 仅 13.9 KiB，
-不足以补上差距；真正有效的是按页面拆分首屏样式，属于架构改动，已单独立项，不在 v1.1.2 内。
+The mobile article page scored 87 and did not meet the 90 threshold. This score was not introduced in this round: the v1.1.1 baseline in the same environment also scored only 85. The 99 recorded in `docs/verification.md` came from another environment on 2026-11-16. The root cause is 118 KiB of render-blocking CSS: Lighthouse uses `throttlingMethod: simulate` to recalculate each request at 1.6 Mbps. Four style requests with `VeryHigh` priority are serially amplified to about 2.4 seconds, while measured LCP is only 221ms. Reclaimable unused CSS is only 13.9 KiB, which is not enough to close the gap. The effective fix is to split first-screen styles by page. That change is architectural, is tracked separately, and is not part of v1.1.2.
 
-本轮实际执行：
+This round ran:
 
 ```bash
 cargo fmt --all -- --check
@@ -2697,32 +2409,19 @@ SLORAY_TEST_DATABASE_URL="$(cat .dev-cache/test-db-url.txt)" \
   python3 scripts/lighthouse.py --profiles mobile desktop --pages home article media themes
 ```
 
-fmt 无差异，clippy 退出 0，工作区测试全部通过（`sloray-web` 129、`sloray-content` 19），
-`cargo deny` 全部通过，`openapi` 与已提交文件一致，`astro check` 为 0 errors / 0 warnings。
-浏览器回归 90 项全部通过，主题与社交链接 smoke 通过。
+fmt reported no differences, clippy exited 0, and all workspace tests passed (`sloray-web` 129, `sloray-content` 19). All `cargo deny` passed. The `openapi` matched the committed files. The `astro check` reported 0 errors / 0 warnings. All 90 browser regression items passed, and the theme and social-link smoke tests passed.
 
-同时确认服务端预渲染 Mermaid 在当前部署形态下不可行：生产发布包只包含 Node 与 pnpm
-（`deploy/cd/package-release.sh`），而 Mermaid 的 Dagre 布局依赖真实 SVG 文字度量。
-jsdom 直接运行报 `getBBox is not a function`；补齐 `getBBox`/`getComputedTextLength`
-polyfill 后虽能出图，但纯 Node 没有字体度量，算出的 `viewBox` 宽度达到 37803 这类明显错误的值。
-要采用该方案需先为服务器引入浏览器引擎，属于部署拓扑变更，须另写 ADR。
+I also confirmed that server-side prerendering of Mermaid is not feasible in the current deployment model: the production release package includes only Node and pnpm (`deploy/cd/package-release.sh`), and Mermaid's Dagre layout depends on real SVG text metrics. Running directly in jsdom reports `getBBox is not a function`. After adding `getBBox`/`getComputedTextLength` polyfills, it can produce a diagram, but pure Node has no font metrics. The calculated `viewBox` width reaches clearly incorrect values such as 37803. Adopting this approach requires first adding a browser engine to the server. That is a deployment topology change and requires a separate ADR.
 
-原始报告保存在 `.dev-cache/lh-cmp/`、`.dev-cache/lh-idle/` 与基线 worktree 的 `/tmp/lh-base2/`。
+The original reports are stored in `.dev-cache/lh-cmp/`, `.dev-cache/lh-idle/`, and the baseline worktree's `/tmp/lh-base2/`.
 
-## v1.1.3 版本递增（2026-12-06）
+## v1.1.3 version increment (2026-12-06)
 
-`v1.1.2` 的注解标签在推送后被仓库的 “Sloray immutable release tags” 规则锁定（禁止 update
-与 deletion），无法指向修复后的提交 `210f02c`。`deploy/cd/release_gate.py` 的
-`verify_ref` 要求标签必须指向 `main` 的发布提交，因此 `main` 的完整 CI 在
-“验证并签署发布包”作业失败并输出 `版本标签未指向发布提交`，`Deploy SV1` 被跳过。
-按 [AGENTS.md](../AGENTS.md) 第 1.5 节，不得为发布关闭或降低该保护，因此本版以新版本号
-发布修复，而不是改写已推送的标签。
+The repository's “Sloray immutable release tags” rule locks the annotated tag for `v1.1.2` after the push (it prohibits updates and deletions). The tag cannot point to the fixed commit `210f02c`. In `deploy/cd/release_gate.py`, `verify_ref` requires the tag to point to the release commit for `main`. Therefore, the full CI for `main` fails in the “Verify and sign release package” job and outputs `版本标签未指向发布提交`. `Deploy SV1` is skipped. Section 1.5 of [AGENTS.md](../AGENTS.md) states that you must not disable or reduce this protection for a release. Therefore, this version publishes the fix under a new version number instead of rewriting the pushed tag.
 
-版本变更范围：`Cargo.toml` 的 workspace 版本与九个内部 path 依赖、`Cargo.lock` 的
-workspace 包版本、`docs/api/openapi.json` 的 `info.version`。`web/src/lib/schema.ts`
-重新生成后无差异，接口契约与 v1.1.2 完全一致。不新增迁移。
+Version change scope: for `Cargo.toml`, the workspace version and nine internal path dependencies; for `Cargo.lock`, the workspace package version; and for `docs/api/openapi.json`, `info.version`. `web/src/lib/schema.ts` has no diff after regeneration. The interface contract is identical to v1.1.2. No migrations are added.
 
-实际执行：
+Actual execution:
 
 ```bash
 cargo build --locked --bin sloray
@@ -2734,49 +2433,35 @@ cargo test --locked --workspace
 CARGO_HOME=$PWD/.dev-cache/cargo ./scripts/check-architecture.sh
 ```
 
-`openapi.json` 仅 `info.version` 变化；`api:check` 通过；`astro check` 为 0 errors / 0 warnings。
+`openapi.json` has changes only in `info.version`; `api:check` passes; `astro check` has 0 errors / 0 warnings.
 
-## v1.1.4 内容纪元缓存、Rust 评论渲染与 CD 审计（2026-12-07）
+## v1.1.4 Content epoch cache, Rust comment rendering, and CD audit (2026-12-07)
 
-版本变更范围与 v1.1.3 相同：`Cargo.toml` 的 workspace 版本与九个内部 path 依赖、
-`Cargo.lock` 的 workspace 包版本、`docs/api/openapi.json` 的 `info.version`。
-重新生成的 `openapi.json` 与提交内容逐字节一致，接口契约与 v1.1.3 相同。
+The version change scope matches v1.1.3: the workspace version and nine internal path dependencies in `Cargo.toml`, the workspace package version in `Cargo.lock`, and `info.version` in `docs/api/openapi.json`. The regenerated `openapi.json` is byte-for-byte identical to the committed content. The interface contract matches v1.1.3.
 
-新增一条 expand-only 迁移 `m20261207_000028_content_epoch`：建 `content_epoch` 表、
-`sloray_content_epoch_bump()` 函数与 20 张表的语句级触发器，`down` 反向删除。
-迁移在 Postgres 18 上通过 up / down / up 与 fresh 重建（41 张表）。
+The release adds one expand-only migration, `m20261207_000028_content_epoch`. It creates the `content_epoch` table, the `sloray_content_epoch_bump()` function, and statement-level triggers for 20 tables; `down` removes them in reverse. The migration passes up/down/up and a fresh rebuild on Postgres 18 (41 tables).
 
-性能与可访问性实测（release 二进制、独立数据库、同一 fixture）：
+Performance and accessibility measurements (release binary, separate database, same fixture):
 
-| 场景 | 改动前 | 改动后 |
+| Scenario | Before | After |
 |---|---|---|
-| 首页并发 1 冷启动 | 819 rps / p50 1.088 ms / 6 SQL | 3,985 rps / p50 0.198 ms |
-| 首页并发 4 冷启动 | — | 10,727 rps |
-| 首页并发 4 命中重验证 | — | 12,606 rps / 0 字节 |
-| 文章页 | — | 9,528 rps / p50 0.094 ms |
+| Home page concurrency 1 cold start | 819 rps / p50 1.088 ms / 6 SQL | 3,985 rps / p50 0.198 ms |
+| Home page concurrency 4 cold start | — | 10,727 rps |
+| Home page concurrency 4 hit revalidation | — | 12,606 rps / 0 bytes |
+| Article page | — | 9,528 rps / p50 0.094 ms |
 
-Lighthouse 手机端（同 fixture，前 → 后）：文章 84→90、图库 85→89、图片灯箱 85→92、
-评论步进 84→86、首页 91→94；桌面端四项满分。A/B 验证：把 `inlineStylesheets`
-改回 `'never'` 后文章页从 93 掉到 85。
+Lighthouse mobile (same fixture, before → after): article 84→90, gallery 85→89, image lightbox 85→92, comment stepper 84→86, and home page 91→94. The desktop run scored full marks on four items. A/B validation: after changing `inlineStylesheets` back to `'never'`, the article page dropped from 93 to 85.
 
-CI 在本版暴露出四个真实缺陷，均已修复并有回归测试：
+CI exposed four real defects in this release. All four are fixed and have regression tests:
 
-1. `smoke-dev-start.py` 与 `smoke-migrations.py` 各自硬编码 public 表数量，
-   新增迁移后前者失败。改为共享 `smoke_support.schema_table_count()`。
-2. 内联样式后 `@layer material, layout, components;` 被构建设备丢弃，层序改为
-   首次出现决定，`material.css` 的 `a { color: var(--accent) }` 盖掉标签配色，
-   axe 报告 `color-contrast` 4.45 < 4.5。层序改由文档自身的 `<style>` 声明。
-3. 降级渲染被按纪元缓存，瞬时数据库错误被固定到下次内容写入。渲染器改为报告
-   结果完整性，残缺结果 `no-store` 并重试。
-4. 全站壁纸规则随 `home.css` 迁入首页壳层后从其余页面丢失，文章页
-   `#page-surface` 背景变透明。规则移回 `global.css`。
+1. `smoke-dev-start.py` and `smoke-migrations.py` each hard-coded the public table count, and the new migration made the former fail. We changed them to share `smoke_support.schema_table_count()`.
+2. After inline styles, the build tooling dropped `@layer material, layout, components;`, we changed layer order to use first appearance, `a { color: var(--accent) }` in `material.css` overrode the label color scheme, and axe reported `color-contrast` 4.45 < 4.5. Layer order now comes from the document's own `<style>` declaration.
+3. The degraded render was cached by epoch, so transient database errors persisted until the next content write. The renderer now reports result completeness. Incomplete results `no-store` and retry.
+4. The site-wide wallpaper rule moved with `home.css` into the home page shell and then disappeared from the other pages. The `#page-surface` background on the article page became transparent. We moved the rule back to `global.css`.
 
-CD 审计（`deploy/cd/`）另修复四项：seal 模式改为自行校验 CI 作业而不依赖
-`needs:`；`test_cd.py` 覆盖每个必需检查项与过期制品；`deploy.yml` 与
-`cd-rehearsal.yml` 的上限提到 45 分钟以覆盖客户端约 31.6 分钟的等待上限；
-`send_release.py` 不再把无法解析的响应和未识别的 SSH 传输错误当作 `unreachable` 重试。
+The CD audit (`deploy/cd/`) fixed four more items: seal mode now verifies CI jobs itself instead of relying on `needs:`; `test_cd.py` covers every required check and stale artifact; we raised the limits for `deploy.yml` and `cd-rehearsal.yml` to 45 minutes to cover the client-side wait limit of about 31.6 minutes; and `send_release.py` no longer treats unparseable responses and unrecognized SSH transport errors as `unreachable` retries.
 
-实际执行：
+Actual execution:
 
 ```bash
 cargo fmt --all -- --check
@@ -2790,5 +2475,96 @@ bash deploy/scripts/test-rollout.sh
 bash deploy/scripts/test-backup.sh
 ```
 
-完整浏览器回归 90 项通过；`tag-network-browser.mjs` 8 项通过（含 axe A/AA 零发现）；
-`smoke-browser.py`、`smoke-native-*`、`smoke-migrations.py`、`smoke-dev-start.py` 均通过。
+The full browser regression passed 90 items. `tag-network-browser.mjs` passed 8 items (including zero axe A/AA findings). `smoke-browser.py`, `smoke-native-*`, `smoke-migrations.py`, and `smoke-dev-start.py` all passed.
+
+## Native renderer, cached HTML, and guestbook avatars (2026-12-07)
+
+This pass replaced the runtime Node renderers with in-process Rust, expanded anonymous HTML caching, repaired guestbook avatars, and made the signed release node-free. No production deployment, remote CI run, or version bump was performed. All measurements below come from the local checkout, a disposable PostgreSQL database, and read-only probes against the production loopback.
+
+### Commands and gates
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+CARGO_HOME=$PWD/.dev-cache/cargo ./scripts/check-architecture.sh
+python3 scripts/check-docs.py
+python3 scripts/test-render-parity.py
+python3 scripts/smoke-render.py
+python3 scripts/smoke-native-home.py
+python3 scripts/smoke-native-preview.py
+python3 scripts/smoke-native-page.py
+bash deploy/scripts/test-finalize-release.sh
+bash deploy/scripts/test-activate-release.sh
+bash deploy/scripts/test-rollout.sh
+bash deploy/scripts/test-backup.sh
+python3 -m unittest discover -s deploy/cd -p 'test_*.py'
+```
+
+Actual results:
+
+- `cargo fmt` and Clippy passed with warnings denied.
+- Workspace tests: **289 passed, 0 failed** across 21 result groups, including 160 web library tests, 59 content tests plus 7 artifact integration tests, and 12 setup tests.
+- Architecture gate: every `*.rs` and `*.sh` file is at most 500 lines; `cargo deny` reported `advisories ok, bans ok, licenses ok, sources ok`; crate direction, workspace versions, and the unsafe ban passed.
+- Documentation gate: `PASS` for relative links, image paths, and heading anchors across 114 Markdown files.
+- Frontend: `astro check` reported 0 errors and 0 warnings (6 hints); the build produced 39 pages; `pnpm test` passed 48 checks; `test:render` and `test:embed` passed; `api:check` matched the generated schema.
+- Deployment and CD tests listed above passed, including a node-free activation fixture and legacy rollback fixtures.
+
+### Rendering parity
+
+`scripts/test-render-parity.py` drives the real `sloray render-worker --worker` and the build-time Node oracle over the same frame protocol. Final output:
+
+```text
+PASS native renderer matches Node oracle: 20 jobs, 1 known-gap skips, 9 approved DOM-normalized diffs, reuse, error frames, 5 preview frames (embed/comment/page), 2 editor goldens
+```
+
+The only skip is malformed raw HTML, where the old parse5 pipeline emitted an empty paragraph and `[object Object]`; the native sanitizer emits clean markup. Nine jobs differ only in MathML attribute order. A separate 43-job corpus produced zero visible text differences. MathML values, headings, reading sections, media slots, `eager` flags, gallery indexes, source offsets, and `character_count` are compared exactly and are never normalized.
+
+### Visual equivalence
+
+A local A/B harness served the signed v1.1.4 baseline and the native build against identical fixture databases. It captured full-page screenshots at 390 px and 1280 px for `/`, one article, one standalone page, `/tags`, and `/search?q=visual`. All ten screenshots had **0 changed pixels**. The HTML differed only in generated UUIDs, timestamps, and the documented MathML attribute order.
+
+### Cached HTML
+
+The cache now stores the compressed body, precomputed strong validator, and response metadata once per epoch. Hits take a shared lock; the epoch listener seeds from its own connection instead of waiting on a one-connection pool; a render that straddles a write is not stored. Anonymous home, article, standalone, tag, search, and eligible widget responses revalidate with `304`.
+
+| Shape (disposable DB, debug binary) | v1.1.4 baseline | Native + cache |
+|---|---|---|
+| `/` 200 median | 5.012 ms | 0.256 ms |
+| `/` 304 median | 4.913 ms | 0.225 ms |
+| Article 200 median | 6.563 ms | 0.266 ms |
+| Article 304 median | 6.613 ms | 0.217 ms |
+| `/` concurrency 4, 200 median | 5.254 ms | 0.335 ms |
+| `/` concurrency 4, 304 median | 4.973 ms | 0.324 ms |
+
+Five conditional requests returned `304` while `content_epoch`, `posts`, `tags`, `themes`, and `guestbook_messages` were held under `ACCESS EXCLUSIVE` locks. Production v1.1.4 loopback medians on SV1, before this change, were 0.839 ms for `/` 200, 0.430 ms for `/` 304, 2.758 ms for `/tags` 200, and 1.685 ms for `/tags` 304.
+
+Native artifact rendering on the real production article sample, measured through the worker protocol:
+
+| Renderer | Startup | First artifact | Warm median | Resident memory after warm renders |
+|---|---|---|---|
+| Node reference | 257.4 ms | 141.1 ms | 17.0 ms | 136.8 MiB |
+| Native (debug) | 18.2 ms | 37.4 ms | 5.1 ms | not measured |
+| Native (release) | 2.3 ms | not measured | 0.9 ms | 15.4 MiB |
+
+### Node-free package and runtime
+
+A release-style stage was built with `SLORAY_REFERENCE_ARTIFACTS=0` and passed through `deploy/scripts/finalize-release.sh`. The server payload changed from 26 MB to 4.9 MB and contained only `native-shell/`, `render-reader.format`, and `render-worker.version`; no `.mjs` worker or `chunks/` remain. The stage passed `release_layout` and `release_node_free`.
+
+A serve smoke against that stage ran with a fake `node` executable that exits 97. Home, `/about`, `/tags`, and search returned 200 with persisted artifacts, and a conditional home request returned 304. This proves the public and render paths need no Node executable. When upgrading from v1.1.x, the resident worker drives the retained release's own worker to keep that rollback target covered; a fresh node-free install has no such predecessor. See [ADR-0076](adr/0076-rust-renderer-to-remove-node.md) and [KI-0007](known-issues.md#ki-0007-native-renderer-differences-from-the-retired-node-oracle).
+
+### Guestbook avatars
+
+The production v1.1.4 public fragment had two approved messages and zero avatar images. One message belongs to the site account and one is GitHub-verified, so both can resolve after the migration.
+
+Verified on disposable databases and a real browser:
+
+- Migration `m20261207_000029_guestbook_avatar` passed up, down, and up again. Backfill recovered the site account, queued the GitHub-verified row, and left a digest-only guest untouched.
+- The public endpoint returned WebP bytes for a resolvable message, 404 for an unresolvable one, and a strong ETag with a 304 response.
+- The rendered fragment emitted no image for digest-only rows. Site-account rows resolved without an email hash; the owner image decoded with `naturalWidth=1`.
+- Both visible avatars measured 32×32, stayed `aria-hidden`, and added no focus stop.
+- Loading seven more messages kept all rendered images, and a manual refresh retained the same composer node, draft text, open state, and focus.
+
+### Known limitations
+
+MathML attribute order and token boundaries for a few code samples differ from the retired oracle, and malformed raw HTML is cleaned rather than reproducing parse5 artifacts ([KI-0007](known-issues.md#ki-0007-native-renderer-differences-from-the-retired-node-oracle)). Guestbook messages that kept only a SHA-256 email digest remain initials unless an account or live reader session can prove the address ([KI-0008](known-issues.md#ki-0008-historical-guestbook-messages-can-keep-only-initials)). No full Lighthouse audit was run in this pass.
