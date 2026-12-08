@@ -1,13 +1,19 @@
-<img src="web/public/still-ray.svg" align="right" width="88" height="88" alt="">
-
 # SloRAY Blog
 
-[![CI status for pushes to main](https://github.com/HelixCopex/sloray-blog/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/HelixCopex/sloray-blog/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
-[![Online status of the site owner's blog](https://img.shields.io/website?url=https%3A%2F%2Fblog.sloray.com%2F&label=blog.sloray.com&up_message=online&down_message=offline)](https://blog.sloray.com/)
+[![SloRAY Blog: Material 3 desktop and dark mobile reading views, a live Markdown editor, an S3-compatible media library, themes, threaded comments, and search](docs/assets/readme-hero.png)](https://blog.sloray.com/)
 
-SloRAY (Chinese name 静缐博客) is a **dynamic blog framework** with a focused,
-strongly separated backend and a bundled Material Design front end that works out of the
-box.
+[![GitHub repository](https://ziadoua.github.io/m3-Markdown-Badges/badges/Github/github2.svg)](https://github.com/HelixCopex/sloray-blog)
+[![Site owner's live blog](https://ziadoua.github.io/m3-Markdown-Badges/badges/MyPortfolio/myportfolio2.svg)](https://blog.sloray.com/)
+[![Rust](https://ziadoua.github.io/m3-Markdown-Badges/badges/Rust/rust2.svg)](https://www.rust-lang.org/)
+[![Astro](https://ziadoua.github.io/m3-Markdown-Badges/badges/Astro/astro2.svg)](https://astro.build/)
+[![PostgreSQL](https://ziadoua.github.io/m3-Markdown-Badges/badges/PostgreSQL/postgresql2.svg)](https://www.postgresql.org/)
+[![MIT License](https://ziadoua.github.io/m3-Markdown-Badges/badges/LicenceMIT/licencemit2.svg)](LICENSE)
+
+[Main CI results](https://github.com/HelixCopex/sloray-blog/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
+[Live blog](https://blog.sloray.com/)
+
+SloRAY is a **dynamic blog framework** with a focused, strongly separated backend and a
+bundled Material Design front end that works out of the box.
 
 The goal is to let more people write without being constrained by a platform. The
 deployment flow is designed so that writers, with help from a large language model, can get
