@@ -1,16 +1,14 @@
+<img src="web/public/still-ray.svg" align="right" width="88" height="88" alt="">
+
 # SloRAY Blog
 
-[![SloRAY Blog: Material 3 desktop and dark mobile reading views, a live Markdown editor, an S3-compatible media library, themes, threaded comments, and search](docs/assets/readme-hero.png)](https://blog.sloray.com/)
+[![SloRAY Blog: real local screenshots of the home page, dark mobile article, Markdown editor, and gallery lightbox](docs/assets/readme-hero.png)](https://blog.sloray.com/)
 
-[![GitHub repository](https://ziadoua.github.io/m3-Markdown-Badges/badges/Github/github2.svg)](https://github.com/HelixCopex/sloray-blog)
-[![Site owner's live blog](https://ziadoua.github.io/m3-Markdown-Badges/badges/MyPortfolio/myportfolio2.svg)](https://blog.sloray.com/)
-[![Rust](https://ziadoua.github.io/m3-Markdown-Badges/badges/Rust/rust2.svg)](https://www.rust-lang.org/)
-[![Astro](https://ziadoua.github.io/m3-Markdown-Badges/badges/Astro/astro2.svg)](https://astro.build/)
-[![PostgreSQL](https://ziadoua.github.io/m3-Markdown-Badges/badges/PostgreSQL/postgresql2.svg)](https://www.postgresql.org/)
-[![MIT License](https://ziadoua.github.io/m3-Markdown-Badges/badges/LicenceMIT/licencemit2.svg)](LICENSE)
-
-[Main CI results](https://github.com/HelixCopex/sloray-blog/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
-[Live blog](https://blog.sloray.com/)
+<p align="center">
+  <a href="LICENSE"><img src="https://ziadoua.github.io/m3-Markdown-Badges/badges/LicenceMIT/licencemit2.svg" height="30" alt="MIT License"></a>
+  <a href="https://github.com/HelixCopex/sloray-blog/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush"><img src="https://github.com/HelixCopex/sloray-blog/actions/workflows/ci.yml/badge.svg?branch=main&amp;event=push" height="30" alt="CI status for pushes to main"></a>
+  <a href="https://github.com/HelixCopex/sloray-blog/stargazers"><img src="https://m3-markdown-badges.vercel.app/stars/9/2/HelixCopex/sloray-blog" height="30" alt="GitHub stars"></a>
+</p>
 
 SloRAY is a **dynamic blog framework** with a focused, strongly separated backend and a
 bundled Material Design front end that works out of the box.
