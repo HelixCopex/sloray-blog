@@ -59,7 +59,7 @@ test('every state produces a self-contained, 30px, rounded SVG with outlined lab
   }
   const unknown = renderBadge('<script>');
   assert.match(unknown, /data-status="unknown"/);
-  assert.doesNotMatch(unknown, /<script>/);
+  assert.doesNotMatch(unknown, /<script>/i);
 });
 
 test('official badge fallback uses the complete status title, never substring matching', () => {
