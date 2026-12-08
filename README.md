@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://ziadoua.github.io/m3-Markdown-Badges/badges/LicenceMIT/licencemit2.svg" height="30" alt="MIT License"></a>
-  <a href="https://github.com/HelixCopex/sloray-blog/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush"><img src="https://github.com/HelixCopex/sloray-blog/actions/workflows/ci.yml/badge.svg?branch=main&amp;event=push" height="30" alt="CI status for pushes to main"></a>
+  <a href="https://github.com/HelixCopex/sloray-blog/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush"><img src="https://sloray-readme-ci-badge.hasta-site-admin.workers.dev/ci.svg" height="30" alt="CI status for pushes to main"></a>
   <a href="https://github.com/HelixCopex/sloray-blog/stargazers"><img src="https://m3-markdown-badges.vercel.app/stars/9/2/HelixCopex/sloray-blog" height="30" alt="GitHub stars"></a>
 </p>
 
