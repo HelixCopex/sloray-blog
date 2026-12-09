@@ -54,6 +54,10 @@ Listed in intended order:
 
 Start with the [deployment guide](docs/deployment.md).
 
+For how the front end, the back end, and the deployment fit together — including request flow
+and where memory, connections, and bandwidth go — read the
+[architecture overview](docs/architecture-overview.md).
+
 ## Security
 
 Security problems in dynamic web services are getting worse as LLMs advance. Read the

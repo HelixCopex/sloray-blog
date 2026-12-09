@@ -3,6 +3,9 @@
 Rust (Axum + SeaORM) handles dynamic pages, APIs, authentication, and business logic. Astro generates the page shell and browser assets at build time.
 The goal is native deployment on a single Debian VPS while retaining the ability to scale horizontally by adding Axum instances.
 For hard requirements, see [AGENTS.md](../AGENTS.md). For historical decisions, see [ADR](adr/README.md).
+For the end-to-end picture of ownership, request flow, and resource use, see the
+[architecture overview](architecture-overview.md); this document remains the normative record of
+the data model, contracts, and constraints.
 
 ## 1. Topology and authoritative data
 
